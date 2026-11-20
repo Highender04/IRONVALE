@@ -15,7 +15,7 @@ Open each agent in its own checkout. Tell the reviewer the pull request URL and 
 
 1. Install Rojo 7.7.1 with `rokit install` or the official release. Use `rojo plugin install` on a new machine. [Rojo installation](https://rojo.space/docs/v7/getting-started/installation/)
 2. Check the branch with `rojo sourcemap default.project.json` and `rojo build default.project.json --output ironvale-scripts.rbxlx`.
-3. Open a disposable local copy of the current IRONVALE place in Studio. The copy supplies maps, models, animations, Workshop content, and the private admin configuration. The `rojo build` output is a script-only build check.
+3. Open a disposable local copy of the current IRONVALE place in Studio. The copy supplies maps, models, animations, Workshop content, and the private admin configuration. The `rojo build` output is a script-only build check. Player profiles in an unpublished copy are kept in memory for the duration of the playtest.
 4. Run `rojo serve default.project.json` from the agent's checkout. In the copy, open **Plugins → Rojo**, connect to **localhost:34872**, and review the proposed changes. Cancel if the patch targets an unexpected instance or deletes Studio content.
 5. Test the affected behavior, stop the playtest, and disconnect Rojo before switching branches or closing the copy. Record the result in the pull request.
 
