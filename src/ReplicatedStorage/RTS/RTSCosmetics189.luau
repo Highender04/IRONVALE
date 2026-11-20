@@ -1,0 +1,105 @@
+-- Pass 189: daily login rewards + cosmetic skins (shared rules, used by server and client).
+-- Cosmetic only: skins never change stats, hitboxes or team readability (team colour always stays).
+-- Paid with Royal Gold (the existing out-of-match currency). Stored in profile Data.Cosmetics.
+local C={}
+local DAY=86400
+C.Version=1
+C.Skins={
+ {Id="DefaultUnits",Default=true,Accent={70,90,140},Target="Units",Name="Standard Issue",Rarity="Common",Price=0,Blurb="Your kingdom's everyday colours."},
+ {Id="OrcWarband",Models={Swordsman="OrcSwordsman",Bowman="OrcBowman",Spearman="OrcSpearman",Builder="OrcBuilder"},Accent={78,100,52},Target="Units",Name="Orc Warband",Rarity="Epic",Price=300,Blurb="New models: your Swordsmen, Bowmen, Spearmen and Builders become a tusked orc warband."},
+ {Id="SkeletonLegion",Models={Swordsman="SkelSwordsman",Bowman="SkelBowman",Spearman="SkelSpearman",Builder="SkelBuilder"},Accent={60,72,78},Target="Units",Name="Skeleton Legion",Rarity="Legendary",Price=0,Season="S1",SeasonTier=30,Blurb="Season 1 final reward. New models: your Swordsmen, Bowmen, Spearmen and Builders rise as a skeleton legion."},
+ {Id="DefaultBuildings",Default=true,Accent={70,90,140},Target="Buildings",Name="Kingdom Stone",Rarity="Common",Price=0,Blurb="Warm lanterns and plain banners."},
+ {Id="OrcStronghold",Models={Castle="OrcCastle",House="OrcHouse",Barracks="OrcBarracks",Farm="OrcFarm",Watchtower="OrcWatchtower"},Accent={92,74,52},Target="Buildings",Name="Orc Stronghold",Rarity="Legendary",Price=400,Blurb="New models: your Castle, Houses, Barracks, Farms and Watchtowers become a log-and-hide orc stronghold."},
+ {Id="Necropolis",Models={Castle="CryptCastle",House="CryptHouse",Barracks="CryptBarracks",Farm="CryptFarm",Watchtower="CryptWatchtower"},Accent={70,96,92},Target="Buildings",Name="Necropolis",Rarity="Legendary",Price=0,Season="S1",SeasonTier=30,Blurb="Season 1 final reward. New models: pale-stone crypts, bone towers and grave-fields lit by ghostfire."},
+ -- pass 190: portrait crests (frame around your commander portrait). Rim = gradient, Gem = jewel colour
+ {Id="PlainCrest",Default=true,Target="Crest",Crest={Rim={110,92,66},Rim2={70,58,42},Gem={150,130,100}},Accent={60,52,42},Name="Plain Frame",Rarity="Common",Price=0,Blurb="A simple wooden frame."},
+ {Id="BronzeRim",Target="Crest",Crest={Rim={196,128,70},Rim2={120,70,36},Gem={200,80,50}},Accent={110,70,40},Name="Bronze Rim",Rarity="Common",Price=0,Season="S1",SeasonTier=4,Blurb="Season 1 crest. Hammered bronze with a garnet."},
+ {Id="OakWreath",Target="Crest",Crest={Rim={120,156,70},Rim2={170,140,70},Gem={240,200,90}},Accent={70,96,48},Name="Oak Wreath",Rarity="Uncommon",Price=0,Season="S1",SeasonTier=8,Blurb="Season 1 crest. Oak leaves bound with gold thread."},
+ {Id="SilverRim",Target="Crest",Crest={Rim={220,224,232},Rim2={120,126,136},Gem={80,130,220}},Accent={90,96,110},Name="Silver Rim",Rarity="Rare",Price=0,Season="S1",SeasonTier=13,Blurb="Season 1 crest. Polished silver set with a sapphire."},
+ {Id="EmberCrown",Target="Crest",Crest={Rim={240,140,50},Rim2={150,40,20},Gem={255,200,90}},Accent={130,50,24},Name="Ember Crown",Rarity="Rare",Price=0,Season="S1",SeasonTier=18,Blurb="Season 1 crest. Forge-hot iron with a sunstone."},
+ {Id="RavenSigil",Target="Crest",Crest={Rim={70,70,84},Rim2={24,24,30},Gem={150,100,220}},Accent={50,44,66},Name="Raven Sigil",Rarity="Epic",Price=0,Season="S1",SeasonTier=23,Blurb="Season 1 crest. Black iron feathers around an amethyst."},
+ {Id="GoldRim",Target="Crest",Crest={Rim={250,210,100},Rim2={170,120,30},Gem={200,40,40}},Accent={150,110,40},Name="Royal Gold Rim",Rarity="Epic",Price=0,Season="S1",SeasonTier=27,Blurb="Season 1 crest. Royal gold with a ruby."},
+ {Id="GraveCrown",Target="Crest",Crest={Rim={176,230,212},Rim2={40,72,66},Gem={90,240,200}},Accent={40,80,72},Name="Grave Crown",Rarity="Legendary",Price=0,Season="S1",SeasonTier=30,Blurb="Season 1 final crest. Pale bone and ghostfire."},
+ -- pass 190: walking / battle effects (owned through Robux game passes, see RTSStore190)
+ {Id="NoEffect",Default=true,Target="Effect",Name="No Effect",Rarity="Common",Price=0,Accent={60,52,42},Blurb="No trail."},
+ {Id="EmberTrail",Target="Effect",Robux="EmberTrail",Name="Ember Trail",Rarity="Rare",Price=0,Accent={150,60,24},Blurb="Glowing embers follow you."},
+ {Id="FrostAura",Target="Effect",Robux="FrostAura",Name="Frost Aura",Rarity="Rare",Price=0,Accent={60,110,160},Blurb="Drifting snow around you."},
+ {Id="RoyalSparkle",Target="Effect",Robux="RoyalSparkle",Name="Royal Sparkle",Rarity="Epic",Price=0,Accent={160,120,40},Blurb="Gold sparkles and a royal trail."},
+ {Id="ShadowWisps",Target="Effect",Robux="ShadowWisps",Name="Shadow Wisps",Rarity="Epic",Price=0,Accent={80,50,120},Blurb="Violet wisps curl around you."},
+}
+C.ById={};for _,s in ipairs(C.Skins)do C.ById[s.Id]=s end
+C.Defaults={Units="DefaultUnits",Buildings="DefaultBuildings",Crest="PlainCrest",Effect="NoEffect"}
+C.RarityColor={Common={177,189,201},Rare={109,172,243},Epic={187,143,239},Legendary={244,192,91}}
+C.Daily={
+ {Gold=15},{Gold=20},{Gold=25},{Gold=30},{Gold=40},{Gold=50},
+ {Gold=100},
+}
+local function n(v)return typeof(v)=="number"and v==v and v~=math.huge and v~=-math.huge and math.floor(v)or nil end
+function C.today(now)return math.floor((now or os.time())/DAY)end
+function C.normalize(raw)
+ raw=typeof(raw)=="table"and raw or{}
+ local s={Version=C.Version,Owned={},Equipped={Units=C.Defaults.Units,Buildings=C.Defaults.Buildings},Daily={LastDay=-1,Streak=0,Total=0}}
+ for _,skin in ipairs(C.Skins)do s.Owned[skin.Id]=skin.Default==true or(typeof(raw.Owned)=="table"and raw.Owned[skin.Id]==true)end
+ if typeof(raw.Equipped)=="table"then
+  for target,def in pairs(C.Defaults)do
+   local id=raw.Equipped[target];local skin=typeof(id)=="string"and C.ById[id]
+   s.Equipped[target]=(skin and skin.Target==target and s.Owned[id])and id or def
+  end
+ end
+ if typeof(raw.Daily)=="table"then
+  s.Daily.LastDay=n(raw.Daily.LastDay)or -1
+  s.Daily.Streak=math.clamp(n(raw.Daily.Streak)or 0,0,100000)
+  s.Daily.Total=math.clamp(n(raw.Daily.Total)or 0,0,100000)
+ end
+ return s
+end
+function C.dailyStatus(state,now)
+ now=now or os.time();local today=C.today(now)
+ local d=state.Daily
+ local claimed=d.LastDay==today
+ local continuing=d.LastDay==today-1
+ local streakIfClaim=continuing and d.Streak+1 or 1
+ local nextSlot=claimed and(d.Streak%7)+1 or((streakIfClaim-1)%7)+1
+ local currentSlot=claimed and((d.Streak-1)%7)+1 or nil
+ return{Available=not claimed,Slot=claimed and currentSlot or nextSlot,NextSlot=nextSlot,Streak=d.Streak,Total=d.Total,
+  Broken=not claimed and not continuing and d.Streak>0,SecondsToReset=(today+1)*DAY-now}
+end
+function C.claim(state,progression,now)
+ now=now or os.time();local today=C.today(now)
+ local d=state.Daily
+ if d.LastDay==today then return false,"Already claimed today. Come back tomorrow!"end
+ d.Streak=(d.LastDay==today-1)and d.Streak+1 or 1
+ d.LastDay=today;d.Total+=1
+ local slot=((d.Streak-1)%7)+1
+ local row=C.Daily[slot]
+ local reward={Slot=slot,Gold=row.Gold,Streak=d.Streak}
+ if row.Skin then
+  if state.Owned[row.Skin]then reward.Gold+=row.FallbackGold or 0
+  else state.Owned[row.Skin]=true;reward.Skin=row.Skin end
+ end
+ progression.Gold=math.min(100000000,(progression.Gold or 0)+reward.Gold)
+ progression.LifetimeGold=math.min(100000000,(progression.LifetimeGold or 0)+reward.Gold)
+ return true,reward
+end
+function C.buy(state,progression,id)
+ local skin=typeof(id)=="string"and C.ById[id]
+ if not skin then return false,"Unknown skin."end
+ if state.Owned[id]then return false,"You already own this skin."end
+ if skin.Robux then return false,"Get this effect in the Robux store."end
+ if skin.Season then return false,"Season reward: reach tier "..(skin.SeasonTier or"?").." of the Season Pass to unlock it."end
+ local gold=progression.Gold or 0
+ if gold<skin.Price then return false,"You need "..(skin.Price-gold).." more Royal Gold. Finish matches and claim daily rewards."end
+ progression.Gold=gold-skin.Price;state.Owned[id]=true
+ return true
+end
+function C.equip(state,id)
+ local skin=typeof(id)=="string"and C.ById[id]
+ if not skin then return false,"Unknown skin."end
+ if not state.Owned[id]then return false,"Buy this skin first."end
+ state.Equipped[skin.Target]=id
+ return true
+end
+function C.snapshot(state,now)
+ return {Owned=table.clone(state.Owned),Equipped=table.clone(state.Equipped),Daily=C.dailyStatus(state,now)}
+end
+return C

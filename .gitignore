@@ -1,0 +1,10 @@
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+/sourcemap.json
+/.claude/worktrees/
+/.claude/settings.local.json
+/.tools/
+.env
+.env.*

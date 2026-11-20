@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "Disabled": true
+  },
+  "attributes": {
+    "RTS_SupersededBy": "RTSMapWorkshop_PluginSource"
+  }
+}

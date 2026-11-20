@@ -1,0 +1,7612 @@
+workspace:SetAttribute("RTS36_BootAt",workspace:GetServerTimeNow())
+-- ServerScriptService > RTSServer
+-- Medieval RTS v9.0 - expansion server: buildings, units, support systems and RTS QOL orders
+-- Server-authoritative economy, production, construction, pathfinding, combat and victory.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Teams = game:GetService("Teams")
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+require(script.Parent.RTSRuntimeCleanup).prepare()
+local TweenService = game:GetService("TweenService")
+require(script.Parent.RTSCollision).install()
+
+local RTS = ReplicatedStorage:WaitForChild("RTS")
+local Constants = require(RTS:WaitForChild("Constants"))
+local MatchModes=require(RTS.RTSMatchModes86)
+RTS:SetAttribute("RTS_LoadProgress",0)
+RTS:SetAttribute("RTS_GameReady",false)
+local GateLayout = require(RTS:WaitForChild("RTSGateLayout"))
+
+-- Create missing remotes automatically so setup mistakes do not kill the whole prototype.
+local eventsFolder = RTS:FindFirstChild("Events")
+if not eventsFolder then
+	eventsFolder = Instance.new("Folder")
+	eventsFolder.Name = "Events"
+	eventsFolder.Parent = RTS
+end
+
+local function ensureRemote(name)
+	local remote = eventsFolder:FindFirstChild(name)
+	if not remote then
+		remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = eventsFolder
+	end
+	return remote
+end
+
+local BuildRequested = ensureRemote("BuildRequested")
+local CommandRequested = ensureRemote("CommandRequested")
+local TrainRequested = ensureRemote("TrainRequested")
+local GameMessage = ensureRemote("GameMessage")
+local StateUpdate = ensureRemote("StateUpdate")
+local StartPrototypeMatch = ensureRemote("StartPrototypeMatch")
+local AvatarSpeedRequested = ensureRemote("AvatarSpeedRequested")
+
+require(script.Parent.RTSLobbyWorld).ensure(RTS)
+local V9 = {
+	UpgradeRequested = ensureRemote("UpgradeRequested"),
+	GarrisonRequested = ensureRemote("GarrisonRequested"),
+	KingPathRequested = ensureRemote("KingPathRequested"),
+	KingPerkRequested = ensureRemote("KingPerkRequested"),
+	ProductionQueueRequested = ensureRemote("ProductionQueueRequested"),
+
+	GarrisonBuildingByUnit = setmetatable({}, { __mode = "k" }),
+	GarrisonUnitsByBuilding = setmetatable({}, { __mode = "k" }),
+	OrderQueues = setmetatable({}, { __mode = "k" }),
+	OrderQueueRunning = setmetatable({}, { __mode = "k" }),
+	Secrets = {},
+	FarmOccupancy = {},
+}
+V9.ConstructionTrees=require(RTS.RTSConstructionTrees156)
+V9.FirstMatch149=require(script.Parent.RTSFirstMatch149)
+V9.OrderReceipts101=require(script.Parent.RTSOrderReceipts101).new({Events=eventsFolder})
+V9.CombatRules = require(RTS:WaitForChild("RTSCombatRules"))
+V9.Geometry=require(RTS.RTSObjectGeometry)
+V9.SnowMountainBarriers=require(script.Parent.RTSSnowMountainBarriers157)
+V9.ActionTiming=require(RTS.RTSActionTiming)
+-- The map builder's edit canvas must never overlap the active battlefield in Play.
+-- The live copy is kept in ServerStorage; stopping Play restores the edit canvas.
+function V9.preserveEditorCanvas(model)
+ local editorMap=model.Name=="RTSMap"and model:GetAttribute("RTS_RuntimeBattlefield")~=true and model:GetAttribute("RTS_LobbyPlaceholder")~=true
+ local editorName=model.Name:match("^RTSMapBuilder_Working")or model.Name:match("^RTSLobbyBuilder_Working")
+ if not editorName and model:GetAttribute("RTS_EditorOnly62")~=true and not editorMap then return end
+ local cache=ServerStorage:FindFirstChild("RTSEditorCanvas") or Instance.new("Folder")
+ cache.Name="RTSEditorCanvas";cache.Parent=ServerStorage
+ model.Parent=cache
+end
+for _,model in ipairs(workspace:GetChildren()) do V9.preserveEditorCanvas(model) end
+workspace.ChildAdded:Connect(function(model) V9.preserveEditorCanvas(model) end)
+
+function V9.getSecret(player, name)
+	local state = V9.Secrets[player.UserId]
+	return state and state[name] or nil
+end
+function V9.setSecret(player, name, value)
+	V9.Secrets[player.UserId] = V9.Secrets[player.UserId] or {}
+	V9.Secrets[player.UserId][name] = value
+end
+
+
+-- =========================================================
+-- MAP VOTING
+-- =========================================================
+-- Map voting is intentionally handled by the separate
+-- ServerScriptService > RTSMapVoteServer script.
+-- Keeping it out of this very large gameplay script avoids RemoteFunction
+-- ownership conflicts and keeps Luau's local-register usage safely below its limit.
+
+-- =========================================================
+-- MAP LOADING
+-- =========================================================
+
+local function getActiveMapName()
+	local settings = ServerStorage:FindFirstChild("RTSMapSettings")
+	local active = settings and settings:FindFirstChild("ActiveMap")
+	if active and active:IsA("StringValue") and active.Value ~= "" then
+		return active.Value
+	end
+	return nil
+end
+
+local function loadRuntimeMap()
+ local old=workspace:FindFirstChild("RTSMap")
+ if old then
+  local cache=ServerStorage:FindFirstChild("RTSEditorCanvas")or Instance.new("Folder");cache.Name="RTSEditorCanvas";cache.Parent=ServerStorage;old.Parent=cache
+ end
+ local placeholder=Instance.new("Model");placeholder.Name="RTSMap";placeholder:SetAttribute("RTS_GameMode","1v1");placeholder:SetAttribute("RTS_LobbyPlaceholder",true)
+ local floor=Instance.new("Part");floor.Name="Ground";floor.Size=Vector3.new(12,1,12);floor.Position=Vector3.new(0,-30,0);floor.Anchored=true;floor.Transparency=1;floor.Parent=placeholder
+ Instance.new("Folder",placeholder).Name="FarmSpots";placeholder.PrimaryPart=floor;placeholder.Parent=workspace
+ return placeholder
+end
+
+local map = loadRuntimeMap()
+local farmSpots = map:FindFirstChild("FarmSpots") or Instance.new("Folder")
+farmSpots.Name = "FarmSpots"
+farmSpots.Parent = map
+
+V9.ServerSpace = Instance.new("Camera")
+V9.ServerSpace.Name = "RTSServerSimulation"; V9.ServerSpace.Parent = workspace
+local unitsFolder = Instance.new("Folder")
+unitsFolder.Name = "RTSUnits"; unitsFolder.Parent = V9.ServerSpace
+local buildingsFolder = Instance.new("Folder")
+buildingsFolder.Name = "RTSBuildings"; buildingsFolder.Parent = V9.ServerSpace
+local effectsFolder = Instance.new("Folder")
+effectsFolder.Name = "RTSEffects"; effectsFolder.Parent = V9.ServerSpace
+V9.CastleSpace = Instance.new("Folder")
+V9.CastleSpace.Name = "Castles"; V9.CastleSpace.Parent = V9.ServerSpace
+V9.Spatial = require(script.Parent.RTSSpatialGrid).new({unitsFolder,buildingsFolder,V9.CastleSpace})
+V9.RadiusCache = setmetatable({}, {__mode="k"})
+
+-- =========================================================
+-- MAP NAVIGATION / AUTHORING ATTRIBUTES
+-- =========================================================
+
+local waterParts = {}
+local roadParts = {}
+local bridgeParts = {}
+local EMPTY_PLOT_COLOR = Color3.fromRGB(112, 78, 45)
+
+local function ensurePathModifier(part, label, passThrough)
+	local modifier = part:FindFirstChildOfClass("PathfindingModifier")
+	if not modifier then
+		modifier = Instance.new("PathfindingModifier")
+		modifier.Parent = part
+	end
+	modifier.Label = label
+	modifier.PassThrough = passThrough == true
+	return modifier
+end
+
+local function ensureFarmPlotLabel(spot)
+	local gui = spot:FindFirstChild("FarmSpotLabel")
+	if gui then return gui end
+	gui = Instance.new("BillboardGui")
+	gui.Name = "FarmSpotLabel"
+	gui.Size = UDim2.fromOffset(100, 20)
+	gui.MaxDistance = 130
+	gui.StudsOffset = Vector3.new(0, 1.2, 0)
+	gui.AlwaysOnTop = true
+	gui.Parent = spot
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundColor3 = Color3.fromRGB(35, 28, 18)
+	text.BackgroundTransparency = 0.15
+	text.BorderSizePixel = 0
+	text.Text = "FARM FIELD"
+	text.TextColor3 = Color3.fromRGB(245, 220, 155)
+	text.Font = Enum.Font.GothamBold
+	text.TextSize = 10
+	text.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 5)
+	corner.Parent = text
+	return gui
+end
+
+local function setFarmSpotVisual(spot, occupied)
+	if not spot:IsA("BasePart") then return end
+	local label = ensureFarmPlotLabel(spot)
+	spot.Transparency = 0
+	spot.Material = Enum.Material.Ground
+	spot.Color = EMPTY_PLOT_COLOR
+	label.Enabled = true
+end
+
+for _, spot in ipairs(farmSpots:GetChildren()) do
+	if spot:IsA("BasePart") then
+		spot.Anchored = true
+		spot.CanCollide = false
+		spot.CanTouch = false
+		spot.CanQuery = true
+		spot:SetAttribute("RTS_ObjectType", "FarmSpot")
+		if V9.FarmOccupancy[spot] == nil then V9.FarmOccupancy[spot] = nil end
+		setFarmSpotVisual(spot, V9.FarmOccupancy[spot] == true)
+	end
+end
+
+for _, object in ipairs(map:GetDescendants()) do
+	if object:IsA("BasePart") then
+		local mapType = object:GetAttribute("RTS_MapObjectType")
+		if mapType == "Water" then
+			object.CanCollide = false
+			object.CanTouch = false
+			object.CanQuery = true
+			object:SetAttribute("RTS_BlocksGroundUnits", true)
+
+			-- Upgrade older map-builder water too. A tall invisible modifier volume is
+			-- more reliable than a paper-thin visual water part for the navmesh.
+			local oldBlocker = object:FindFirstChild("RTS_WaterPathBlocker")
+			if oldBlocker then oldBlocker:Destroy() end
+			local nav = object:FindFirstChild("RTS_WaterNavVolume")
+			if not nav then
+				nav = Instance.new("Part")
+				nav.Name = "RTS_WaterNavVolume"
+				nav.Parent = object
+			end
+			nav.Size = Vector3.new(object.Size.X + 1.5, 8, object.Size.Z + 1.5)
+			nav.CFrame = object.CFrame * CFrame.new(0, 3.7, 0)
+			nav.Anchored = true
+			nav.CanCollide = false
+			nav.CanTouch = false
+			nav.CanQuery = false
+			nav.Transparency = 1
+			require(RTS.RTSNavalArchitecture76).clipWaterNavigation(map, object, nav)
+				ensurePathModifier(nav, "Water", false)
+			table.insert(waterParts, object)
+		elseif mapType == "Road" then
+			object.CanCollide = false
+			object.CanTouch = false
+			ensurePathModifier(object, "Road", false)
+			table.insert(roadParts, object)
+		elseif mapType == "Bridge" or object:GetAttribute("RTS_BridgeWalkable") == true then
+			-- Bridges are real collidable walk surfaces. They also override the water
+			-- rejection checks below whenever a sampled point falls inside their footprint.
+			object.CanCollide = true
+			object.CanTouch = false
+			ensurePathModifier(object, "Bridge", false)
+			table.insert(bridgeParts, object)
+		end
+	end
+end
+
+local function pointInsidePartXZ(part, position, padding)
+	padding = padding or 0
+	local localPos = part.CFrame:PointToObjectSpace(position)
+	return math.abs(localPos.X) <= part.Size.X / 2 + padding
+		and math.abs(localPos.Z) <= part.Size.Z / 2 + padding
+end
+
+local function pointInsideBridge(position, padding)
+	for _, bridge in ipairs(bridgeParts) do
+		if bridge.Parent and pointInsidePartXZ(bridge, position, padding or 0) then
+			return true
+		end
+	end
+	return false
+end
+
+local function pointInsideWater(position, padding)
+	-- A bridge footprint explicitly makes that portion of authored water traversable.
+	-- This is used by both direct smooth movement and path validation.
+	if pointInsideBridge(position, 0.9) then
+		return false
+	end
+
+	for _, water in ipairs(waterParts) do
+		if water.Parent and pointInsidePartXZ(water, position, padding or 0) then
+			return true
+		end
+	end
+	return false
+end
+
+local function segmentCrossesWater(a, b)
+	local distance = (Vector3.new(b.X, 0, b.Z) - Vector3.new(a.X, 0, a.Z)).Magnitude
+	local spacing = Constants.Pathfinding.WaterCheckSpacing or 1.5
+	local steps = math.max(1, math.ceil(distance / spacing))
+	for i = 0, steps do
+		local p = a:Lerp(b, i / steps)
+		if pointInsideWater(p, Constants.Pathfinding.WaterPadding or 0.75) then
+			return true
+		end
+	end
+	return false
+end
+
+-- =========================================================
+-- MATCH MODE / TEAM SLOTS / CASTLES
+-- =========================================================
+
+local modeName = map:GetAttribute("RTS_GameMode")
+if not Constants.Match.Modes[modeName] then modeName = Constants.Match.DefaultMode end
+local modeInfo = Constants.Match.Modes[modeName]
+local requiredSlots = modeInfo.RequiredPlayers
+
+local function ensureTeam(teamId)
+	local name = "Team " .. teamId
+	local team = Teams:FindFirstChild(name)
+	if not team then
+		team = Instance.new("Team")
+		team.Name = name
+		team.AutoAssignable = false
+		team.TeamColor = teamId == 1 and BrickColor.new("Bright blue") or BrickColor.new("Bright red")
+		team.Parent = Teams
+	end
+	return team
+end
+
+local robloxTeams = { [1] = ensureTeam(1), [2] = ensureTeam(2) }
+local slotCastles = {}
+local slotSpawns = {}
+
+local function topAuthoredObject(object)
+	local current = object
+	local found = object
+	while current and current ~= map do
+		if current:GetAttribute("RTS_MapObjectType") then found = current end
+		current = current.Parent
+	end
+	return found
+end
+
+for _, object in ipairs(map:GetDescendants()) do
+	local mapType = object:GetAttribute("RTS_MapObjectType")
+	local slot = tonumber(object:GetAttribute("RTS_PlayerSlot"))
+	if slot and slot >= 1 and slot <= 6 then
+		if mapType == "Castle" then
+			slotCastles[slot] = topAuthoredObject(object)
+		elseif mapType == "PlayerSpawn" and object:IsA("BasePart") then
+			slotSpawns[slot] = object
+		end
+	end
+end
+
+local function setBuildingCoreAttributes(building, ownerUserId, slot, teamId, buildingType, maxHealth, weight, combatClass)
+	building:SetAttribute("RTS_ObjectType", "Building")
+ building:SetAttribute("RTS_EconomyCreatedAt",os.clock())
+	building:SetAttribute("RTS_BuildingType", buildingType)
+	building:SetAttribute("RTS_OwnerUserId", ownerUserId or 0)
+	building:SetAttribute("RTS_PlayerSlot", slot or 0)
+	building:SetAttribute("RTS_TeamId", teamId or 0)
+	building:SetAttribute("RTS_Team", teamId and ("Team" .. teamId) or "Neutral")
+	building:SetAttribute("RTS_Health", maxHealth)
+	building:SetAttribute("RTS_MaxHealth", maxHealth)
+	building:SetAttribute("RTS_BuildWeight", weight or 0)
+	building:SetAttribute("RTS_CombatClass", combatClass or "Building")
+end
+
+-- Large multipart buildings are much easier to select through one invisible query-only hitbox.
+-- It does not collide with units and always resolves back to the parent RTS model on the client.
+local function ensureBuildingClickTarget(building, padding)
+	if not building or not building.Parent then return end
+	if building:IsA("BasePart") then
+		building.CanQuery = true
+		return
+	end
+	if not building:IsA("Model") then return end
+	local old = building:FindFirstChild("RTS_ClickTarget")
+	if old and old:IsA("BasePart") then old:Destroy() end
+	local selectCF,selectSize=building:GetAttribute("RTS_SelectCF99"),building:GetAttribute("RTS_SelectSize99")
+ local cf,size
+ if selectSize and building.PrimaryPart then cf,size=building.PrimaryPart.CFrame*selectCF,selectSize
+ else cf,size=V9.Geometry.bounds(building)end
+	local hitbox = Instance.new("Part")
+	hitbox.Name = "RTS_ClickTarget"
+	hitbox.Size = size + (selectSize and Vector3.new(.2,.2,.2)or(padding or Vector3.new(.6,.6,.6)))
+	hitbox.CFrame = cf
+	hitbox.Anchored = true
+	hitbox.Transparency = 1
+	hitbox.CanCollide = false
+	hitbox.CanTouch = false
+	hitbox.CanQuery = true
+	hitbox.CastShadow = false
+	hitbox.Parent = building
+end
+
+for slot = 1, 6 do
+	local castle = slotCastles[slot]
+	local spawn = slotSpawns[slot]
+	if slot > requiredSlots then
+		if castle and castle.Parent then castle:Destroy() end
+		if spawn and spawn.Parent then spawn:Destroy() end
+		slotCastles[slot] = nil
+		slotSpawns[slot] = nil
+	else
+		local teamId = modeInfo.Teams[slot]
+		if castle then
+			setBuildingCoreAttributes(castle, 0, slot, teamId, "Castle", Constants.Castle.MaxHealth, 0, "Fortification")
+			castle:SetAttribute("RTS_UnderConstruction", false)
+			for _, d in ipairs(castle:GetDescendants()) do
+				if d:IsA("BasePart") then d.CanQuery = true end
+			end
+			ensureBuildingClickTarget(castle, Vector3.new(2, 2, 2))
+		else
+			if not map:GetAttribute("RTS_LobbyPlaceholder")then warn("[RTS] Missing Castle for P" .. slot)end
+		end
+		if not spawn and not map:GetAttribute("RTS_LobbyPlaceholder")then warn("[RTS] Missing Player Spawn for P" .. slot) end
+	end
+end
+
+-- =========================================================
+-- PLAYER STATE / ECONOMY / CAPACITY
+-- =========================================================
+
+local playerState = {}
+local slotPlayers = {}
+local avatarLastSafeCFrame = {}
+
+local productionQueues = setmetatable({}, { __mode = "k" })
+local rallyPoints = setmetatable({}, { __mode = "k" })
+local manualLockUntil = setmetatable({}, { __mode = "k" })
+local matchEnded = true
+V9.RoundEpoch = 0
+V9.CastleConnections = {}
+V9.CanPlay = function(player) return V9.Match ~= nil and V9.Match:canPlay(player) end
+local castleEverDestroyed = false
+
+local function ensurePlayerState(player)
+	local state = playerState[player.UserId]
+	if not state then
+		state = {
+			Gold = Constants.Economy.StartingGold,
+			PlayerSlot = 0,
+			TeamId = 0,
+			PendingHousing = 0,
+		}
+		playerState[player.UserId] = state
+	end
+	return state
+end
+
+local function getObjectPosition(object)
+	if not object then return nil end
+	if object:IsA("Model") then return object:GetPivot().Position end
+	if object:IsA("BasePart") then return object.Position end
+	return nil
+end
+
+local function getTeamId(object)
+	return tonumber(object and object:GetAttribute("RTS_TeamId")) or 0
+end
+
+local function isEnemy(a, b)
+	local ta, tb = getTeamId(a), getTeamId(b)
+	return ta > 0 and tb > 0 and ta ~= tb
+end
+
+function V9.ownerPlayerForObject(object)
+	local userId = tonumber(object and object:GetAttribute("RTS_OwnerUserId"))
+	if not userId then return nil end
+	return Players:GetPlayerByUserId(userId) or (V9.AIControllers and V9.AIControllers[userId]) or nil
+end
+
+function V9.canOwnerSee(owner,target)
+ if V9.Expansion and not V9.Expansion:trapVisible(owner,target)then return false end
+ if typeof(owner)=="table" then return V9.AIVisible and V9.AIVisible(owner,target) or false end
+ return not V9.Stream or V9.Stream:canSee(owner,target)
+end
+
+V9.Covenants=require(RTS.RTSCovenantRules)
+V9.ResearchRules78=require(RTS.RTSResearchRules78)
+function V9.researchModifier78(player,def,effect)
+ return V9.ResearchRules78.modifier(Constants,function(id)return player and V9.hasUpgrade(player,id)end,def,effect)
+end
+function V9.unitQuote(player,unitType)
+ return V9.Covenants.unit(Constants,V9.getSecret(player,"RTS_KingPerk_1"),unitType)
+end
+V9.Kings = require(script.Parent.RTSKingPerks).new({
+ Constants=Constants,Units=unitsFolder,Buildings=buildingsFolder,
+ Owner=V9.ownerPlayerForObject,Get=V9.getSecret,Set=V9.setSecret,
+ Playing=function()return not matchEnded and V9.Match~=nil and V9.Match.Phase=="Playing"end,
+})
+function V9.kingAuraRadiusForKing(king)
+ local owner=V9.ownerPlayerForObject(king)
+ return owner and V9.Kings:radius(owner)or Constants.King.AuraRadius
+end
+local function unitHasLivingKingAura(unit)return V9.Kings:nearKing(unit)end
+V9.RangeRules=require(RTS.RTSRangeRules)
+function V9.moveSpeedMultiplierForUnit(unit)
+ local multiplier=V9.Kings:modifier(unit,"MoveSpeed")
+ if unit:GetAttribute("RTS_Wounded")==true then multiplier*=Constants.Wounded.MoveSpeedMultiplier or .85 end
+ if V9.Development then local owner=V9.ownerPlayerForObject(unit);local def=Constants.Units[unit:GetAttribute("RTS_UnitType")];if owner and def then multiplier*=V9.Development:research(owner,def,"MoveSpeed")end end
+ if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=1.12 end
+ if(unit:GetAttribute("RTS_FrostUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.Spells.FrostNova.SlowMultiplier end
+ local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
+ if(unit:GetAttribute("RTS_FocusFrostUntil145")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.FocusResearch145.SlowMultiplier end
+ return multiplier*(tonumber(unit:GetAttribute("RTS_VeterancyMoveMultiplier"))or 1)*V9.researchModifier78(V9.ownerPlayerForObject(unit),def,"MoveSpeed")
+end
+function V9.attackSpeedMultiplierForUnit(unit)
+ local result=V9.Kings:modifier(unit,"AttackSpeed")
+ local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
+ if def and def.CombatClass=="Ranged"then result*=V9.effect(V9.ownerPlayerForObject(unit),"FootRangedAttackSpeed",1)end
+ return result*V9.researchModifier78(V9.ownerPlayerForObject(unit),def,"AttackSpeed")
+end
+function V9.buildSpeedMultiplierForBuilder(builder)return V9.Kings:modifier(builder,"BuildSpeed")*V9.effect(V9.ownerPlayerForObject(builder),"BuildSpeed",1)end
+
+local function attackCooldownFor(unit, def)
+	return (def.AttackCooldown or 1) / math.max(0.05, V9.attackSpeedMultiplierForUnit(unit))
+end
+
+local function isFriendlyToPlayer(player, object)
+	local state = ensurePlayerState(player)
+	return state.TeamId > 0 and getTeamId(object) == state.TeamId
+end
+
+local function isOwnedByPlayer(player, object)
+	return object and tonumber(object:GetAttribute("RTS_OwnerUserId")) == player.UserId
+end
+
+local function countCompletedBuilding(player, buildingType)
+	local count = 0
+	for _, building in ipairs(buildingsFolder:GetChildren()) do
+		if building:IsA("Model")
+			and isOwnedByPlayer(player, building)
+			and building:GetAttribute("RTS_BuildingType") == buildingType
+			and building:GetAttribute("RTS_UnderConstruction") ~= true then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function currentBuildWeight(player)
+	local total = 0
+	for _, building in ipairs(buildingsFolder:GetChildren()) do
+		if building:IsA("Model") and isOwnedByPlayer(player, building) then
+			total += tonumber(building:GetAttribute("RTS_BuildWeight")) or 0
+		end
+	end
+	return total
+end
+
+local function playerCastle(player)
+	local state = ensurePlayerState(player)
+	local castle = slotCastles[state.PlayerSlot]
+	if castle and castle.Parent and isOwnedByPlayer(player, castle) then return castle end
+	return nil
+end
+
+local function buildCapacityCap(player)
+	local castleBonus = playerCastle(player) and (Constants.Castle.BuildCapacityBonus or 0) or 0
+	local keepBonus = countCompletedBuilding(player, "Keep")
+		* ((Constants.Buildings.Keep and Constants.Buildings.Keep.BuildCapacityBonus) or 0)
+
+	return Constants.Capacity.BaseBuild
+		+ castleBonus
+		+ countCompletedBuilding(player, "BuildHut") * Constants.Buildings.BuildHut.BuildCapacityBonus
+		+ keepBonus
+end
+
+local function housingCap(player)
+	local castleBonus = playerCastle(player) and (Constants.Castle.HousingBonus or 0) or 0
+	local keepBonus = countCompletedBuilding(player, "Keep")
+		* ((Constants.Buildings.Keep and Constants.Buildings.Keep.HousingBonus) or 0)
+
+ local cap=Constants.Capacity.BaseHousing+castleBonus+countCompletedBuilding(player,"House")*Constants.Buildings.House.HousingBonus+keepBonus+countCompletedBuilding(player,"House")*V9.effect(player,"HouseCapacity",0)
+ for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(player,b)and b:GetAttribute("RTS_UnderConstruction")~=true then cap+=b:GetAttribute("RTS_ExtraHousing")or 0 end end
+ local limit=modeInfo.HousingLimit
+ cap=limit and math.min(cap,limit)or cap
+ return V9.Expansion and V9.Expansion:cap(player,cap)or cap
+end
+
+local function housingUsed(player)
+	local total = 0
+	for _, unit in ipairs(unitsFolder:GetChildren()) do
+		if unit:IsA("Model") and isOwnedByPlayer(player, unit) and unit:GetAttribute("RTS_ObjectType") == "Unit"and unit:GetAttribute("RTS_OutpostGuard")~=true and(unit:GetAttribute("RTS_Health")or 0)>0 then
+			local unitType = unit:GetAttribute("RTS_UnitType")
+			local def = Constants.Units[unitType]
+			total += def and (def.Housing or 1) or 1
+		end
+	end
+ -- The whole patrol roster remains reserved while a guard is dead or the site is unfinished.
+ for _,b in buildingsFolder:GetChildren()do
+  if isOwnedByPlayer(player,b)and b:GetAttribute("RTS_BuildingType")=="Outpost"and(b:GetAttribute("RTS_Health")or 0)>0 then total+=Constants.Outpost.GuardHousing end
+ end
+ return total
+end
+
+local function getCompletedOwnedBuildings(player, buildingType)
+	local result = {}
+	for _, b in ipairs(buildingsFolder:GetChildren()) do
+		if b:IsA("Model") and isOwnedByPlayer(player, b)
+			and b:GetAttribute("RTS_BuildingType") == buildingType
+			and b:GetAttribute("RTS_UnderConstruction") ~= true then
+			table.insert(result, b)
+		end
+	end
+	return result
+end
+
+function V9.economyBreakdown(player)
+	local farms = getCompletedOwnedBuildings(player, "Farm")
+	local markets = getCompletedOwnedBuildings(player, "Market")
+
+	local castleIncome = playerCastle(player)
+		and (Constants.Castle.GoldIncome or Constants.Economy.CastleIncome or 0)
+		or 0
+
+	local farmIncome = 0
+	table.sort(farms,function(a,b)return(a:GetAttribute("RTS_EconomyCreatedAt")or 0)<(b:GetAttribute("RTS_EconomyCreatedAt")or 0)end)
+ for index, farm in ipairs(farms) do
+		local income = farm:GetAttribute("RTS_BaseFarmIncome") or Constants.Economy.FarmIncome
+		if V9.hasUpgrade(player, "CropRotation") then income *= Constants.Upgrades.CropRotation.Effects.FarmIncomeMultiplier end
+  if(farm:GetAttribute("RTS_SabotagedUntil145")or 0)>workspace:GetServerTimeNow()then income=0 end
+		income *= V9.Kings:modifier(farm,"FarmIncome")
+		local yield=require(RTS.RTSGameplayRules).farmYield(Constants,index)
+  income*=yield;farm:SetAttribute("RTS_KingdomYield",yield)
+  farm:SetAttribute("RTS_IncomePerTick",income)
+  farmIncome += income
+	end
+
+	local keepIncome=#getCompletedOwnedBuildings(player,"Keep")*Constants.Economy.KeepIncome
+ local marketIncome = V9.CombatRules.marketIncome(Constants,#markets,V9.hasUpgrade(player,"TradeRoutes"))
+	return {
+		Castle = castleIncome,
+  Keeps = keepIncome,
+		Farms = farmIncome,
+		Markets = marketIncome,
+		Fishing = V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0,
+		Total = castleIncome + keepIncome + farmIncome + marketIncome +(V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0),
+		FarmCount = #farms,
+		MarketCount = #markets,
+	}
+end
+
+local function farmIncomeForPlayer(player)
+	local breakdown = V9.economyBreakdown(player)
+	return breakdown.Total, breakdown.FarmCount
+end
+
+local function sendInfo(player, text)
+	if player and player.Parent == Players then GameMessage:FireClient(player, "INFO", text) end
+end
+
+function V9.patrolHousing(player)
+ local reserved,living=0,0
+ for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(player,b)and b:GetAttribute("RTS_BuildingType")=="Outpost"and(b:GetAttribute("RTS_Health")or 0)>0 then reserved+=Constants.Outpost.GuardHousing end end
+ for _,u in unitsFolder:GetChildren()do if isOwnedByPlayer(player,u)and u:GetAttribute("RTS_OutpostGuard")==true and(u:GetAttribute("RTS_Health")or 0)>0 then living+=(Constants.Units[u:GetAttribute("RTS_UnitType")].Housing or 1)end end
+ return reserved,math.min(reserved,living)
+end
+local function statePacket(player)
+	local state = ensurePlayerState(player)
+	local breakdown=V9.economyBreakdown(player)
+ local income=breakdown.Total
+	return {
+		Phase = V9.Match and V9.Match.Phase or "Lobby",
+		Version = Constants.Version,
+		GameMode = V9.Match and V9.Match.Mode or modeName,
+		PlayerSlot = state.PlayerSlot,
+		TeamId = state.TeamId,
+		Gold = state.Gold,
+		Secrets = V9.Secrets[player.UserId] or {},
+  UnitCounts=V9.Army and V9.Army:counts(player.UserId)or{},UnitLimits=Constants.UnitLimits,
+		GoldIncome = income,
+		GoldBreakdown = breakdown,
+		IncomeInterval = Constants.Economy.IncomeInterval,
+		KingPath = nil,
+		KingPerks = V9.Kings:status(player),
+		KingDead = V9.getSecret(player, "RTS_KingDead") == true,
+		Capacity = {
+			Build = { Current = currentBuildWeight(player), Cap = buildCapacityCap(player) },
+   Units=(function()
+    local held,live=V9.patrolHousing(player);local used=housingUsed(player)
+    return {Current=used+state.PendingHousing,Cap=housingCap(player),Alive=used-held+live,Reserved=state.PendingHousing+held-live,QueueReserved=state.PendingHousing,PatrolReserved=held,PatrolVacant=held-live}
+   end)(),
+		},
+	}
+end
+
+local function sendState(player)
+	if player.Parent == Players then StateUpdate:FireClient(player, statePacket(player)) end
+end
+
+local function sendAllStates()
+	for _, p in ipairs(Players:GetPlayers()) do sendState(p) end
+end
+
+-- =========================================================
+-- RATE LIMITING
+-- =========================================================
+
+local rateTimes = setmetatable({}, { __mode = "k" })
+local function rateLimit(player, key, interval)
+	local t = os.clock()
+	local row = rateTimes[player]
+	if not row then row = {}; rateTimes[player] = row end
+	if t - (row[key] or 0) < interval then return false end
+	row[key] = t
+	return true
+end
+
+-- =========================================================
+-- MODEL HELPERS / PROCEDURAL MEDIEVAL ART
+-- =========================================================
+-- These are deliberately built from Roblox primitives so the prototype already
+-- reads as a medieval RTS without depending on external Toolbox assets.
+
+local STONE = Color3.fromRGB(126, 124, 116)
+local STONE_DARK = Color3.fromRGB(94, 93, 88)
+local PLASTER = Color3.fromRGB(211, 198, 165)
+local TIMBER = Color3.fromRGB(91, 61, 37)
+local TIMBER_LIGHT = Color3.fromRGB(132, 89, 48)
+local ROOF = Color3.fromRGB(83, 51, 44)
+local IRON = Color3.fromRGB(113, 118, 124)
+local STRAW = Color3.fromRGB(189, 158, 76)
+
+local function makePart(parent, name, size, cframe, material, color, canCollide)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Anchored = true
+	p.CanCollide = canCollide ~= false
+	p.CanTouch = false
+	p.CanQuery = true
+	p.Material = material
+	p.Color = color
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function makeCylinder(parent, name, size, cframe, material, color, canCollide)
+	local p = makePart(parent, name, size, cframe, material, color, canCollide)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+local function roofPanel(parent, name, size, cframe, angle)
+	local pitch = math.rad(angle)
+	local lift = size.X * 0.5 * math.abs(math.sin(pitch))
+	-- Keep the underside above the outer wall; reversing the pitch alone clips the walls.
+	for _, wallName in ipairs({"PlasterWalls", "MillHouse", "Hall", "Ward", "ArmoryHall", "ChapelHall"}) do
+		local wall = parent:FindFirstChild(wallName)
+		if wall then
+			local wallCenter = cframe:PointToObjectSpace(wall.Position)
+			local outerX = wallCenter.X - math.sign(angle) * wall.Size.X * 0.5
+			lift = wallCenter.Y + wall.Size.Y * 0.5 - outerX * math.tan(pitch)
+				+ size.Y / (2 * math.cos(pitch)) + 0.02
+			break
+		end
+	end
+	return makePart(parent, name, size, cframe * CFrame.new(0, lift, 0)
+		* CFrame.Angles(0, 0, pitch), Enum.Material.Slate, ROOF, true)
+end
+
+local function weldDecoration(parent, root, name, size, offset, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.Massless = true
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.CFrame = root.CFrame * offset
+	p.Parent = parent
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = p
+	weld.Parent = p
+	return p
+end
+
+local function weldBall(parent, root, name, size, offset, color, material)
+	local p = weldDecoration(parent, root, name, size, offset, color, material)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+local function teamColor(teamId)
+	return teamId == 1 and Color3.fromRGB(65, 121, 221) or Color3.fromRGB(202, 66, 59)
+end
+
+local function setupBuildingAttributes(model, player, buildingType)
+	local def = Constants.Buildings[buildingType]
+	local state = ensurePlayerState(player)
+	local isFortification =
+		buildingType == "Wall"
+		or buildingType == "WallTower"
+		or buildingType == "LinkedWall"
+		or buildingType == "Gatehouse"
+		or buildingType == "Keep"
+
+	setBuildingCoreAttributes(
+		model,
+		player.UserId,
+		state.PlayerSlot,
+		state.TeamId,
+		buildingType,
+		def.MaxHealth,
+		def.BuildWeight,
+		isFortification and "Fortification" or "Building"
+	)
+
+	model:SetAttribute("RTS_VisionRadius", def.VisionRadius or (Constants.FogOfWar and Constants.FogOfWar.DefaultBuildingVision) or 38)
+	model:SetAttribute("RTS_UnderConstruction", true)
+	model:SetAttribute("RTS_ConstructionProgress", 0)
+end
+
+local function addBanner(model, cf, teamId, y, z)
+	local pole = makePart(model, "BannerPole", Vector3.new(0.25, 5.5, 0.25), cf * CFrame.new(0, y, z), Enum.Material.Wood, TIMBER, false)
+	pole.CanQuery = false
+	local cloth = makePart(model, "Banner", Vector3.new(2.5, 3.2, 0.18), cf * CFrame.new(1.25, y + 1, z), Enum.Material.Fabric, teamColor(teamId), false)
+	cloth.CanQuery = false
+end
+
+local function addTimberCorners(model, cf, width, height, depth)
+	for _, x in ipairs({-width/2 + 0.3, width/2 - 0.3}) do
+		for _, z in ipairs({-depth/2 - 0.08, depth/2 + 0.08}) do
+			local beam = makePart(model, "TimberPost", Vector3.new(0.45, height, 0.45), cf * CFrame.new(x, height/2, z), Enum.Material.Wood, TIMBER, false)
+			beam.CanQuery = false
+		end
+	end
+end
+
+local function createFarmModel(player, spot)
+ local model=Instance.new("Model");model.Name="Farm"
+ setupBuildingAttributes(model,player,"Farm")
+ model:SetAttribute("RTS_FarmSpotName",spot.Name)
+ local F=require(RTS.RTSFarmPlots68)
+ require(RTS.RTSFarmArt69).build(model,spot.CFrame,F.style(spot),spot:GetAttribute("RTS_FarmArtSeed69")or 1)
+ F.fit(model,spot)
+ return model
+end
+local function createHouseModel(player, cf)
+	local model = Instance.new("Model"); model.Name = "House"; setupBuildingAttributes(model, player, "House")
+	local foundation = makePart(model, "StoneFoundation", Vector3.new(12, 1.2, 10), cf * CFrame.new(0, 0.6, 0), Enum.Material.Cobblestone, STONE_DARK, true)
+	model.PrimaryPart = foundation
+	makePart(model, "PlasterWalls", Vector3.new(11.2, 5.8, 9.2), cf * CFrame.new(0, 4, 0), Enum.Material.SmoothPlastic, PLASTER, true)
+	addTimberCorners(model, cf * CFrame.new(0,1.1,0), 11.2, 5.8, 9.2)
+	for _, y in ipairs({2.1, 5.5}) do
+		local beam = makePart(model, "TimberBand", Vector3.new(11.6, 0.4, 0.4), cf * CFrame.new(0, y, -4.72), Enum.Material.Wood, TIMBER, false); beam.CanQuery=false
+	end
+	roofPanel(model, "RoofLeft", Vector3.new(7.6, 0.75, 11.4), cf * CFrame.new(-3.0, 7.2, 0), 32)
+	roofPanel(model, "RoofRight", Vector3.new(7.6, 0.75, 11.4), cf * CFrame.new(3.0, 7.2, 0), -32)
+	makePart(model, "Door", Vector3.new(2.2, 3.8, 0.35), cf * CFrame.new(0, 2.5, -4.78), Enum.Material.WoodPlanks, TIMBER, false)
+	makePart(model, "Chimney", Vector3.new(1.2, 3.5, 1.2), cf * CFrame.new(3.5, 8.1, 2.2), Enum.Material.Brick, Color3.fromRGB(111, 82, 67), true)
+	for _, x in ipairs({-3.2,3.2}) do
+		local window = makePart(model, "Window", Vector3.new(1.5, 1.5, 0.18), cf * CFrame.new(x, 4.2, -4.82), Enum.Material.Glass, Color3.fromRGB(132, 184, 201), false); window.Transparency=0.25; window.CanQuery=false
+	end
+	return model
+end
+
+local function createBuildHutModel(player, cf)
+	local model = Instance.new("Model"); model.Name = "BuildingHut"; setupBuildingAttributes(model, player, "BuildHut")
+	local floor = makePart(model, "WorkshopFloor", Vector3.new(9, 0.8, 8), cf * CFrame.new(0,0.4,0), Enum.Material.WoodPlanks, TIMBER_LIGHT, true)
+	model.PrimaryPart = floor
+	for _, x in ipairs({-3.6,3.6}) do for _, z in ipairs({-3.1,3.1}) do makePart(model,"Post",Vector3.new(0.45,5.5,0.45),cf*CFrame.new(x,3.1,z),Enum.Material.Wood,TIMBER,true) end end
+	roofPanel(model, "CanvasRoofL", Vector3.new(5.7,0.5,9.2), cf*CFrame.new(-2.2,6.3,0), 24).Material=Enum.Material.Fabric
+	roofPanel(model, "CanvasRoofR", Vector3.new(5.7,0.5,9.2), cf*CFrame.new(2.2,6.3,0), -24).Material=Enum.Material.Fabric
+	makePart(model,"Workbench",Vector3.new(5,1.4,1.5),cf*CFrame.new(0,1.2,-2.7),Enum.Material.WoodPlanks,TIMBER,true)
+	for i=-1,1 do makeCylinder(model,"Log",Vector3.new(0.9,5,0.9),cf*CFrame.new(-2+i*1.1,0.65,5)*CFrame.Angles(0,0,math.rad(90)),Enum.Material.Wood,TIMBER_LIGHT,false) end
+	makePart(model,"ToolRack",Vector3.new(0.4,3.5,4),cf*CFrame.new(4.1,2.1,0),Enum.Material.Wood,TIMBER,false)
+	return model
+end
+
+local function createHallModel(player, buildingType, cf, bodyColor)
+	local def = Constants.Buildings[buildingType]
+	local model = Instance.new("Model"); model.Name = buildingType; setupBuildingAttributes(model, player, buildingType)
+	local size = def.Size
+	local foundation = makePart(model,"StoneFoundation",Vector3.new(size.X,size.Y*0.16,size.Z),cf*CFrame.new(0,size.Y*0.08,0),Enum.Material.Cobblestone,STONE_DARK,true)
+	model.PrimaryPart=foundation
+	makePart(model,"Hall",Vector3.new(size.X-1,size.Y-2.3,size.Z-1),cf*CFrame.new(0,(size.Y-2.3)/2+1,0),Enum.Material.WoodPlanks,bodyColor,true)
+	roofPanel(model,"RoofLeft",Vector3.new(size.X*0.58,0.8,size.Z+1.5),cf*CFrame.new(-size.X*0.22,size.Y+0.2,0),28)
+	roofPanel(model,"RoofRight",Vector3.new(size.X*0.58,0.8,size.Z+1.5),cf*CFrame.new(size.X*0.22,size.Y+0.2,0),-28)
+	makePart(model,"Door",Vector3.new(3.2,4.2,0.35),cf*CFrame.new(0,2.5,-size.Z/2-0.1),Enum.Material.WoodPlanks,TIMBER,false)
+	addBanner(model,cf,ensurePlayerState(player).TeamId,size.Y-2,-size.Z/2-0.4)
+	if buildingType=="Barracks" then
+		makePart(model,"ShieldRack",Vector3.new(4.5,2.8,0.5),cf*CFrame.new(-4,2.2,-size.Z/2-0.4),Enum.Material.Metal,teamColor(ensurePlayerState(player).TeamId),false)
+		makePart(model,"PracticePost",Vector3.new(0.8,5,0.8),cf*CFrame.new(6,2.5,5),Enum.Material.Wood,TIMBER,true)
+	elseif buildingType=="ArcheryRange" then
+		for x=-5,5,5 do makeCylinder(model,"Target",Vector3.new(0.5,3.5,3.5),cf*CFrame.new(x,2.4,5.5)*CFrame.Angles(0,math.rad(90),0),Enum.Material.Wood,Color3.fromRGB(188,170,120),false) end
+	elseif buildingType=="Stable" then
+		for x=-7,7,14 do makePart(model,"FencePost",Vector3.new(0.5,3,0.5),cf*CFrame.new(x,1.5,6),Enum.Material.Wood,TIMBER,true) end
+		makePart(model,"FenceRail",Vector3.new(14,0.35,0.35),cf*CFrame.new(0,1.8,6),Enum.Material.Wood,TIMBER,true)
+	elseif buildingType=="SiegeWorkshop" then
+		makePart(model,"CranePost",Vector3.new(0.7,7,0.7),cf*CFrame.new(6,4,4),Enum.Material.Wood,TIMBER,true)
+		makePart(model,"CraneArm",Vector3.new(6,0.6,0.6),cf*CFrame.new(3.5,7.2,4),Enum.Material.Wood,TIMBER,true)
+		for z=-4,4,4 do makeCylinder(model,"SpareLog",Vector3.new(1.1,7,1.1),cf*CFrame.new(-5,0.8,z)*CFrame.Angles(0,0,math.rad(90)),Enum.Material.Wood,TIMBER_LIGHT,false) end
+	end
+	return model
+end
+
+local function createWatchtowerModel(player, cf)
+	local model = Instance.new("Model"); model.Name = "Watchtower"; setupBuildingAttributes(model, player, "Watchtower")
+	local footing = makePart(model,"StoneFooting",Vector3.new(7,2,7),cf*CFrame.new(0,1,0),Enum.Material.Cobblestone,STONE_DARK,true)
+	model.PrimaryPart=footing
+	for _,x in ipairs({-2.5,2.5}) do for _,z in ipairs({-2.5,2.5}) do makePart(model,"Support",Vector3.new(0.7,12,0.7),cf*CFrame.new(x,7,z),Enum.Material.Wood,TIMBER,true) end end
+	makePart(model,"Platform",Vector3.new(10,1,10),cf*CFrame.new(0,13.2,0),Enum.Material.WoodPlanks,TIMBER_LIGHT,true)
+	for _,x in ipairs({-4.3,4.3}) do makePart(model,"Rail",Vector3.new(0.45,2.4,9),cf*CFrame.new(x,14.6,0),Enum.Material.Wood,TIMBER,false) end
+	for _,z in ipairs({-4.3,4.3}) do makePart(model,"Rail",Vector3.new(9,2.4,0.45),cf*CFrame.new(0,14.6,z),Enum.Material.Wood,TIMBER,false) end
+	roofPanel(model,"RoofLeft",Vector3.new(6.5,0.6,11),cf*CFrame.new(-2.5,17.6,0),34)
+	roofPanel(model,"RoofRight",Vector3.new(6.5,0.6,11),cf*CFrame.new(2.5,17.6,0),-34)
+	addBanner(model,cf,ensurePlayerState(player).TeamId,14.7,-4.8)
+	return model
+end
+
+
+local nextWallTowerId = 0
+
+local function createWallTowerModel(player, cf)
+	nextWallTowerId += 1
+	local model = Instance.new("Model")
+	model.Name = "WallTower"
+	setupBuildingAttributes(model, player, "WallTower")
+	model:SetAttribute("RTS_WallTowerId", nextWallTowerId)
+
+	local def = Constants.Buildings.WallTower
+	local footing = makePart(
+		model,
+		"StoneFooting",
+		Vector3.new(def.Size.X + 1.4, 1.4, def.Size.Z + 1.4),
+		cf * CFrame.new(0, 0.7, 0),
+		Enum.Material.Cobblestone,
+		STONE_DARK,
+		true
+	)
+	model.PrimaryPart = footing
+
+	makePart(
+		model,
+		"TowerBody",
+		Vector3.new(def.Size.X, def.Size.Y - 1.2, def.Size.Z),
+		cf * CFrame.new(0, (def.Size.Y - 1.2) / 2 + 1.2, 0),
+		Enum.Material.Cobblestone,
+		STONE,
+		true
+	)
+
+	local topY = def.Size.Y + 0.35
+	makePart(
+		model,
+		"TowerTop",
+		Vector3.new(def.Size.X + 1.1, 0.8, def.Size.Z + 1.1),
+		cf * CFrame.new(0, topY, 0),
+		Enum.Material.Slate,
+		STONE_DARK,
+		true
+	)
+
+	-- Crenellations around all four sides.
+	local edge = def.Size.X / 2 + 0.25
+	for _, x in ipairs({-2.6, 0, 2.6}) do
+		makePart(model, "Merlon", Vector3.new(1.35, 1.8, 1.6), cf * CFrame.new(x, topY + 1.25, -edge), Enum.Material.Cobblestone, STONE, true)
+		makePart(model, "Merlon", Vector3.new(1.35, 1.8, 1.6), cf * CFrame.new(x, topY + 1.25, edge), Enum.Material.Cobblestone, STONE, true)
+	end
+	for _, z in ipairs({-2.6, 0, 2.6}) do
+		makePart(model, "Merlon", Vector3.new(1.6, 1.8, 1.35), cf * CFrame.new(-edge, topY + 1.25, z), Enum.Material.Cobblestone, STONE, true)
+		makePart(model, "Merlon", Vector3.new(1.6, 1.8, 1.35), cf * CFrame.new(edge, topY + 1.25, z), Enum.Material.Cobblestone, STONE, true)
+	end
+
+	-- Narrow arrow slits.
+	for _, side in ipairs({
+		CFrame.new(0, 6.2, -(def.Size.Z / 2 + 0.08)),
+		CFrame.new(0, 6.2,  (def.Size.Z / 2 + 0.08)),
+		}) do
+		local slit = makePart(model, "ArrowSlit", Vector3.new(0.65, 2.1, 0.16), cf * side, Enum.Material.Metal, IRON, false)
+		slit.CanQuery = false
+	end
+
+	addBanner(model, cf, ensurePlayerState(player).TeamId, def.Size.Y - 1.0, -(def.Size.Z / 2 + 0.5))
+	return model
+end
+
+local function createWallModel(player, cf)
+	local model = Instance.new("Model"); model.Name = "Wall"; setupBuildingAttributes(model, player, "Wall")
+	local size = Constants.Buildings.Wall.Size
+	local wall = makePart(model,"WallSegment",size,cf*CFrame.new(0,size.Y/2,0),Enum.Material.Cobblestone,STONE,true)
+	model.PrimaryPart=wall
+	makePart(model,"WallCap",Vector3.new(size.X+0.5,0.6,size.Z+0.6),cf*CFrame.new(0,size.Y+0.3,0),Enum.Material.Slate,STONE_DARK,true)
+	for x=-4.7,4.7,2.35 do makePart(model,"Merlon",Vector3.new(1.35,1.8,2.6),cf*CFrame.new(x,size.Y+1.2,0),Enum.Material.Cobblestone,STONE,true) end
+	return model
+end
+
+-- Authored castles come directly from the saved map template.
+-- IMPORTANT: never add visible runtime geometry here.
+-- The castle seen in the Map Builder must be pixel-for-pixel the same castle used in-game.
+local function decorateCastleModel(castle, teamId)
+	if not castle or not castle.Parent or not castle:IsA("Model") then return end
+
+	-- Clean up runtime decoration created by older server versions.
+	local old = castle:FindFirstChild("RTS_V8CastleDetails")
+	if old then
+		old:Destroy()
+	end
+
+	-- Castles are static map geometry. Keep every authored piece exactly where
+	-- the Map Builder saved it and prevent physics from shifting pieces.
+	for _, object in ipairs(castle:GetDescendants()) do
+		if object:IsA("BasePart") then
+			object.Anchored = true
+			object.CanQuery = true
+		end
+	end
+
+	-- Only add the invisible click target required by RTS selection.
+	-- This does not change the visible castle.
+	ensureBuildingClickTarget(castle, Vector3.new(2, 2, 2))
+end
+
+task.defer(function()
+	for slot,castle in pairs(slotCastles) do
+		if castle and castle.Parent and castle:IsA("Model") then decorateCastleModel(castle,modeInfo.Teams[slot]) end
+	end
+end)
+
+function V9.createSpecialBuilding(player, buildingType, cf)
+	local def = Constants.Buildings[buildingType]
+	if not def then return nil end
+
+	local state = ensurePlayerState(player)
+	local model = Instance.new("Model")
+	model.Name = buildingType
+	setupBuildingAttributes(model, player, buildingType)
+
+	local size = def.Size or Vector3.new(12, 8, 12)
+	local foundation = makePart(
+		model,
+		"Foundation",
+		Vector3.new(size.X, 1, size.Z),
+		cf * CFrame.new(0, 0.5, 0),
+		Enum.Material.Cobblestone,
+		STONE_DARK,
+		true
+	)
+	model.PrimaryPart = foundation
+	if buildingType=="Gatehouse" then
+		-- The normal solid foundation blocked the doorway even with the door open.
+		foundation.Transparency=1;foundation.CanCollide=false;foundation.CanQuery=false
+	end
+
+	if buildingType == "Hospital" then
+		makePart(model, "Ward", Vector3.new(size.X - 1, size.Y - 2, size.Z - 1), cf * CFrame.new(0, size.Y/2, 0), Enum.Material.SmoothPlastic, PLASTER, true)
+		roofPanel(model, "RoofL", Vector3.new(size.X*0.58,0.7,size.Z+1), cf*CFrame.new(-size.X*0.22,size.Y+0.4,0), 28)
+		roofPanel(model, "RoofR", Vector3.new(size.X*0.58,0.7,size.Z+1), cf*CFrame.new(size.X*0.22,size.Y+0.4,0), -28)
+		makePart(model, "Door", Vector3.new(3.2,4,0.35), cf*CFrame.new(0,2.5,-size.Z/2-0.1), Enum.Material.WoodPlanks, TIMBER, false)
+		makePart(model, "MedicCrossV", Vector3.new(0.55,3.0,0.2), cf*CFrame.new(0,size.Y*0.60,-size.Z/2-0.3), Enum.Material.Neon, Color3.fromRGB(180,45,45), false)
+		makePart(model, "MedicCrossH", Vector3.new(2.2,0.55,0.2), cf*CFrame.new(0,size.Y*0.60,-size.Z/2-0.31), Enum.Material.Neon, Color3.fromRGB(180,45,45), false)
+
+	elseif buildingType == "Blacksmith" then
+  require(RTS.RTSForgeArt).build(model,cf)
+ elseif buildingType == "LegacyBlacksmith" then
+		makePart(model, "ForgeHall", Vector3.new(size.X-1,size.Y-2,size.Z-1), cf*CFrame.new(0,size.Y/2,0), Enum.Material.Brick, Color3.fromRGB(100,86,74), true)
+		makePart(model, "Forge", Vector3.new(4,2.5,3.5), cf*CFrame.new(-3,1.8,-2), Enum.Material.Brick, Color3.fromRGB(87,67,58), true)
+		local glow = makePart(model, "ForgeGlow", Vector3.new(2.6,0.45,2.2), cf*CFrame.new(-3,2.65,-2), Enum.Material.Neon, Color3.fromRGB(255,115,32), false)
+		glow.CanQuery = false
+		makePart(model, "Chimney", Vector3.new(2,7,2), cf*CFrame.new(4,size.Y*0.65,2), Enum.Material.Brick, STONE_DARK, true)
+
+	elseif buildingType == "Market" then
+		makePart(model, "MarketFloor", Vector3.new(size.X-1,0.7,size.Z-1), cf*CFrame.new(0,0.9,0), Enum.Material.WoodPlanks, TIMBER_LIGHT, true)
+		for _, x in ipairs({-4.5, 0, 4.5}) do
+			makePart(model, "Stall", Vector3.new(3.4,2.4,4.2), cf*CFrame.new(x,2.0,1.5), Enum.Material.WoodPlanks, TIMBER_LIGHT, true)
+			local cloth = makePart(model, "Awning", Vector3.new(3.8,0.35,4.5), cf*CFrame.new(x,3.6,1.5), Enum.Material.Fabric, teamColor(state.TeamId), false)
+			cloth.CanQuery = false
+		end
+
+ elseif buildingType=="Outpost"then
+  require(RTS.RTSOutpostArt177).build(model,cf,teamColor(state.TeamId))
+
+	elseif buildingType == "Armory" then
+		makePart(model,"ArmoryHall",Vector3.new(size.X-1,size.Y-2,size.Z-1),cf*CFrame.new(0,size.Y/2,0),Enum.Material.Cobblestone,STONE,true)
+		roofPanel(model,"RoofL",Vector3.new(size.X*0.58,0.8,size.Z+1),cf*CFrame.new(-size.X*0.22,size.Y+0.4,0),28)
+		roofPanel(model,"RoofR",Vector3.new(size.X*0.58,0.8,size.Z+1),cf*CFrame.new(size.X*0.22,size.Y+0.4,0),-28)
+		makePart(model,"WeaponRack",Vector3.new(5,3,0.5),cf*CFrame.new(0,2.2,-size.Z/2-0.3),Enum.Material.Metal,IRON,false)
+
+	elseif buildingType == "Keep" then
+		makePart(model,"KeepBody",Vector3.new(size.X-2,size.Y-1,size.Z-2),cf*CFrame.new(0,size.Y/2,0),Enum.Material.Cobblestone,STONE,true)
+		makePart(model,"KeepTop",Vector3.new(size.X,1,size.Z),cf*CFrame.new(0,size.Y+0.25,0),Enum.Material.Slate,STONE_DARK,true)
+		for _, x in ipairs({-size.X/2+1.2, size.X/2-1.2}) do
+			for _, z in ipairs({-size.Z/2+1.2, size.Z/2-1.2}) do
+				makePart(model,"CornerTurret",Vector3.new(3.4,size.Y+3,3.4),cf*CFrame.new(x,(size.Y+3)/2,z),Enum.Material.Cobblestone,STONE,true)
+			end
+		end
+		addBanner(model, cf, state.TeamId, size.Y+2, -size.Z/2)
+
+	elseif buildingType == "Chapel" then
+		makePart(model,"ChapelHall",Vector3.new(size.X-1,size.Y-2,size.Z-1),cf*CFrame.new(0,size.Y/2,0),Enum.Material.SmoothPlastic,PLASTER,true)
+		roofPanel(model,"RoofL",Vector3.new(size.X*0.62,0.75,size.Z+1),cf*CFrame.new(-size.X*0.23,size.Y+0.3,0),34)
+		roofPanel(model,"RoofR",Vector3.new(size.X*0.62,0.75,size.Z+1),cf*CFrame.new(size.X*0.23,size.Y+0.3,0),-34)
+		makePart(model,"Steeple",Vector3.new(3.2,6,3.2),cf*CFrame.new(0,size.Y+2.4,2.5),Enum.Material.Cobblestone,STONE,true)
+		makePart(model,"CrossV",Vector3.new(0.25,2.4,0.25),cf*CFrame.new(0,size.Y+6.2,2.5),Enum.Material.Metal,Color3.fromRGB(210,180,72),false)
+		makePart(model,"CrossH",Vector3.new(1.5,0.25,0.25),cf*CFrame.new(0,size.Y+6.5,2.5),Enum.Material.Metal,Color3.fromRGB(210,180,72),false)
+
+	elseif buildingType == "TrainingYard" then
+		makePart(model,"Yard",Vector3.new(size.X,0.6,size.Z),cf*CFrame.new(0,0.7,0),Enum.Material.Ground,Color3.fromRGB(107,82,55),true)
+		for _, x in ipairs({-4,0,4}) do
+			makePart(model,"DummyPost",Vector3.new(0.6,4,0.6),cf*CFrame.new(x,2.4,1),Enum.Material.Wood,TIMBER,true)
+			makePart(model,"DummyArm",Vector3.new(2.3,0.4,0.4),cf*CFrame.new(x,3.1,1),Enum.Material.Wood,TIMBER,false)
+		end
+
+	elseif buildingType == "StableYard" then
+		makePart(model,"Yard",Vector3.new(size.X,0.6,size.Z),cf*CFrame.new(0,0.7,0),Enum.Material.Ground,Color3.fromRGB(113,91,61),true)
+		for _, x in ipairs({-size.X/2+0.6,size.X/2-0.6}) do
+			makePart(model,"Fence",Vector3.new(0.45,2.8,size.Z),cf*CFrame.new(x,1.8,0),Enum.Material.Wood,TIMBER,true)
+		end
+		for _, z in ipairs({-size.Z/2+0.6,size.Z/2-0.6}) do
+			makePart(model,"Fence",Vector3.new(size.X,2.8,0.45),cf*CFrame.new(0,1.8,z),Enum.Material.Wood,TIMBER,true)
+		end
+
+	elseif buildingType == "Well" then
+		local well = makeCylinder(model,"WellRing",Vector3.new(2.2,size.X*0.65,size.X*0.65),cf*CFrame.new(0,1.5,0)*CFrame.Angles(0,0,math.rad(90)),Enum.Material.Cobblestone,STONE,true)
+		well.CanQuery = true
+		for _, x in ipairs({-2.3,2.3}) do
+			makePart(model,"WellPost",Vector3.new(0.45,4.5,0.45),cf*CFrame.new(x,3,0),Enum.Material.Wood,TIMBER,true)
+		end
+		makePart(model,"WellBeam",Vector3.new(5.5,0.45,0.45),cf*CFrame.new(0,5,0),Enum.Material.Wood,TIMBER,true)
+
+	elseif buildingType == "Gatehouse" then
+		nextWallTowerId += 1
+		model:SetAttribute("RTS_WallTowerId", nextWallTowerId)
+		local pillarX=size.X/2-1.5
+		makePart(model,"LeftPillar",Vector3.new(3,size.Y,size.Z),cf*CFrame.new(-pillarX,size.Y/2,0),Enum.Material.Cobblestone,STONE,true)
+		makePart(model,"RightPillar",Vector3.new(3,size.Y,size.Z),cf*CFrame.new(pillarX,size.Y/2,0),Enum.Material.Cobblestone,STONE,true)
+		makePart(model,"Top",Vector3.new(size.X,3,size.Z),cf*CFrame.new(0,size.Y-1.5,0),Enum.Material.Cobblestone,STONE,true)
+		makePart(model,"GateThreshold",Vector3.new(size.X-3,0.12,size.Z),cf*CFrame.new(0,0.07,0),Enum.Material.WoodPlanks,TIMBER_LIGHT,false)
+		local gate = makePart(model,"GateDoor",Vector3.new(size.X-6.2,size.Y-3,0.7),cf*CFrame.new(0,(size.Y-3)/2,0),Enum.Material.WoodPlanks,TIMBER,true)
+  gate.Transparency=1
+  model:SetAttribute("RTS_GateMode","Auto")
+  model:SetAttribute("RTS_GateOpen",false)
+  model:SetAttribute("RTS_GateStatus","Closed")
+  -- The collision slab is hidden; a clipped grille lifts into the stone lintel.
+  local grilleWidth=size.X-6.7;local barCount=math.max(2,math.floor(grilleWidth/.85))
+  for barIndex=0,barCount do
+   local x=-grilleWidth/2+grilleWidth*barIndex/barCount
+   local bar=makePart(model,"GateBar",Vector3.new(0.18,6.7,0.32),cf*CFrame.new(x,3.5,0),Enum.Material.Metal,Color3.fromRGB(61,66,68),false)
+   bar.CanQuery=false
+  end
+  for _,y in ipairs({1.5,4.8,6.65})do
+   local beam=makePart(model,"GateCrossbar",Vector3.new(size.X-6.3,0.28,0.4),cf*CFrame.new(0,y,0),Enum.Material.Metal,Color3.fromRGB(76,79,76),false)
+   beam.CanQuery=false
+  end
+		gate:SetAttribute("RTS_GateClosed", true)
+		ensurePathModifier(gate,"AlliedGateTeam"..tostring(state.TeamId),true)
+		addBanner(model, cf, state.TeamId, size.Y+0.5, -size.Z/2)
+
+	elseif buildingType == "TrebuchetWorkshop" then
+		makePart(model,"Workshop",Vector3.new(size.X-1,size.Y-2,size.Z-1),cf*CFrame.new(0,size.Y/2,0),Enum.Material.WoodPlanks,Color3.fromRGB(108,87,65),true)
+		makePart(model,"CranePost",Vector3.new(0.8,size.Y+5,0.8),cf*CFrame.new(size.X/3,(size.Y+5)/2,3),Enum.Material.Wood,TIMBER,true)
+		makePart(model,"CraneArm",Vector3.new(8,0.7,0.7),cf*CFrame.new(size.X/3-3,size.Y+4,3),Enum.Material.Wood,TIMBER,true)
+
+	else
+		makePart(model,"Hall",Vector3.new(size.X-1,size.Y-2,size.Z-1),cf*CFrame.new(0,size.Y/2,0),Enum.Material.WoodPlanks,TIMBER_LIGHT,true)
+		roofPanel(model,"RoofL",Vector3.new(size.X*0.58,0.8,size.Z+1),cf*CFrame.new(-size.X*0.22,size.Y+0.35,0),28)
+		roofPanel(model,"RoofR",Vector3.new(size.X*0.58,0.8,size.Z+1),cf*CFrame.new(size.X*0.22,size.Y+0.35,0),-28)
+	end
+
+	return model
+end
+
+function V9.createExpansionBuilding(player,kind,cf)
+ local def=Constants.Buildings[kind];local m=Instance.new("Model");m.Name=kind;setupBuildingAttributes(m,player,kind)
+ local height=def.FoundationHeight76 or(def.Trap and .12 or def.NavalOnly and .65 or math.min(6,def.Size.Y-1))
+ m.PrimaryPart=makePart(m,"Foundation",Vector3.new(def.Size.X,height,def.Size.Z),cf*CFrame.new(0,height/2,0),Enum.Material.Limestone,STONE,not def.Trap)
+ require(RTS.RTSExpansionArt).building(m,kind,cf);return m
+end
+V9.IronboltArt185=require(RTS.RTSIronboltArt185)
+local FACTORIES = {
+ SentryTower = function(player, cf)
+  local def = Constants.Buildings.SentryTower
+  local model = Instance.new("Model")
+  model.Name = "SentryTower"
+  setupBuildingAttributes(model, player, "SentryTower")
+  local root = makePart(model, "Foundation", Vector3.new(def.Size.X, 1, def.Size.Z),
+   cf * CFrame.new(0, .5, 0), Enum.Material.Wood, TIMBER, false)
+  root.Transparency = 1
+  model.PrimaryPart = root
+  local art = RTS.SentryTowerArt186:Clone()
+  art:PivotTo(cf)
+  local color = teamColor(ensurePlayerState(player).TeamId)
+  for _, part in art:GetDescendants() do
+   if part:IsA("BasePart") and part:GetAttribute("SentryTeamTrim186") then
+    part.Color = color:Lerp(Color3.fromRGB(89, 76, 60), .28)
+   end
+  end
+  art.Parent = model
+  local muzzle = Instance.new("Attachment")
+  muzzle.Name = "RTS_ArtistMuzzle92"
+  muzzle.Position = Vector3.new(0, 8.9, -1.65)
+  muzzle.Parent = root
+  return model
+ end,
+ IronboltTower=function(p,cf)
+  local def=Constants.Buildings.IronboltTower
+  local model=Instance.new("Model");model.Name="IronboltTower"
+  setupBuildingAttributes(model,p,"IronboltTower")
+  model.PrimaryPart=makePart(model,"Foundation",Vector3.new(def.Size.X,1,def.Size.Z),cf*CFrame.new(0,.5,0),Enum.Material.SmoothPlastic,STONE,true)
+  V9.IronboltArt185.build(model,cf,teamColor(ensurePlayerState(p).TeamId))
+  return model
+ end,
+ SeaMine=function(p,cf)return V9.createExpansionBuilding(p,"SeaMine",cf)end,
+ NavalResearch=function(p,cf)return V9.createExpansionBuilding(p,"NavalResearch",cf)end,
+ Bank=function(p,cf)return V9.createExpansionBuilding(p,"Bank",cf)end,
+ Dock=function(p,cf)return V9.createExpansionBuilding(p,"Dock",cf)end,
+ OceanDock=function(p,cf)return V9.createExpansionBuilding(p,"OceanDock",cf)end,
+ Aviary=function(p,cf)return V9.createExpansionBuilding(p,"Aviary",cf)end,
+ SkywardTower=function(p,cf)return V9.createExpansionBuilding(p,"SkywardTower",cf)end,
+ SnareTrap=function(p,cf)return V9.createExpansionBuilding(p,"SnareTrap",cf)end,
+ CaltropTrap=function(p,cf)return V9.createExpansionBuilding(p,"CaltropTrap",cf)end,
+ WizardTower=function(p,cf)local m=V9.createSpecialBuilding(p,"WizardTower",cf);require(RTS.RTSDevelopmentArt).building(m,"WizardTower",cf);return m end,
+ SpellFactory=function(p,cf)local m=V9.createSpecialBuilding(p,"SpellFactory",cf);require(RTS.RTSDevelopmentArt).building(m,"SpellFactory",cf);return m end,
+ Warhorn=function(player,cf)
+  local model=Instance.new("Model");model.Name="Warhorn";setupBuildingAttributes(model,player,"Warhorn")
+  model.PrimaryPart=makePart(model,"Foundation",Vector3.new(11,.7,11),cf*CFrame.new(0,.35,0),Enum.Material.Cobblestone,STONE,true)
+  require(RTS.RTSArmyArt).warhorn(model,cf);return model
+ end,
+	Farm = createFarmModel,
+	House = createHouseModel,
+	BuildHut = createBuildHutModel,
+
+	Barracks = function(p, cf) return createHallModel(p, "Barracks", cf, Color3.fromRGB(137, 100, 70)) end,
+	ArcheryRange = function(p, cf) return createHallModel(p, "ArcheryRange", cf, Color3.fromRGB(131, 111, 73)) end,
+	Stable = function(p, cf) return createHallModel(p, "Stable", cf, Color3.fromRGB(133, 92, 61)) end,
+	SiegeWorkshop = function(p, cf) return createHallModel(p, "SiegeWorkshop", cf, Color3.fromRGB(105, 91, 76)) end,
+
+	Hospital = function(p, cf) return V9.createSpecialBuilding(p, "Hospital", cf) end,
+	Blacksmith = function(p, cf) return V9.createSpecialBuilding(p, "Blacksmith", cf) end,
+	Market = function(p, cf) return V9.createSpecialBuilding(p, "Market", cf) end,
+	Outpost = function(p, cf) return V9.createSpecialBuilding(p, "Outpost", cf) end,
+	Armory = function(p, cf) return V9.createSpecialBuilding(p, "Armory", cf) end,
+	Keep = function(p, cf) return V9.createSpecialBuilding(p, "Keep", cf) end,
+	Chapel = function(p, cf) return V9.createSpecialBuilding(p, "Chapel", cf) end,
+	TrebuchetWorkshop = function(p, cf) return V9.createSpecialBuilding(p, "TrebuchetWorkshop", cf) end,
+	TrainingYard = function(p, cf) return V9.createSpecialBuilding(p, "TrainingYard", cf) end,
+	StableYard = function(p, cf) return V9.createSpecialBuilding(p, "StableYard", cf) end,
+	Well = function(p, cf) return V9.createSpecialBuilding(p, "Well", cf) end,
+	Gatehouse = function(p, cf) return V9.createSpecialBuilding(p, "Gatehouse", cf) end,
+
+	Watchtower = createWatchtowerModel,
+	WallTower = createWallTowerModel,
+	Wall = createWallModel,
+}
+
+-- CONSTRUCTION / BUILD VALIDATION
+-- =========================================================
+
+local function releaseFarmSpot(building)
+	local name = building:GetAttribute("RTS_FarmSpotName")
+	local spot = name and farmSpots:FindFirstChild(name)
+	if spot and spot:IsA("BasePart") then
+		V9.FarmOccupancy[spot] = nil
+		-- No replicated occupancy.
+		setFarmSpotVisual(spot, false)
+	end
+end
+
+local function isOwnedBuilder(player, unit)
+	return typeof(unit) == "Instance" and unit:IsA("Model") and unit:IsDescendantOf(unitsFolder)
+		and unit:GetAttribute("RTS_UnitType") == "Builder" and isOwnedByPlayer(player, unit)
+end
+
+local function distanceXZ(a, b)
+	return (Vector3.new(a.X, 0, a.Z) - Vector3.new(b.X, 0, b.Z)).Magnitude
+end
+
+local function builderCloseEnough(builder, position)
+	local p = getObjectPosition(builder)
+	return p and distanceXZ(p, position) <= Constants.Building.BuildRange
+end
+
+local function nearbyOwnedBuilders(player, position)
+	local list = {}
+	for _, unit in ipairs(unitsFolder:GetChildren()) do
+		if isOwnedBuilder(player, unit) then
+			local p = getObjectPosition(unit)
+			if p and distanceXZ(p, position) <= Constants.Building.BuildRange then
+				table.insert(list, unit)
+			end
+		end
+	end
+	return list
+end
+
+local function isIgnoredBuildPart(part)
+	if part:IsDescendantOf(farmSpots) then return true end
+	if part.Name == "Ground" then return true end
+	local mapType = part:GetAttribute("RTS_MapObjectType")
+	if mapType == "PlayerSpawn" or mapType == "Road" then return true end
+	return false
+end
+
+local function areaIsClear(cf, size, builder, buildingType, player, support)
+ local Placement=require(RTS.RTSPlacementGeometry130)
+ local team=player and ensurePlayerState(player).TeamId or builder and builder:GetAttribute("RTS_TeamId")or 1
+ local ownerId=player and player.UserId or builder and builder:GetAttribute("RTS_OwnerUserId")
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = builder and { builder } or {}
+	local overlappingTrees = buildingType and {} or nil
+ local parts = Placement.parts(buildingType,team,cf,size,overlap)
+ local Surface=require(RTS.RTSBuildSurface)
+ if not support then
+  local _,resolvedSupport=Placement.resolve(map,buildingType,team,cf,size)
+  support=resolvedSupport
+ end
+ for _, part in ipairs(parts) do
+  if (Constants.Buildings[buildingType]or{}).WaterTrap107 and part:GetAttribute("RTS_MapObjectType")=="Water"then continue end
+  if part==support or Surface.belowSupport(part,cf,support)then continue end
+  if overlappingTrees then
+   local tree=V9.ConstructionTrees.root(map,part)
+   if tree then overlappingTrees[tree]=true;continue end
+  end
+		local wall=part:FindFirstAncestorOfClass("Model")
+		if buildingType=="Gatehouse" and ownerId and wall and wall:GetAttribute("RTS_BuildingType")=="LinkedWall"
+			and wall:GetAttribute("RTS_OwnerUserId")==ownerId then continue end
+		if part:IsA("BasePart") and not isIgnoredBuildPart(part) then
+			if part:GetAttribute("RTS_MapObjectType") == "Water" then return false end
+			if Placement.blocks(part,buildingType and team or nil,buildingType and ownerId or nil) then return false end
+		end
+	end
+	return true, overlappingTrees
+end
+
+function V9.clearSiteTrees(building, buildingType, team, cf, size, overlappingTrees)
+ local box, footprint = require(RTS.RTSPlacementGeometry130).box(buildingType,team,cf,size)
+ V9.ConstructionTrees.clearSite(map,building,box,footprint,overlappingTrees)
+end
+
+local function addConstructionLabel(building)
+	local adornee = building.PrimaryPart or building:FindFirstChildWhichIsA("BasePart")
+	if not adornee then return nil end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "RTS_ConstructionLabel"
+	gui.Size = UDim2.fromOffset(180, 30)
+	gui.StudsOffset = Vector3.new(0, adornee.Size.Y / 2 + 2, 0)
+	gui.AlwaysOnTop = true
+	gui.Parent = adornee
+	local text = Instance.new("TextLabel")
+	text.Name = "Text"
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundColor3 = Color3.fromRGB(35, 29, 22)
+	text.BackgroundTransparency = 0.1
+	text.BorderSizePixel = 0
+	text.TextColor3 = Color3.fromRGB(245, 220, 150)
+	text.Font = Enum.Font.GothamBold
+	text.TextSize = 12
+	text.Text = "CONSTRUCTION 0%"
+	text.Parent = gui
+	return gui
+end
+
+local function setConstructionVisual(building, underConstruction)
+	for _, part in ipairs(building:GetDescendants()) do
+		if part:IsA("BasePart") then
+			if part:GetAttribute("RTS_FinalTransparency") == nil then part:SetAttribute("RTS_FinalTransparency", part.Transparency) end
+			if part:GetAttribute("RTS_FinalCanCollide") == nil then part:SetAttribute("RTS_FinalCanCollide", part.CanCollide) end
+			if underConstruction then
+				part.Transparency = math.max(part.Transparency, 0.48)
+				part.CanCollide = false
+			else
+				part.Transparency = tonumber(part:GetAttribute("RTS_FinalTransparency")) or 0
+				part.CanCollide = part:GetAttribute("RTS_FinalCanCollide") == true
+			end
+		end
+	end
+end
+
+
+-- =========================================================
+-- AUTOMATIC WALL LINKS BETWEEN WALL TOWERS
+-- =========================================================
+
+local wallLinksByTowerId = {}
+V9.DisabledWallPairs108={}
+V9.WallRules108=require(RTS.RTSWallRules108)
+function V9.refreshWallNode108(node)
+ if not node or not node.Parent then return end
+ local id=node:GetAttribute("RTS_WallTowerId");local count=0
+ for _,w in buildingsFolder:GetChildren()do
+  if w:GetAttribute("RTS_BuildingType")=="LinkedWall"and(w:GetAttribute("RTS_TowerAId")==id or w:GetAttribute("RTS_TowerBId")==id)then count+=1 end
+ end
+ node:SetAttribute("RTS_WallLinkCount108",count)
+end
+
+local function wallTowerId(tower)
+	return tonumber(tower and tower:GetAttribute("RTS_WallTowerId"))
+end
+
+local function registerWallLinkForTower(towerId, wall)
+	if not towerId then return end
+	local set = wallLinksByTowerId[towerId]
+	if not set then
+		set = setmetatable({}, { __mode = "k" })
+		wallLinksByTowerId[towerId] = set
+	end
+	set[wall] = true
+end
+
+local function removeWallLinksForTower(tower)
+	local id = wallTowerId(tower)
+	if not id then return end
+	local set = wallLinksByTowerId[id]
+	if set then
+		for wall in pairs(set) do
+			if wall and wall.Parent then wall:Destroy() end
+		end
+	end
+	wallLinksByTowerId[id] = nil
+end
+
+local function linkedWallAlreadyExists(towerA, towerB)
+	local idA, idB = wallTowerId(towerA), wallTowerId(towerB)
+	if not idA or not idB then return true end
+	local low, high = math.min(idA, idB), math.max(idA, idB)
+	for _, wall in ipairs(buildingsFolder:GetChildren()) do
+		if wall:IsA("Model")
+			and wall:GetAttribute("RTS_BuildingType") == "LinkedWall"
+			and tonumber(wall:GetAttribute("RTS_TowerAId")) == low
+			and tonumber(wall:GetAttribute("RTS_TowerBId")) == high then
+			return true
+		end
+	end
+	return false
+end
+
+local function wallLinkCount(tower)
+ local id=wallTowerId(tower)
+ if not id then return 0 end
+ local count=0
+ for _,wall in ipairs(buildingsFolder:GetChildren())do
+  if wall:GetAttribute("RTS_BuildingType")=="LinkedWall"
+   and (wall:GetAttribute("RTS_TowerAId")==id or wall:GetAttribute("RTS_TowerBId")==id) then count+=1 end
+ end
+ return count
+end
+
+local function gateSideAvailable(gate,other,range)
+ local side=GateLayout.gateSide(gate:GetPivot(),getObjectPosition(other),range,Constants.Buildings.Gatehouse.Size.X)
+ if not side then return false end
+ local id=wallTowerId(gate)
+ for _,wall in ipairs(buildingsFolder:GetChildren())do
+  if wall:GetAttribute("RTS_BuildingType")=="LinkedWall"
+   and (wall:GetAttribute("RTS_TowerAId")==id or wall:GetAttribute("RTS_TowerBId")==id)
+   and wall.PrimaryPart then
+   local localPoint=gate:GetPivot():PointToObjectSpace(wall.PrimaryPart.Position)
+   if (localPoint.X>0 and 1 or -1)==side then return false end
+  end
+ end
+ return true
+end
+
+function V9.wallPathClear(player,plan,a,b,manual)
+ local overlap=OverlapParams.new();overlap.FilterType=Enum.RaycastFilterType.Exclude
+ overlap.FilterDescendantsInstances={a,b};overlap.RespectCanCollide=true
+ for _,row in plan.Rows do
+  local size=Vector3.new(plan.Thickness*.9,row.Top-row.Base-.25,row.Length*.9)
+  local cf=plan.CF*CFrame.new(0,(row.Top+row.Base)/2+.12,row.Z)
+  if require(RTS.RTSTerrainRules).noBuildAt(map,cf.Position,size)then return false,"Keep the cave route clear."end
+  local ok,msg=V9.Army:canBuild(player,cf,size,"LinkedWall");if not ok then return false,msg end
+  for _,p in workspace:GetPartBoundsInBox(cf,size,overlap)do
+   if p==map:FindFirstChild("Ground")or p:GetAttribute("RTS_WalkSurface")or p:GetAttribute("RTS_BridgeWalkable")then continue end
+   if V9.WallRules108.vegetation(p,map)then continue end
+   local model=p:FindFirstAncestorOfClass("Model")
+   -- Allies can cross this wall, so their bodies must not suppress its automatic creation.
+   if model and model:GetAttribute("RTS_ObjectType")=="Unit"and getTeamId(model)==getTeamId(a)then continue end
+   local avatar=model and Players:GetPlayerFromCharacter(model)
+   if avatar and avatar:GetAttribute("RTS_TeamId")==getTeamId(a)then continue end
+   if p:IsDescendantOf(map)and model and model:GetAttribute("RTS_Cliff50")then continue end
+   if model and model:GetAttribute("RTS_BuildingType")=="LinkedWall"then
+    local ia,ib=model:GetAttribute("RTS_TowerAId"),model:GetAttribute("RTS_TowerBId")
+    local nearA=(ia==wallTowerId(a)or ib==wallTowerId(a))and distanceXZ(p.Position,a:GetPivot().Position)<8
+    local nearB=(ia==wallTowerId(b)or ib==wallTowerId(b))and distanceXZ(p.Position,b:GetPivot().Position)<8
+    if nearA or nearB then continue end
+   end
+   if p.CanCollide and not isIgnoredBuildPart(p)then return false,"Wall blocked by a structure or terrain. Choose another Tower."end
+  end
+ end
+ return true
+end
+local function createLinkedWall(player, towerA, towerB, manual)
+	if not towerA or not towerB or towerA == towerB then return nil end
+	if not towerA.Parent or not towerB.Parent then return nil end
+	if towerA:GetAttribute("RTS_UnderConstruction") == true or towerB:GetAttribute("RTS_UnderConstruction") == true then return nil end
+	local typeA = towerA:GetAttribute("RTS_BuildingType")
+	local typeB = towerB:GetAttribute("RTS_BuildingType")
+	local validA = typeA == "WallTower" or typeA == "Gatehouse"
+	local validB = typeB == "WallTower" or typeB == "Gatehouse"
+	if not validA or not validB then return nil end
+	if not isOwnedByPlayer(player, towerA) or not isOwnedByPlayer(player, towerB) then return nil end
+ local pair=V9.WallRules108.key(towerA,towerB)
+ if not manual and V9.DisabledWallPairs108[pair]then return nil,"This wall was disconnected."end
+	if linkedWallAlreadyExists(towerA, towerB) then return nil,"These Towers already share a wall." end
+	if wallLinkCount(towerA)>=2 or wallLinkCount(towerB)>=2 then return nil,"Each Tower supports two wall connections." end
+
+	local posA, posB = getObjectPosition(towerA), getObjectPosition(towerB)
+	if not posA or not posB then return nil end
+
+	local flatA = Vector3.new(posA.X, 0, posA.Z)
+	local flatB = Vector3.new(posB.X, 0, posB.Z)
+	local distance = (flatB - flatA).Magnitude
+	local def = Constants.Buildings.WallTower
+	local defA = Constants.Buildings[typeA] or def
+	local defB = Constants.Buildings[typeB] or def
+	local linkRange = math.max(defA.LinkRange or 38, defB.LinkRange or 38)
+	if distance > linkRange or distance < 8 then return nil,string.format("Choose Towers between 8 and %d studs apart.",linkRange) end
+	if typeA=="Gatehouse" and not gateSideAvailable(towerA,towerB,linkRange) then return nil end
+	if typeB=="Gatehouse" and not gateSideAvailable(towerB,towerA,linkRange) then return nil end
+
+	if typeA=="WallTower" and typeB=="WallTower" then
+		for _,gate in ipairs(buildingsFolder:GetChildren()) do
+			if gate:GetAttribute("RTS_BuildingType")=="Gatehouse" and isOwnedByPlayer(player,gate) and gate:GetAttribute("RTS_UnderConstruction")~=true then
+				local gp=getObjectPosition(gate);local ab=flatB-flatA
+				local t=gp and (Vector3.new(gp.X,0,gp.Z)-flatA):Dot(ab)/ab:Dot(ab) or -1
+				if t>0 and t<1 and (flatA+ab*t-Vector3.new(gp.X,0,gp.Z)).Magnitude<6 then return nil end
+			end
+		end
+	end
+ local plan,reason=require(RTS.RTSWallGeometry).plan(map,towerA:GetPivot(),typeA,towerB:GetPivot(),typeB,Constants,{BaseA=towerA:GetAttribute("RTS_BuildSurfaceY"),BaseB=towerB:GetAttribute("RTS_BuildSurfaceY"),ModelA=towerA,ModelB=towerB})
+ if not plan then return nil,reason end
+ local clear,message=V9.wallPathClear(player,plan,towerA,towerB,manual)
+ if not clear then return nil,message end
+
+	local state = ensurePlayerState(player)
+	local wall = Instance.new("Model")
+	wall.Name = "LinkedWall"
+	setBuildingCoreAttributes(
+		wall,
+		player.UserId,
+		state.PlayerSlot,
+		state.TeamId,
+		"LinkedWall",
+		def.WallMaxHealth or 1450,
+		0,
+		"Fortification"
+	)
+
+	local idA, idB = wallTowerId(towerA), wallTowerId(towerB)
+	local low, high = math.min(idA, idB), math.max(idA, idB)
+	wall:SetAttribute("RTS_TowerAId", low)
+	wall:SetAttribute("RTS_TowerBId", high)
+	wall:SetAttribute("RTS_AutoWall", true)
+
+ wall:SetAttribute("RTS_WallLength",plan.Length);wall:SetAttribute("RTS_WallHeight",plan.Height);wall:SetAttribute("RTS_WallThickness",plan.Thickness)
+ wall:SetAttribute("RTS_WallProfile",game.HttpService:JSONEncode(plan.Rows))
+ wall:SetAttribute("RTS_PurchaseGold",0);wall:SetAttribute("RTS_ManualWall",manual==true)
+ wall.PrimaryPart=require(RTS.RTSWallGeometry).build(plan,function(name,size,cf,solid)
+  return makePart(wall,name,size,plan.CF*cf,name=="WallCap"and Enum.Material.Slate or Enum.Material.Cobblestone,name=="WallCap"and STONE_DARK or STONE,solid)
+ end)
+
+	wall.Parent = buildingsFolder
+	ensureBuildingClickTarget(wall, Vector3.new(0.6, 0.6, 0.6))
+	registerWallLinkForTower(idA, wall)
+	registerWallLinkForTower(idB, wall)
+ V9.DisabledWallPairs108[pair]=nil
+ V9.refreshWallNode108(towerA);V9.refreshWallNode108(towerB)
+ wall.Destroying:Once(function()
+  local aSet,bSet=wallLinksByTowerId[idA],wallLinksByTowerId[idB]
+  if aSet then aSet[wall]=nil end;if bSet then bSet[wall]=nil end
+  task.defer(function()V9.refreshWallNode108(towerA);V9.refreshWallNode108(towerB)end)
+ end)
+
+	-- Small build-in animation so the wall visibly appears between the towers.
+	for _, part in ipairs(wall:GetDescendants()) do
+		if part:IsA("BasePart") and part.Name ~= "RTS_ClickTarget" and part.Name~="WallAxis" then
+			local finalTransparency = part.Transparency
+			part.Transparency = 0.7
+			TweenService:Create(part, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Transparency = finalTransparency
+			}):Play()
+		end
+	end
+
+	return wall
+end
+
+local function connectWallTowerToNearby(player, tower)
+ if not tower or not tower.Parent then return end
+ local kind=tower:GetAttribute("RTS_BuildingType")
+ local def=Constants.Buildings.WallTower
+ local pos=getObjectPosition(tower)
+ if not pos then return end
+ if kind=="Gatehouse" then
+  local nearby=GateLayout.neighbors(tower:GetPivot(),buildingsFolder,player.UserId,def.LinkRange or 38,Constants.Buildings.Gatehouse.Size.X,tower)
+  for _,side in ipairs({-1,1})do
+   local entry=nearby[side]
+   if entry then createLinkedWall(player,tower,entry.Model) end
+  end
+  return
+ end
+ local candidates={}
+ for _,other in ipairs(buildingsFolder:GetChildren())do
+  local otherType=other:GetAttribute("RTS_BuildingType")
+  if other:IsA("Model") and other~=tower
+   and (otherType=="WallTower" or otherType=="Gatehouse")
+   and other:GetAttribute("RTS_UnderConstruction")~=true and isOwnedByPlayer(player,other) then
+   local p=getObjectPosition(other)
+   if p then
+    local d=(Vector3.new(pos.X,0,pos.Z)-Vector3.new(p.X,0,p.Z)).Magnitude
+    if d<=(def.LinkRange or 38) then candidates[#candidates+1]={Model=other,Distance=d} end
+   end
+  end
+ end
+ table.sort(candidates,function(a,b)return a.Distance<b.Distance end)
+ for _,entry in ipairs(candidates)do
+  if wallLinkCount(tower)>=2 then break end
+  createLinkedWall(player,tower,entry.Model)
+ end
+end
+
+local function finishGateLinks(player,gate)
+ local sourceWall
+ for _,wall in ipairs(buildingsFolder:GetChildren())do
+  if wall:GetAttribute("RTS_BuildingType")=="LinkedWall"and isOwnedByPlayer(player,wall)
+   and GateLayout.containsOpening(wall,gate:GetPivot(),Constants.Buildings.Gatehouse.Size.X)then sourceWall=wall;break end
+ end
+ if not sourceWall then connectWallTowerToNearby(player,gate);return end
+ local aId,bId=sourceWall:GetAttribute("RTS_TowerAId"),sourceWall:GetAttribute("RTS_TowerBId")
+ sourceWall:Destroy()
+ -- Reuse the exact endpoints of the replaced wall, including chained gatehouses.
+ for _,node in ipairs(buildingsFolder:GetChildren())do
+  local id=node:GetAttribute("RTS_WallTowerId")
+  if id and(id==aId or id==bId)then createLinkedWall(player,gate,node)end
+ end
+end
+
+function V9.constructionFootprintClear(building,def)
+ local cf,size=V9.Construction:bounds(building,def)
+ for _,unit in ipairs(unitsFolder:GetChildren())do
+  local root=unit:FindFirstChild("HumanoidRootPart")
+  local hum=unit:FindFirstChildOfClass("Humanoid")
+  if root and hum and hum.Health>0 and unit:GetAttribute("RTS_Garrisoned")~=true then
+   local p=cf:PointToObjectSpace(root.Position)
+   if math.abs(p.X)<size.X/2+2.5 and math.abs(p.Z)<size.Z/2+2.5
+    and p.Y>-3 and p.Y<math.max(10,size.Y+4)then return false end
+  end
+ end
+ return true
+end
+
+function V9.cancelConstruction(player,building,refundRate,message)
+ if not building or building.Parent~=buildingsFolder or not isOwnedByPlayer(player,building)
+  or building:GetAttribute("RTS_UnderConstruction")~=true
+  or building:GetAttribute("RTS_ConstructionCancelled")==true then return false end
+ local def=Constants.Buildings[building:GetAttribute("RTS_BuildingType")]
+ if not def then return false end
+ building:SetAttribute("RTS_ConstructionCancelled",true)
+ V9.Construction:release(building)
+ local refund=math.floor((def.GoldCost or 0)*refundRate)
+ ensurePlayerState(player).Gold+=refund
+ building:Destroy()
+ sendInfo(player,(message or"Construction cancelled.").." Refunded "..refund.." Gold.")
+ sendAllStates()
+ return true
+end
+
+local function constructBuilding(player,building,def,primaryBuilder,queued)
+ local roundEpoch=V9.RoundEpoch
+ local label=addConstructionLabel(building)
+ local progressTime,noBuilderTime,hasWorked=0,0,false
+ setConstructionVisual(building,true)
+ building:SetAttribute("RTS_ConstructionWorkers",0)
+ building:SetAttribute("RTS_ConstructionProgress",0)
+ building:SetAttribute("RTS_ConstructionStatus","Waiting for Builder")
+ if not V9.Construction:start(player,building,def,primaryBuilder,queued)then
+  V9.cancelConstruction(player,building,1,"No clear working space beside that site.")
+  return
+ end
+ task.spawn(function()
+  while building.Parent and progressTime<def.BuildTime do
+   task.wait(.2)
+   if roundEpoch~=V9.RoundEpoch or matchEnded or not building.Parent then V9.Construction:release(building);return end
+   local builders=V9.Construction:workers(building)
+   local n=math.min(#builders,Constants.Building.MaxAssistBuilders)
+   local approaching=V9.Construction:movingCount(building)
+   if n>0 then
+    hasWorked=true
+    local best=1
+    for index=1,n do best=math.max(best,V9.buildSpeedMultiplierForBuilder(builders[index]))end
+    progressTime=math.min(def.BuildTime,progressTime+.2*(1+math.max(0,n-1)*Constants.Building.ExtraBuilderSpeed)*best)
+    noBuilderTime=0
+   elseif hasWorked and approaching==0 and not V9.Construction:queued(building)then noBuilderTime+=.2 end
+   local progress=math.clamp(progressTime/def.BuildTime,0,1)
+   building:SetAttribute("RTS_ConstructionProgress",progress)
+   building:SetAttribute("RTS_ConstructionWorkers",n)
+   building:SetAttribute("RTS_ConstructionStatus",n>0 and"Building"or approaching>0 and"Builder approaching"or V9.Construction:queued(building)and"Queued for Builder"or"Waiting for Builder")
+   building:SetAttribute("RTS_ConstructionCancelIn",hasWorked and n==0 and not V9.Construction:queued(building)and math.ceil(Constants.Building.CancelAfterNoBuilder-noBuilderTime)or nil)
+   if label and label.Parent then
+    local text=label:FindFirstChild("Text")
+    if text then text.Text=n>0 and string.format("BUILDING %d%%  •  %d Builders",progress*100,n)or(approaching>0 and"BUILDER APPROACHING"or"WAITING FOR BUILDER")end
+   end
+   if noBuilderTime>=Constants.Building.CancelAfterNoBuilder then
+    V9.cancelConstruction(player,building,Constants.Building.RefundOnCancel,"Builders stayed away too long.")
+    return
+   end
+  end
+  if not building.Parent then return end
+  V9.Construction:release(building)
+  local nextClear=0
+  while building.Parent and not V9.constructionFootprintClear(building,def)do
+   if roundEpoch~=V9.RoundEpoch or matchEnded then return end
+   building:SetAttribute("RTS_ConstructionStatus","Clear site")
+   building:SetAttribute("RTS_ConstructionWorkers",0)
+   building:SetAttribute("RTS_ConstructionCancelIn",nil)
+   if os.clock()>=nextClear then V9.Construction:evacuate(player,building,def);nextClear=os.clock()+2 end
+   task.wait(.2)
+  end
+  if not building.Parent or roundEpoch~=V9.RoundEpoch or matchEnded then return end
+  building:SetAttribute("RTS_UnderConstruction",false)
+  building:SetAttribute("RTS_ConstructionProgress",1)
+  building:SetAttribute("RTS_ConstructionWorkers",nil)
+  building:SetAttribute("RTS_ConstructionStatus",nil)
+  building:SetAttribute("RTS_ConstructionCancelIn",nil)
+  setConstructionVisual(building,false)
+  if label and label.Parent then label:Destroy()end
+  local kind=building:GetAttribute("RTS_BuildingType")
+  if kind=="Farm" then V9.FirstMatch149.mark(player,"FirstFarm") end
+  if kind=="Farm"and V9.Profiles then
+   V9.Profiles:challengeEvent(player,"FarmsBuilt",1,tostring(building:GetAttribute("RTS_FarmSpotName")or building:GetAttribute("RTS_FarmSpot")or building:GetPivot().Position))
+  end
+  if kind=="Gatehouse"then finishGateLinks(player,building)
+  elseif kind=="WallTower"and(player.UserId<0 or Constants.Walls.ManualPlayerLinks~=true)then connectWallTowerToNearby(player,building)end
+  sendInfo(player,(def.DisplayName or kind).." completed.")
+  sendAllStates()
+ end)
+end
+
+function V9.tryBuild(player,buildingType,target,builder,queueBuild)
+	if not V9.CanPlay(player) then return end
+	builder = V9.Stream:resolve(builder)
+	if not rateLimit(player, "Build", 0.08) then return end
+	if matchEnded then return end
+	if typeof(buildingType)~="string" or #buildingType>48 then return end
+	local def = Constants.Buildings[buildingType]
+	if not def or def.Hidden then return end
+ if V9.Development then local ok,msg=V9.Development:allowed(player,"Building",buildingType);if not ok then sendInfo(player,msg);return end end
+	local state = ensurePlayerState(player)
+	if state.PlayerSlot <= 0 then return end
+	if builder and not isOwnedBuilder(player, builder)then sendInfo(player,"Choose one of your Builders or place the site without selecting one.");return end
+ if buildingType=="House"and modeInfo.HousingLimit and housingCap(player)>=modeInfo.HousingLimit then
+  sendInfo(player,"Your 3v3 housing limit is reached; another House will not add capacity.");return
+ end
+	local cf,farmSpot,support,lavaBerth
+ if require(RTS.RTSPlacementGeometry130).isTower(buildingType)and not require(RTS.RTSPlacementGeometry130).spec(buildingType,state.TeamId)then sendInfo(player,"Preparing tower model. Try again shortly.");return end
+	if def.RequiresFarmSpot then
+		if typeof(target) ~= "Instance" or not target:IsA("BasePart") or not target:IsDescendantOf(farmSpots) then
+			sendInfo(player, "Farm must be placed on an empty farm plot."); return
+		end
+		if V9.FarmOccupancy[target] == true then sendInfo(player, "That farm plot is already occupied."); return end
+		local FarmSizes=require(RTS.RTSFarmPlots68)
+  if not FarmSizes.validPlot(target)then sendInfo(player,"This Farm plot needs a valid size set in the Map Workshop.");return end
+  def=table.clone(def);def.Size=FarmSizes.footprint(target,def.Size)
+  cf, farmSpot = target.CFrame, target
+	else
+		if typeof(target) ~= "CFrame" or not require(RTS.RTSBuildSurface).inside(map,target.Position) then return end
+		cf = target
+		for _,component in ipairs({cf:GetComponents()}) do if component~=component or math.abs(component)>100000 then return end end
+		if buildingType=="Gatehouse" then
+			local snapped,found=GateLayout.snap(cf,buildingsFolder,player.UserId,def.Size.X)
+			if not found then sendInfo(player,"Place a Gatehouse over the middle of a straight allied wall.");return end
+			cf=snapped
+  elseif require(RTS.RTSPlacementGeometry130).isTower(buildingType)then
+   cf=require(RTS.RTSFortificationPlacement).snapTower(map,cf,def.Size,buildingType,state.TeamId,{buildingsFolder,V9.CastleSpace},player.UserId)
+		end
+		if cf.UpVector.Y<.999 then return end
+  local supported,supportReason
+  if def.WaterTrap107 then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
+  else supported,supportReason=require(RTS.RTSPlacementGeometry130).resolve(map,buildingType,state.TeamId,cf,def.Size)end
+  if not supported then sendInfo(player,supportReason);return end
+  cf=supported
+  if not def.WaterTrap107 then support=supportReason end
+  -- Shared support validation already checks the real tower footprint at map edges.
+  if not require(RTS.RTSPlacementGeometry130).isTower(buildingType)then
+		for _,x in ipairs({-def.Size.X/2,def.Size.X/2}) do for _,z in ipairs({-def.Size.Z/2,def.Size.Z/2}) do if not require(RTS.RTSBuildSurface).inside(map,(cf*CFrame.new(x,0,z)).Position) then return end end end
+  end
+		-- Placement.resolve already checks actual liquid height across the footprint.
+	end
+
+	if V9.Expansion then
+  local ok,why,needsLavaResearch=V9.Expansion:canBuild(buildingType,cf)
+  if not ok then sendInfo(player,why);return end
+  lavaBerth=needsLavaResearch
+ end
+ local permitted,placementMessage=V9.Army:canBuild(player,cf,def.Size,buildingType)
+ if not permitted then sendInfo(player,placementMessage);return end
+ if require(RTS.RTSPlacementGeometry130).noBuild(map,buildingType,state.TeamId,cf,def.Size)then sendInfo(player,"Keep caves and natural ridge routes clear. Build on open ground.");return end
+ if not require(RTS.RTSPlacementGeometry130).nearbyFriendlyUnit(unitsFolder,state.TeamId,player.UserId,cf.Position,Constants.Building.BuildRange)then
+  V9.FirstMatch149.mark(player,"Blocked","Construction")
+  sendInfo(player,"Place the site near a friendly unit.");return
+ end
+ -- A distant selected worker is only a hint, never a reason to pull it away.
+ if builder and not builderCloseEnough(builder,cf.Position)then builder=nil end
+ if builder and queueBuild==true and V9.Construction:queueCount(builder)>=8 then
+  sendInfo(player,"This Builder already has eight queued sites. Finish or cancel some first.");return
+ end
+
+	if def.RequiresBuilding and countCompletedBuilding(player, def.RequiresBuilding) < 1 then
+		sendInfo(player, (def.DisplayName or buildingType) .. " requires a completed " .. tostring(def.RequiresBuilding) .. ".")
+		return
+	end
+
+	if currentBuildWeight(player) + (def.BuildWeight or 0) > buildCapacityCap(player) + 0.001 then sendInfo(player, "Build Capacity is full. Build a Building Hut."); return end
+	if state.Gold < (def.GoldCost or 0) then sendInfo(player, "Not enough Gold."); return end
+ local clear, overlappingTrees = areaIsClear(cf, def.Size, builder, buildingType, player, support)
+	if not clear then
+  V9.FirstMatch149.mark(player,"Blocked","Construction")
+  sendInfo(player, "That building area is blocked.")
+  return
+ end
+
+	local factory = FACTORIES[buildingType]
+	if not factory then return end
+	state.Gold -= def.GoldCost or 0
+	if farmSpot then
+		V9.FarmOccupancy[farmSpot] = true
+		-- Farm ownership stays in server state.
+		setFarmSpotVisual(farmSpot, true)
+	end
+
+	local building = factory(player, def.RequiresFarmSpot and farmSpot or cf)
+	if not building then
+		state.Gold += def.GoldCost or 0
+		if farmSpot then V9.FarmOccupancy[farmSpot] = nil; setFarmSpotVisual(farmSpot, false) end
+		return
+	end
+	building:SetAttribute("RTS_BuildSurfaceY",cf.Position.Y)
+ if lavaBerth then building:SetAttribute("RTS_DockLavaBerth",true) end
+ building:SetAttribute("RTS_PurchaseGold",def.GoldCost or 0)
+ building.Parent = buildingsFolder
+ V9.clearSiteTrees(building,buildingType,state.TeamId,cf,def.Size,overlappingTrees)
+	ensureBuildingClickTarget(building, Vector3.new(1, 1, 1))
+	building.Destroying:Connect(function()
+		if buildingType == "Farm" then releaseFarmSpot(building) end
+		if buildingType == "WallTower" or buildingType == "Gatehouse" then removeWallLinksForTower(building) end
+		if V9.releaseGarrisonFromBuilding then V9.releaseGarrisonFromBuilding(building,true) end
+		task.defer(sendAllStates)
+	end)
+ constructBuilding(player,building,def,builder,queueBuild==true)
+ sendAllStates()
+ return building.Parent==buildingsFolder
+end
+BuildRequested.OnServerEvent:Connect(function(player,kind,target,builder,queued,requestId)
+ local accepted=V9.tryBuild(player,kind,target,builder,queued)
+ if typeof(requestId)=="number" and requestId>=1 and requestId<=2147483647 and requestId%1==0 and player.Parent==Players then
+  BuildRequested:FireClient(player,requestId,accepted==true)
+ end
+end)
+
+-- =========================================================
+-- UNIT CREATION / PLACEHOLDER GEAR
+-- =========================================================
+
+local function createFallbackHumanoid()
+	local model = Instance.new("Model")
+	local root = Instance.new("Part"); root.Name = "HumanoidRootPart"; root.Size = Vector3.new(2,2,1); root.Transparency = 1; root.Anchored = false; root.CanCollide = false; root.Parent = model
+	local torso = Instance.new("Part"); torso.Name = "Torso"; torso.Size = Vector3.new(2,2.5,1); torso.Anchored = false; torso.CanCollide = true; torso.CFrame = root.CFrame; torso.Parent = model
+	local weld = Instance.new("WeldConstraint"); weld.Part0 = root; weld.Part1 = torso; weld.Parent = torso
+	local head = Instance.new("Part"); head.Name = "Head"; head.Shape = Enum.PartType.Ball; head.Size = Vector3.new(1.5,1.5,1.5); head.Anchored = false; head.CanCollide = false; head.CFrame = root.CFrame * CFrame.new(0,2,0); head.Parent = model
+	local hw = Instance.new("WeldConstraint"); hw.Part0 = root; hw.Part1 = head; hw.Parent = head
+	local humanoid = Instance.new("Humanoid"); humanoid.Parent = model
+	model.PrimaryPart = root
+	return model
+end
+
+local function createHumanoidUnitBase()
+	if V9.UnitRigTemplate then return V9.UnitRigTemplate:Clone() end
+	local ok, model = pcall(function()
+		local description = Instance.new("HumanoidDescription")
+		return Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R6)
+	end)
+	if ok and model then V9.UnitRigTemplate = model:Clone(); return model end
+	return createFallbackHumanoid()
+end
+
+local function applyUnitLook(model, unitType, teamId)
+	local torso = model:FindFirstChild("Torso") or model:FindFirstChild("UpperTorso") or model.PrimaryPart
+	local head = model:FindFirstChild("Head")
+	if not torso or not torso:IsA("BasePart") then return end
+	local tc = teamColor(teamId)
+	local skin = Color3.fromRGB(207, 178, 146)
+	local leather = Color3.fromRGB(82, 57, 39)
+	local clothDark = Color3.fromRGB(64, 58, 53)
+	local metal = Color3.fromRGB(145, 150, 157)
+	local metalDark = Color3.fromRGB(86, 91, 99)
+	local wood = Color3.fromRGB(102, 68, 38)
+
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+			p.Material = Enum.Material.SmoothPlastic
+			if p.Name == "Head" then
+				p.Color = skin
+			elseif p.Name == "Torso" or p.Name == "UpperTorso" or p.Name == "LowerTorso" then
+				p.Color = tc
+			elseif p.Name:find("Leg") then
+				p.Color = clothDark
+			else
+				p.Color = skin
+			end
+		end
+	end
+
+ -- Keep Roblox BodyColors consistent with the authored miniature palette.
+ -- Otherwise default HumanoidDescription colors can overwrite the limb colors after cloning.
+ local bodyColors=model:FindFirstChildOfClass("BodyColors")
+ if bodyColors then
+  bodyColors.HeadColor3=skin;bodyColors.LeftArmColor3=skin;bodyColors.RightArmColor3=skin
+  bodyColors.TorsoColor3=tc;bodyColors.LeftLegColor3=clothDark;bodyColors.RightLegColor3=clothDark
+ end
+
+	-- Shared medieval silhouette: belt + team tabard panel.
+	weldDecoration(model, torso, "Belt", Vector3.new(2.15, 0.28, 1.08), CFrame.new(0,-0.72,0), leather, Enum.Material.Fabric)
+	local tabard = weldDecoration(model, torso, "Tabard", Vector3.new(1.45, 1.9, 0.16), CFrame.new(0,0,-0.58), tc, Enum.Material.Fabric)
+	tabard.CanQuery=false
+
+	if unitType == "King" then
+		-- Distinct royal silhouette: gold crown, royal cape, plate chest and sword.
+		weldDecoration(model, torso, "RoyalChest", Vector3.new(2.22,2.38,1.18), CFrame.new(0,0,0), metalDark, Enum.Material.Metal)
+		weldDecoration(model, torso, "RoyalCape", Vector3.new(1.85,2.55,0.18), CFrame.new(0,-0.05,0.66), Color3.fromRGB(126,28,36), Enum.Material.Fabric)
+		weldDecoration(model, torso, "KingSword", Vector3.new(0.3,3.8,0.46), CFrame.new(1.48,0.12,0)*CFrame.Angles(0,0,math.rad(16)), metal, Enum.Material.Metal)
+		weldDecoration(model, torso, "KingSwordGuard", Vector3.new(1.05,0.22,0.28), CFrame.new(1.02,-1.18,0)*CFrame.Angles(0,0,math.rad(16)), Color3.fromRGB(220,177,55), Enum.Material.Metal)
+		if head then
+			local crownBase=weldDecoration(model, head, "CrownBase", Vector3.new(1.7,0.35,1.7), CFrame.new(0,0.72,0), Color3.fromRGB(222,178,48), Enum.Material.Metal)
+			crownBase.CanQuery=false
+			for _,x in ipairs({-0.55,0,0.55}) do
+				weldDecoration(model, head, "CrownPoint", Vector3.new(0.28,0.75,0.28), CFrame.new(x,1.15,-0.35), Color3.fromRGB(238,194,58), Enum.Material.Metal)
+			end
+		end
+	elseif unitType == "Builder" then
+		-- Leather apron, hammer and small tool pouch.
+		weldDecoration(model, torso, "Apron", Vector3.new(1.55,2.0,0.18), CFrame.new(0,-0.2,-0.62), Color3.fromRGB(111,78,50), Enum.Material.Fabric)
+		weldDecoration(model, torso, "HammerHandle", Vector3.new(0.25,2.8,0.25), CFrame.new(1.45,-0.05,0)*CFrame.Angles(0,0,math.rad(25)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "HammerHead", Vector3.new(1.1,0.45,0.45), CFrame.new(1.95,1.1,0)*CFrame.Angles(0,0,math.rad(25)), metalDark, Enum.Material.Metal)
+		weldDecoration(model, torso, "ToolPouch", Vector3.new(0.65,0.85,0.45), CFrame.new(-1.05,-0.65,0.45), leather, Enum.Material.Fabric)
+		if head then weldDecoration(model, head, "BuilderCap", Vector3.new(1.7,0.45,1.7), CFrame.new(0,0.72,0), Color3.fromRGB(93,69,45), Enum.Material.Fabric) end
+	elseif unitType == "Repairman" then
+		weldDecoration(model, torso, "LeatherVest", Vector3.new(2.05,2.15,1.15), CFrame.new(0,0,0.02), Color3.fromRGB(101,76,55), Enum.Material.Fabric)
+		weldDecoration(model, torso, "RepairHandle", Vector3.new(0.28,2.9,0.28), CFrame.new(1.45,0,0)*CFrame.Angles(0,0,math.rad(-28)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "RepairHead", Vector3.new(1.25,0.5,0.5), CFrame.new(0.78,1.17,0)*CFrame.Angles(0,0,math.rad(-28)), metal, Enum.Material.Metal)
+		if head then weldDecoration(model, head, "Coif", Vector3.new(1.65,1.0,1.65), CFrame.new(0,0.45,0), Color3.fromRGB(110,111,113), Enum.Material.Metal) end
+	elseif unitType == "Surgeon" then
+		weldDecoration(model, torso, "SurgeonApron", Vector3.new(2.05,2.35,1.1), CFrame.new(0,0,0.02), Color3.fromRGB(218,210,184), Enum.Material.Fabric)
+		weldDecoration(model, torso, "MedicineBag", Vector3.new(0.8,1.0,0.5), CFrame.new(-1.05,-0.55,0.45), Color3.fromRGB(94,58,38), Enum.Material.Fabric)
+		weldDecoration(model, torso, "MedicMarkV", Vector3.new(0.18,0.85,0.18), CFrame.new(0,0,-0.62), Color3.fromRGB(170,40,40), Enum.Material.Neon)
+		weldDecoration(model, torso, "MedicMarkH", Vector3.new(0.75,0.18,0.18), CFrame.new(0,0,-0.63), Color3.fromRGB(170,40,40), Enum.Material.Neon)
+		if head then weldDecoration(model, head, "SurgeonCap", Vector3.new(1.65,0.45,1.65), CFrame.new(0,0.72,0), Color3.fromRGB(226,220,199), Enum.Material.Fabric) end
+	elseif unitType == "Scout" then
+		weldDecoration(model, torso, "ScoutJerkin", Vector3.new(2.0,2.2,1.05), CFrame.new(0,0,0), Color3.fromRGB(95,105,66), Enum.Material.Fabric)
+		weldDecoration(model, torso, "ScoutSpear", Vector3.new(0.2,4.7,0.2), CFrame.new(1.3,0.2,0)*CFrame.Angles(0,0,math.rad(12)), wood, Enum.Material.Wood)
+		if head then weldDecoration(model, head, "ScoutHood", Vector3.new(1.75,1.3,1.75), CFrame.new(0,0.25,0), Color3.fromRGB(76,87,54), Enum.Material.Fabric) end
+	elseif unitType == "Swordsman" then
+		weldDecoration(model, torso, "MailShirt", Vector3.new(2.15,2.35,1.15), CFrame.new(0,0,0.03), metalDark, Enum.Material.Metal)
+		weldDecoration(model, torso, "SwordBlade", Vector3.new(0.28,3.5,0.42), CFrame.new(1.45,0.15,0)*CFrame.Angles(0,0,math.rad(18)), metal, Enum.Material.Metal)
+		weldDecoration(model, torso, "SwordGuard", Vector3.new(1.0,0.22,0.28), CFrame.new(1.0,-1.15,0)*CFrame.Angles(0,0,math.rad(18)), Color3.fromRGB(174,140,62), Enum.Material.Metal)
+		local shield=weldDecoration(model, torso, "KiteShield", Vector3.new(0.35,3.0,2.25), CFrame.new(-1.35,0.05,0), tc, Enum.Material.Metal); shield.CanQuery=false
+		if head then weldBall(model, head, "Helmet", Vector3.new(1.72,1.42,1.72), CFrame.new(0,0.35,0), metalDark, Enum.Material.Metal) end
+	elseif unitType == "Shieldman" then
+		weldDecoration(model, torso, "HeavyMail", Vector3.new(2.25,2.45,1.2), CFrame.new(0,0,0), metalDark, Enum.Material.Metal)
+		weldDecoration(model, torso, "ShortSword", Vector3.new(0.3,3.0,0.4), CFrame.new(1.35,0.1,0)*CFrame.Angles(0,0,math.rad(18)), metal, Enum.Material.Metal)
+		weldDecoration(model, torso, "TowerShield", Vector3.new(0.42,3.8,2.7), CFrame.new(-1.45,0.05,0), tc, Enum.Material.Metal)
+		if head then weldBall(model, head, "HeavyHelm", Vector3.new(1.82,1.55,1.82), CFrame.new(0,0.28,0), metalDark, Enum.Material.Metal) end
+	elseif unitType == "Spearman" then
+		weldDecoration(model, torso, "LeatherArmor", Vector3.new(2.1,2.3,1.1), CFrame.new(0,0,0), Color3.fromRGB(104,79,58), Enum.Material.Fabric)
+		weldDecoration(model, torso, "SpearShaft", Vector3.new(0.24,6.5,0.24), CFrame.new(1.35,0.3,0)*CFrame.Angles(0,0,math.rad(8)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "SpearTip", Vector3.new(0.42,1.05,0.42), CFrame.new(0.9,3.25,0)*CFrame.Angles(0,0,math.rad(8)), metal, Enum.Material.Metal)
+		local shield=weldDecoration(model, torso, "RoundShield", Vector3.new(0.35,2.5,2.5), CFrame.new(-1.35,0,0)*CFrame.Angles(0,math.rad(90),0), tc, Enum.Material.Wood); shield.Shape=Enum.PartType.Cylinder
+		if head then weldBall(model, head, "NasalHelmet", Vector3.new(1.7,1.35,1.7), CFrame.new(0,0.35,0), metalDark, Enum.Material.Metal) end
+	elseif unitType == "Halberdier" then
+		weldDecoration(model, torso, "HalberdMail", Vector3.new(2.2,2.4,1.15), CFrame.new(0,0,0), metalDark, Enum.Material.Metal)
+		weldDecoration(model, torso, "HalberdShaft", Vector3.new(0.26,7.2,0.26), CFrame.new(1.25,0.4,0)*CFrame.Angles(0,0,math.rad(7)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "HalberdBlade", Vector3.new(1.4,1.3,0.3), CFrame.new(0.75,3.7,0)*CFrame.Angles(0,0,math.rad(7)), metal, Enum.Material.Metal)
+		if head then weldBall(model, head, "HalberdHelm", Vector3.new(1.75,1.4,1.75), CFrame.new(0,0.35,0), metalDark, Enum.Material.Metal) end
+	elseif unitType == "Bowman" then
+		if head then weldBall(model, head, "Hood", Vector3.new(1.8,1.7,1.8), CFrame.new(0,0.15,0.08), tc, Enum.Material.Fabric) end
+		weldDecoration(model, torso, "BowUpper", Vector3.new(0.22,2.7,0.28), CFrame.new(1.25,0.95,-0.1)*CFrame.Angles(0,0,math.rad(-18)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "BowLower", Vector3.new(0.22,2.7,0.28), CFrame.new(1.25,-0.95,-0.1)*CFrame.Angles(0,0,math.rad(18)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "BowString", Vector3.new(0.06,4.8,0.06), CFrame.new(1.5,0,-0.1), Color3.fromRGB(220,214,190), Enum.Material.Fabric)
+		weldDecoration(model, torso, "Quiver", Vector3.new(0.72,2.7,0.72), CFrame.new(-0.65,0.25,0.8)*CFrame.Angles(0,0,math.rad(18)), leather, Enum.Material.Fabric)
+	elseif unitType == "Longbowman" then
+		if head then weldBall(model, head, "LongbowHood", Vector3.new(1.8,1.7,1.8), CFrame.new(0,0.15,0.08), Color3.fromRGB(70,84,54), Enum.Material.Fabric) end
+		weldDecoration(model, torso, "LongbowUpper", Vector3.new(0.2,3.6,0.24), CFrame.new(1.25,1.2,-0.1)*CFrame.Angles(0,0,math.rad(-14)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "LongbowLower", Vector3.new(0.2,3.6,0.24), CFrame.new(1.25,-1.2,-0.1)*CFrame.Angles(0,0,math.rad(14)), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "LongbowString", Vector3.new(0.05,6.5,0.05), CFrame.new(1.55,0,-0.1), Color3.fromRGB(220,214,190), Enum.Material.Fabric)
+		weldDecoration(model, torso, "LongQuiver", Vector3.new(0.72,3.1,0.72), CFrame.new(-0.7,0.3,0.8), leather, Enum.Material.Fabric)
+	elseif unitType == "Crossbowman" then
+		weldDecoration(model, torso, "Brigandine", Vector3.new(2.15,2.35,1.15), CFrame.new(0,0,0), Color3.fromRGB(104,86,68), Enum.Material.Fabric)
+		weldDecoration(model, torso, "CrossbowStock", Vector3.new(0.4,0.45,3.4), CFrame.new(0,-0.1,-1.15), wood, Enum.Material.Wood)
+		weldDecoration(model, torso, "CrossbowArms", Vector3.new(3.6,0.28,0.28), CFrame.new(0,-0.1,-2.2), metalDark, Enum.Material.Metal)
+		if head then weldBall(model, head, "KettleHat", Vector3.new(1.85,0.85,1.85), CFrame.new(0,0.62,0), metalDark, Enum.Material.Metal) end
+	elseif unitType == "LightCavalry" or unitType == "MountedArcher" then
+		local horseColor = unitType == "MountedArcher" and Color3.fromRGB(91,68,51) or Color3.fromRGB(122,86,55)
+		weldDecoration(model, torso, "HorseBody", Vector3.new(2.7,1.8,4.5), CFrame.new(0,-2.2,0.45), horseColor, Enum.Material.SmoothPlastic)
+		weldDecoration(model, torso, "HorseNeck", Vector3.new(1.2,2.4,1.4), CFrame.new(0,-1.2,-1.95)*CFrame.Angles(math.rad(-22),0,0), horseColor, Enum.Material.SmoothPlastic)
+		weldDecoration(model, torso, "HorseHead", Vector3.new(1.3,1.2,1.9), CFrame.new(0,-0.35,-2.7), horseColor, Enum.Material.SmoothPlastic)
+		for _,x in ipairs({-0.85,0.85}) do
+			for _,z in ipairs({-1.2,1.55}) do
+				weldDecoration(model,torso,"HorseLeg",Vector3.new(0.5,2.4,0.5),CFrame.new(x,-3.55,z),horseColor,Enum.Material.SmoothPlastic)
+			end
+		end
+		if unitType == "MountedArcher" then
+			weldDecoration(model, torso, "MountedBow", Vector3.new(0.22,4.0,0.25), CFrame.new(1.35,0.1,-0.2)*CFrame.Angles(0,0,math.rad(10)), wood, Enum.Material.Wood)
+			weldDecoration(model, torso, "MountedQuiver", Vector3.new(0.7,2.6,0.7), CFrame.new(-0.8,0.2,0.7), leather, Enum.Material.Fabric)
+		else
+			weldDecoration(model, torso, "RaiderSpear", Vector3.new(0.24,5.2,0.24), CFrame.new(1.35,0.25,0)*CFrame.Angles(0,0,math.rad(12)), wood, Enum.Material.Wood)
+		end
+	elseif unitType == "Knight" then
+		for _, p in ipairs(model:GetDescendants()) do if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Name ~= "Head" then p.Material=Enum.Material.Metal end end
+		weldDecoration(model, torso, "PlateChest", Vector3.new(2.3,2.45,1.25), CFrame.new(0,0,0), metalDark, Enum.Material.Metal)
+		weldDecoration(model, torso, "KnightSword", Vector3.new(0.32,4.0,0.5), CFrame.new(1.55,0.15,0)*CFrame.Angles(0,0,math.rad(15)), metal, Enum.Material.Metal)
+		weldDecoration(model, torso, "KnightShield", Vector3.new(0.35,3.1,2.35), CFrame.new(-1.4,0.1,0), tc, Enum.Material.Metal)
+		if head then weldBall(model, head, "GreatHelm", Vector3.new(1.8,1.75,1.8), CFrame.new(0,0.1,0), metalDark, Enum.Material.Metal) end
+		-- Stylised horse that moves as one readable cavalry silhouette.
+		weldDecoration(model, torso, "HorseBody", Vector3.new(2.8,1.9,4.6), CFrame.new(0,-2.25,0.45), Color3.fromRGB(105,73,49), Enum.Material.SmoothPlastic)
+		weldDecoration(model, torso, "HorseNeck", Vector3.new(1.3,2.5,1.5), CFrame.new(0,-1.25,-2.0)*CFrame.Angles(math.rad(-22),0,0), Color3.fromRGB(105,73,49), Enum.Material.SmoothPlastic)
+		weldDecoration(model, torso, "HorseHead", Vector3.new(1.35,1.25,2.0), CFrame.new(0,-0.35,-2.8), Color3.fromRGB(105,73,49), Enum.Material.SmoothPlastic)
+		for _,x in ipairs({-0.9,0.9}) do for _,z in ipairs({-1.2,1.6}) do weldDecoration(model,torso,"HorseLeg",Vector3.new(0.55,2.5,0.55),CFrame.new(x,-3.7,z),Color3.fromRGB(85,59,41),Enum.Material.SmoothPlastic) end end
+	end
+end
+
+function V9.createVehicleRig()
+	local model = createHumanoidUnitBase()
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	assert(root and humanoid, "Vehicle locomotion rig is missing.")
+	for _, part in ipairs(model:GetDescendants()) do
+		if part:IsA("BasePart") then part.Transparency = 1; part.CanCollide = false; part.Massless = true end
+	end
+	root.Massless, root.CanCollide = false, true
+	humanoid.HipHeight = 0.2
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	model.PrimaryPart = root
+	return model, root, humanoid
+end
+
+local function createRamModel()
+	local model, root, humanoid = V9.createVehicleRig()
+	root.Size = Vector3.new(3,2,5)
+	local chassis = weldDecoration(model, root, "Chassis", Vector3.new(6.2,1.2,9.5), CFrame.new(0,0,0), Color3.fromRGB(91,65,40), Enum.Material.WoodPlanks); chassis.CanCollide=false
+	for x = -2.6, 2.6, 5.2 do
+		for z = -3.3, 3.3, 6.6 do
+			local wheel = weldDecoration(model, root, "Wheel", Vector3.new(1.4,3.1,3.1), CFrame.new(x,-1.3,z)*CFrame.Angles(0,0,math.rad(90)), Color3.fromRGB(56,43,32), Enum.Material.Wood)			wheel.Shape = Enum.PartType.Cylinder
+		end
+	end
+	for _,x in ipairs({-2.4,2.4}) do weldDecoration(model,root,"RoofPost",Vector3.new(0.45,4.3,0.45),CFrame.new(x,2.0,0),TIMBER,Enum.Material.Wood) end
+	weldDecoration(model,root,"Roof",Vector3.new(6.8,0.7,10.2),CFrame.new(0,4.0,0),Color3.fromRGB(92,55,42),Enum.Material.WoodPlanks)
+	weldDecoration(model,root,"RamLog",Vector3.new(1.35,1.35,12),CFrame.new(0,1.4,-1.2),Color3.fromRGB(126,84,43),Enum.Material.Wood)
+	local head=weldDecoration(model,root,"IronRamHead",Vector3.new(2.0,2.0,1.7),CFrame.new(0,1.4,-7.0),Color3.fromRGB(94,99,105),Enum.Material.Metal); head.Shape=Enum.PartType.Ball
+	model.PrimaryPart = root
+	return model
+end
+
+function V9.effect(player,key,default,minimum)
+ return require(RTS.RTSGameplayRules).effect(Constants,function(id)return V9.hasUpgrade(player,id)end,key,default,minimum)
+end
+function V9.hasUpgrade(player, upgradeId)
+	return player ~= nil and V9.getSecret(player, "RTS_Upgrade_" .. tostring(upgradeId)) == true
+end
+
+function V9.unitIsInfantry(def)
+	local class = def and def.CombatClass
+	return class == "HeavyInfantry"
+		or class == "ShieldInfantry"
+		or class == "Spearman"
+		or class == "HeavyPolearm"
+		or class == "Ranged"
+end
+
+function V9.unitIsCavalry(def)
+	local class = def and def.CombatClass
+	return class == "Cavalry" or class == "RangedCavalry"
+end
+
+function V9.unitMaxHealth(player, def,guard)
+	local hp = def.MaxHealth or 100
+ if player and not guard then
+  for kind,catalog in Constants.Units do if catalog==def then hp=V9.unitQuote(player,kind).MaxHealth;break end end
+ end
+	if def == Constants.Units.King then
+		local path = Constants.King.Paths[V9.getSecret(player, "RTS_KingPath")]
+		hp += path and path.KingHealthBonus or 0
+	end
+
+	if player then
+		if V9.unitIsInfantry(def) and V9.hasUpgrade(player, "InfantryArmor1") then
+			hp *= V9.effect(player,"InfantryHealthMultiplier",1)
+		end
+
+		if V9.unitIsCavalry(def) and V9.hasUpgrade(player, "HorseArmor") then
+			hp *= V9.effect(player,"CavalryHealthMultiplier",1)
+		end
+	end
+
+	if player and def.MovementLayer=="Sea"then hp*=V9.effect(player,"NavalHealthMultiplier",1)end
+ if player and not guard then hp*=V9.researchModifier78(player,def,"MaxHealth")end
+ return math.floor(hp + 0.5)
+end
+
+function V9.applyVeterancy(unit)
+	if not unit or not unit.Parent then return end
+
+	local levels = Constants.Veterancy and Constants.Veterancy.Levels
+	if not levels then return end
+
+	local kills = tonumber(unit:GetAttribute("RTS_Kills")) or 0
+	local selected = levels[1]
+
+	for _, level in ipairs(levels) do
+		if kills >= (level.RequiredKills or 0) then
+			selected = level
+		end
+	end
+
+	if not selected then return end
+
+	unit:SetAttribute("RTS_Veterancy", selected.Name or "Recruit")
+	unit:SetAttribute("RTS_VeterancyStars", selected.Stars or 0)
+	unit:SetAttribute("RTS_VeterancyDamageMultiplier", selected.DamageMultiplier or 1)
+	unit:SetAttribute("RTS_VeterancyMoveMultiplier", selected.MoveSpeedMultiplier or 1)
+
+	local baseMax = tonumber(unit:GetAttribute("RTS_BaseMaxHealth"))
+		or tonumber(unit:GetAttribute("RTS_MaxHealth"))
+		or 1
+
+	local oldMax = tonumber(unit:GetAttribute("RTS_MaxHealth")) or baseMax
+	local oldHP = tonumber(unit:GetAttribute("RTS_Health")) or oldMax
+	local fraction = oldMax > 0 and oldHP / oldMax or 1
+	local newMax = math.floor(baseMax * (selected.HealthMultiplier or 1) + 0.5)
+	local newHP = math.clamp(newMax * fraction, 1, newMax)
+
+	unit:SetAttribute("RTS_MaxHealth", newMax)
+	unit:SetAttribute("RTS_Health", newHP)
+
+	local humanoid = unit:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.MaxHealth = newMax
+		humanoid.Health = newHP
+	end
+
+	local labelGui = unit:FindFirstChild("RTS_UnitLabel", true)
+	local label = labelGui and labelGui:FindFirstChild("Text")
+	if label and label:IsA("TextLabel") then
+		local unitType = unit:GetAttribute("RTS_UnitType")
+		local def = unitType and Constants.Units[unitType]
+		local stars = string.rep("★", selected.Stars or 0)
+		label.Text = (stars ~= "" and (stars .. " ") or "") .. ((def and def.DisplayName) or unitType or "Unit")
+	end
+end
+
+function V9.recordKill(attacker)
+	if not attacker
+		or not attacker.Parent
+		or attacker:GetAttribute("RTS_OutpostGuard")==true
+  or attacker:GetAttribute("RTS_ObjectType") ~= "Unit" then
+		return
+	end
+
+	attacker:SetAttribute("RTS_Kills", (tonumber(attacker:GetAttribute("RTS_Kills")) or 0) + 1)
+	V9.applyVeterancy(attacker)
+end
+
+function V9.createSiegeModel(unitType)
+	local model, root, humanoid = V9.createVehicleRig()
+	root.Size = Vector3.new(3, 2, 4)
+
+	local chassis = weldDecoration(model, root, "Chassis", Vector3.new(6,1.1,7.5), CFrame.new(), Color3.fromRGB(95,68,43), Enum.Material.WoodPlanks)
+	chassis.CanCollide = false
+
+	for x = -2.5, 2.5, 5 do
+		for z = -2.6, 2.6, 5.2 do
+			local wheel = weldDecoration(model, root, "Wheel", Vector3.new(1.3,2.7,2.7), CFrame.new(x,-1.2,z)*CFrame.Angles(0,0,math.rad(90)), Color3.fromRGB(58,43,32), Enum.Material.Wood)
+			wheel.Shape = Enum.PartType.Cylinder
+		end
+	end
+
+	if unitType == "Catapult" then
+		weldDecoration(model, root, "ThrowArm", Vector3.new(0.55,0.55,8), CFrame.new(0,2.6,0.7)*CFrame.Angles(math.rad(-38),0,0), TIMBER, Enum.Material.Wood)
+		weldDecoration(model, root, "Bucket", Vector3.new(2,1.1,1.8), CFrame.new(0,5.2,3.0), TIMBER_LIGHT, Enum.Material.WoodPlanks)
+	else
+		weldDecoration(model, root, "TrebuchetFrameL", Vector3.new(0.6,7,0.6), CFrame.new(-2,3.3,0), TIMBER, Enum.Material.Wood)
+		weldDecoration(model, root, "TrebuchetFrameR", Vector3.new(0.6,7,0.6), CFrame.new(2,3.3,0), TIMBER, Enum.Material.Wood)
+		weldDecoration(model, root, "LongArm", Vector3.new(0.65,0.65,12), CFrame.new(0,5.5,0.8)*CFrame.Angles(math.rad(-22),0,0), TIMBER_LIGHT, Enum.Material.Wood)
+		weldDecoration(model, root, "Counterweight", Vector3.new(3,3,3), CFrame.new(0,2.4,-4.8), STONE_DARK, Enum.Material.Cobblestone)
+	end
+
+	model.PrimaryPart = root
+	return model
+end
+
+local function createUnit(player, unitType, spawnCF, guardPost, producer)
+	local def = Constants.Units[unitType]
+	if not def then return nil end
+ if unitType=="AdmiralShip"then
+  for _,u in unitsFolder:GetChildren()do if u:GetAttribute("RTS_UnitType")==unitType and u:GetAttribute("RTS_OwnerUserId")==player.UserId and(u:GetAttribute("RTS_Health")or 0)>0 then return nil end end
+ end
+
+	local model
+	if def.MovementLayer then
+  model=require(RTS.RTSExpansionArt).unit(unitType,ensurePlayerState(player).TeamId)
+ elseif unitType == "BatteringRam" then
+		model = createRamModel()
+	elseif unitType == "Catapult" or unitType == "Trebuchet"or unitType=="Ballista"then
+		model = V9.createSiegeModel(unitType=="Ballista"and"Catapult"or unitType)
+	else
+		model = createHumanoidUnitBase()
+	end
+ -- R6 models default to Head as PrimaryPart. Public art is authored at the root;
+ -- a head pivot raises every visual by 1.5 studs and misaligns projectile releases.
+ local simulationRoot=model:FindFirstChild("HumanoidRootPart")
+ if simulationRoot and simulationRoot:IsA("BasePart")then model.PrimaryPart=simulationRoot;simulationRoot.PivotOffset=CFrame.identity end
+ model:SetAttribute("RTS_NetworkId",game:GetService("HttpService"):GenerateGUID(false))
+ model.Name = unitType
+ require(RTS.RTSModelFit99).unit(model,unitType,true)
+ if guardPost then model:SetAttribute("RTS_OutpostGuard",true);model:SetAttribute("RTS_OutpostId",guardPost:GetAttribute("RTS_NetworkId"));model:SetAttribute("RTS_NoOrders",true)end
+ model.Parent = unitsFolder
+	local state = ensurePlayerState(player)
+	model:SetAttribute("RTS_ObjectType", "Unit")
+	model:SetAttribute("RTS_UnitType", unitType)
+	model:SetAttribute("RTS_OwnerUserId", player.UserId)
+ model:SetAttribute("RTS_PurchaseGold",guardPost and 0 or V9.unitQuote(player,unitType).GoldCost)
+	model:SetAttribute("RTS_PlayerSlot", state.PlayerSlot)
+	model:SetAttribute("RTS_TeamId", state.TeamId)
+	model:SetAttribute("RTS_Team", "Team" .. state.TeamId)
+	model:SetAttribute("RTS_CombatClass", def.CombatClass or "Unit")
+
+	local maxHealth = V9.unitMaxHealth(player, def,guardPost~=nil)
+	model:SetAttribute("RTS_BaseMaxHealth", maxHealth)
+	model:SetAttribute("RTS_Health", maxHealth)
+	model:SetAttribute("RTS_MaxHealth", maxHealth)
+
+	model:SetAttribute("RTS_CanCrossWater", def.CanCrossWater == true)
+ model:SetAttribute("RTS_TargetLayer",def.TargetLayer or "Ground")
+	model:SetAttribute("RTS_CommandToken", 0)
+	model:SetAttribute("RTS_Busy", false)
+	model:SetAttribute("RTS_Garrisoned", false)
+	model:SetAttribute("RTS_Stance", (Constants.Stances and Constants.Stances.Default) or "Defensive")
+	model:SetAttribute("RTS_Kills", 0)
+	model:SetAttribute("RTS_Veterancy", "Recruit")
+	model:SetAttribute("RTS_VeterancyStars", 0)
+	model:SetAttribute("RTS_VeterancyDamageMultiplier", 1)
+	model:SetAttribute("RTS_VeterancyMoveMultiplier", 1)
+	model:SetAttribute("RTS_Wounded", false)
+	model:SetAttribute("RTS_LastDamagedAt", 0)
+	model:SetAttribute("RTS_VisionRadius", def.VisionRadius or (Constants.FogOfWar and Constants.FogOfWar.DefaultUnitVision) or 34)
+
+	if unitType == "Trebuchet" then
+		model:SetAttribute("RTS_Deployed", false)
+	end
+
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.MaxHealth = maxHealth
+		humanoid.Health = maxHealth
+		humanoid.WalkSpeed = def.WalkSpeed
+		humanoid.AutoRotate = true
+
+		humanoid.HealthChanged:Connect(function(h)
+			if model.Parent then
+				local hp = math.max(0, h)
+				model:SetAttribute("RTS_Health", hp)
+
+				local currentMax = tonumber(model:GetAttribute("RTS_MaxHealth")) or humanoid.MaxHealth
+				if Constants.Wounded and Constants.Wounded.Enabled and currentMax > 0 then
+					local fraction = hp / currentMax
+					if fraction <= (Constants.Wounded.TriggerHealthFraction or 0.25) then
+						model:SetAttribute("RTS_Wounded", true)
+					elseif fraction >= (Constants.Wounded.ClearHealthFraction or 0.50) then
+						model:SetAttribute("RTS_Wounded", false)
+					end
+				end
+			end
+		end)
+
+		humanoid.Died:Connect(function()
+			if unitType == "King" then
+				V9.setSecret(player, "RTS_KingDead", true)
+				if typeof(player)=="Instance" then sendInfo(player,"Your King has fallen. Your army has lost its command bonuses.") end
+			end
+
+			task.delay(0.8, function()
+				if model.Parent then model:Destroy() end
+				sendAllStates()
+			end)
+		end)
+	end
+
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		if d:IsA("BasePart") then d.Anchored = false end
+	end
+	if not def.MovementLayer and unitType ~= "BatteringRam" and unitType ~= "Catapult" and unitType ~= "Trebuchet"and unitType~="Ballista"then
+		applyUnitLook(model, unitType, state.TeamId)
+	end
+	V9.Movement.setUnitCollision(model)
+	V9.applyVeterancy(model)
+	model:PivotTo(spawnCF)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		-- Keep simulation authoritative on the server for a competitive RTS.
+		pcall(function() root:SetNetworkOwner(nil) end)
+		local gui = Instance.new("BillboardGui"); gui.Name = "RTS_UnitLabel"; gui.Size = UDim2.fromOffset(120,22); gui.StudsOffset = Vector3.new(0, (unitType == "BatteringRam" or unitType == "Catapult" or unitType == "Trebuchet") and 5 or 4, 0); gui.AlwaysOnTop = true; gui.Parent = root
+		local text = Instance.new("TextLabel"); text.Size = UDim2.fromScale(1,1); text.BackgroundTransparency = 1; text.Text = def.DisplayName or unitType; text.TextColor3 = Color3.new(1,1,1); text.TextStrokeTransparency = 0.25; text.Font = Enum.Font.GothamBold; text.TextSize = 11; text.Parent = gui
+	end
+	if unitType=="BeastTamer"and V9.Beasts then V9.Beasts:attach(player,model)end
+ if def.MovementLayer and V9.Expansion then V9.Expansion:attach(model,def,producer)end
+ if V9.Stream then require(RTS.RTSModelFit99).unitFromTemplate(model,V9.Stream.Templates[V9.Stream:templateKey("Unit",unitType,state.TeamId)])end
+ return model
+end
+
+-- =========================================================
+-- KING AURA
+-- =========================================================
+
+-- Movement speed reacts continuously as units enter/leave the King's aura.
+task.spawn(function()
+	while true do
+		task.wait(0.2)
+		if matchEnded then continue end
+
+		for _, unit in ipairs(unitsFolder:GetChildren()) do
+			if unit:IsA("Model") and unit.Parent and unit:GetAttribute("RTS_ObjectType") == "Unit" then
+				local unitType = unit:GetAttribute("RTS_UnitType")
+				local def = Constants.Units[unitType]
+				local humanoid = unit:FindFirstChildOfClass("Humanoid")
+
+				if def and humanoid then
+					local buffed = V9.Kings:buffed(unit)
+					unit:SetAttribute("RTS_KingBuffed", buffed == true)
+
+					if unit:GetAttribute("RTS_Garrisoned") == true or(unit:GetAttribute("RTS_RootedUntil")or 0)>workspace:GetServerTimeNow()then
+						humanoid.WalkSpeed = 0
+					else
+						local allowed=(def.WalkSpeed or 13)*V9.moveSpeedMultiplierForUnit(unit)
+                     humanoid.WalkSpeed=allowed;unit:SetAttribute("RTS_AllowedWalkSpeed",allowed)
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- =========================================================
+-- TRAINING QUEUES / PRODUCTION BUILDINGS / RALLY POINTS
+-- =========================================================
+
+function V9.productionSpeedMultiplier(player, building)
+	local buildingType = building:GetAttribute("RTS_BuildingType")
+	local pos = getObjectPosition(building)
+	if not pos then return 1 end
+
+	local multiplier = 1
+
+	for _, support in ipairs(buildingsFolder:GetChildren()) do
+		if support:IsA("Model")
+			and support.Parent
+			and support:GetAttribute("RTS_UnderConstruction") ~= true
+			and isOwnedByPlayer(player, support) then
+
+			local supportType = support:GetAttribute("RTS_BuildingType")
+			local supportDef = Constants.Buildings[supportType]
+
+			if supportDef
+				and supportDef.ProductionSpeedMultiplier
+				and supportDef.AffectsBuildingTypes
+				and supportDef.AffectsBuildingTypes[buildingType] then
+
+				local supportPos = getObjectPosition(support)
+				if supportPos and V9.RangeRules.distance(supportPos,pos) <= (supportDef.Radius or 0) then
+					multiplier = math.max(multiplier, support:GetAttribute("RTS_KeepProduction")or supportDef.ProductionSpeedMultiplier)
+				end
+			end
+		end
+	end
+
+	return math.min(1.8,multiplier*V9.Kings:modifier(building,"ProductionSpeed")*(1+(building:GetAttribute("RTS_LocalProductionBonus")or 0))*V9.effect(player,"ProductionSpeed",1))
+end
+
+local function trainingList(building)
+	local buildingType = building:GetAttribute("RTS_BuildingType")
+	if buildingType == "Castle" then return Constants.Castle.Trains end
+	local def = Constants.Buildings[buildingType]
+	return def and def.Trains or nil
+end
+
+local function listContains(list, value)
+	for _, v in ipairs(list or {}) do if v == value then return true end end
+	return false
+end
+
+local function ownsProductionBuilding(player, building)
+	if typeof(building) ~= "Instance" or not (building:IsA("Model") or building:IsA("BasePart")) then return false end
+	if building:GetAttribute("RTS_ObjectType") ~= "Building" then return false end
+	if building:GetAttribute("RTS_UnderConstruction") == true then return false end
+	local owner = tonumber(building:GetAttribute("RTS_OwnerUserId")) or 0
+	if owner == player.UserId then return true end
+	local state = ensurePlayerState(player)
+	return building:GetAttribute("RTS_BuildingType") == "Castle"
+		and tonumber(building:GetAttribute("RTS_PlayerSlot")) == state.PlayerSlot
+end
+
+V9.Standing121=require(script.Parent.RTSStandingSpace121).new({
+ Units=unitsFolder,Effects=effectsFolder,Buildings=buildingsFolder,Castles=V9.CastleSpace,
+ Map=function()return map end,Bounds=V9.Geometry.bounds,Surface=require(RTS.RTSBuildSurface),
+})
+local function productionSpawnCF(building,unitType)
+ local def=unitType and Constants.Units[unitType]
+ if def and def.MovementLayer and V9.Expansion then
+  local p,heading=V9.Expansion:spawn(building,unitType)
+  if not p then return end
+  return heading and CFrame.lookAt(p,p+heading) or CFrame.new(p)
+ end
+ local profile=(Constants.ModelDimensions99 or{})[unitType]
+ local attributes={RTS_CombatClass=def and def.CombatClass,RTS_NavigationRadius99=def and def.NavigationRadius,
+  RTS_NavigationHeight99=profile and profile.Body.Y+.8,RTS_TeamId=getTeamId(building),RTS_CanCrossWater=def and def.CanCrossWater}
+ local probe={GetAttribute=function(_,key)return attributes[key]end}
+ return require(script.Parent.RTSProductionExit100).find(building,unitType,{
+  Constants=Constants,Map=map,Surface=require(RTS.RTSBuildSurface),Bounds=V9.Geometry.bounds,
+  InBounds=function(p)return V9.PositionOnMap(p)end,InWater=pointInsideWater,
+  Clear=function(cf,size)return V9.Standing121:clear(cf,size,probe)end,Units=unitsFolder,
+  ExitClear=function(a,b)return V9.Navigation:clearSegment(probe,a,b)end,
+ })
+end
+
+local function updateQueueAttributes(building, queue, activeType, progress)
+	building:SetAttribute("RTS_QueueCount", #queue + (activeType and 1 or 0))
+	building:SetAttribute("RTS_TrainingType", activeType)
+	building:SetAttribute("RTS_TrainingProgress", progress)
+ local types={}
+ if activeType then types[#types+1]=activeType end
+ for _,item in ipairs(queue)do if not item.Cancelled then types[#types+1]=item.UnitType end end
+  building:SetAttribute("RTS_QueueTypes",game:GetService("HttpService"):JSONEncode(types))
+  local data=productionQueues[building];local reserved=0
+  if data then
+   if data.ActiveItem and not data.ActiveItem.Cancelled then reserved+=data.ActiveItem.PaidGold or 0 end
+   for _,item in data.Items do if not item.Cancelled then reserved+=item.PaidGold or 0 end end
+  end
+  building:SetAttribute("RTS_QueueGold115",reserved)
+end
+
+local function beginProductionIfNeeded(building)
+ local queueData=productionQueues[building]
+ if not queueData or queueData.Running then return end
+ queueData.Running=true
+ task.spawn(function()
+  while building.Parent and #queueData.Items>0 and queueData.Round==V9.RoundEpoch and not matchEnded do
+   local item=table.remove(queueData.Items,1)
+   local player=Players:GetPlayerByUserId(item.UserId)
+   local def=Constants.Units[item.UnitType]
+   if not player or not def or not ownsProductionBuilding(player,building)then
+    if player and not item.HousingReleased then
+     local state=ensurePlayerState(player);state.PendingHousing=math.max(0,state.PendingHousing-(def and def.Housing or 1));item.HousingReleased=true
+    end
+    continue
+   end
+   queueData.ActiveItem=item
+   building:SetAttribute("RTS_ProductionStatus","Training")
+   updateQueueAttributes(building,queueData.Items,item.UnitType,0)
+   local elapsed=0
+   local trainTime=item.TrainTime or V9.unitQuote(player,item.UnitType).TrainTime
+   while building.Parent and elapsed<trainTime and not item.Cancelled do
+    task.wait(.2)
+    if queueData.Round~=V9.RoundEpoch or matchEnded or not building.Parent then return end
+    elapsed+=.2*V9.productionSpeedMultiplier(player,building)
+    updateQueueAttributes(building,queueData.Items,item.UnitType,math.clamp(elapsed/math.max(.1,trainTime),0,1))
+   end
+   local spawnCF
+   while building.Parent and not item.Cancelled and queueData.Round==V9.RoundEpoch and not matchEnded do
+    spawnCF=productionSpawnCF(building,item.UnitType)
+    if spawnCF then break end
+    building:SetAttribute("RTS_ProductionStatus","Exit blocked")
+    task.wait(.5)
+   end
+   if queueData.Round~=V9.RoundEpoch or matchEnded or not building.Parent then return end
+   local state=ensurePlayerState(player)
+   if not item.HousingReleased then state.PendingHousing=math.max(0,state.PendingHousing-(def.Housing or 1));item.HousingReleased=true end
+   queueData.ActiveItem=nil
+   if not item.Cancelled and spawnCF then
+    local unit=createUnit(player,item.UnitType,spawnCF,nil,building)
+    if unit then
+     unit:SetAttribute("RTS_PurchaseGold",item.PaidGold or V9.unitQuote(player,item.UnitType).GoldCost)
+     if def.CanAttackUnits==true and (def.AttackDamage or 0)>0 and not def.Companion
+      and def.CombatClass~="Support" and item.UnitType~="Commander" then
+      V9.FirstMatch149.mark(player,"FirstRecruit")
+     end
+     if V9.Profiles and def.CanAttackUnits~=false and(def.AttackDamage or 0)>0 then V9.Profiles:challengeEvent(player,"TroopsTrained",1,unit:GetAttribute("RTS_NetworkId")or tostring(unit),true,{UnitType=item.UnitType})end
+     V9.Reinforcements:prepare(player,unit,building)
+    else state.Gold+=item.PaidGold or V9.unitQuote(player,item.UnitType).GoldCost;sendInfo(player,"Recruitment failed. Your Gold was refunded.")end
+   end
+   building:SetAttribute("RTS_ProductionStatus",nil)
+   sendAllStates()
+  end
+  queueData.Running=false
+  if building.Parent then updateQueueAttributes(building,{},nil,nil);building:SetAttribute("RTS_ProductionStatus",nil)end
+ end)
+end
+
+function V9.tryTrain115(player,unitType,building)
+ if not V9.CanPlay(player)or matchEnded then return false,"Recruitment is available during gameplay."end
+ if typeof(unitType)~="string"or #unitType>48 or unitType=="King"or not Constants.Units[unitType]then return false,"Choose a recruitable unit."end
+ local unitDef=Constants.Units[unitType]
+ if not ownsProductionBuilding(player,building)then return false,"Complete your production building first."end
+ if not listContains(trainingList(building),unitType)then return false,"That building cannot train this unit."end
+ local allowed,why=V9.Army:canRecruit(player.UserId,unitType);if not allowed then return false,why end
+ if unitDef.MovementLayer=="Sea"then
+  if map:GetAttribute("RTS_NavalEnabled")~=true then return false,"Naval recruitment is unavailable on this battlefield."end
+  local block=V9.Expansion and V9.Expansion:recruitmentBlock(building,player)
+  if block then return false,block end
+ end
+ if V9.Development then local ok,msg=V9.Development:allowed(player,"Unit",unitType);if not ok then return false,msg end end
+ if unitDef.RequiresBuilding and countCompletedBuilding(player,unitDef.RequiresBuilding)<1 then return false,"Needs a completed "..tostring(unitDef.RequiresBuilding).."."end
+ local state=ensurePlayerState(player);local housing=unitDef.Housing or 1
+ if housingUsed(player)+state.PendingHousing+housing>housingCap(player)then return false,"Housing is full. Free housing or build a House."end
+ local quote=V9.unitQuote(player,unitType);if state.Gold<quote.GoldCost then return false,"Not enough Gold."end
+ if unitDef.MovementLayer=="Sea" and V9.Expansion and building:GetAttribute("RTS_BuildingType")=="OceanDock"
+  and not V9.Expansion:spawn(building,unitType,true) then
+  return false,"No clear launch for this ship. Try a smaller boat or a deeper, wider berth."
+ end
+ local q=productionQueues[building]
+ if not q then q={Items={},Running=false,Round=V9.RoundEpoch};productionQueues[building]=q end
+ state.Gold-=quote.GoldCost;state.PendingHousing+=housing
+ table.insert(q.Items,{UserId=player.UserId,UnitType=unitType,PaidGold=quote.GoldCost,TrainTime=quote.TrainTime})
+ updateQueueAttributes(building,q.Items,building:GetAttribute("RTS_TrainingType"),building:GetAttribute("RTS_TrainingProgress"))
+ beginProductionIfNeeded(building);return true
+end
+TrainRequested.OnServerEvent:Connect(function(player,unitType,building)
+ if not rateLimit(player,"Train",.08)then return end
+ building=V9.Stream:resolve(building)
+ local ok,why=V9.tryTrain115(player,unitType,building)
+ if not ok then
+  if V9.CanPlay(player) then V9.FirstMatch149.mark(player,"Blocked","Recruitment") end
+  sendInfo(player,why)
+ else sendAllStates() end
+end)
+
+V9.ProductionQueueRequested.OnServerEvent:Connect(function(player, action, building)
+	if not V9.CanPlay(player) then return end
+	building = V9.Stream:resolve(building)
+	if not rateLimit(player, "QueueControl", 0.12) then return end
+	if not ownsProductionBuilding(player, building) then return end
+
+	local queueData = productionQueues[building]
+	if not queueData then return end
+
+	local refundRate = (Constants.Production and Constants.Production.CancelRefund) or 0.80
+	local state = ensurePlayerState(player)
+
+	if action == "CancelLast" or action=="CancelActive" then
+		local item
+  if action=="CancelActive"then item=queueData.ActiveItem else item=table.remove(queueData.Items)or queueData.ActiveItem end
+		if item and item.UserId == player.UserId and not item.Cancelled then
+			item.Cancelled=true;item.HousingReleased=true
+			local def = Constants.Units[item.UnitType]
+			if def then
+				state.Gold += math.floor((item.PaidGold or V9.unitQuote(player,item.UnitType).GoldCost) * refundRate)
+				state.PendingHousing = math.max(0, state.PendingHousing - (def.Housing or 1))
+			end
+		end
+
+	elseif action == "CancelQueued" or action == "CancelAllQueued" then
+		for i = #queueData.Items, 1, -1 do
+			local item = queueData.Items[i]
+			if item.UserId == player.UserId then
+				local def = Constants.Units[item.UnitType]
+				if def then
+					state.Gold += math.floor((item.PaidGold or V9.unitQuote(player,item.UnitType).GoldCost) * refundRate)
+					state.PendingHousing = math.max(0, state.PendingHousing - (def.Housing or 1))
+				end
+				table.remove(queueData.Items, i)
+			end
+		end
+	end
+
+	updateQueueAttributes(
+		building,
+		queueData.Items,
+		building:GetAttribute("RTS_TrainingType"),
+		building:GetAttribute("RTS_TrainingProgress")
+	)
+
+	sendAllStates()
+end)
+
+-- Release active and queued reservations exactly once when a producer is destroyed.
+function V9.releaseProductionQueue(building)
+	local queue=productionQueues[building];if not queue then return end
+	local function release(item)
+		if not item or item.HousingReleased then return end
+		item.HousingReleased=true;item.Cancelled=true
+		local player=Players:GetPlayerByUserId(item.UserId);local def=Constants.Units[item.UnitType]
+		if player then local state=ensurePlayerState(player);state.PendingHousing=math.max(0,state.PendingHousing-(def and def.Housing or 1)) end
+	end
+	release(queue.ActiveItem);for _,item in ipairs(queue.Items)do release(item)end;table.clear(queue.Items)
+	productionQueues[building]=nil
+	task.defer(sendAllStates)
+end
+buildingsFolder.ChildRemoved:Connect(V9.releaseProductionQueue)
+V9.CastleSpace.ChildRemoved:Connect(V9.releaseProductionQueue)
+
+-- =========================================================
+-- PATHFINDING / SMOOTH ORDERS
+-- =========================================================
+
+local function nextToken(unit,softMovement)
+ unit:SetAttribute("RTS_GroupSlot101",nil);unit:SetAttribute("RTS_GroupSize101",nil);unit:SetAttribute("RTS_ManualReceipt101",nil);unit:SetAttribute("RTS_ManualCommand101",nil);unit:SetAttribute("RTS_QueuedOrderCount101",0)
+ if V9.PendingMoves100 then V9.PendingMoves100[unit]=nil end
+ if V9.BuildingApproach then V9.BuildingApproach:release(unit)end
+ if V9.RangedApproach124 then V9.RangedApproach124:release(unit)end
+ unit:SetAttribute("RTS_AttackApproachStatus",nil)
+ if V9.Reinforcements then V9.Reinforcements:cancel(unit)end
+ if V9.GarrisonAdmission144 then V9.GarrisonAdmission144:releaseUnit(unit)end
+ if V9.Repairs then V9.Repairs:releaseUnit(unit)end
+ if V9.Construction then V9.Construction:releaseUnit(unit)end
+ if V9.Navigation then V9.Navigation:cancel(unit,softMovement)end
+	local token = (tonumber(unit:GetAttribute("RTS_CommandToken")) or 0) + 1
+	unit:SetAttribute("RTS_CommandToken", token)
+ unit:SetAttribute("RTS_MoveRoute",nil);unit:SetAttribute("RTS_RouteIndex",nil);unit:SetAttribute("RTS_OrderDestination",nil);unit:SetAttribute("RTS_QueuedDestinations",nil);unit:SetAttribute("RTS_QueuedOrders115",nil)
+	unit:SetAttribute("RTS_Attacking", false)
+ unit:SetAttribute("RTS_Healing",false)
+	unit:SetAttribute("RTS_Deploying", false)
+	unit:SetAttribute("RTS_Packing", false)
+	unit:SetAttribute("RTS_AttackTarget",nil)
+ unit:SetAttribute("RTS_RepairTarget",nil);unit:SetAttribute("RTS_RepairStandPoint",nil);unit:SetAttribute("RTS_Repairing",false)
+  unit:SetAttribute("RTS_RepairWorkStatus",nil);unit:SetAttribute("RTS_RepairFailureUntil",nil);unit:SetAttribute("RTS_RepairRetryAfter",nil)
+	return token
+end
+
+local function tokenValid(unit, token)
+	return not matchEnded and unit.Parent and (tonumber(unit:GetAttribute("RTS_Health"))or 0)>0 and tonumber(unit:GetAttribute("RTS_CommandToken")) == token
+end
+
+local function pathCostsForUnit(unit)
+	local costs = {}
+	for key, value in pairs(Constants.Pathfinding.Costs or {}) do costs[key] = value end
+	if unit:GetAttribute("RTS_CanCrossWater") == true then costs.Water = 1 end
+	local team=getTeamId(unit)
+	costs.AlliedGateTeam1=team==1 and 1 or math.huge
+	costs.AlliedGateTeam2=team==2 and 1 or math.huge
+ costs.AlliedWallTeam1=team==1 and 1 or math.huge
+ costs.AlliedWallTeam2=team==2 and 1 or math.huge
+ costs.LockedGate=math.huge;costs.OpenGate=1
+ costs.SnowMountain157=math.huge
+	return costs
+end
+
+V9.Navigation = require(script.Parent.RTSMovement).new({
+	Config = Constants.Pathfinding,
+	TokenValid = tokenValid,
+	InWater = pointInsideWater,
+	CrossesWater = segmentCrossesWater,
+	PathCosts = pathCostsForUnit,
+	GetBridges = function() return bridgeParts end,
+ PackTime=function(unit)return 2*V9.effect(V9.ownerPlayerForObject(unit),"SiegeSetupMultiplier",1,true)end,
+	Units = unitsFolder,
+	Effects = effectsFolder,Buildings=buildingsFolder,Map=function()return map end,
+ OnFailure=function(unit)
+  local owner=Players:GetPlayerByUserId(unit:GetAttribute("RTS_OwnerUserId")or 0)
+  if owner and rateLimit(owner,"RouteBlocked",3)then sendInfo(owner,"Route blocked. Clear the passage or choose a nearer destination.")end
+ end,
+})
+V9.Movement = require(script.Parent.RTSMovement)
+V9.Movement.installCollisionGroup()
+V9.PositionOnMap = function(position)
+	if not V9.Movement.isFinitePosition(position) then return false end
+	local ground = map:FindFirstChild("Ground")
+	if not ground or not ground:IsA("BasePart") then return false end
+	local p = ground.CFrame:PointToObjectSpace(position)
+	return math.abs(p.X) < ground.Size.X / 2 - 5 and math.abs(p.Z) < ground.Size.Z / 2 - 5 and p.Y>-12 and p.Y<96
+end
+
+V9.TroopSpacing123=require(RTS.RTSTroopSpacing123)
+V9.FormationPlacement=require(script.Parent.RTSFormationPlacement).new({
+ Map=function()return map end,Units=unitsFolder,Buildings=buildingsFolder,Castles=V9.ServerSpace.Castles,
+ Config=Constants.TerrainControls,Radius=Constants.Pathfinding.AgentRadius,Height=Constants.Pathfinding.AgentHeight,
+ ClearanceRadius=function(unit)return V9.Navigation.Geometry:radius(unit)end,
+ InWater=pointInsideWater,InBounds=function(position)return V9.PositionOnMap(position)end,
+ Connected=function(unit,a,b)return V9.Navigation:clearSegment(unit,a,b)end,
+})
+V9.Construction=require(script.Parent.RTSConstructionService).new({
+ Config=Constants.Building,Units=unitsFolder,Position=getObjectPosition,Navigation=V9.Navigation,Info=sendInfo,
+ NewToken=function(unit)
+  V9.OrderQueues[unit]=nil
+  return nextToken(unit)
+ end,
+ Idle=function(unit)return(manualLockUntil[unit]or 0)<=os.clock()and(not V9.OrderQueues[unit]or#V9.OrderQueues[unit]==0)end,
+ SurfaceDistance=function(position,site)return V9.Geometry.distance(position,site)end,
+ Accessible=function(unit,site,def)
+  local from=getObjectPosition(unit);if not from then return false end
+  return V9.Construction.Options.AccessibleAt(from,site,def)
+ end,
+ AccessibleAt=function(from,site,def)
+  local cf,size=V9.Construction:bounds(site,def);local p=cf:PointToObjectSpace(from)
+  local at=cf:PointToWorldSpace(Vector3.new(math.clamp(p.X,-size.X/2,size.X/2),math.clamp(p.Y,-size.Y/2,size.Y/2),math.clamp(p.Z,-size.Z/2,size.Z/2)))
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances={unitsFolder,site,effectsFolder,map:FindFirstChild("AvatarWater161")};params.RespectCanCollide=true
+  return workspace:Raycast(from+Vector3.new(0,1,0),at-(from+Vector3.new(0,1,0)),params)==nil
+ end,
+ StandClear=function(position,unit)
+  local cf=require(RTS.RTSBuildSurface).resolve(map,CFrame.new(position),Vector3.new(4,6,4),{AllowNoBuild=true})
+  if cf and V9.PositionOnMap(cf.Position)and areaIsClear(cf,Vector3.new(4,6,4),unit)then return cf.Position+Vector3.new(0,3,0)end
+ end,
+})
+
+local function moveDirectSmooth(unit, humanoid, root, destination, token, stopDistance)
+	return V9.Navigation:direct(unit, humanoid, root, destination, token, stopDistance)
+end
+
+local function moveUnitAlongPath(player, unit, destination, token, stopDistance, arrivalTest)
+	if unit:GetAttribute("RTS_MovementLayer")and V9.Expansion then return V9.Expansion.Nav:move(unit,destination,token,stopDistance,arrivalTest)end
+ return V9.Navigation:move(unit, destination, token, stopDistance, arrivalTest)
+end
+
+-- Movement is one step inside attack/heal/repair/follow orders. Those orders
+-- retain ownership until they finish, so idle automation cannot replace them.
+local function moveDuringOrder(player, unit, destination, token, stopDistance, arrivalTest, maxSeconds)
+	local reached
+ if unit:GetAttribute("RTS_MovementLayer")and V9.Expansion then reached=V9.Expansion.Nav:move(unit,destination,token,stopDistance,arrivalTest,maxSeconds or(arrivalTest and 3.5 or nil))
+ else reached = V9.Navigation:move(unit, destination, token, stopDistance, arrivalTest, maxSeconds or(arrivalTest and 3.5 or nil))end
+	if tokenValid(unit, token) then unit:SetAttribute("RTS_Busy", true) end
+	return reached
+end
+
+local function formationOffset(index, count, formation)
+	if count <= 1 then return Vector3.zero end
+	local spacing = Constants.Pathfinding.FormationSpacing*(Constants.Formations[formation or "Box"].SpacingMultiplier or 1)
+	local setting=Constants.Formations[formation or "Box"] or Constants.Formations.Box
+	local columns = setting.Columns>0 and math.min(count,setting.Columns) or math.ceil(math.sqrt(count))
+	local rows = math.ceil(count / columns)
+	local row = math.floor((index - 1) / columns)
+	local col = (index - 1) % columns
+	return Vector3.new((col - (columns - 1) / 2) * spacing, 0, (row - (rows - 1) / 2) * spacing)
+end
+
+-- =========================================================
+-- COMBAT / PROJECTILES / REPAIR
+-- =========================================================
+
+local function targetCombatClass(target)
+	if target:GetAttribute("RTS_ObjectType") == "Building" then
+		return target:GetAttribute("RTS_CombatClass") or "Building"
+	end
+	return target:GetAttribute("RTS_CombatClass") or "Unit"
+end
+
+local function attackDamage(attacker, def, target)
+	local targetType=target:GetAttribute("RTS_UnitType")
+	local targetDef=targetType and Constants.Units[targetType]
+	local amount=V9.CombatRules.baseDamage(def,targetDef,targetCombatClass(target),target:GetAttribute("RTS_ObjectType")=="Building")
+
+	local owner = V9.ownerPlayerForObject(attacker)
+	if owner then
+		if V9.unitIsInfantry(def)
+			and not def.Ranged
+			and V9.hasUpgrade(owner, "InfantryWeapons1") then
+			amount *= V9.effect(owner,"MeleeDamageMultiplier",1)
+		end
+
+		if def.CombatClass == "Siege"
+			and target:GetAttribute("RTS_ObjectType") == "Building"
+			and V9.hasUpgrade(owner, "SiegeEngineering") then
+			amount *= V9.effect(owner,"SiegeBuildingDamageMultiplier",1)
+		end
+	end
+
+	if owner and def.CombatClass=="Ranged"then amount*=V9.effect(owner,"FootRangedDamageMultiplier",1)end
+ if owner and V9.unitIsCavalry(def)and not def.Ranged then amount*=V9.effect(owner,"CavalryMeleeDamage",1)end
+ if owner and def.MovementLayer=="Sea"then amount*=V9.effect(owner,"NavalDamageMultiplier",1)end
+ amount *= tonumber(attacker:GetAttribute("RTS_VeterancyDamageMultiplier")) or 1
+
+ if owner and V9.Development then
+  if targetDef and(targetDef.CombatClass=="Cavalry"or targetDef.CombatClass=="RangedCavalry")then amount+=V9.Development:research(owner,def,"CavalryBonus")end
+  if targetDef and targetDef.Tags and targetDef.Tags.Armored then amount+=V9.Development:research(owner,def,"ArmoredBonus")end
+ end
+
+	amount*=V9.researchModifier78(owner,def,"Damage")
+ if target:GetAttribute("RTS_ObjectType")=="Building"then amount*=V9.researchModifier78(owner,def,"BuildingDamage")
+ elseif targetDef then
+  if targetDef.MovementLayer=="Air"then amount*=V9.researchModifier78(owner,def,"AirDamage")elseif targetDef.MovementLayer~="Sea"then amount*=V9.researchModifier78(owner,def,"GroundDamage")end
+  if targetDef.CombatClass=="Cavalry"or targetDef.CombatClass=="RangedCavalry"then amount*=V9.researchModifier78(owner,def,"CavalryDamage")end
+ end
+ amount*=V9.Kings:modifier(attacker,"Damage",{Target=target})
+ if def.MovementLayer=="Sea"then
+  local naval=require(RTS.RTSNavalFeatures107)
+  amount*=naval.shipMultiplier(def,target)*naval.admiralMultiplier(attacker,target,unitsFolder)
+ end
+	return math.max(0, amount)
+end
+
+function V9.attackRangeForUnit(unit, def)
+ local owner=V9.ownerPlayerForObject(unit)
+ return V9.RangeRules.unitAttack(Constants,def,function(id)return owner and V9.hasUpgrade(owner,id)end)
+end
+
+local function targetHorizontalRadius(target)
+	if not target or not target.Parent then return 1.5 end
+	if V9.RadiusCache[target] then return V9.RadiusCache[target] end
+
+	if target:IsA("BasePart") then
+		return math.max(target.Size.X, target.Size.Z) * 0.5
+	end
+
+	if target:IsA("Model") then
+		local ok, _, size = pcall(function()
+			local cf, bounds = target:GetBoundingBox()
+			return cf, bounds
+		end)
+		if ok and size then
+			local radius=math.max(size.X, size.Z) * 0.5;V9.RadiusCache[target]=radius;return radius
+		end
+	end
+
+	return 1.5
+end
+
+V9.CombatContact111=require(RTS.RTSCombatContact111)
+-- Combat distance is measured to the OUTSIDE of a target rather than its pivot.
+-- This matters especially for Castles: the pivot is inside the building, so asking
+-- pathfinding to walk to the pivot can produce an impossible path.
+local function attackSurfaceDistance(attackerPosition, target)
+ if target:GetAttribute("RTS_ObjectType")=="Building"then return V9.CombatContact111.distance(attackerPosition,target)end
+	local targetPosition = getObjectPosition(target)
+	if not targetPosition then return math.huge end
+
+	local flat = Vector3.new(
+		attackerPosition.X - targetPosition.X,
+		0,
+		attackerPosition.Z - targetPosition.Z
+	).Magnitude
+
+	local vertical=math.max(0,math.abs(attackerPosition.Y-targetPosition.Y)-3)
+ if target:GetAttribute("RTS_ObjectType")=="Building"and target:IsA("Model")then
+  local cf,size=target:GetBoundingBox()
+  local at=cf:PointToObjectSpace(attackerPosition);vertical=math.max(0,math.abs(at.Y)-size.Y/2)
+ end
+ local horizontal=math.max(0,flat-targetHorizontalRadius(target))
+ return math.sqrt(horizontal*horizontal+vertical*vertical)
+end
+
+local function attackApproachPoint(attackerPosition, target, attackRange)
+ if target:GetAttribute("RTS_ObjectType")=="Building"then return V9.Geometry.approach(attackerPosition,target,attackRange,Constants.Pathfinding.AgentRadius+.15)end
+	local targetPosition = getObjectPosition(target)
+	if not targetPosition then return nil end
+
+	local away = Vector3.new(
+		attackerPosition.X - targetPosition.X,
+		0,
+		attackerPosition.Z - targetPosition.Z
+	)
+
+	if away.Magnitude < 0.1 then
+		away = Vector3.new(0, 0, 1)
+	else
+		away = away.Unit
+	end
+
+	local desiredDistance =
+		targetHorizontalRadius(target)
+		+ math.max(0.5, (attackRange or 4) - 1.0)
+
+	local point = targetPosition + away * desiredDistance
+
+	-- Keep the unit on approximately its current ground level. Humanoid pathing then
+	-- resolves slopes/ramps normally.
+	return Vector3.new(point.X,targetPosition.Y,point.Z)
+end
+
+local function validAttackTarget(def, target)
+	if not target or not target.Parent then return false end
+	local health=target:GetAttribute("RTS_Health")
+	if typeof(health)=="number" and health<=0 then return false end
+	if not require(RTS.RTSExpansionDefinitions).canTarget(def,target)then return false end
+ local kind = target:GetAttribute("RTS_ObjectType")
+	if kind == "Building" then return def.CanAttackBuildings ~= false and(not def.FarmOnly or target:GetAttribute("RTS_BuildingType")=="Farm")end
+ if target:GetAttribute("RTS_TargetLayer")=="Air"and def.CanTargetAir~=true then return false end
+	if kind == "Unit" then
+		if target:GetAttribute("RTS_Garrisoned") == true then return false end
+		return def.CanAttackUnits ~= false
+	end
+	return false
+end
+
+function V9.recordFirstFight149(target, attacker, targetOwner)
+ if not attacker or not isEnemy(attacker, target) then return end
+ local attackerOwner = V9.ownerPlayerForObject(attacker)
+ if V9.Match and V9.Match.Guided then
+  for _, player in V9.Match.Participants do
+   if (player==attackerOwner or player==targetOwner) and player:GetAttribute("RTS_GuideFight149")~=V9.Match.StartedAt then
+    player:SetAttribute("RTS_GuideFight149",V9.Match.StartedAt)
+   end
+  end
+ end
+ if attackerOwner then V9.FirstMatch149.mark(attackerOwner,"FirstFight") end
+ if targetOwner then V9.FirstMatch149.mark(targetOwner,"FirstFight") end
+end
+
+-- pass 190: tell both sides when a counter lands (throttled), and explain the first few each match
+V9.CounterTips190={};V9.CounterTipsEpoch190=nil
+function V9.counterHit190(attacker,target,attackDef,targetDef)
+ local C190=require(RTS.RTSCounters190)
+ if not C190.isCounter(attackDef,targetDef)then return end
+ local now=os.clock()
+ if(attacker:GetAttribute("RTS_CounterFxAt190")or 0)>now then return end
+ attacker:SetAttribute("RTS_CounterFxAt190",now+1.6)
+ local pos=getObjectPosition(target);if not pos then return end
+ local a,t=attacker:GetAttribute("RTS_OwnerUserId"),target:GetAttribute("RTS_OwnerUserId")
+ local ap,tp=a and Players:GetPlayerByUserId(a),t and Players:GetPlayerByUserId(t)
+ local ev=RTS.Events:FindFirstChild("CounterHit190")
+ if ev and ap then ev:FireClient(ap,pos,true,attackDef.DisplayName,targetDef.DisplayName)end
+ if ev and tp then ev:FireClient(tp,pos,false,attackDef.DisplayName,targetDef.DisplayName)end
+ if V9.CounterTipsEpoch190~=V9.RoundEpoch then V9.CounterTips190={};V9.CounterTipsEpoch190=V9.RoundEpoch end
+ for _,info in ipairs({{ap,true},{tp,false}})do
+  local p=info[1]
+  if p then
+   local key=p.UserId..":"..attackDef.DisplayName..">"..targetDef.DisplayName
+   local n=V9.CounterTips190[p.UserId]or 0
+   if n<3 and not V9.CounterTips190[key]then
+    V9.CounterTips190[key]=true;V9.CounterTips190[p.UserId]=n+1
+    sendInfo(p,info[2]and("Counter! Your "..attackDef.DisplayName.." deal bonus damage to "..targetDef.DisplayName..".")
+     or("Countered! Enemy "..attackDef.DisplayName.." deal bonus damage to your "..targetDef.DisplayName..". Answer with a unit that beats them."))
+   end
+  end
+ end
+end
+local function damageObject(target, amount, attacker, category, researchSecondary145)
+	if matchEnded then return end
+	if not target or not target.Parent or amount <= 0 then return end
+	if target:GetAttribute("RTS_Garrisoned") == true then return end
+ local researchRaw145=amount
+
+ local targetDef=Constants.Units[target:GetAttribute("RTS_UnitType")]
+ local attackDef=attacker and(Constants.Units[attacker:GetAttribute("RTS_UnitType")]or Constants.Buildings[attacker:GetAttribute("RTS_BuildingType")]or(attacker:GetAttribute("RTS_BuildingType")=="Castle"and Constants.Castle))
+ category=category or(attackDef and attackDef.DamageCategory)or "Direct"
+ amount*=V9.CombatRules.takenMultiplier(attackDef or {Ranged=true},targetDef,category)
+ if attacker and attackDef and targetDef and attacker:GetAttribute("RTS_ObjectType")=="Unit"then pcall(V9.counterHit190,attacker,target,attackDef,targetDef)end
+ local targetOwner=V9.ownerPlayerForObject(target)
+ if targetOwner and target:GetAttribute("RTS_ObjectType")=="Building"and attackDef and attackDef.CombatClass=="Siege"then amount*=V9.effect(targetOwner,"DefenseSiegeTaken",1,true)end
+ if V9.Army then amount*=V9.Army:damageTaken(target)*V9.Army:damageMultiplier(attacker);if category=="Direct"and not researchSecondary145 then V9.Army:bola(attacker,target)end end
+ amount *= V9.Kings:modifier(target,"DamageTaken",{Category=category,Target=attacker})
+ if V9.FocusResearch145 then amount=V9.FocusResearch145:beforeDamage(target,amount,attacker,category)end
+	target:SetAttribute("RTS_LastDamagedAt", os.clock())
+ if target:GetAttribute("RTS_ObjectType")=="Building"then
+  target:SetAttribute("RTS_RepairReadyAt",workspace:GetServerTimeNow()+Constants.Repair.DamageLock)
+  target:SetAttribute("RTS_RepairStatus","Under fire · "..Constants.Repair.DamageLock.."s recovery required");target:SetAttribute("RTS_WallRepairProgress",nil)
+ end
+
+	local humanoid = target:IsA("Model") and target:FindFirstChildOfClass("Humanoid") or nil
+	if humanoid then
+		local before = humanoid.Health
+  if V9.Feedback and before>0 then V9.Feedback:hit(target,attacker,math.min(before,amount),before<=amount)end
+		humanoid:TakeDamage(amount)
+  if humanoid.Health < before then V9.recordFirstFight149(target,attacker,targetOwner) end
+  if V9.FocusResearch145 and not researchSecondary145 then V9.FocusResearch145:hit(attacker,target,researchRaw145,category)end
+
+		if before > 0 and before - amount <= 0 and target:GetAttribute("RTS_OutpostGuard")~=true then
+			V9.recordKill(attacker)
+		end
+		return
+	end
+
+	local hp = tonumber(target:GetAttribute("RTS_Health"))
+	if not hp then return end
+
+	local before = hp
+ if V9.Feedback and hp>0 then V9.Feedback:hit(target,attacker,math.min(hp,amount),hp<=amount)end
+	hp = math.max(0, hp - amount)
+	target:SetAttribute("RTS_Health", hp)
+ if hp < before then V9.recordFirstFight149(target,attacker,targetOwner) end
+ if V9.FocusResearch145 and not researchSecondary145 then V9.FocusResearch145:hit(attacker,target,researchRaw145,category)end
+
+	if before > 0 and hp <= 0 then
+		if target:GetAttribute("RTS_ObjectType") == "Unit"and target:GetAttribute("RTS_OutpostGuard")~=true then
+			V9.recordKill(attacker)
+		end
+
+		if target:GetAttribute("RTS_BuildingType") == "Castle" then
+			castleEverDestroyed = true
+		end
+		target:Destroy()
+	end
+end
+
+local function lineOfSight(attacker, target, origin, targetPos)
+ return require(RTS.RTSRangedSight107).clear(attacker,target,origin,targetPos,map,buildingsFolder,V9.CastleSpace)
+end
+
+local function projectileOrigin(attacker,target)
+ local artistBuilding=attacker:GetAttribute("RTS_BuildingType")
+ if artistBuilding=="IronboltTower"then
+  return V9.IronboltArt185.muzzle(attacker,target and getObjectPosition(target))
+ end
+ if artistBuilding and attacker.PrimaryPart and V9.Stream and V9.Stream.Templates then
+  local template=V9.Stream.Templates[V9.Stream:templateKey("Building",artistBuilding,getTeamId(attacker))]
+  local offset=template and template:GetAttribute("RTS_ProjectileOffset")
+  if offset then return attacker.PrimaryPart.CFrame:PointToWorldSpace(offset)end
+ end
+ local muzzle=attacker:FindFirstChild("RTS_ProjectileMuzzle",true);if muzzle and muzzle:IsA("Attachment")then return muzzle.WorldPosition end
+ if attacker:GetAttribute("RTS_BuildingType")=="SkywardTower"then return attacker:GetPivot().Position+Vector3.new(0,9,0)end
+ local kind=attacker:GetAttribute("RTS_UnitType")
+ if kind and V9.Stream and V9.Stream.Templates then
+  local template=V9.Stream.Templates[V9.Stream:templateKey("Unit",kind,getTeamId(attacker))]
+  local offset=template and template:GetAttribute("RTS_ProjectileOffset")
+  if offset and attacker.PrimaryPart then return attacker.PrimaryPart.CFrame:PointToWorldSpace(offset)end
+ end
+	local buildingType = attacker:GetAttribute("RTS_BuildingType")
+ if buildingType=="WizardTower"then local lens=attacker:FindFirstChild("EmberLens",true);if lens then return lens.Position end end
+ if attacker:GetAttribute("RTS_UnitType")=="Wizard"then local root=attacker.PrimaryPart;if root then return root.Position+root.CFrame.LookVector*.8+Vector3.new(0,2.4,0)end end
+ if buildingType == "Watchtower" then
+		local p = attacker:FindFirstChild("Platform", true)
+		if p and p:IsA("BasePart") then return p.Position + Vector3.new(0, 2, 0) end
+	elseif buildingType == "WallTower" then
+		local pos = getObjectPosition(attacker)
+		return pos and pos + Vector3.new(0, 10.5, 0)
+	end
+	if buildingType == "Castle" then
+		local pos = getObjectPosition(attacker)
+		return pos and pos + Vector3.new(0, 12, 0)
+	end
+	local root = attacker:FindFirstChild("HumanoidRootPart")
+ if root then
+  local kind=attacker:GetAttribute("RTS_UnitType")
+  if kind=="Bowman"or kind=="Longbowman"then return root.CFrame:PointToWorldSpace(Vector3.new(-.85,.35,-1.25))
+  elseif kind=="MountedArcher"then return root.CFrame:PointToWorldSpace(Vector3.new(-.85,1.55,-1.25))
+  elseif kind=="Crossbowman"then return root.CFrame:PointToWorldSpace(Vector3.new(.45,.25,-1.75))
+  elseif kind=="BeastTamer"then return root.CFrame:PointToWorldSpace(Vector3.new(.3,1.15,-2.1))
+   elseif kind=="Bola"then return root.CFrame:PointToWorldSpace(Vector3.new(.8,.4,-.7))
+  elseif kind=="Ballista"then return root.CFrame:PointToWorldSpace(Vector3.new(0,.8,-3.4))
+  elseif kind=="Catapult"then return root.CFrame:PointToWorldSpace(Vector3.new(0,3.0,-1.4))
+  elseif kind=="Trebuchet"then return root.CFrame:PointToWorldSpace(Vector3.new(0,7.3,-1.9))end
+  return root.Position+Vector3.new(0,2.2,0)
+ end
+ return getObjectPosition(attacker)
+
+end
+
+local function targetPoint(target,origin)
+	local root = target:IsA("Model") and target:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then return root.Position + Vector3.new(0,target:GetAttribute("RTS_UnitType")=="WarHound"and -1.6 or 1.4,0) end
+	if origin and target:GetAttribute("RTS_ObjectType")=="Building"then return V9.Geometry.closest(origin,target)end
+	return getObjectPosition(target)
+end
+
+local function fireProjectile(attacker, target, damage, speed, color)
+ -- A released shot may finish against its original target, but acquisition and release use the exact displayed centre radius.
+ if attacker:GetAttribute("RTS_ObjectType")=="Building"and not V9.RangeRules.inAttackRange(attacker,target,V9.RangeRules.attack(Constants,attacker))then return end
+ local origin=projectileOrigin(attacker,target);local destination=targetPoint(target,origin)
+ if not origin or not destination then return end
+ local unitType=attacker:GetAttribute("RTS_UnitType")
+ local ammunition=V9.TacticalResearch and V9.TacticalResearch:ammunition(attacker)
+ local markToken=unitType=="BeastTamer"and attacker:GetAttribute("RTS_CommandToken")
+ local artistBuilding=attacker:GetAttribute("RTS_BuildingType")
+ local def=unitType and Constants.Units[unitType]or Constants.Buildings[artistBuilding]
+ local splash=def and def.DamageCategory=="Splash"
+ local splashRadius=(def and def.SplashRadius or 0)*V9.Kings:modifier(attacker,"SplashRadius")*V9.researchModifier78(V9.ownerPlayerForObject(attacker),def,"SplashRadius")
+ local siegeArc=unitType=="Catapult"or unitType=="Trebuchet"
+ if not lineOfSight(attacker,target,origin,destination)then return end
+ local epoch=V9.RoundEpoch
+ local team=getTeamId(attacker)
+ local delta=destination-origin;local distance=delta.Magnitude
+ if distance<.1 then return end
+ local arrow=Instance.new("Part");arrow.Name=siegeArc and"SiegeStone"or"Arrow"
+ arrow.Size=siegeArc and Vector3.new(1.35,1.35,1.35)or unitType=="Ballista"and Vector3.new(.24,.24,4.4)or unitType=="Bola"and Vector3.new(.75,.25,.75)or Vector3.new(.14,.14,2.6)
+ if unitType=="BeastTamer"then arrow.Name="MarkingDart";arrow.Size=Vector3.new(.07,.07,1.15);color=Color3.fromRGB(190,178,103)end
+ arrow.Shape=siegeArc and Enum.PartType.Ball or Enum.PartType.Block
+ arrow.Anchored=true;arrow.CanCollide=false;arrow.CanTouch=false;arrow.CanQuery=false
+ arrow.Material=(unitType=="Wizard"or attacker:GetAttribute("RTS_BuildingType")=="WizardTower")and Enum.Material.Neon or siegeArc and Enum.Material.Slate or Enum.Material.Wood
+ if unitType=="Wizard"or attacker:GetAttribute("RTS_BuildingType")=="WizardTower"then arrow.Shape=Enum.PartType.Ball;arrow.Size=Vector3.new(.8,.8,.8);color=Color3.fromRGB(236,155,72)end
+ if artistBuilding=="Outpost"then
+  arrow.Name="PatrolBolt";arrow.Size=Vector3.new(.19,.19,3.6)
+  color=Color3.fromRGB(219,177,103)
+  local facing=Vector3.new(delta.X,0,delta.Z)
+  if facing.Magnitude>.01 then attacker:SetAttribute("RTS_PatrolAim177",facing.Unit)end
+ end
+ if artistBuilding=="IronboltTower"then
+  arrow.Name="HeavyIronbolt";arrow.Size=Vector3.new(.31,.31,4.5);arrow.Material=Enum.Material.Metal
+  color=Color3.fromRGB(163,181,193)
+  local facing=Vector3.new(delta.X,0,delta.Z)
+  if facing.Magnitude>.01 then attacker:SetAttribute("RTS_IronboltAim185",facing.Unit)end
+  attacker:SetAttribute("RTS_IronboltReloadAt185",workspace:GetServerTimeNow()+def.AttackCooldown)
+ end
+ if def and def.NavalWeapon=="Cannon"then arrow.Name="NavalShot";arrow.Shape=Enum.PartType.Ball;arrow.Size=Vector3.one*(def.NavalClass=="Ocean"and .65 or .32);arrow.Material=Enum.Material.Metal;color=Color3.fromRGB(70,77,79)end
+ if ammunition=="WarArrows"then color=Color3.fromRGB(236,135,62);arrow.Material=Enum.Material.Neon;arrow.Name="IncendiaryBolt"
+ elseif ammunition=="BodkinPractice"then color=Color3.fromRGB(191,207,216);arrow.Name="PenetratingBolt"end
+ if V9.FocusResearch145 and not ammunition then local tint,element=V9.FocusResearch145:projectile(attacker);if tint then color=tint;arrow.Material=Enum.Material.Neon;arrow.Name=element.."Shot145"end end
+ arrow.Color=color or(siegeArc and Color3.fromRGB(82,83,86)or Color3.fromRGB(105,71,38))
+ local trail=ammunition=="WarArrows"and"Ember" or siegeArc and"Stone" or def and def.NavalWeapon=="Cannon"and"Powder"
+ if trail then arrow:SetAttribute("RTS_ProjectileTrail181",trail)end
+ arrow.CFrame=siegeArc and CFrame.new(origin)or CFrame.lookAt(origin,destination);arrow.Parent=effectsFolder
+ local travel=math.clamp(distance/(speed or 100),.06,.9)
+ if siegeArc then
+  local midpoint=(origin+destination)*.5+Vector3.new(0,math.clamp(distance*.18,5,18),0)
+  TweenService:Create(arrow,TweenInfo.new(travel*.5,Enum.EasingStyle.Linear),{CFrame=CFrame.new(midpoint)}):Play()
+  task.delay(travel*.5,function()if arrow.Parent then TweenService:Create(arrow,TweenInfo.new(travel*.5,Enum.EasingStyle.Linear),{CFrame=CFrame.new(destination)}):Play()end end)
+ else
+  if splash then
+   TweenService:Create(arrow,TweenInfo.new(travel,Enum.EasingStyle.Linear),{CFrame=CFrame.lookAt(destination,destination+delta.Unit)}):Play()
+  else
+   -- Track one committed target visually; never transfer a released arrow to another unit.
+   task.spawn(function()
+    local started=os.clock()
+    while arrow.Parent and epoch==V9.RoundEpoch and not matchEnded do
+     local alpha=math.clamp((os.clock()-started)/travel,0,1)
+     local endpoint=target.Parent and targetPoint(target,origin)or destination
+     local at=origin:Lerp(endpoint,alpha)
+     arrow.CFrame=(endpoint-at).Magnitude>.01 and CFrame.lookAt(at,endpoint)or CFrame.new(at)
+     if alpha>=1 then break end
+     task.wait(1/30)
+    end
+   end)
+  end
+ end
+ task.delay(travel,function()
+  if arrow.Parent then arrow:Destroy()end
+  if matchEnded or epoch~=V9.RoundEpoch then return end
+  local credited=attacker.Parent and attacker or nil
+  if not lineOfSight(attacker,target,origin,destination)then return end
+  if splash then
+   if V9.Development then V9.Development:effect(destination,splashRadius,Color3.fromRGB(211,149,85),.4)end
+   if target.Parent and target:GetAttribute("RTS_ObjectType")=="Building"and getTeamId(target)~=team then damageObject(target,damage,credited,"Splash")end
+   for _,candidate in ipairs(V9.Spatial:query(destination,splashRadius,"Unit"))do
+    if candidate.Parent and candidate:GetAttribute("RTS_Garrisoned")~=true and getTeamId(candidate)>0 and getTeamId(candidate)~=team then
+     local pos=getObjectPosition(candidate);local dist=pos and distanceXZ(pos,destination)or math.huge
+     if dist<=splashRadius and validAttackTarget(def,candidate)and lineOfSight(attacker,candidate,destination+Vector3.new(0,.2,0),targetPoint(candidate))then
+      local raw=unitType and attackDamage(attacker,def,candidate)or damage
+      local falloff=1-(1-(def.SplashDamageMultiplier or .45))*math.clamp(dist/splashRadius,0,1)
+      damageObject(candidate,raw*falloff,credited,"Splash")
+     end
+    end
+   end
+  elseif target.Parent and getTeamId(target)>0 and getTeamId(target)~=team then
+   local nowDest=targetPoint(target,origin)
+   if nowDest and lineOfSight(attacker,target,origin,nowDest)then
+    if V9.TacticalResearch then V9.TacticalResearch:impact(attacker,target,damage,origin,nowDest,ammunition)end
+    damageObject(target,damage,credited,"Direct")
+    if unitType=="BeastTamer"and V9.Beasts and attacker:GetAttribute("RTS_CommandToken")==markToken then V9.Beasts:mark(attacker,target)end
+   end
+  end
+ end)
+end
+
+-- On a blocked building approach, try another actual supported face instead of
+-- repeating the same unreachable corner. A bounded retry still owns the order.
+V9.BuildingApproach=require(script.Parent.RTSBuildingApproach104).new({
+ Valid=tokenValid,Position=getObjectPosition,Bounds=V9.Geometry.bounds,
+ Radius=function(unit)return V9.Navigation.Geometry:radius(unit)end,
+ SpacingRadius=function(unit)return V9.TroopSpacing123.radius(Constants.TerrainControls,unit)end,
+ ReservationIdle=2*(Constants.Pathfinding.StuckTimeout or 2.25),
+ Surface=function(point,size)
+  local S=require(RTS.RTSBuildSurface)
+  local hit=S.sample(map,point,{Rise=8,Drop=28,MinimumNormal=.64})
+  if not hit or S.liquidAt(map,hit.Position)then return end
+  for _,x in {-size.X*.45,size.X*.45}do for _,z in {-size.Z*.45,size.Z*.45}do
+   local edge=S.sample(map,hit.Position+Vector3.new(x,0,z),{Rise=3,Drop=8,MinimumNormal=.64})
+   if not edge or S.liquidAt(map,edge.Position)or math.abs(edge.Position.Y-hit.Position.Y)>math.max(1.3,size.X*.65)then return end
+  end end
+  return CFrame.new(hit.Position)
+ end,
+ Clear=function(cf,size,unit)return V9.Standing121:clear(cf,size,unit)end,InBounds=V9.PositionOnMap,Distance=attackSurfaceDistance,
+ Sight=function(unit,target,at)return lineOfSight(unit,target,at+Vector3.new(0,.4,0),V9.CombatContact111.point(at,target))end,
+})
+V9.RangedApproach124=require(script.Parent.RTSRangedApproach124).new({
+ Valid=tokenValid,Position=getObjectPosition,Target=getObjectPosition,Bounds=V9.Geometry.bounds,
+ Radius=function(unit)return V9.Navigation.Geometry:radius(unit)end,
+ SpacingRadius=V9.BuildingApproach.O.SpacingRadius,ReservationIdle=V9.BuildingApproach.O.ReservationIdle,
+ Surface=V9.BuildingApproach.O.Surface,Clear=V9.BuildingApproach.O.Clear,InBounds=V9.PositionOnMap,
+ Distance=V9.RangeRules.distance,
+ Sight=function(unit,target,at)
+  local now=getObjectPosition(unit);local origin=projectileOrigin(unit)
+  if not now or not origin then return false end
+  origin=at+(origin-now)
+  return lineOfSight(unit,target,origin,targetPoint(target,origin))
+ end,
+})
+function V9.alternateBuildingApproach(unit,target,range,retry)
+ local pos=getObjectPosition(unit);if not pos then return nil end
+ local cf,size=V9.Geometry.bounds(target);local half=size*.5
+ local body=V9.Navigation.Geometry:radius(unit)
+ local gap=math.max(body+.3,range-.8);local points={}
+ for _,f in {-.7,0,.7}do
+  for _,offset in {Vector3.new(half.X+gap,0,half.Z*f),Vector3.new(-half.X-gap,0,half.Z*f),Vector3.new(half.X*f,0,half.Z+gap),Vector3.new(half.X*f,0,-half.Z-gap)}do
+   local at=cf:PointToWorldSpace(offset);at=Vector3.new(at.X,pos.Y,at.Z)
+   local stand=require(RTS.RTSBuildSurface).resolve(map,CFrame.new(at),Vector3.new(body*2,5,body*2),{AllowNoBuild=true})
+   if stand and V9.PositionOnMap(stand.Position)and areaIsClear(stand,Vector3.new(body*2,5,body*2),unit)then
+    local rootAt=stand.Position+Vector3.new(0,3,0)
+    if attackSurfaceDistance(rootAt,target)<=range-.1 and lineOfSight(unit,target,rootAt+Vector3.new(0,.4,0),V9.Geometry.closest(rootAt,target))then
+     points[#points+1]={Point=rootAt,Cost=(rootAt-pos).Magnitude}
+    end
+   end
+  end
+ end
+ table.sort(points,function(a,b)return a.Cost<b.Cost end)
+ local selected=points[math.min(math.max(1,retry or 1),#points)]
+ return selected and selected.Point
+end
+local function attackUnit(player, unit, target, token,policy)
+	local unitType = unit:GetAttribute("RTS_UnitType")
+	local def = Constants.Units[unitType]
+	if not def or not validAttackTarget(def, target) or not isEnemy(unit, target) then return end
+ if def.FarmOnly and V9.Development then V9.Development:steal(player,unit,target,token);return end
+
+ -- Ranged attacks use the same centre radius as defensive fire and selected-unit circles.
+ -- Melee keeps the oriented surface rule so it can reach actual walls and castle faces.
+ local centreRange=def.Ranged==true
+ local followingUnit=centreRange and def.CombatClass~="Siege" and not unit:GetAttribute("RTS_MovementLayer")
+  and target:GetAttribute("RTS_ObjectType")=="Unit"
+ local closingGap=false
+ local minimum=def.MinAttackRange or 0
+ local function clearRangedShot()
+  local from=projectileOrigin(unit)
+  return from and lineOfSight(unit,target,from,targetPoint(target,from))
+ end
+ local function mobileFiringDistance(radius,windup)
+  local enemyDef=Constants.Units[target:GetAttribute("RTS_UnitType")]
+  local margin=math.clamp((enemyDef and enemyDef.WalkSpeed or 12)*windup+.7,2,5.5)
+  return math.max(minimum+.4,radius-margin)
+ end
+ local function approachDuration(point)
+  if target:GetAttribute("RTS_ObjectType")~="Building"then return nil end
+  local at=getObjectPosition(unit);local hum=unit:FindFirstChildOfClass("Humanoid")
+  if not at then return 3.5 end
+  return math.clamp(distanceXZ(at,point)/math.max(4,hum and hum.WalkSpeed or 4)*1.8+2.5,3.5,20)
+ end
+ local function disengage()
+  if not policy or not policy.Anchor then return false end
+  local at,to=getObjectPosition(unit),getObjectPosition(target)
+  local range=V9.attackRangeForUnit(unit,def)
+  local outside=not at or not to or distanceXZ(at,policy.Anchor)>policy.Leash
+   or distanceXZ(to,policy.Anchor)>policy.Leash+range
+  if outside and policy.OnDisengage and not policy.Disengaged then policy.Disengaged=true;policy.OnDisengage()end
+  return outside
+ end
+ local function measured(at)
+  if centreRange then return V9.RangeRules.distance(at,target)end
+  return attackSurfaceDistance(at,target)
+ end
+ local function approach(at,radius,retry)
+  if centreRange and target:GetAttribute("RTS_ObjectType")=="Building"and not unit:GetAttribute("RTS_MovementLayer")then
+   return V9.RangedApproach124:claim(unit,target,radius,def.MinAttackRange or 0,token)
+  end
+  if not centreRange then
+   if retry and retry>0 and target:GetAttribute("RTS_ObjectType")=="Building"then
+    local alternate=V9.alternateBuildingApproach(unit,target,radius,retry);if alternate then return alternate end
+   end
+   return attackApproachPoint(at,target,radius)
+  end
+  local p=getObjectPosition(target);if not p then return nil end
+  local away=Vector3.new(at.X-p.X,0,at.Z-p.Z)
+  away=away.Magnitude>.01 and away.Unit or Vector3.zAxis
+  if retry and retry>0 then
+   local angle=math.ceil(retry/2)*(retry%2==1 and 1 or -1)*math.pi/6
+   away=CFrame.Angles(0,angle,0):VectorToWorldSpace(away)
+  end
+  local point=p+away*math.max(1,radius-.6)
+  return Vector3.new(point.X,p.Y,point.Z)
+ end
+ unit:SetAttribute("RTS_Busy", true)
+ unit:SetAttribute("RTS_AttackTarget",target:GetAttribute("RTS_NetworkId"))
+
+	task.defer(function()
+		local chaseFailures,losFailures=0,0
+  local firstCycle121=true
+		while tokenValid(unit, token)
+			and unit.Parent
+			and target.Parent
+			and isEnemy(unit, target)
+			and validAttackTarget(def, target) do
+   if firstCycle121 then firstCycle121=false else task.wait(.03)end
+			if not tokenValid(unit, token) then break end
+			if not V9.canOwnerSee(player,target)or disengage()then break end
+
+			local unitPos = getObjectPosition(unit)
+			if not unitPos then break end
+
+			local surfaceDistance = measured(unitPos)
+			local attackRange = V9.attackRangeForUnit(unit, def)
+			local stance = unit:GetAttribute("RTS_Stance") or "Defensive"
+   local assigned,firingAssigned
+   local windupForApproach=followingUnit and V9.ActionTiming.windup(unitType,def,attackCooldownFor(unit,def))
+   local firingDistance=followingUnit and mobileFiringDistance(attackRange,windupForApproach)or attackRange
+   local function reachClearShot(radius)
+    if disengage()or not target.Parent or(target:GetAttribute("RTS_Health")or 0)<=0 then return true end
+    local at=getObjectPosition(unit)
+    local d=at and measured(at)or math.huge
+    return d<=radius and d>=minimum and clearRangedShot()
+   end
+   if centreRange and target:GetAttribute("RTS_ObjectType")=="Building"and not unit:GetAttribute("RTS_MovementLayer")and stance~="Hold"then
+    firingAssigned=V9.RangedApproach124:claim(unit,target,attackRange,def.MinAttackRange or 0,token)
+    if not firingAssigned then
+     chaseFailures+=1
+     unit:SetAttribute("RTS_AttackApproachStatus",chaseFailures>=6 and"No clear firing position · reposition"or"Finding clear firing space")
+     if chaseFailures>=6 then break end
+     task.wait(.2);continue
+    end
+   elseif not centreRange and target:GetAttribute("RTS_ObjectType")=="Building"and not unit:GetAttribute("RTS_MovementLayer")and stance~="Hold"then
+    local reason
+    assigned,reason=V9.BuildingApproach:claim(unit,target,attackRange,token,chaseFailures)
+    if assigned then unit:SetAttribute("RTS_AttackApproachStatus",nil)
+    elseif reason=="Occupied"then
+     unit:SetAttribute("RTS_AttackApproachStatus","Waiting for attack space")
+     local holding=V9.BuildingApproach:holding(unit,target,attackRange,token)
+     if holding and distanceXZ(unitPos,holding)>1.2 then
+      local moved=moveDuringOrder(player,unit,holding,token,.6,function()
+       return not target.Parent or(target:GetAttribute("RTS_Health")or 0)<=0
+      end,approachDuration(holding))
+      if not moved and tokenValid(unit,token)then V9.BuildingApproach:reject(unit,target,holding,token)end
+     end
+     task.wait(.45);continue
+    else
+     chaseFailures+=1;unit:SetAttribute("RTS_AttackApproachStatus",chaseFailures>=6 and"No clear attack position · reposition"or"Finding an open attack position")
+     if chaseFailures>=6 then break end
+     task.wait(.15);continue
+    end
+   end
+
+			if stance=="Hold" and(surfaceDistance>attackRange or surfaceDistance<minimum
+                   or centreRange and not clearRangedShot())then
+				break
+			end
+
+			if unitType == "Trebuchet"
+				and surfaceDistance <= attackRange
+				and unit:GetAttribute("RTS_Deployed") ~= true then
+
+				unit:SetAttribute("RTS_Deploying", true)
+                unit:SetAttribute("RTS_DeployStartedAt",workspace:GetServerTimeNow())
+    local deployDuration=(def.DeployTime or 4)*V9.effect(player,"SiegeSetupMultiplier",1,true)
+    unit:SetAttribute("RTS_DeployDuration",deployDuration)
+    local deployDeadline=os.clock()+deployDuration
+    repeat task.wait(.05)until not tokenValid(unit,token)or os.clock()>=deployDeadline
+
+				if not tokenValid(unit, token) or not unit.Parent then
+					break
+				end
+
+				unit:SetAttribute("RTS_Deploying", false)
+				unit:SetAttribute("RTS_Deployed", true)
+			end
+
+			if def.MinAttackRange and surfaceDistance < def.MinAttackRange then
+				local targetPos = getObjectPosition(target)
+
+				if targetPos then
+					local away = Vector3.new(unitPos.X-targetPos.X, 0, unitPos.Z-targetPos.Z)
+					if away.Magnitude < 0.1 then
+						away = Vector3.new(0,0,1)
+					else
+						away = away.Unit
+					end
+
+					local retreat = unitPos + away * math.max(5, def.MinAttackRange - surfaceDistance + 2)
+					moveDuringOrder(player, unit, retreat, token, 2)
+				end
+
+			elseif surfaceDistance>attackRange or followingUnit and closingGap and stance~="Hold" and surfaceDistance>firingDistance
+    or assigned and distanceXZ(unitPos,assigned)>1.2 or firingAssigned and distanceXZ(unitPos,firingAssigned)>.2 then
+				unit:SetAttribute("RTS_Attacking", false)
+    if followingUnit then closingGap=true end
+				local approachPoint = assigned or firingAssigned or approach(unitPos,firingDistance,chaseFailures)
+				if not approachPoint then unit:SetAttribute("RTS_AttackApproachStatus","No clear firing position · reposition");break end
+
+				local moved = moveDuringOrder(
+					player,
+					unit,
+					approachPoint,
+					token,
+					0.2,
+                    function()
+                     if followingUnit then return reachClearShot(firingDistance) end
+                     local pos=getObjectPosition(unit)
+                     if disengage()or not target.Parent or(target:GetAttribute("RTS_Health")or 0)<=0 then return true end
+                     if not pos or measured(pos)>attackRange then return false end
+                     local from=def.Ranged and projectileOrigin(unit)or pos+Vector3.new(0,.4,0)
+                     local aim=def.Ranged and targetPoint(target,from)or(target:GetAttribute("RTS_ObjectType")=="Building"and V9.CombatContact111.point(pos,target)or targetPoint(target))
+                     if not lineOfSight(unit,target,from,aim)then return false end
+                     if assigned then return distanceXZ(pos,assigned)<=1.2 and V9.BuildingApproach:settle(unit,target,pos,token)end
+                     if firingAssigned then return V9.RangedApproach124:contact(unit,target,pos,attackRange,def.MinAttackRange or 0,token)end
+                     return true
+                    end,
+                    followingUnit and 1.35 or approachDuration(approachPoint)
+				)
+
+				-- A failed path should not become a zero-delay infinite loop.
+				-- Pause briefly and retry from the unit's new/current position.
+				local nextPosition = getObjectPosition(unit)
+				local nextDistance = nextPosition and measured(nextPosition) or math.huge
+				local goal=assigned or firingAssigned
+    local arrivedAtFace=nextPosition and(assigned and distanceXZ(nextPosition,assigned)<=1.2
+     or firingAssigned and V9.RangedApproach124:contact(unit,target,nextPosition,attackRange,def.MinAttackRange or 0,token)
+     or not goal and nextDistance<=firingDistance)
+    local progressed=nextPosition and(goal and distanceXZ(nextPosition,goal)<distanceXZ(unitPos,goal)-.15 or not goal and nextDistance<surfaceDistance-.15)
+    chaseFailures=(arrivedAtFace or progressed)and 0 or chaseFailures+1
+    if not moved and not arrivedAtFace and not progressed and tokenValid(unit,token)then
+     if assigned then V9.BuildingApproach:reject(unit,target,assigned,token)
+     elseif centreRange then V9.RangedApproach124:reject(unit,target,approachPoint,token)end
+    end
+				if chaseFailures >= 6 then break end
+				if not moved then task.wait(0.35) end
+            elseif not lineOfSight(unit,target,def.Ranged and projectileOrigin(unit)or unitPos+Vector3.new(0,.4,0),def.Ranged and targetPoint(target,projectileOrigin(unit))or(target:GetAttribute("RTS_ObjectType")=="Building"and V9.CombatContact111.point(unitPos,target)or targetPoint(target)))then
+                unit:SetAttribute("RTS_Attacking",false);losFailures+=1
+                if losFailures>=6 then unit:SetAttribute("RTS_AttackApproachStatus","Attack obstructed · reposition");break end
+                local point=assigned and V9.BuildingApproach:claim(unit,target,attackRange,token,losFailures)or approach(unitPos,firingDistance,losFailures)
+                if point then
+                 local shotsAvailable=followingUnit and function()return reachClearShot(closingGap and firingDistance or attackRange)end or nil
+                 local moved=moveDuringOrder(player,unit,point,token,.2,shotsAvailable,followingUnit and 1.35 or nil)
+                 if not moved and tokenValid(unit,token)then
+                  if assigned then V9.BuildingApproach:reject(unit,target,point,token)
+                  elseif centreRange then V9.RangedApproach124:reject(unit,target,point,token)end
+                 end
+                end
+                task.wait(.12)
+			else
+				chaseFailures = 0;losFailures=0
+                unit:SetAttribute("RTS_AttackApproachStatus",nil)
+                local readyAt=unit:GetAttribute("RTS_NextAttackAt")or 0
+                if os.clock()<readyAt then task.wait(math.min(.1,readyAt-os.clock()));continue end
+                local cycleAt=os.clock()
+                local cooldown=attackCooldownFor(unit,def)
+                closingGap=false
+                unit:SetAttribute("RTS_NextAttackAt",cycleAt+cooldown)
+                local windup=V9.ActionTiming.windup(unitType,def,cooldown)
+                local stamp=workspace:GetServerTimeNow()
+                unit:SetAttribute("RTS_ActionStartedAt",stamp)
+                unit:SetAttribute("RTS_ActionImpactAt",stamp+windup)
+                unit:SetAttribute("RTS_ActionDuration",cooldown)
+                local from,to=getObjectPosition(unit),getObjectPosition(target)
+                if from and to and unit.PrimaryPart then
+                    local facing=Vector3.new(to.X,from.Y,to.Z)-from
+                    if facing.Magnitude>.1 then unit.PrimaryPart.CFrame=CFrame.lookAt(unit.PrimaryPart.Position,unit.PrimaryPart.Position+facing)end
+                    local h=unit:FindFirstChildOfClass("Humanoid");if h then h:MoveTo(from)end
+                end
+				unit:SetAttribute("RTS_Attacking", true)
+                local untilAt=cycleAt+windup
+                repeat task.wait(math.min(.04,math.max(.001,untilAt-os.clock())))
+                until os.clock()>=untilAt or not tokenValid(unit,token) or not target.Parent
+                if not tokenValid(unit,token) or not target.Parent or not validAttackTarget(def,target)
+                    or not V9.canOwnerSee(player,target) then break end
+                local current=getObjectPosition(unit)
+                local distance=current and measured(current)or math.huge
+                if distance>attackRange+(centreRange and .001 or .35) or(def.MinAttackRange and distance<def.MinAttackRange)then
+                    unit:SetAttribute("RTS_Attacking",false)
+                    if followingUnit then
+                     closingGap=true
+                     -- A spoiled windup releases no projectile. Throttle the next aim attempt.
+                     unit:SetAttribute("RTS_NextAttackAt",os.clock()+.12)
+                    end
+                    task.wait(.05)
+                    continue
+                end
+                local damage = attackDamage(unit, def, target)
+
+				if def.Ranged then
+					local origin = projectileOrigin(unit)
+					local destination = targetPoint(target,origin)
+
+					local siegeArc = unitType == "Catapult" or unitType == "Trebuchet"
+
+					if origin
+						and destination
+						and lineOfSight(unit, target, origin, destination) then
+						fireProjectile(unit, target, damage, def.ProjectileSpeed)
+					elseif followingUnit then
+      unit:SetAttribute("RTS_Attacking",false)
+      unit:SetAttribute("RTS_NextAttackAt",os.clock()+.12)
+      continue
+					else
+						-- Small sidestep/re-approach if a large model or wall blocks the shot.
+						local approachPoint = approach(unitPos,math.max(4,attackRange-3))
+						if approachPoint then
+							moveDuringOrder(player, unit, approachPoint, token, .2)
+						end
+					end
+				else
+     local to=getObjectPosition(target)
+     if current and to and lineOfSight(unit,target,current+Vector3.new(0,.4,0),target:GetAttribute("RTS_ObjectType")=="Building"and V9.CombatContact111.point(current,target)or to+Vector3.new(0,.5,0))then
+      losFailures=0;damageObject(target,damage,unit)
+     else
+      losFailures+=1
+      if losFailures>=6 then break end
+      local point
+      if assigned then point=V9.BuildingApproach:claim(unit,target,attackRange,token,losFailures)
+      else point=approach(current or unitPos,attackRange,losFailures)end
+      if point then moveDuringOrder(player,unit,point,token,.2)end
+     end
+    end
+
+                local cooldownUntil=cycleAt+cooldown
+                repeat task.wait(.04)until os.clock()>=cooldownUntil or not tokenValid(unit,token)or not target.Parent
+			end
+		end
+
+  V9.BuildingApproach:release(unit,token);V9.RangedApproach124:release(unit,token)
+		if unit.Parent and tonumber(unit:GetAttribute("RTS_CommandToken"))==token then
+   if not target.Parent or(target:GetAttribute("RTS_Health")or 0)<=0 then unit:SetAttribute("RTS_AttackApproachStatus",nil)end
+   unit:SetAttribute("RTS_AttackTarget",nil)
+			unit:SetAttribute("RTS_Busy", false)
+			unit:SetAttribute("RTS_Attacking", false)
+			unit:SetAttribute("RTS_Deploying", false)
+		end
+	end)
+end
+
+V9.repairShape104=function(target)
+ local kind=target:GetAttribute("RTS_BuildingType")
+ local def=kind=="Castle"and Constants.Castle or Constants.Buildings[kind]
+ if not def or not def.Size then local _,size=V9.Geometry.bounds(target);return {Size=size}end
+ return def
+end
+V9.Repairs=require(script.Parent.RTSRepairService104).new({
+ C=Constants,Valid=tokenValid,Owned=isOwnedByPlayer,Friendly=isFriendlyToPlayer,State=ensurePlayerState,
+ Info=function(owner,text)if typeof(owner)=="Instance"and owner:IsA("Player")then sendInfo(owner,text)end end,
+ Cancel=function(unit)V9.Navigation:cancel(unit)end,
+ Ready=function(target)return require(RTS.RTSGameplayRules).repairReady(Constants,target)end,
+ Efficiency=function(owner)return V9.effect(owner,"RepairEfficiency",1)end,
+ Wall=function(owner,target,dt)return V9.Army:repairWall(owner,target,dt)end,
+ CanWork=function(unit,target)
+  local at=getObjectPosition(unit)
+  return at and target.Parent and V9.Construction:outside(target,V9.repairShape104(target),at)
+   and attackSurfaceDistance(at,target)<=Constants.Repair.Range
+   and lineOfSight(unit,target,at+Vector3.new(0,.6,0),V9.Geometry.closest(at+Vector3.new(0,.6,0),target))
+ end,
+ WorkPoint=function(unit,target,rejected)
+  return V9.Construction:standPoint(target,V9.repairShape104(target),unit,{SurfaceDistance=true,Range=Constants.Repair.Range,Repair=true,Rejected=rejected})
+ end,
+ Move=function(owner,unit,point,token,arrivalTest,maxSeconds)
+  local ok=V9.Navigation:move(unit,point,token,.6,arrivalTest,maxSeconds)
+  if tokenValid(unit,token)then unit:SetAttribute("RTS_Busy",true)end
+  return ok
+ end,
+})
+local function repairUnit(player,unit,target,token)
+ return V9.Repairs:start(player,unit,target,token)
+end
+
+function V9.healUnit(player, healer, target, token)
+	local healerType = healer:GetAttribute("RTS_UnitType")
+	local def = Constants.Units[healerType]
+
+	if not def or def.CanHeal ~= true then return end
+	if not isFriendlyToPlayer(player, target) then return end
+	if target:GetAttribute("RTS_ObjectType") ~= "Unit" then return end
+	if target:GetAttribute("RTS_Garrisoned") == true then return end
+	if target == healer then return end
+ if(target:GetAttribute("RTS_TargetLayer")or"Ground")~="Ground"then return end
+
+	healer:SetAttribute("RTS_Busy", true)
+ healer:SetAttribute("RTS_Healing",false)
+
+	task.spawn(function()
+		local failures=0
+		while tokenValid(healer, token)
+			and healer.Parent
+			and target.Parent do
+			task.wait(0.08)
+
+			local hp = tonumber(target:GetAttribute("RTS_Health")) or 0
+			local maxHP = tonumber(target:GetAttribute("RTS_MaxHealth")) or 0
+
+			if maxHP <= 0 or hp >= maxHP then break end
+
+			local damagedAt = tonumber(target:GetAttribute("RTS_LastDamagedAt")) or 0
+			local combatLock = def.CannotHealTargetInCombatFor
+				or (Constants.Healing and Constants.Healing.DefaultCombatLockSeconds)
+				or 4
+
+			if os.clock() - damagedAt < combatLock then
+                healer:SetAttribute("RTS_Healing",false)
+				task.wait(0.35)
+				continue
+			end
+
+			local healerPos = getObjectPosition(healer)
+			local targetPos = getObjectPosition(target)
+			if not healerPos or not targetPos then break end
+
+			local d=(healerPos-targetPos).Magnitude
+			local visible=lineOfSight(healer,target,healerPos,targetPos)
+   if d > (def.HealRange or 7)or not visible then
+                healer:SetAttribute("RTS_Healing",false)
+				if not moveDuringOrder(player,healer,targetPos,token,visible and math.max(.35,(def.HealRange or 7)-.5)or 1.2) then failures+=1;if failures>=6 then break end;task.wait(0.25) else failures=0 end
+			else
+                task.wait(0.25)
+                -- Damage, cancellation, death or movement can occur during the healing windup.
+                if tokenValid(healer,token) and healer.Parent and target.Parent
+                    and (healer:GetAttribute("RTS_Health")or 0)>0
+                    and target:GetAttribute("RTS_Garrisoned")~=true then
+                    local current=tonumber(target:GetAttribute("RTS_Health"))or 0
+                    local maximum=tonumber(target:GetAttribute("RTS_MaxHealth"))or 0
+                    local damaged=tonumber(target:GetAttribute("RTS_LastDamagedAt"))or 0
+                    local from,to=getObjectPosition(healer),getObjectPosition(target)
+                    if current>0 and maximum>0 and current<maximum
+                        and os.clock()-damaged>=combatLock
+                        and from and to and (from-to).Magnitude<=(def.HealRange or 7)+0.1 and lineOfSight(healer,target,from,to) then
+                        local healed=math.min(maximum,current+(def.HealPerSecond or 0)*0.25*(V9.Development and V9.Development:research(player,def,"Heal")or 1))
+                        target:SetAttribute("RTS_Health",healed)
+                        local humanoid=target:FindFirstChildOfClass("Humanoid")
+                        if humanoid then humanoid.Health=healed end
+                    end
+                end
+			end
+		end
+
+		if tokenValid(healer, token) then
+			healer:SetAttribute("RTS_Busy", false)
+            healer:SetAttribute("RTS_Healing",false)
+		end
+	end)
+end
+
+function V9.setUnitHidden(unit, hidden)
+	for _, object in ipairs(unit:GetDescendants()) do
+		if object:IsA("BasePart") then
+			if object:GetAttribute("RTS_GarrisonOriginalTransparency") == nil then
+				object:SetAttribute("RTS_GarrisonOriginalTransparency", object.Transparency)
+			end
+			if object:GetAttribute("RTS_GarrisonOriginalCanCollide") == nil then
+				object:SetAttribute("RTS_GarrisonOriginalCanCollide", object.CanCollide)
+			end
+			if object:GetAttribute("RTS_GarrisonOriginalCanQuery") == nil then
+				object:SetAttribute("RTS_GarrisonOriginalCanQuery", object.CanQuery)
+			end
+
+			if hidden then
+				object.Transparency = 1
+				object.CanCollide = false
+				object.CanQuery = false
+			else
+				object.Transparency = tonumber(object:GetAttribute("RTS_GarrisonOriginalTransparency")) or 0
+				object.CanCollide = object:GetAttribute("RTS_GarrisonOriginalCanCollide") == true
+				object.CanQuery = object:GetAttribute("RTS_GarrisonOriginalCanQuery") ~= false
+			end
+
+		elseif object:IsA("BillboardGui") then
+			object.Enabled = not hidden
+		end
+	end
+end
+
+function V9.garrisonRuleForBuilding(building)
+	local buildingType = building:GetAttribute("RTS_BuildingType")
+	return Constants.Garrison
+		and Constants.Garrison.Buildings
+		and Constants.Garrison.Buildings[buildingType]
+end
+
+function V9.garrisonCount(building)
+ return V9.Garrisons and V9.Garrisons:count(building) or 0
+end
+
+function V9.garrisonAllowed(unit, building)
+ if unit:GetAttribute("RTS_MovementLayer")or unit:GetAttribute("RTS_Transported")==true then return false end
+ if unit:GetAttribute("RTS_OutpostGuard")==true then return false end
+	local rule = V9.garrisonRuleForBuilding(building)
+	if not rule then return false end
+
+	local unitType = unit:GetAttribute("RTS_UnitType")
+	local def = Constants.Units[unitType]
+	if not def or def.NoGarrison or unitType == "King" then return false end
+
+	if rule.Allowed=="Hornbearer"then return unitType=="Hornbearer"
+ elseif rule.Allowed == "Ranged" then
+		return def.Ranged == true and def.CombatClass == "Ranged"
+
+	elseif rule.Allowed == "HealEligible" then
+		local hp = tonumber(unit:GetAttribute("RTS_Health")) or 0
+		local maxHP = tonumber(unit:GetAttribute("RTS_MaxHealth")) or 0
+		return maxHP > 0 and hp < maxHP and def.CombatClass ~= "Siege"
+
+	elseif rule.Allowed == "AnyMilitary" then
+		return def.CombatClass ~= "Worker"
+			and def.CombatClass ~= "Support"
+			and def.CombatClass ~= "Siege"
+   and not V9.unitIsCavalry(def)
+	end
+
+	return false
+end
+
+V9.Garrisons=require(script.Parent.RTSGarrisonService).new({
+ ByUnit=V9.GarrisonBuildingByUnit,ByBuilding=V9.GarrisonUnitsByBuilding,Units=unitsFolder,
+ Position=getObjectPosition,Planner=function()return V9.FormationPlacement end,
+ Config=Constants.Garrison.Exit,Epoch=function()return V9.RoundEpoch end,
+ ClearExit=function(building,origin,destination)
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.RespectCanCollide=true
+  local ignored={unitsFolder,effectsFolder};if building then ignored[#ignored+1]=building end;params.FilterDescendantsInstances=ignored
+  local from=origin+Vector3.new(0,3,0);local to=destination+Vector3.new(0,3,0)
+  if (to-from).Magnitude<.05 then return true end
+  return workspace:Spherecast(from,Constants.Pathfinding.AgentRadius,to-from,params)==nil
+ end,
+ Stop=function(unit)V9.OrderQueues[unit]=nil;nextToken(unit)end,Hide=V9.setUnitHidden,
+ Lost=function(unit)
+  local player=Players:GetPlayerByUserId(unit:GetAttribute("RTS_OwnerUserId")or 0)
+  if player then sendInfo(player,"A garrison was lost: no safe ground remained beside its destroyed shelter.")end
+ end,
+})
+
+V9.GarrisonAdmission144=require(script.Parent.RTSGarrisonAdmission144).new({
+ Owned=isOwnedByPlayer,Friendly=isFriendlyToPlayer,Allowed=V9.garrisonAllowed,
+ Rule=V9.garrisonRuleForBuilding,Count=V9.garrisonCount,Position=getObjectPosition,Valid=tokenValid,Info=sendInfo,
+ Enter=function(player,unit,building,silent)return V9.enterGarrison(player,unit,building,silent)end,
+})
+
+function V9.enterGarrison(player, unit, building, silent)
+	if not unit or not building or not unit.Parent or not building.Parent then return end
+ if (unit:GetAttribute("RTS_Health")or 0)<=0 or(building:GetAttribute("RTS_Health")or 0)<=0 or V9.Garrisons.Pending[building]then return end
+	if not isOwnedByPlayer(player, unit) then return end
+	if not isFriendlyToPlayer(player, building) then return end
+	if building:GetAttribute("RTS_UnderConstruction") == true then return end
+	if unit:GetAttribute("RTS_Garrisoned") == true then return end
+
+	local rule = V9.garrisonRuleForBuilding(building)
+	if not rule or not V9.garrisonAllowed(unit, building) then
+  if not silent then sendInfo(player, "That unit cannot enter this building.")end
+		return
+	end
+
+ local pending=V9.GarrisonAdmission144.Tickets[unit]
+ if V9.GarrisonAdmission144:current(unit,pending)and pending.Building==building then return true end
+	if V9.garrisonCount(building)+V9.GarrisonAdmission144:pending(building) >= (rule.Capacity or 0) then
+  if not silent then sendInfo(player, "That building's garrison is full or reserved by approaching troops.")end
+		return
+	end
+
+	local position = getObjectPosition(building)
+	if not position then return end
+
+	local token = nextToken(unit)
+	manualLockUntil[unit] = os.clock() + 2
+ local ticket=V9.GarrisonAdmission144:reserve(player,unit,building,token)
+
+	task.spawn(function()
+  local ok,err=xpcall(function()
+		local origin=getObjectPosition(unit)
+		local entry=origin and attackApproachPoint(origin,building,3)
+		local function withinGarrisonReach()
+   local current = getObjectPosition(unit)
+   return current and attackSurfaceDistance(current, building) <= 8
+  end
+  -- Reaching the exterior is enough; a model's collision hull can make an
+  -- exact doorway point impossible even when the unit is already beside it.
+  local moved = withinGarrisonReach() or (entry and moveUnitAlongPath(player, unit, entry, token, 2, withinGarrisonReach))
+		if not moved
+			or not tokenValid(unit, token)
+			or not unit.Parent
+			or not building.Parent
+   or not isOwnedByPlayer(player,unit) or not isFriendlyToPlayer(player,building)
+   or building:GetAttribute("RTS_UnderConstruction")==true
+   or (building:GetAttribute("RTS_Health")or 0)<=0
+   or not V9.garrisonAllowed(unit,building) or V9.Garrisons.Pending[building] then
+   return
+  end
+
+  if V9.garrisonCount(building) >= (rule.Capacity or 0) then
+   unit:SetAttribute("RTS_Busy",false)
+   if rateLimit(player,"GarrisonFilledNotice",2)then sendInfo(player,"The garrison filled while troops approached. The remaining troops are outside.")end
+			return
+		end
+
+		V9.Garrisons:attach(unit,building)
+  unit:SetAttribute("RTS_Busy",false)
+
+		V9.setUnitHidden(unit, true)
+
+		local root = unit:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			root.Anchored = true
+			unit:PivotTo(CFrame.new(position + Vector3.new(0, 3, 0)))
+		end
+
+		building:SetAttribute("RTS_GarrisonCount", V9.garrisonCount(building))
+  end,debug.traceback)
+  V9.GarrisonAdmission144:releaseUnit(unit,ticket)
+  if tokenValid(unit,token)then unit:SetAttribute("RTS_Busy",false)end
+  if not ok then warn("[RTS Garrison entry] "..tostring(err))end
+	end)
+ return true
+end
+
+function V9.exitGarrison(unit)
+ return V9.Garrisons:exit(unit)
+end
+
+function V9.releaseGarrisonFromBuilding(building,destroying)
+ return V9.Garrisons:release(building,destroying)
+end
+
+V9.GarrisonRequested.OnServerEvent:Connect(function(player, action, unit, building)
+	if not V9.CanPlay(player) then return end
+	if not rateLimit(player, "Garrison", 0.08) then return end
+ building=V9.Stream:resolve(building)
+ if action=="EnterGroup"then
+  if typeof(unit)~="table"or #unit>200 then return end
+  local resolved={}
+  for i=1,#unit do local object=V9.Stream:resolve(unit[i]);if object then resolved[#resolved+1]=object end end
+  V9.GarrisonAdmission144:group(player,resolved,building);return
+ end
+ unit=V9.Stream:resolve(unit)
+
+	if action == "Enter" then
+		V9.enterGarrison(player, unit, building)
+
+	elseif action == "Exit"
+		and unit
+		and isOwnedByPlayer(player, unit) then
+		V9.exitGarrison(unit)
+
+	elseif action == "ExitAll"
+		and building
+		and isFriendlyToPlayer(player, building) then
+
+		local set = V9.GarrisonUnitsByBuilding[building]
+		if set then
+			local release = {}
+
+			for garrisoned in pairs(set) do
+				if garrisoned
+					and garrisoned.Parent
+					and isOwnedByPlayer(player, garrisoned) then
+					table.insert(release, garrisoned)
+				end
+			end
+
+			for _, garrisoned in ipairs(release) do
+				V9.exitGarrison(garrisoned)
+			end
+		end
+	end
+end)
+
+function V9.nearestEnemyForAttackMove(unit, range, ignored)
+ local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
+ if not def then return nil end
+	local origin = getObjectPosition(unit)
+	if not origin then return nil end
+
+	local best, bestDistance
+ local owner=V9.ownerPlayerForObject(unit)
+ local allowedRange=unit:GetAttribute("RTS_Stance")=="Hold"and math.min(range,V9.attackRangeForUnit(unit,def))or range
+
+	local function consider(candidate)
+  if ignored and candidate and ignored[candidate]then
+   if ignored[candidate]>os.clock()then return else ignored[candidate]=nil end
+  end
+		if not candidate
+			or not candidate.Parent
+			or not isEnemy(unit, candidate)
+			or candidate:GetAttribute("RTS_Garrisoned") == true
+   or not validAttackTarget(def,candidate) then
+			return
+		end
+
+  -- Reject range and farther candidates before the expensive visibility query.
+  -- A hidden candidate never updates bestDistance, so the closest visible target still wins.
+		local p = getObjectPosition(candidate)
+		local d = p and attackSurfaceDistance(origin, candidate)
+  if not d or d>allowedRange or(bestDistance and d>=bestDistance)then return end
+  if owner and not V9.canOwnerSee(owner,candidate)then return end
+  best=candidate;bestDistance=d
+	end
+
+	for _, candidate in ipairs(V9.Spatial:query(origin,range+36)) do
+		if candidate:GetAttribute("RTS_UnderConstruction")~=true then consider(candidate) end
+	end
+
+	return best
+end
+
+function V9.attackMove(player, unit, destination, token)
+	local def = Constants.Units[unit:GetAttribute("RTS_UnitType")]
+	if not def then return end
+
+	unit:SetAttribute("RTS_Busy", true)
+
+	task.defer(function()
+		local failedMoves = 0
+		local pos0=getObjectPosition(unit)
+		local route={destination}
+		if pos0 and unit:GetAttribute("RTS_CanCrossWater")~=true and segmentCrossesWater(pos0,destination) then route=V9.Navigation:bridgeRoute(unit,pos0,destination) end
+		-- pass189 route fix: no bridge crossing -> walk there by pathfinding (it avoids water/lava footprints)
+		if not route then route={destination} end
+		local waypoint=1
+  local pendingEnemy,nextScan=nil,0
+  local ignored=setmetatable({},{__mode="k"})
+  local acquisitionRange=math.max(def.AggroRange or 18,V9.attackRangeForUnit(unit,def),18)
+  local firstScan77=true
+		while tokenValid(unit, token) and unit.Parent do
+   if firstScan77 then firstScan77=false else task.wait(.08)end
+			local pos = getObjectPosition(unit)
+			if not pos then break end
+			while waypoint<#route and distanceXZ(pos,route[waypoint])<=2 do waypoint+=1 end
+			if waypoint==#route and distanceXZ(pos,destination)<=3 then break end
+			unit:SetAttribute("RTS_Busy",true)
+
+			local enemy = pendingEnemy or V9.nearestEnemyForAttackMove(unit,acquisitionRange,ignored)
+   pendingEnemy=nil
+
+			if enemy and validAttackTarget(def, enemy) then
+				unit:SetAttribute("RTS_Busy", false)
+				attackUnit(player,unit,enemy,token,{Anchor=pos,Leash=math.max(12,acquisitionRange),OnDisengage=function()ignored[enemy]=os.clock()+4 end})
+
+				while tokenValid(unit, token)
+					and unit.Parent
+					and unit:GetAttribute("RTS_Busy") == true do
+					task.wait(0.15)
+				end
+			else
+				local nextPoint=route[waypoint]
+				local direction = Vector3.new(nextPoint.X-pos.X, 0, nextPoint.Z-pos.Z)
+				local segment = direction.Magnitude > 22
+					and (pos + direction.Unit * 22)
+					or nextPoint
+
+    -- A short intermediate point may land inside a building. Let the navigator
+    -- route around the obstruction toward the actual waypoint instead.
+    if not V9.Navigation:clearSegment(unit,pos,segment)then segment=nextPoint end
+				unit:SetAttribute("RTS_Busy", false)
+				local moved = moveUnitAlongPath(player, unit, segment, token, 1,function()
+     if os.clock()>=nextScan then
+      nextScan=os.clock()+.2
+      pendingEnemy=V9.nearestEnemyForAttackMove(unit,acquisitionRange,ignored)
+     end
+     return pendingEnemy~=nil
+    end)
+				failedMoves = moved and 0 or failedMoves + 1
+				if failedMoves >= 3 then break end
+
+				while tokenValid(unit, token)
+					and unit.Parent
+					and unit:GetAttribute("RTS_Busy") == true do
+					task.wait(0.10)
+				end
+			end
+		end
+
+		if tokenValid(unit, token) then
+			unit:SetAttribute("RTS_Busy", false)
+		end
+	end)
+end
+
+function V9.followTarget(player, unit, target, token, offset)
+ local nextGuardScan=0
+	unit:SetAttribute("RTS_Busy", true)
+
+	task.spawn(function()
+		while tokenValid(unit, token)
+			and unit.Parent
+			and target
+			and target.Parent and(target:GetAttribute("RTS_Health")or 0)>0 do
+			task.wait(0.1)
+
+			local up = getObjectPosition(unit)
+			local tp = getObjectPosition(target)
+			if not up or not tp then break end
+
+   if unit:GetAttribute("RTS_GuardTarget115")and nextGuardScan<=os.clock()then
+    nextGuardScan=os.clock()+.5
+    local d=Constants.Units[unit:GetAttribute("RTS_UnitType")]or{}
+    if d.CanAttackUnits then
+     for _,enemy in V9.Spatial:query(up,math.min(d.AggroRange or 18,22))do
+      if enemy~=unit and isEnemy(unit,enemy)and validAttackTarget(d,enemy)and V9.Stream:canSee(player,enemy)then
+       attackUnit(player,unit,enemy,token,{Anchor=tp,Leash=18})
+       while tokenValid(unit,token)and unit:GetAttribute("RTS_Busy")==true do task.wait(.12)end
+       break
+      end
+     end
+    end
+    if not tokenValid(unit,token)then break end;unit:SetAttribute("RTS_Busy",true)
+   end
+			local desired = (Constants.Follow and Constants.Follow.DefaultDistance) or 8
+   if offset then
+    local anchor=target:GetPivot():PointToWorldSpace(offset)-Vector3.new(0,4,0)
+    local points=V9.FormationPlacement:plan({unit},anchor,function()return Vector3.zero end,{MaxSurfaceProbes=24,Accept=function(p)return distanceXZ(p,tp)<=12 end})
+    if points[1]then tp=points[1]+Vector3.new(0,4,0);desired=2 end
+   end
+			if distanceXZ(up, tp) > desired + 2 then
+    local followedAt=getObjectPosition(target)
+				moveDuringOrder(player, unit, tp, token, desired,function()local at=getObjectPosition(target);return at and followedAt and distanceXZ(at,followedAt)>4 end)
+			else
+				task.wait(0.25)
+			end
+		end
+
+		if tokenValid(unit, token) then
+			unit:SetAttribute("RTS_Busy", false)
+   if unit:GetAttribute("RTS_GuardTarget115")then unit:SetAttribute("RTS_GuardTarget115",nil);unit:SetAttribute("RTS_DeliberateDefense115",nil)end
+		end
+	end)
+end
+
+function V9.patrolUnit(player, unit, pointA, pointB, token)
+	unit:SetAttribute("RTS_Busy", true)
+
+	task.spawn(function()
+		local current = pointA
+
+		while tokenValid(unit, token) and unit.Parent do
+			unit:SetAttribute("RTS_Busy", false)
+			V9.attackMove(player, unit, current, token)
+
+			while tokenValid(unit, token)
+				and unit.Parent
+				and unit:GetAttribute("RTS_Busy") == true do
+				task.wait(0.1)
+			end
+
+			task.wait(0.15)
+			current = current == pointA and pointB or pointA
+		end
+
+		if tokenValid(unit, token) then
+			unit:SetAttribute("RTS_Busy", false)
+		end
+	end)
+end
+
+function V9.executeQueuedOrder(player, unit, order)
+ if not unit or not unit.Parent or not order then return end
+ V9.Construction:cancelQueued(unit)
+ unit:SetAttribute("RTS_DeliberateDefense115",nil);unit:SetAttribute("RTS_DefendAnchor115",nil);unit:SetAttribute("RTS_GuardTarget115",nil);unit:SetAttribute("RTS_AssistAnchor115",nil)
+ if V9.Beasts and(order.Command=="Move"or order.Command=="AttackMove"or order.Command=="Follow")then V9.Beasts:recall(unit)end
+
+	local token = nextToken(unit)
+ V9.publishQueuedOrders(unit)
+ unit:SetAttribute("RTS_ManualCommand101",order.Command);unit:SetAttribute("RTS_ManualReceipt101",order.ReceiptId)
+ unit:SetAttribute("RTS_GroupSlot101",order.GroupSlot);unit:SetAttribute("RTS_GroupSize101",order.GroupSize)
+
+	if order.Command == "Move" and typeof(order.Position) == "Vector3" then
+		moveUnitAlongPath(player, unit, order.Position, token, nil)
+
+	elseif order.Command == "AttackMove" and typeof(order.Position) == "Vector3" then
+		V9.attackMove(player, unit, order.Position, token)
+
+	elseif order.Command == "Attack"
+		and typeof(order.Target) == "Instance"
+		and order.Target.Parent
+		and isEnemy(unit, order.Target) then
+		attackUnit(player, unit, order.Target, token)
+
+	elseif order.Command == "Repair"
+		and typeof(order.Target) == "Instance"
+		and order.Target.Parent then
+		repairUnit(player, unit, order.Target, token)
+
+	elseif order.Command == "Heal"
+		and typeof(order.Target) == "Instance"
+		and order.Target.Parent then
+		V9.healUnit(player, unit, order.Target, token)
+
+	elseif order.Command == "Follow"
+		and typeof(order.Target) == "Instance"
+		and order.Target.Parent then
+		V9.followTarget(player, unit, order.Target, token)
+	end
+
+	while unit.Parent
+		and tokenValid(unit, token)
+		and unit:GetAttribute("RTS_Busy") == true do
+		task.wait(0.12)
+	end
+end
+
+function V9.publishQueuedOrders(unit)
+  local details={}
+  for _,order in ipairs(V9.OrderQueues[unit]or{})do
+   local p=order.Position
+   details[#details+1]={Id=order.Id115,Command=order.Command,Position=typeof(p)=="Vector3"and{p.X,p.Y,p.Z}or nil}
+  end
+  unit:SetAttribute("RTS_QueuedOrders115",#details>0 and game.HttpService:JSONEncode(details)or nil)
+
+ unit:SetAttribute("RTS_QueuedOrderCount101",#(V9.OrderQueues[unit]or{}))
+ local points={}
+ for _,order in ipairs(V9.OrderQueues[unit]or{})do
+  if typeof(order.Position)=="Vector3"then local p=order.Position;points[#points+1]={p.X,p.Y,p.Z}end
+ end
+ unit:SetAttribute("RTS_QueuedDestinations",#points>0 and game:GetService("HttpService"):JSONEncode(points)or nil)
+end
+function V9.runOrderQueue(player, unit)
+	if V9.OrderQueueRunning[unit] then return end
+	V9.OrderQueueRunning[unit] = true
+
+	task.spawn(function()
+		while unit.Parent do
+			-- Shift-queued orders wait for the unit's current explicit order to finish.
+			while unit.Parent and unit:GetAttribute("RTS_Busy") == true do
+				task.wait(0.10)
+			end
+
+			local queue = V9.OrderQueues[unit]
+			if not queue or #queue == 0 then break end
+
+			local order = table.remove(queue, 1)
+   V9.publishQueuedOrders(unit)
+			V9.executeQueuedOrder(player, unit, order)
+		end
+
+		V9.OrderQueueRunning[unit] = nil
+	end)
+end
+
+function V9.enqueueOrder(player, unit, order,insertNext)
+	local queue = V9.OrderQueues[unit]
+
+	if not queue then
+		queue = {}
+		V9.OrderQueues[unit] = queue
+	end
+
+	local maxOrders = (Constants.OrderQueue and Constants.OrderQueue.MaxOrdersPerUnit) or 10
+	if #queue >= maxOrders then return false end
+
+ V9.OrderSerial115=(V9.OrderSerial115 or 0)+1;order.Id115=V9.OrderSerial115
+ if insertNext then table.insert(queue,1,order)else table.insert(queue,order)end
+ V9.publishQueuedOrders(unit)
+	V9.runOrderQueue(player, unit)
+ return true
+end
+
+V9.ManualPlanning121=require(script.Parent.RTSManualPlanning121)
+-- Manual commands from clients. Server validates ownership and target state.
+V9.Army=require(script.Parent.RTSArmyService).new({
+ Constants=Constants,Units=unitsFolder,Buildings=buildingsFolder,Castles=V9.CastleSpace,Queues=productionQueues,
+ State=ensurePlayerState,Playing=function()return not matchEnded end,Owner=function(b)return V9.ownerPlayerForObject(b)end,
+ Team=function(p)return ensurePlayerState(p).TeamId end,
+ HousingAvailable=function(p)return housingCap(p)-housingUsed(p)-ensurePlayerState(p).PendingHousing end,
+ HasUpgrade=function(p,id)return V9.hasUpgrade(p,id)end,
+ GarrisonBuilding=function(u)return V9.GarrisonBuildingByUnit[u]end,
+})
+V9.Selling=require(script.Parent.RTSSellingService).new({C=Constants,RTS=RTS,State=ensurePlayerState,Info=sendInfo,Send=sendAllStates,Exit=V9.exitGarrison,Unload=V9.releaseGarrisonFromBuilding,Stop=nextToken})
+-- Validated orders share one dispatch path. Planning may yield; stale requests cannot issue an order.
+function V9.sameManual116(unit,order,command,target)
+ return order~=nil and order.Token==unit:GetAttribute("RTS_CommandToken")
+  and unit:GetAttribute("RTS_ManualCommand101")==command
+  and order.Command==command and order.Target==target and unit:GetAttribute("RTS_Busy")==true
+  and not(V9.PendingMoves100 and V9.PendingMoves100[unit])
+end
+function V9.issueManualOrder100(player,unit,command,destination,target,queued,anchor,receipt,groupSlot,groupSize,insertNext,planningToken)
+ if not V9.CanPlay(player)or not unit.Parent or not isOwnedByPlayer(player,unit)
+  or(unit:GetAttribute("RTS_Health")or 0)<=0 or unit:GetAttribute("RTS_Garrisoned")==true then return false end
+ manualLockUntil[unit]=os.clock()+2
+ if command=="Attack"then local d=Constants.Units[unit:GetAttribute("RTS_UnitType")];if not d or not target or not target.Parent or not isEnemy(unit,target)or not validAttackTarget(d,target)then return false end end
+ if queued then return V9.enqueueOrder(player,unit,{Command=command,Position=destination,Target=target,ReceiptId=receipt and receipt.Id,GroupSlot=groupSlot,GroupSize=groupSize},insertNext)end
+ unit:SetAttribute("RTS_DeliberateDefense115",nil);unit:SetAttribute("RTS_DefendAnchor115",nil);unit:SetAttribute("RTS_GuardTarget115",nil);unit:SetAttribute("RTS_AssistAnchor115",nil);V9.Construction:cancelQueued(unit)
+ V9.LastManualOrders=V9.LastManualOrders or setmetatable({},{__mode="k"})
+ local previous=V9.LastManualOrders[unit]
+ if V9.sameManual116(unit,previous,command,target)
+  and(typeof(destination)~="Vector3"or(typeof(previous.Position)=="Vector3"and(destination-previous.Position).Magnitude<.8))then return true end
+ V9.OrderQueues[unit]=nil
+ if V9.Beasts and(command=="Move"or command=="Follow"or command=="AttackMove")then V9.Beasts:recall(unit)end
+ V9.LastManualOrders[unit]={Command=command,Target=target,Position=destination,Anchor=anchor,Formation=unit:GetAttribute("RTS_Formation"),At=os.clock()}
+ local token=planningToken or nextToken(unit,command=="Move"or command=="AttackMove")
+ if planningToken then if not tokenValid(unit,planningToken)then return false end;V9.PendingMoves100[unit]=nil end
+ V9.LastManualOrders[unit].Token=token
+ unit:SetAttribute("RTS_ManualCommand101",command);unit:SetAttribute("RTS_ManualReceipt101",receipt and receipt.Id)
+ unit:SetAttribute("RTS_GroupSlot101",groupSlot);unit:SetAttribute("RTS_GroupSize101",groupSize)
+ if command=="Move"and typeof(destination)=="Vector3"then task.defer(moveUnitAlongPath,player,unit,destination,token,nil)
+ elseif command=="AttackMove"and typeof(destination)=="Vector3"then V9.attackMove(player,unit,destination,token)
+ elseif command=="Attack"and typeof(target)=="Instance"and target.Parent and isEnemy(unit,target)then attackUnit(player,unit,target,token)
+ elseif command=="Repair"and typeof(target)=="Instance"and target.Parent then repairUnit(player,unit,target,token)
+ elseif command=="Heal"and typeof(target)=="Instance"and target.Parent then V9.healUnit(player,unit,target,token)
+ elseif command=="Follow"and typeof(target)=="Instance"and target.Parent then V9.followTarget(player,unit,target,token)end
+ return true
+end
+V9.QOL115=require(script.Parent.RTSQOLService115).new({
+ C=Constants,Units=unitsFolder,Queues=productionQueues,Rally=rallyPoints,OrderQueues=V9.OrderQueues,Construction=V9.Construction,
+ Train=function(player,...)
+  local ok, why = V9.tryTrain115(player,...)
+  if not ok and V9.CanPlay(player) then V9.FirstMatch149.mark(player,"Blocked","Recruitment") end
+  return ok, why
+ end,Speed=V9.productionSpeedMultiplier,TrainingList=trainingList,OwnsProducer=ownsProductionBuilding,
+ Owned=isOwnedByPlayer,Info=sendInfo,Send=sendAllStates,Publish=V9.publishQueuedOrders,
+ Stop=nextToken,Follow=V9.followTarget,
+})
+CommandRequested.OnServerEvent:Connect(function(player,command,objects,position,target,requestId)
+ local receipt=V9.OrderReceipts101:begin(player,requestId,command)
+ if not V9.CanPlay(player)or matchEnded then V9.OrderReceipts101:reply(receipt,false,0,"Orders are available during gameplay.");return end
+ if not rateLimit(player,command=="Stop"and"StopCommand121"or"Command",command=="Stop"and .05 or .035)then V9.OrderReceipts101:reply(receipt,false,0,"Please wait a moment between orders.");return end
+ if typeof(command)~="string"or #command>32 or typeof(objects)~="table"or #objects>Constants.Selection.MaxUnitsPerOrder then V9.OrderReceipts101:reply(receipt,false,0,"Invalid order.");return end
+	objects = V9.Stream:resolveList(objects)
+	if typeof(target) == "string" and command ~= "SetStance" and command ~= "SetFormation" and command ~= "SetGateMode" then target = V9.Stream:resolve(target) end
+ if typeof(target)=="Instance"and not V9.Stream:canSee(player,target)then V9.OrderReceipts101:reply(receipt,false,0,"That order is unavailable.");return end
+ if position~=nil and not V9.PositionOnMap(position)then V9.OrderReceipts101:reply(receipt,false,0,"Choose a location inside the battlefield.");return end
+ if V9.QOL115:handle(player,command,objects,position,target)then return end
+
+ if command=="UnlinkWall"then
+  if #objects<1 or #objects>2 or not rateLimit(player,"LinkWall",.25)then return end
+  for _,node in objects do
+   if not node:IsDescendantOf(buildingsFolder)or not isOwnedByPlayer(player,node)
+    or(node:GetAttribute("RTS_Health")or 0)<=0 then sendInfo(player,"Select your wall or Tower.");return end
+  end
+  local removed=0;local wanted={}
+  if #objects==2 then
+   local wall=V9.WallRules108.find(buildingsFolder,objects[1],objects[2]);if wall then wanted[1]=wall end
+  elseif objects[1]:GetAttribute("RTS_BuildingType")=="LinkedWall"then wanted[1]=objects[1]
+  elseif V9.WallRules108.isNode(objects[1]:GetAttribute("RTS_BuildingType"))then
+   local id=wallTowerId(objects[1])
+   for _,w in buildingsFolder:GetChildren()do
+    if w:GetAttribute("RTS_BuildingType")=="LinkedWall"and(w:GetAttribute("RTS_TowerAId")==id or w:GetAttribute("RTS_TowerBId")==id)then wanted[#wanted+1]=w end
+   end
+  end
+  for _,wall in wanted do
+   if wall.Parent and isOwnedByPlayer(player,wall)then
+    local key=V9.WallRules108.key(wall:GetAttribute("RTS_TowerAId"),wall:GetAttribute("RTS_TowerBId"))
+    if key then V9.DisabledWallPairs108[key]=true end
+    wall:Destroy();removed+=1
+   end
+  end
+  V9.OrderReceipts101:reply(receipt,removed>0,removed,removed==0 and"No connected wall selected."or nil)
+  sendInfo(player,removed>0 and"Wall disconnected."or"No connected wall selected.")
+  return
+ end
+ if command=="LinkWall"then
+  if #objects~=2 or not rateLimit(player,"LinkWall",.35)then return end
+  for _,node in objects do
+   if not node:IsDescendantOf(buildingsFolder)or not isOwnedByPlayer(player,node)
+    or(node:GetAttribute("RTS_Health")or 0)<=0 or node:GetAttribute("RTS_UnderConstruction")==true then
+    sendInfo(player,"Select two completed Towers that you own.");return
+   end
+  end
+  local wall,message=createLinkedWall(player,objects[1],objects[2],true)
+  sendInfo(player,wall and"Wall connected."or message or"These fortifications cannot connect. Check range and gate alignment.")
+  return
+ end
+ if command=="AssignSquad"then
+  local commander
+  for _,u in objects do if u:GetAttribute("RTS_UnitType")=="Commander"and isOwnedByPlayer(player,u)then commander=u;break end end
+  local _,message=V9.Army:assign(player,commander,objects);sendInfo(player,message);return
+ end
+ if command=="DetachSquad"then
+  for _,u in objects do if isOwnedByPlayer(player,u)then u:SetAttribute("RTS_CommanderId",nil)end end;return
+ end
+ if command=="SoundHorn"then local _,message=V9.Army:sound(player,objects[1]);sendInfo(player,message);return end
+ if command=="OperateHorn"then if objects[1]and target and isOwnedByPlayer(player,objects[1])then V9.enterGarrison(player,objects[1],target)end;return end
+ if command=="RegroupSquad"then
+  local commander=objects[1]
+  if not commander or not isOwnedByPlayer(player,commander)or commander:GetAttribute("RTS_UnitType")~="Commander"then return end
+  position=commander:GetPivot().Position;command="Move"
+ end
+ if ({Move=true,Attack=true,AttackMove=true,Stop=true,SetFormation=true,SetStance=true,Follow=true,Patrol=true,QueueMove=true,QueueAttack=true,QueueAttackMove=true,QueueFollow=true,NextMove=true,NextAttack=true,NextAttackMove=true,NextFollow=true})[command]then objects=V9.Army:expand(objects);if V9.Beasts then objects=V9.Beasts:resolve(objects)end end
+ if command=="CancelConstruction"then
+  if #objects==1 and rateLimit(player,"CancelConstruction",.25)then V9.cancelConstruction(player,objects[1],Constants.Building.RefundOnCancel)end
+  return
+ end
+ if command=="CancelResearch"then
+  if #objects==1 and rateLimit(player,"CancelResearch",.25)and V9.cancelResearch then V9.cancelResearch(player,objects[1])end
+  return
+ end
+ if command=="SetRally"or command=="RallyCommander"or command=="ClearRally"or command=="ClearRallyGroup"then return end
+ if command=="SetGateMode" then
+  if #objects~=1 or not rateLimit(player,"GateMode",0.25) then return end
+  if V9.Gates and V9.Gates:setMode(player,objects[1],target) then
+   sendInfo(player,"Gate: "..Constants.GateControls.Modes[target].DisplayName..".")
+  end
+  return
+ end
+
+	if command=="Sell"then V9.Selling:sell(player,objects);return end
+ local validUnits = {};local seenUnits={}
+	for _, unit in ipairs(objects) do
+		if typeof(unit) == "Instance"
+			and unit:IsA("Model")
+			and unit:IsDescendantOf(unitsFolder)
+   and unit:GetAttribute("RTS_OutpostGuard")~=true
+			and unit:GetAttribute("RTS_ObjectType") == "Unit"
+			and unit:GetAttribute("RTS_Garrisoned") ~= true
+			and isOwnedByPlayer(player, unit)
+   and(unit:GetAttribute("RTS_Health")or 0)>0 then
+			if not seenUnits[unit]then seenUnits[unit]=true;table.insert(validUnits,unit)end
+		end
+	end
+
+ if command=="AssistBuild"then
+  if not target or target.Parent~=buildingsFolder or not isOwnedByPlayer(player,target)or target:GetAttribute("RTS_UnderConstruction")~=true then return end
+  local assigned=0
+  for _,unit in ipairs(validUnits)do if V9.Construction:assist(player,unit,target)then assigned+=1 end end
+  sendInfo(player,assigned>0 and("Assigned "..assigned.." Builder(s) to construction.")or"Select a Builder and clear space beside the site.")
+  return
+ end
+ if receipt then receipt.Controlled=#validUnits end
+ if command=="ClearQueue"then
+  for _,unit in validUnits do V9.OrderQueues[unit]=nil;V9.publishQueuedOrders(unit)end
+  V9.OrderReceipts101:reply(receipt,#validUnits>0,#validUnits,#validUnits==0 and"No controllable troops selected."or nil)
+  return
+ end
+ if command == "SetFormation" then
+		if typeof(target)~="string" or not Constants.Formations[target] then return end
+		for _,unit in ipairs(validUnits) do unit:SetAttribute("RTS_Formation",target) end
+		return
+	end
+	if command == "Stop" then
+		for _,unit in ipairs(validUnits) do
+   unit:SetAttribute("RTS_DeliberateDefense115",nil);unit:SetAttribute("RTS_DefendAnchor115",nil);unit:SetAttribute("RTS_GuardTarget115",nil);unit:SetAttribute("RTS_AssistAnchor115",nil)
+   V9.Construction:cancelQueued(unit);V9.OrderQueues[unit]=nil;if V9.Beasts then V9.Beasts:recall(unit)end;nextToken(unit);manualLockUntil[unit]=os.clock()+2
+			local hum=unit:FindFirstChildOfClass("Humanoid");local root=unit.PrimaryPart
+			if hum and root then hum:MoveTo(root.Position) end
+			unit:SetAttribute("RTS_Busy",false)
+   unit:SetAttribute("RTS_NavigationState","Stopped");unit:SetAttribute("RTS_LastMoveSucceeded",nil)
+   unit:SetAttribute("RTS_ManualCommand101","Stop")
+		end
+  V9.OrderReceipts101:reply(receipt,#validUnits>0,#validUnits,#validUnits==0 and"No controllable troops selected."or nil)
+		return
+	end
+	if command == "SetStance" then
+		if typeof(target) ~= "string" then return end
+		if not Constants.Stances or not Constants.Stances[target] then return end
+
+		for _, unit in ipairs(validUnits) do
+   if target=="Hold"then
+    V9.OrderQueues[unit]=nil;V9.Construction:cancelQueued(unit);nextToken(unit)
+    local hum=unit:FindFirstChildOfClass("Humanoid");if hum then hum:MoveTo(unit:GetPivot().Position)end
+    unit:SetAttribute("RTS_Busy",false)
+   end
+   unit:SetAttribute("RTS_DeliberateDefense115",target=="Hold"or nil)
+   unit:SetAttribute("RTS_DefendAnchor115",nil);unit:SetAttribute("RTS_GuardTarget115",nil)
+   unit:SetAttribute("RTS_Stance", target)
+		end
+		return
+	end
+
+	if command == "Patrol" then
+		if not V9.PositionOnMap(position) or not V9.PositionOnMap(target) then return end
+
+		for _, unit in ipairs(validUnits) do
+			V9.OrderQueues[unit] = nil
+			local token = nextToken(unit)
+			manualLockUntil[unit] = os.clock() + 2
+			if V9.Beasts then V9.Beasts:recall(unit)end
+   V9.patrolUnit(player, unit, position, target, token)
+		end
+		return
+	end
+
+ local insertNext=string.sub(command,1,4)=="Next"
+ local queued=insertNext or string.sub(command,1,5)=="Queue"
+ local baseCommand=insertNext and string.sub(command,5)or(queued and string.sub(command,6)or command)
+ if not({Move=true,Attack=true,Repair=true,Heal=true,AttackMove=true,Follow=true})[baseCommand]then return end
+
+	if (
+		baseCommand == "Move"
+			or baseCommand == "Attack"
+			or baseCommand == "Repair"
+			or baseCommand == "Heal"
+			or baseCommand == "AttackMove"
+			or baseCommand == "Follow"
+		) and #validUnits == 0 then
+		sendInfo(player, "Order ignored: no controllable units were received.")
+  V9.OrderReceipts101:reply(receipt,false,0,"Order ignored: no controllable units were received.")
+		return
+	end
+
+ local planned;local accepted=0
+ if(baseCommand=="Move"or baseCommand=="AttackMove")and typeof(position)=="Vector3"then
+  if not queued then
+   -- Ignore repeated clicks on the same order before running the expensive formation planner.
+   local filtered={}
+   for _,unit in validUnits do
+    local old=V9.LastManualOrders and V9.LastManualOrders[unit]
+    local pending=V9.PendingMoves100 and V9.PendingMoves100[unit]
+    local samePending=V9.ManualPlanning121.same(unit,pending,player.UserId,baseCommand,position,tokenValid)
+    if not(samePending or V9.sameManual116(unit,old,baseCommand,target)
+     and old.Formation==unit:GetAttribute("RTS_Formation")and typeof(old.Anchor)=="Vector3"and(old.Anchor-position).Magnitude<.8)then filtered[#filtered+1]=unit end
+   end
+   validUnits=filtered;if #validUnits==0 then V9.OrderReceipts101:reply(receipt,true,receipt and receipt.Controlled or 0,nil,true);return end
+  end
+  local selected={};for _,u in validUnits do selected[u]=true end
+  local reserved={}
+  for _,other in unitsFolder:GetChildren()do
+   if not selected[other]and other:GetAttribute("RTS_TeamId")==validUnits[1]:GetAttribute("RTS_TeamId")and(other:GetAttribute("RTS_Health")or 0)>0 and not other:GetAttribute("RTS_Garrisoned")then
+    local at=other:GetAttribute("RTS_OrderDestination")
+    if typeof(at)~="Vector3"and not other:GetAttribute("RTS_Busy")then at=getObjectPosition(other)end
+    if typeof(at)=="Vector3"then reserved[#reserved+1]={Position=at,Radius=V9.Navigation.Geometry:radius(other)}end
+   end
+  end
+  local details
+  if queued then planned,details=V9.FormationPlacement:plan(validUnits,position,formationOffset,{ReservedPositions=reserved})
+  else
+   V9.PendingMoves100=V9.PendingMoves100 or setmetatable({},{__mode="k"})
+   local request={Owner=player.UserId,Command=baseCommand,Anchor=position,Tokens={},Formations={}}
+   V9.ManualPlanning121.begin(request,validUnits,nextToken,function(unit)
+    V9.OrderQueues[unit]=nil;V9.Construction:cancelQueued(unit)
+    unit:SetAttribute("RTS_DeliberateDefense115",nil);unit:SetAttribute("RTS_DefendAnchor115",nil);unit:SetAttribute("RTS_GuardTarget115",nil);unit:SetAttribute("RTS_AssistAnchor115",nil)
+    V9.PendingMoves100[unit]=request;manualLockUntil[unit]=os.clock()+2
+    unit:SetAttribute("RTS_Busy",true);unit:SetAttribute("RTS_NavigationState","Planning")
+    unit:SetAttribute("RTS_ManualReceipt101",receipt and receipt.Id);unit:SetAttribute("RTS_ManualCommand101",baseCommand)
+   end)
+   planned,details=V9.FormationPlacement:plan(validUnits,position,formationOffset,{
+    ReservedPositions=reserved,Yield=true,
+    Valid=function(unit)return V9.PendingMoves100[unit]==request and V9.CanPlay(player)and tokenValid(unit,request.Tokens[unit])end,
+    OnReady=function(unit,at,index)
+     if V9.PendingMoves100[unit]==request and V9.issueManualOrder100(player,unit,baseCommand,at,target,false,position,receipt,index,#validUnits,nil,request.Tokens[unit])then accepted+=1 end
+    end,
+   })
+   for _,unit in validUnits do if V9.PendingMoves100[unit]==request then
+    V9.PendingMoves100[unit]=nil
+    if tokenValid(unit,request.Tokens[unit])then unit:SetAttribute("RTS_Busy",false);unit:SetAttribute("RTS_NavigationState","Blocked");unit:SetAttribute("RTS_MoveFailure","No clear formation space · choose another point")end
+   end end
+  end
+  if details.Failed>0 then sendInfo(player,details.Failed==#validUnits and"Choose clear ground in a pass, on a ramp or on a reachable crest."or("There isn't room for "..details.Failed.." troop(s) here. Choose a wider clearing."))end
+  if not queued then
+   if accepted>0 then V9.FirstMatch149.mark(player,"FirstOrder")
+   else V9.FirstMatch149.mark(player,"Blocked","Order") end
+   V9.OrderReceipts101:reply(receipt,accepted>0,accepted,accepted==0 and"Choose clear, reachable ground."or nil)
+   return
+  end
+ end
+ for index,unit in validUnits do
+  if not unit.Parent or(planned and not planned[index])then continue end
+  local destination=planned and planned[index]or(typeof(position)=="Vector3"and(position+formationOffset(index,#validUnits,unit:GetAttribute("RTS_Formation")))or position)
+  if typeof(destination)=="Vector3"and not V9.PositionOnMap(destination)then destination=position end
+  if V9.issueManualOrder100(player,unit,baseCommand,destination,target,queued,position,receipt,index,#validUnits,insertNext)then accepted+=1 end
+ end
+ if accepted>0 then V9.FirstMatch149.mark(player,"FirstOrder")
+ else V9.FirstMatch149.mark(player,"Blocked","Order") end
+ V9.OrderReceipts101:reply(receipt,accepted>0,accepted,accepted==0 and"These troops cannot use that order."or nil)
+end)
+
+-- Idle human Repairmen automatically look for nearby damaged friendly buildings.
+-- Manual orders always win because manualLockUntil prevents auto-repair for a short period.
+task.spawn(function()
+	while true do
+		task.wait(0.75)
+		if matchEnded then continue end
+
+		if not matchEnded then
+			for _, player in ipairs(Players:GetPlayers()) do
+				for _, repairman in ipairs(unitsFolder:GetChildren()) do
+					if repairman:IsA("Model")
+						and repairman.Parent
+						and(Constants.Units[repairman:GetAttribute("RTS_UnitType")]or{}).CanRepair==true
+						and isOwnedByPlayer(player, repairman)
+						and repairman:GetAttribute("RTS_Busy") ~= true
+						and (manualLockUntil[repairman] or 0) <= os.clock()
+      and (repairman:GetAttribute("RTS_RepairRetryAfter")or 0)<=os.clock()
+      and(not V9.OrderQueues[repairman]or#V9.OrderQueues[repairman]==0) then
+
+						local rp = getObjectPosition(repairman)
+						if rp then
+							local bestTarget = nil
+							local bestDistance = nil
+							local maxRadius = Constants.Units.Repairman.AutoRepairRadius or 28
+
+							-- Player-built structures.
+							for _, building in ipairs(buildingsFolder:GetChildren()) do
+								if building:IsA("Model")
+									and building.Parent
+									and isFriendlyToPlayer(player, building)
+									and building:GetAttribute("RTS_ObjectType") == "Building"
+									and building:GetAttribute("RTS_UnderConstruction") ~= true then
+
+									local hp = tonumber(building:GetAttribute("RTS_Health")) or 0
+									local maxHP = tonumber(building:GetAttribute("RTS_MaxHealth")) or 0
+
+									if maxHP > 0 and hp < maxHP then
+										local d = attackSurfaceDistance(rp, building)
+										if d <= maxRadius and (not bestDistance or d < bestDistance) then
+											bestTarget = building
+											bestDistance = d
+										end
+									end
+								end
+							end
+
+							-- Authored Castles live in the map, not RTSBuildings.
+							for _, castle in pairs(slotCastles) do
+								if castle
+									and castle.Parent
+									and isFriendlyToPlayer(player, castle)
+									and castle:GetAttribute("RTS_ObjectType") == "Building"
+									and castle:GetAttribute("RTS_UnderConstruction") ~= true then
+
+									local hp = tonumber(castle:GetAttribute("RTS_Health")) or 0
+									local maxHP = tonumber(castle:GetAttribute("RTS_MaxHealth")) or 0
+
+									if maxHP > 0 and hp < maxHP then
+										local d = attackSurfaceDistance(rp, castle)
+										if d <= maxRadius and (not bestDistance or d < bestDistance) then
+											bestTarget = castle
+											bestDistance = d
+										end
+									end
+								end
+							end
+
+							if bestTarget then
+								local token = nextToken(repairman)
+								repairUnit(player, repairman, bestTarget, token)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- Pending muster work is tied to the recruit's original token, never a delayed override.
+V9.Reinforcements=require(script.Parent.RTSReinforcementService104).new({
+ Units=unitsFolder,Planner=V9.FormationPlacement,Epoch=function()return V9.RoundEpoch end,NewToken=nextToken,
+ Active=function(owner)return not matchEnded and owner and(typeof(owner)~="Instance"or owner.Parent==Players and V9.CanPlay(owner))end,
+ Info=function(owner,text)if typeof(owner)=="Instance"and owner:IsA("Player")then sendInfo(owner,text)end end,
+ Clear=function(unit,a,b)return V9.Navigation:clearSegment(unit,a,b)end,
+ Move=function(owner,unit,at,token,refresh)
+  if refresh then return V9.Navigation:move(unit,at,token,nil,refresh,6)end
+  return moveUnitAlongPath(owner,unit,at,token)
+ end,
+})
+task.spawn(function()
+ while true do task.wait(.2);if not matchEnded then V9.Reinforcements:step()end end
+end)
+
+-- =========================================================
+-- V9 SUPPORT BUILDINGS / MEDICAL / GATES
+-- =========================================================
+
+task.spawn(function()
+	while true do
+		task.wait(0.75)
+
+		if not matchEnded then
+			for _, player in ipairs(Players:GetPlayers()) do
+				for _, surgeon in ipairs(unitsFolder:GetChildren()) do
+					if surgeon:IsA("Model")
+						and surgeon.Parent
+						and surgeon:GetAttribute("RTS_UnitType") == "Surgeon"
+						and surgeon:GetAttribute("RTS_Garrisoned") ~= true
+						and isOwnedByPlayer(player, surgeon)
+						and surgeon:GetAttribute("RTS_Busy") ~= true
+						and (manualLockUntil[surgeon] or 0) <= os.clock() then
+
+						local def = Constants.Units.Surgeon
+						local pos = getObjectPosition(surgeon)
+						local best, bestDistance
+
+						if pos then
+							for _, target in ipairs(unitsFolder:GetChildren()) do
+								if target:IsA("Model")
+									and target ~= surgeon
+									and target.Parent
+									and target:GetAttribute("RTS_Garrisoned") ~= true
+									and isFriendlyToPlayer(player, target) then
+
+									local hp = tonumber(target:GetAttribute("RTS_Health")) or 0
+									local maxHP = tonumber(target:GetAttribute("RTS_MaxHealth")) or 0
+									local tp = getObjectPosition(target)
+									local d = tp and distanceXZ(pos, tp)
+
+									if maxHP > 0
+										and hp < maxHP
+										and d
+										and d <= (def.AutoHealRadius or 20)
+										and (not bestDistance or d < bestDistance) then
+										best = target
+										bestDistance = d
+									end
+								end
+							end
+						end
+
+						if best then
+							local token = nextToken(surgeon)
+							V9.healUnit(player, surgeon, best, token)
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- Hospitals heal garrisoned wounded units and release them at full health.
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		if matchEnded then continue end
+
+		for building, set in pairs(V9.GarrisonUnitsByBuilding) do
+			if building
+				and building.Parent
+				and building:GetAttribute("RTS_BuildingType") == "Hospital" then
+
+				local def = Constants.Buildings.Hospital
+				local release = {}
+				local hospitalPos = getObjectPosition(building)
+				local contested = false
+
+				if hospitalPos then
+					for _, enemy in ipairs(unitsFolder:GetChildren()) do
+						if enemy:IsA("Model")
+							and enemy.Parent
+							and enemy:GetAttribute("RTS_Garrisoned") ~= true
+							and isEnemy(building, enemy) then
+
+							local enemyPos = getObjectPosition(enemy)
+							if enemyPos and (enemyPos-hospitalPos).Magnitude <= 24 then
+								contested = true
+								break
+							end
+						end
+					end
+				end
+
+				building:SetAttribute("RTS_HospitalContested", contested)
+
+				for unit in pairs(set) do
+					if unit
+						and unit.Parent
+						and unit:GetAttribute("RTS_Garrisoned") == true then
+
+						local hp = tonumber(unit:GetAttribute("RTS_Health")) or 0
+						local maxHP = tonumber(unit:GetAttribute("RTS_MaxHealth")) or 0
+
+						if not contested and maxHP > 0 and hp < maxHP then
+							local newHP = math.min(maxHP, hp + (def.HealPerSecond or 16) * 0.25)
+							unit:SetAttribute("RTS_Health", newHP)
+
+							local humanoid = unit:FindFirstChildOfClass("Humanoid")
+							if humanoid then humanoid.Health = newHP end
+						end
+
+						if maxHP > 0
+							and (tonumber(unit:GetAttribute("RTS_Health")) or 0)
+							>= maxHP * (def.AutoReleaseHealthFraction or 1) then
+							table.insert(release, unit)
+						end
+					end
+				end
+
+				for _, unit in ipairs(release) do
+					V9.Garrisons:exit(unit,nil,false,true)
+				end
+			end
+		end
+	end
+end)
+
+-- Wells give slow out-of-combat healing.
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		if matchEnded then continue end
+        local healedThisTick={}
+
+		for _, well in ipairs(buildingsFolder:GetChildren()) do
+			if well:IsA("Model")
+				and well.Parent
+				and well:GetAttribute("RTS_BuildingType") == "Well"
+				and well:GetAttribute("RTS_UnderConstruction") ~= true then
+
+				local def = Constants.Buildings.Well
+				local pos = getObjectPosition(well)
+
+				if pos then
+					for _, unit in ipairs(unitsFolder:GetChildren()) do
+						if unit:IsA("Model")
+							and unit.Parent
+							and unit:GetAttribute("RTS_Garrisoned") ~= true
+							and getTeamId(unit) == getTeamId(well) then
+
+							local up = getObjectPosition(unit)
+							local hp = tonumber(unit:GetAttribute("RTS_Health")) or 0
+							local maxHP = tonumber(unit:GetAttribute("RTS_MaxHealth")) or 0
+							local damagedAt = tonumber(unit:GetAttribute("RTS_LastDamagedAt")) or 0
+
+							if not healedThisTick[unit] and up
+								and maxHP > 0
+								and hp < maxHP
+								and V9.RangeRules.distance(up,pos) <= (def.HealingRadius or 24)
+        and lineOfSight(well,unit,pos+Vector3.new(0,3,0),up)
+								and os.clock() - damagedAt >= (def.CombatLockSeconds or 5) then
+
+								healedThisTick[unit]=true
+								local newHP = math.min(maxHP, hp + (def.HealingPerSecond or 3) * 0.5)
+								unit:SetAttribute("RTS_Health", newHP)
+
+								local humanoid = unit:FindFirstChildOfClass("Humanoid")
+								if humanoid then humanoid.Health = newHP end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- Gate controls share one authoritative policy for units and player avatars.
+V9.Gates=require(script.Parent.RTSGateService).new({
+ Buildings=buildingsFolder,Units=unitsFolder,Players=Players,
+ Config=Constants.Buildings.Gatehouse,Modes=Constants.GateControls.Modes,
+ Position=getObjectPosition,Team=getTeamId,
+ PlayerTeam=function(player)return ensurePlayerState(player).TeamId end,
+ CanPlay=function(player)return V9.CanPlay(player)end,
+ Playing=function()return not matchEnded and V9.Match and V9.Match.Phase=="Playing"end,
+})
+task.spawn(function()
+ while true do task.wait(0.2);V9.Gates:step()end
+end)
+
+function V9.autoStanceAttack(unit, target, owner)
+	local stance = unit:GetAttribute("RTS_Stance")
+		or (Constants.Stances and Constants.Stances.Default)
+		or "Defensive"
+
+	local origin = unit:GetAttribute("RTS_DefendAnchor115")or getObjectPosition(unit)
+	local token = nextToken(unit)
+ local d=Constants.Units[unit:GetAttribute("RTS_UnitType")]or{}
+ local mult=(Constants.Stances.Defensive and Constants.Stances.Defensive.ChaseMultiplier)or .65
+ local policy=stance=="Defensive"and origin and{Anchor=origin,Leash=math.max(6,(d.AggroRange or 18)*mult)}or nil
+ attackUnit(owner,unit,target,token,policy)
+
+	if stance == "Defensive" and origin then
+		task.spawn(function()
+			while unit.Parent
+				and tokenValid(unit, token)
+				and unit:GetAttribute("RTS_Busy") == true do
+				task.wait(0.12)
+			end
+
+			if unit.Parent
+				and tokenValid(unit, token)
+				and (manualLockUntil[unit] or 0) <= os.clock() then
+				moveUnitAlongPath(owner, unit, origin, token, 2.5)
+			end
+		end)
+	end
+end
+
+-- =========================================================
+-- AUTOMATIC DEFENSE + IDLE UNIT AGGRO
+-- =========================================================
+
+local function nearestEnemyUnit(source, range, accept, priority)
+ local origin=getObjectPosition(source);if not origin then return nil end
+ local nearest,nearestD,bestPriority
+ local owner=V9.ownerPlayerForObject(source)
+ for _,unit in V9.Spatial:query(origin,range,"Unit")do
+  if unit:IsA("Model")and unit:GetAttribute("RTS_ObjectType")=="Unit"and unit:GetAttribute("RTS_Garrisoned")~=true
+   and(unit:GetAttribute("RTS_Health")or 0)>0 and isEnemy(source,unit)then
+   local unitDef=Constants.Units[source:GetAttribute("RTS_UnitType")]
+   local sd=unitDef or Constants.Buildings[source:GetAttribute("RTS_BuildingType")]or Constants.Castle
+   if unitDef then if not validAttackTarget(unitDef,unit)then continue end
+   elseif not require(RTS.RTSExpansionDefinitions).canTarget(sd,unit)then continue end
+   local d=V9.RangeRules.distance(source,unit)
+   local rank=priority and priority(unit) or 0
+   if d<=range and(not nearestD or rank>bestPriority or rank==bestPriority and d<nearestD)and(not owner or V9.canOwnerSee(owner,unit))
+    and(not accept or accept(unit))then nearest,nearestD,bestPriority=unit,d,rank end
+  end
+ end
+ return nearest
+end
+
+function V9.defenseStats(b)
+ local kind=b:GetAttribute("RTS_BuildingType");local def=kind=="Castle"and Constants.Castle or Constants.Buildings[kind]
+ if not def then return nil end
+ local owner=V9.ownerPlayerForObject(b)
+ local multiplier=V9.Kings:modifier(b,"Damage")
+ if kind~="WizardTower"then multiplier*=V9.effect(owner,"TowerDamage",1)end
+ local damage=((def.Damage or 0)+(b:GetAttribute("RTS_ExtraDamage")or 0))*multiplier
+ local siegeDamage=def.SiegeDamage and def.SiegeDamage*multiplier
+ if siegeDamage then b:SetAttribute("RTS_EffectiveSiegeDamage185",siegeDamage)end
+ local cooldown=(def.AttackCooldown or 1)/(siegeDamage and 1 or V9.effect(owner,"TowerFireRate",1))
+ if kind=="Watchtower"or kind=="Keep"or kind=="Castle"then cooldown/=1+math.min(kind=="Watchtower"and .24 or .2,V9.garrisonCount(b)*(def.AttackSpeedBonusPerGarrison or .04))end
+ local range=def.AttackRange or 0
+ b:SetAttribute("RTS_EffectiveProductionSpeed",owner and V9.productionSpeedMultiplier(owner,b)or 1);b:SetAttribute("RTS_EffectiveDamage",damage);b:SetAttribute("RTS_EffectiveCooldown",cooldown);b:SetAttribute("RTS_EffectiveRange",range)
+ if def.AttackRange or kind=="WallTower"or kind=="LinkedWall"then
+  local base=kind=="LinkedWall"and Constants.Buildings.WallTower.WallMaxHealth or def.MaxHealth
+  for i=1,(b:GetAttribute("RTS_Level")or 1)-1 do local row=Constants.BuildingLevels[kind]and Constants.BuildingLevels[kind][i];if row then base+=(row.HP or 0)end end
+  if kind=="Keep"and V9.hasUpgrade(owner,"KeepMuster2")then base+=Constants.Buildings.Keep.MusterHealthBonus or 500 end
+  local max=math.floor(base*(kind=="WizardTower"and 1 or V9.effect(owner,"DefenseHealth",1)));local old=b:GetAttribute("RTS_MaxHealth")or max
+  if max~=old then local hp=b:GetAttribute("RTS_Health")or old;b:SetAttribute("RTS_MaxHealth",max);b:SetAttribute("RTS_Health",hp/math.max(1,old)*max)end
+ end
+ return {Damage=damage,SiegeDamage=siegeDamage,Cooldown=cooldown,Range=range}
+end
+local function siegePriority(unit)return targetCombatClass(unit)=="Siege"and 1 or 0 end
+local defenseLastShot = setmetatable({}, { __mode = "k" })
+task.spawn(function()
+	while true do
+		task.wait(0.2)
+		if matchEnded then continue end
+		local now = os.clock()
+		-- Watchtowers and Wall Towers
+		for _, b in ipairs(buildingsFolder:GetChildren()) do
+			local buildingType = b:IsA("Model") and b:GetAttribute("RTS_BuildingType") or nil
+   local stats101
+   if buildingType and b:GetAttribute("RTS_UnderConstruction")~=true then stats101=V9.defenseStats(b)end
+			if b:IsA("Model")
+				and b:GetAttribute("RTS_UnderConstruction") ~= true
+				and (
+					buildingType == "Watchtower"
+						or buildingType == "WallTower"
+						or buildingType == "Keep"
+      or buildingType=="Outpost"or buildingType=="WizardTower"or buildingType=="SkywardTower"or buildingType=="IronboltTower"or buildingType=="SentryTower"
+				) then
+
+				local def = Constants.Buildings[buildingType]
+                local effective=stats101
+                local cooldown=effective and effective.Cooldown or 1
+
+				if def and def.AttackRange and now - (defenseLastShot[b] or 0) >= cooldown then
+     local ironbolt=buildingType=="IronboltTower"
+     local origin=not ironbolt and projectileOrigin(b)
+     local function clearShot(enemy)
+      local shotOrigin=ironbolt and projectileOrigin(b,enemy)or origin
+      return shotOrigin and lineOfSight(b,enemy,shotOrigin,targetPoint(enemy,shotOrigin))
+     end
+     local requireClear=ironbolt or buildingType=="Outpost"or buildingType=="SentryTower"
+     local target=nearestEnemyUnit(b,effective.Range,requireClear and clearShot or nil,ironbolt and siegePriority or nil)
+     if target and (requireClear or clearShot(target))then
+      defenseLastShot[b]=now
+      local amount=ironbolt and siegePriority(target)==1 and effective.SiegeDamage or effective.Damage
+      fireProjectile(b,target,amount,def.ProjectileSpeed)
+     end
+				end
+			end
+		end
+		-- Castles use the same authoritative targeting and projectile path, including aircraft.
+		for _, castle in pairs(slotCastles) do
+			local effective=castle and castle.Parent and V9.defenseStats(castle)
+			if effective and now - (defenseLastShot[castle] or 0) >= effective.Cooldown then
+				local target = nearestEnemyUnit(castle, effective.Range)
+				if target then
+					local o, t = projectileOrigin(castle), targetPoint(target)
+					if o and t and lineOfSight(castle, target, o, t) then
+						defenseLastShot[castle] = now
+						fireProjectile(castle, target, effective.Damage, Constants.Castle.ProjectileSpeed, Color3.fromRGB(135, 90, 50))
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- Idle combat troops acquire visible, eligible enemies promptly; deliberate orders retain priority.
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		if matchEnded then continue end
+		for _, unit in ipairs(unitsFolder:GetChildren()) do
+			if unit:IsA("Model") and unit.Parent and unit:GetAttribute("RTS_OutpostGuard")~=true and unit:GetAttribute("RTS_Busy") ~= true
+				and (manualLockUntil[unit] or 0)-1.65 <= os.clock()
+    and(not V9.OrderQueues[unit]or #V9.OrderQueues[unit]==0)and(not V9.PendingMoves100 or not V9.PendingMoves100[unit])then
+				local unitType = unit:GetAttribute("RTS_UnitType")
+				local def = Constants.Units[unitType]
+
+				if def
+					and unit:GetAttribute("RTS_Garrisoned") ~= true
+					and def.CanAttackUnits~=false
+					and (def.AggroRange or 0) > 0
+					and (def.AttackDamage or 0) > 0 then
+
+					local stance = unit:GetAttribute("RTS_Stance")
+						or (Constants.Stances and Constants.Stances.Default)
+						or "Defensive"
+
+					local stanceDef = Constants.Stances and Constants.Stances[stance]
+					local chaseMultiplier = stanceDef and stanceDef.ChaseMultiplier or 1
+					local range = (def.AggroRange or 0) * chaseMultiplier
+
+					if stance == "Hold" then
+						range = V9.attackRangeForUnit(unit, def)
+					end
+
+					if range>0 then
+      local target
+      local prefersClearShot=def.Ranged and def.CombatClass~="Siege" and not unit:GetAttribute("RTS_MovementLayer")
+      if prefersClearShot then
+       local origin=projectileOrigin(unit)
+       if origin then
+        target=nearestEnemyUnit(unit,V9.attackRangeForUnit(unit,def),function(enemy)
+         return lineOfSight(unit,enemy,origin,targetPoint(enemy,origin))
+        end)
+       end
+      end
+      if not target and (stance~="Hold" or not prefersClearShot) then target=nearestEnemyUnit(unit,range)end
+
+						if target and validAttackTarget(def, target) then
+							local owner = V9.ownerPlayerForObject(unit)
+							V9.autoStanceAttack(unit, target, owner)
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- =========================================================
+-- VICTORY CONDITION
+-- =========================================================
+
+local function liveCastleCount(teamId)
+	local count = 0
+	for slot = 1, requiredSlots do
+		if modeInfo.Teams[slot] == teamId then
+			local castle = slotCastles[slot]
+			if castle and castle.Parent and (tonumber(castle:GetAttribute("RTS_Health")) or 0) > 0 then count += 1 end
+		end
+	end
+	return count
+end
+
+local function checkVictory()
+	if matchEnded or not castleEverDestroyed then return end
+	local t1, t2 = liveCastleCount(1), liveCastleCount(2)
+	local winner
+	if t1 <= 0 and t2 > 0 then winner = 2 elseif t2 <= 0 and t1 > 0 then winner = 1 end
+	if not winner then return end
+	if V9.Match then V9.Match:finish(winner, "All enemy castles destroyed.") end
+end
+
+-- Castle destruction listeners are rebound for each loaded match map.
+
+-- =========================================================
+-- STARTING KINGS + STRATEGIC SINGLEPLAYER AI
+-- =========================================================
+
+local AI = {Brains={}}
+V9.AIControllers={}
+
+-- One closure owns one bot. Yielding build/movement jobs never share another bot\'s state.
+function AI.createBrain(botSlot)
+ local AI={}
+	local singleplayerStarted = false
+	local aiController = {
+		UserId = (Constants.SingleplayerAI.OwnerUserId or -900001)-(botSlot or 0),
+		Name = "Bot P"..tostring(botSlot or 0),
+  DisplayName="Bot P"..tostring(botSlot or 0),
+		Parent = nil,
+	}
+
+
+	local aiBrain = {
+		StartedAt = 0,
+		Slot = 0,
+		TeamId = 0,
+		HumanPlayer = nil,
+		BuildBusy = false,
+		TrainingBuildings = setmetatable({}, { __mode = "k" }),
+		LastBuildDecision = 0,
+		LastTrainDecision = 0,
+		LastCommand = 0,
+		LastEconomy = 0,
+		AttackWave = 0,
+		BuildSerial = 0,
+	}
+
+	function AI.hasOwnedUnitType(ownerUserId, unitType)
+		for _, unit in ipairs(unitsFolder:GetChildren()) do
+			if unit:IsA("Model")
+				and unit:GetAttribute("RTS_ObjectType") == "Unit"
+				and unit:GetAttribute("RTS_UnitType") == unitType
+				and tonumber(unit:GetAttribute("RTS_OwnerUserId")) == ownerUserId
+				and (tonumber(unit:GetAttribute("RTS_Health")) or 0) > 0 then
+				return true
+			end
+		end
+		return false
+	end
+
+	function AI.spawnCFForSlot(slot, lateralOffset)
+		local spawn = slotSpawns[slot]
+		if spawn and spawn.Parent then
+			return spawn.CFrame * CFrame.new(lateralOffset or 0, 2.5, -5)
+		end
+
+		local castle = slotCastles[slot]
+		local pos = castle and getObjectPosition(castle)
+		if pos then
+			return CFrame.new(pos + Vector3.new(lateralOffset or 0, 3, -12))
+		end
+
+		return CFrame.new(0, 3, 0)
+	end
+
+	function AI.ensureStartingKing(player)
+		local state = ensurePlayerState(player)
+		if state.PlayerSlot <= 0 then return nil end
+		if AI.hasOwnedUnitType(player.UserId, "King") then return nil end
+
+		local king = createUnit(player, "King", AI.spawnCFForSlot(state.PlayerSlot, 0))
+		if king then
+			king:SetAttribute("RTS_IsUniqueKing", true)
+			print(string.format("[RTS KING] Spawned King for %s (P%d)", player.Name, state.PlayerSlot))
+		end
+		return king
+	end
+
+	function AI.findOpponentSlotForPlayer(player)
+		local state = ensurePlayerState(player)
+		if state.TeamId <= 0 then return nil end
+
+		for slot = 1, 6 do
+			local castle = slotCastles[slot]
+			if castle and castle.Parent then
+				local castleTeam = tonumber(castle:GetAttribute("RTS_TeamId"))
+				if castleTeam and castleTeam > 0 and castleTeam ~= state.TeamId then
+					return slot
+				end
+			end
+		end
+
+		for slot = 1, 6 do
+			local castle = slotCastles[slot]
+			local teamForSlot = modeInfo and modeInfo.Teams and modeInfo.Teams[slot]
+			if castle and castle.Parent and teamForSlot and teamForSlot ~= state.TeamId then
+				return slot
+			end
+		end
+
+		local obviousOpponent = state.PlayerSlot == 1 and 2 or 1
+		if slotCastles[obviousOpponent] and slotCastles[obviousOpponent].Parent then
+			return obviousOpponent
+		end
+
+		return nil
+	end
+
+
+	function AI.configureAICastle(slot, teamId)
+		local castle = slotCastles[slot]
+		if not castle or not castle.Parent then return false end
+
+		castle:SetAttribute("RTS_OwnerUserId", aiController.UserId)
+		castle:SetAttribute("RTS_PlayerSlot", slot)
+		castle:SetAttribute("RTS_TeamId", teamId)
+		castle:SetAttribute("RTS_Team", "Team" .. teamId)
+		castle:SetAttribute("RTS_AIControlled", true)
+
+		for _, d in ipairs(castle:GetDescendants()) do
+			if d:IsA("BasePart") then d.CanQuery = true end
+		end
+		ensureBuildingClickTarget(castle, Vector3.new(2, 2, 2))
+		return true
+	end
+
+	function AI.aiUnits(filterType)
+		local result = {}
+		for _, unit in ipairs(unitsFolder:GetChildren()) do
+			if unit:IsA("Model")
+				and unit.Parent
+				and tonumber(unit:GetAttribute("RTS_OwnerUserId")) == aiController.UserId
+    and unit:GetAttribute("RTS_OutpostGuard")~=true
+				and unit:GetAttribute("RTS_ObjectType") == "Unit"
+				and (tonumber(unit:GetAttribute("RTS_Health")) or 0) > 0 then
+
+				local unitType = unit:GetAttribute("RTS_UnitType")
+				local include = filterType == nil
+					or filterType == "All"
+					or (filterType == "Combat"
+						and unit:GetAttribute("RTS_Garrisoned") ~= true
+						and unitType ~= "Builder"
+						and unitType ~= "Repairman"
+						and unitType ~= "Surgeon"
+      and unitType~="Thief"and unitType~="Hornbearer"and unitType~="WarHound"
+						and unitType ~= "King")
+					or (filterType == "Builder" and unitType == "Builder")
+					or (filterType == "Repairman" and unitType == "Repairman")
+					or (filterType == "King" and unitType == "King")
+					or filterType == unitType
+
+				if include then table.insert(result, unit) end
+			end
+		end
+		return result
+	end
+
+	function AI.aiBuildings(buildingType, completedOnly)
+		local result = {}
+		for _, building in ipairs(buildingsFolder:GetChildren()) do
+			if building:IsA("Model")
+				and building.Parent
+				and tonumber(building:GetAttribute("RTS_OwnerUserId")) == aiController.UserId
+				and (not buildingType or building:GetAttribute("RTS_BuildingType") == buildingType)
+				and (not completedOnly or building:GetAttribute("RTS_UnderConstruction") ~= true) then
+				table.insert(result, building)
+			end
+		end
+		return result
+	end
+
+	function AI.aiCountBuilding(buildingType)
+		return #AI.aiBuildings(buildingType, false)
+	end
+
+	function AI.aiCompletedBuilding(buildingType)
+		return #AI.aiBuildings(buildingType, true)
+	end
+
+	function AI.aiCastle()
+		local castle = slotCastles[aiBrain.Slot]
+		if castle and castle.Parent then return castle end
+		return nil
+	end
+
+	function AI.aiKing()
+		local kings = AI.aiUnits("King")
+		return kings[1]
+	end
+
+	function AI.nearestObject(origin, list)
+		local best, bestDistance
+		for _, object in ipairs(list) do
+			if object and object.Parent then
+				local pos = getObjectPosition(object)
+				if pos then
+					local distance = (origin - pos).Magnitude
+					if not bestDistance or distance < bestDistance then
+						best = object
+						bestDistance = distance
+					end
+				end
+			end
+		end
+		return best, bestDistance
+	end
+
+	function AI.canSee(target)
+        local pos=getObjectPosition(target);if not pos then return false end
+        if require(RTS.RTSTerritory).contains(map,aiBrain.TeamId,pos)then return true end
+        local extra=target:GetAttribute("RTS_VisibilityRadius") or 0
+        for _,source in ipairs(V9.Spatial:query(pos,160))do
+         if source.Parent and getTeamId(source)==aiBrain.TeamId
+          and source:GetAttribute("RTS_Garrisoned")~=true and source:GetAttribute("RTS_UnderConstruction")~=true then
+          local sp=getObjectPosition(source);local radius=(source:GetAttribute("RTS_VisionRadius") or 35)+extra
+          if sp and distanceXZ(sp,pos)<=radius and require(RTS.RTSTerrainRules).clearSight(map,sp,pos)then return true end
+         end
+        end
+        return false
+    end
+
+
+	function AI.aiEnemyUnits()
+		local result = {}
+		for _, unit in ipairs(unitsFolder:GetChildren()) do
+			if unit:IsA("Model") and unit.Parent
+				and unit:GetAttribute("RTS_ObjectType") == "Unit"
+				and getTeamId(unit) > 0
+				and getTeamId(unit) ~= aiBrain.TeamId
+				and (tonumber(unit:GetAttribute("RTS_Health")) or 0) > 0 and AI.canSee(unit) then
+				table.insert(result, unit)
+			end
+		end
+		return result
+	end
+
+	function AI.aiEnemyBuildings()
+		local result = {}
+
+		-- Authored enemy Castles live in the map rather than RTSBuildings.
+		for slot, castle in pairs(slotCastles) do
+			if castle and castle.Parent
+				and getTeamId(castle) > 0
+				and getTeamId(castle) ~= aiBrain.TeamId
+				and (tonumber(castle:GetAttribute("RTS_Health")) or 0) > 0 then
+				table.insert(result, castle)
+			end
+		end
+
+		for _, building in ipairs(buildingsFolder:GetChildren()) do
+			if building:IsA("Model") and building.Parent
+				and building:GetAttribute("RTS_ObjectType") == "Building"
+				and getTeamId(building) > 0
+				and getTeamId(building) ~= aiBrain.TeamId
+				and (tonumber(building:GetAttribute("RTS_Health")) or 0) > 0 then
+				table.insert(result, building)
+			end
+		end
+
+		return result
+	end
+
+	function AI.aiGroundPoint(x, z, fallbackY)
+		-- Use authored support so a tree canopy cannot become the proposed build height.
+		local hit = require(RTS.RTSBuildSurface).sample(map, Vector3.new(x, fallbackY or 0, z), {Rise=96, Drop=170})
+		return hit and hit.Position
+	end
+
+	function AI.aiChooseBuilder()
+		local builders = AI.aiUnits("Builder")
+		local castle = AI.aiCastle()
+		local castlePos = castle and getObjectPosition(castle)
+
+		local best, bestScore
+		for _, builder in ipairs(builders) do
+			if builder:GetAttribute("RTS_AIConstructionOrder") ~= true then
+				local pos = getObjectPosition(builder)
+				if pos then
+					local score = castlePos and (pos - castlePos).Magnitude or 0
+					if not bestScore or score < bestScore then
+						best = builder
+						bestScore = score
+					end
+				end
+			end
+		end
+		return best
+	end
+
+	function AI.aiFindEmptyFarmSpot()
+		if not farmSpots or not farmSpots.Parent then return nil end
+		local castle = AI.aiCastle()
+		local castlePos = castle and getObjectPosition(castle)
+		if not castlePos then return nil end
+
+		local candidates = {}
+		for _, spot in ipairs(farmSpots:GetChildren()) do
+			if spot:IsA("BasePart") and V9.FarmOccupancy[spot] ~= true then
+				local distance = (Vector3.new(spot.Position.X, 0, spot.Position.Z) - Vector3.new(castlePos.X, 0, castlePos.Z)).Magnitude
+				table.insert(candidates, { Spot = spot, Distance = distance })
+			end
+		end
+		table.sort(candidates, function(a,b) return a.Distance < b.Distance end)
+		return candidates[1] and candidates[1].Spot or nil
+	end
+
+	function AI.aiFindBuildCF(buildingType, builder)
+		local def = Constants.Buildings[buildingType]
+		local castle = AI.aiCastle()
+		local castlePos = castle and getObjectPosition(castle)
+		if not def or not castlePos then return nil end
+  if def.NavalOnly then
+   if map:GetAttribute("RTS_NavalEnabled")~=true then return nil end
+   local candidates={}
+   local rules=require(RTS.RTSNavalRules)
+   local waterClass=rules.dockWater(buildingType,true)
+   local waters={}
+   for _,water in map:GetDescendants() do
+    if water:IsA("BasePart") and water:GetAttribute("RTS_MapObjectType")=="Water" and rules.matchesDockWater(rules.classify(water),waterClass) then
+     waters[#waters+1]=water
+    end
+   end
+   table.sort(waters,function(a,b)return distanceXZ(a.Position,castlePos)<distanceXZ(b.Position,castlePos)end)
+   for i=1,math.min(18,#waters)do local w=waters[i];local reach=math.max(def.Size.X,def.Size.Z)/2+5
+    for _,offset in {Vector3.new(w.Size.X/2+reach,0,0),Vector3.new(-w.Size.X/2-reach,0,0),Vector3.new(0,0,w.Size.Z/2+reach),Vector3.new(0,0,-w.Size.Z/2-reach)}do
+     local at=w.Position+offset;candidates[#candidates+1]={Position=Vector3.new(at.X,castlePos.Y,at.Z)}
+    end
+   end
+   table.sort(candidates,function(a,b)return distanceXZ(a.Position,castlePos)<distanceXZ(b.Position,castlePos)end)
+   for _,site in candidates do
+    for _,offset in {Vector3.zero,Vector3.new(0,0,10),Vector3.new(0,0,-10)}do
+     local cf=require(RTS.RTSBuildSurface).resolve(map,CFrame.new(site.Position+offset),def.Size)
+     if cf and areaIsClear(cf,def.Size,builder,buildingType)and V9.Expansion:canBuild(buildingType,cf)then return cf end
+    end
+   end
+   return nil
+  end
+
+		aiBrain.BuildSerial += 1
+		local baseAngle = (aiBrain.BuildSerial * 57) % 360
+		local enemyCastle = aiBrain.HumanPlayer and slotCastles[ensurePlayerState(aiBrain.HumanPlayer).PlayerSlot]
+		local enemyPos = enemyCastle and getObjectPosition(enemyCastle)
+
+		-- Defensive towers are deliberately placed toward the enemy approach.
+		if buildingType == "Watchtower" and enemyPos then
+			local direction = Vector3.new(enemyPos.X - castlePos.X, 0, enemyPos.Z - castlePos.Z)
+			if direction.Magnitude > 1 then
+				direction = direction.Unit
+				for lateral = -10, 10, 10 do
+					local right = Vector3.new(-direction.Z, 0, direction.X)
+					local raw = castlePos + direction * 25 + right * lateral
+					local ground = AI.aiGroundPoint(raw.X, raw.Z, castlePos.Y)
+					if not ground then continue end
+					local cf = CFrame.new(ground)
+					if not pointInsideWater(ground) and areaIsClear(cf, def.Size, builder, buildingType) then
+						return cf
+					end
+				end
+			end
+		end
+
+		-- General base layout: search concentric rings around the Castle.
+		for _, radius in ipairs({22, 30, 38, 46, 54, 64, 76, 90, 105}) do -- pass 190: wider rings so larger buildings fit on cramped maps
+			for step = 0, 15 do
+				local angle = math.rad(baseAngle + step * 22.5)
+				local raw = castlePos + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+				local ground = AI.aiGroundPoint(raw.X, raw.Z, castlePos.Y)
+				if not ground then continue end
+				local cf = CFrame.new(ground) -- AI uses the same continuous placement as players.
+				if not pointInsideWater(cf.Position) and areaIsClear(cf, def.Size, builder, buildingType) then
+					return cf
+				end
+			end
+		end
+
+		return nil
+	end
+
+	function AI.aiCanPayBuilding(buildingType)
+		local def = Constants.Buildings[buildingType]
+		if not def then return false end
+  if V9.Development and not V9.Development:allowed(aiController,"Building",buildingType)then return false end
+		local state = ensurePlayerState(aiController)
+		local reserve = Constants.SingleplayerAI.MinimumGoldReserve or 0
+
+		if state.Gold < (def.GoldCost or 0) + reserve then return false end
+		if currentBuildWeight(aiController) + (def.BuildWeight or 0) > buildCapacityCap(aiController) + 0.001 then
+			return buildingType == "BuildHut"
+		end
+		return true
+	end
+
+	function AI.aiCreateBuilding(buildingType, target, builder)
+		if aiBrain.BuildBusy or not builder or not builder.Parent then return false end
+		local def = Constants.Buildings[buildingType]
+		local factory = def and FACTORIES[buildingType]
+		if not def or def.Hidden or not factory then return false end
+		if def.RequiresBuilding and AI.aiCompletedBuilding(def.RequiresBuilding) < 1 then return false end
+		if not AI.aiCanPayBuilding(buildingType) then return false end
+
+		local cf, farmSpot
+		if def.RequiresFarmSpot then
+			farmSpot = target
+			if typeof(farmSpot) ~= "Instance"
+				or not farmSpot:IsA("BasePart")
+				or not farmSpots
+				or not farmSpot:IsDescendantOf(farmSpots)
+				or V9.FarmOccupancy[farmSpot] == true then
+				return false
+			end
+			local FarmSizes=require(RTS.RTSFarmPlots68)
+   if not FarmSizes.validPlot(farmSpot)then return false end
+   def=table.clone(def);def.Size=FarmSizes.footprint(farmSpot,def.Size)
+   cf = farmSpot.CFrame
+		else
+			cf = target
+			if typeof(cf) ~= "CFrame" then return false end
+		end
+
+		if not def.RequiresFarmSpot then
+   local supported,support=require(RTS.RTSPlacementGeometry130).resolve(map,buildingType,ensurePlayerState(aiController).TeamId,cf,def.Size);if not supported then return false end;cf=supported
+   -- The shared placement resolver checks liquid height across the footprint.
+  end
+  if require(RTS.RTSPlacementGeometry130).noBuild(map,buildingType,ensurePlayerState(aiController).TeamId,cf,def.Size)then return false end
+  if not V9.Army:canBuild(aiController,cf,def.Size,buildingType)then return false end
+  if V9.Expansion and not V9.Expansion:canBuild(buildingType,cf)then return false end
+  aiBrain.BuildBusy = true
+  builder:SetAttribute("RTS_AIConstructionOrder", true)
+
+		task.spawn(function()
+			local destination = cf.Position
+			local token = nextToken(builder)
+			local arrived = moveUnitAlongPath(aiController, builder, destination, token, math.max(5, Constants.Building.BuildRange - 5))
+
+			if not builder.Parent or not arrived or not builderCloseEnough(builder, destination) then
+				if builder.Parent then builder:SetAttribute("RTS_AIConstructionOrder", false) end
+				aiBrain.BuildBusy = false
+				return
+			end
+
+			local clear, overlappingTrees = areaIsClear(cf, def.Size, builder, buildingType)
+			if not clear then
+				builder:SetAttribute("RTS_AIConstructionOrder", false)
+				aiBrain.BuildBusy = false
+				return
+			end
+
+			if not V9.Army:canBuild(aiController,cf,def.Size,buildingType)then builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return end
+   local lavaBerth
+   if def.NavalOnly and V9.Expansion then
+    local validDock,_,needsLavaResearch=V9.Expansion:canBuild(buildingType,cf)
+    if not validDock then builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return end
+    lavaBerth=needsLavaResearch
+   end
+   local state = ensurePlayerState(aiController)
+   if state.Gold < (def.GoldCost or 0) then
+				builder:SetAttribute("RTS_AIConstructionOrder", false)
+				aiBrain.BuildBusy = false
+				return
+			end
+
+			if currentBuildWeight(aiController) + (def.BuildWeight or 0) > buildCapacityCap(aiController) + 0.001
+				and buildingType ~= "BuildHut" then
+				builder:SetAttribute("RTS_AIConstructionOrder", false)
+				aiBrain.BuildBusy = false
+				return
+			end
+
+			-- Navigation yields; another builder may have claimed the contested plot meanwhile.
+   if farmSpot and(not farmSpot.Parent or V9.FarmOccupancy[farmSpot]==true)then
+    builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return
+   end
+			state.Gold -= def.GoldCost or 0
+
+			if farmSpot then
+				V9.FarmOccupancy[farmSpot] = true
+				-- Farm ownership stays in server state.
+				setFarmSpotVisual(farmSpot, true)
+			end
+
+			local building = factory(aiController, def.RequiresFarmSpot and farmSpot or cf)
+			if not building then
+				state.Gold += def.GoldCost or 0
+				if farmSpot then
+					V9.FarmOccupancy[farmSpot] = nil
+					-- No replicated occupancy.
+					setFarmSpotVisual(farmSpot, false)
+				end
+				builder:SetAttribute("RTS_AIConstructionOrder", false)
+				aiBrain.BuildBusy = false
+				return
+			end
+
+			building:SetAttribute("RTS_AIControlled", true)
+   if buildingType=="Dock" or buildingType=="OceanDock" then building:SetAttribute("RTS_BuildSurfaceY",cf.Position.Y) end
+   if lavaBerth then building:SetAttribute("RTS_DockLavaBerth",true) end
+			building.Parent = buildingsFolder
+			V9.clearSiteTrees(building,buildingType,state.TeamId,cf,def.Size,overlappingTrees)
+			ensureBuildingClickTarget(building, Vector3.new(1, 1, 1))
+
+			building.Destroying:Connect(function()
+				if buildingType == "Farm" then releaseFarmSpot(building) end
+				if buildingType == "WallTower" or buildingType == "Gatehouse" then removeWallLinksForTower(building) end
+				if V9.releaseGarrisonFromBuilding then V9.releaseGarrisonFromBuilding(building,true) end
+				task.defer(sendAllStates)
+			end)
+
+			constructBuilding(aiController, building, def, builder)
+			print(string.format("[RTS AI] Building %s", buildingType))
+
+			while building.Parent and building:GetAttribute("RTS_UnderConstruction") == true do
+				task.wait(0.4)
+			end
+
+			if builder.Parent then builder:SetAttribute("RTS_AIConstructionOrder", false) end
+			aiBrain.BuildBusy = false
+		end)
+
+		return true
+	end
+
+	function AI.aiDesiredPlan()
+		local elapsed = os.clock() - aiBrain.StartedAt
+		if elapsed < Constants.SingleplayerAI.PlanTimes.EarlyUntil then
+			return Constants.SingleplayerAI.Early, "Early"
+		elseif elapsed < Constants.SingleplayerAI.PlanTimes.MidUntil then
+			return Constants.SingleplayerAI.Mid, "Mid"
+		else
+			return Constants.SingleplayerAI.Late, "Late"
+		end
+	end
+
+	function AI.aiNeedHousingSoon()
+		return housingUsed(aiController) + 2 >= housingCap(aiController)
+	end
+
+	function AI.aiChooseBuildOrder()
+		local plan = AI.aiDesiredPlan()
+		local builder = AI.aiChooseBuilder()
+		if not builder then return end
+
+		-- Never allow capacity/housing to deadlock the AI.
+		if currentBuildWeight(aiController) + 2 > buildCapacityCap(aiController)
+			and AI.aiCountBuilding("BuildHut") < (plan.BuildHuts or 1) then
+			local cf = AI.aiFindBuildCF("BuildHut", builder)
+			if cf then AI.aiCreateBuilding("BuildHut", cf, builder) end
+			return
+		end
+
+		if AI.aiNeedHousingSoon() and AI.aiCountBuilding("House") < math.max(plan.Houses or 1, 1) then
+			local cf = AI.aiFindBuildCF("House", builder)
+			if cf then AI.aiCreateBuilding("House", cf, builder) end
+			return
+		end
+
+		-- Economy first.
+		if AI.aiCountBuilding("Farm") < (plan.Farms or 0) then
+			local spot = AI.aiFindEmptyFarmSpot()
+			if spot and AI.aiCanPayBuilding("Farm") then
+				AI.aiCreateBuilding("Farm", spot, builder)
+				return
+			end
+   if spot then return end -- Wait for the farm budget instead of spending it on a later building.
+		end
+
+		if AI.aiCountBuilding("BuildHut") < (plan.BuildHuts or 0) then
+			local cf = AI.aiFindBuildCF("BuildHut", builder)
+			-- pass 190: no site found -> move on to the next planned building instead of stalling the whole order
+			if cf then if AI.aiCanPayBuilding("BuildHut") then AI.aiCreateBuilding("BuildHut", cf, builder) end;return end
+		end
+
+		if AI.aiCountBuilding("House") < (plan.Houses or 0) then
+			local cf = AI.aiFindBuildCF("House", builder)
+			if cf then if AI.aiCanPayBuilding("House") then AI.aiCreateBuilding("House", cf, builder) end;return end
+		end
+
+		local ordered = {
+   -- Affordable counter production takes priority over long-payback economic support.
+			{"Barracks", plan.Barracks or 0},
+			{"ArcheryRange", plan.ArcheryRanges or 0},
+   {"Chapel",(plan.Farms or 0)>=3 and 1 or 0},
+   {"WizardTower",(plan.Farms or 0)>=3 and 1 or 0},
+			{"Stable", plan.Stables or 0},
+			{"SiegeWorkshop", plan.SiegeWorkshops or 0},
+   {"Market",plan.Markets or 0},
+   {"SpellFactory",(plan.Farms or 0)>=6 and 1 or 0},
+   {"Hospital",plan.Hospitals or 0},
+
+			{"Blacksmith", plan.Blacksmiths or 0},
+			{"Armory", plan.Armories or 0},
+			{"Chapel", ((plan.Farms or 0)>=4 and V9.Kings:king(aiController))and 1 or 0},
+			{"TrebuchetWorkshop", plan.TrebuchetWorkshops or 0},
+			{"TrainingYard", (((plan.Barracks or 0) + (plan.ArcheryRanges or 0)) >= 2) and 1 or 0},
+			{"StableYard", ((plan.Stables or 0) >= 1) and 1 or 0},
+
+			{"Outpost", plan.Outposts or 0},
+			{"Watchtower", plan.Watchtowers or 0},
+			{"Keep", plan.Keeps or 0},
+		}
+
+		for _, entry in ipairs(ordered) do
+			local buildingType, desired = entry[1], entry[2]
+   desired=math.min(desired,Constants.BuildingLimits[buildingType]or math.huge)
+			if AI.aiCountBuilding(buildingType) < desired and AI.aiCanPayBuilding(buildingType) then
+				local cf = AI.aiFindBuildCF(buildingType, builder)
+				if cf then
+					AI.aiCreateBuilding(buildingType, cf, builder)
+					return
+				end
+			end
+		end
+
+		-- Late-game adaptation: extra economy/capacity when resources allow.
+		local state = ensurePlayerState(aiController)
+		if state.Gold > 500 then
+			if AI.aiCountBuilding("Farm") < 6 then
+				local spot = AI.aiFindEmptyFarmSpot()
+				if spot then AI.aiCreateBuilding("Farm", spot, builder); return end
+			end
+			if AI.aiCountBuilding("House") < 5 then
+				local cf = AI.aiFindBuildCF("House", builder)
+				if cf then AI.aiCreateBuilding("House", cf, builder); return end
+			end
+		end
+	end
+
+	function AI.aiProductionBuildingFor(unitType)
+  for _,b in AI.aiBuildings(nil,true)do
+   local def=Constants.Buildings[b:GetAttribute("RTS_BuildingType")]
+   if def and table.find(def.Trains or{},unitType)and not aiBrain.TrainingBuildings[b]then return b end
+  end
+		if unitType == "Builder"
+			or unitType == "Swordsman"
+			or unitType == "Bowman"
+			or unitType == "Repairman" then
+
+			local castle = AI.aiCastle()
+			if castle and castle.Parent then return castle end
+		end
+
+		local neededType
+
+		if unitType=="Wizard"then local b=AI.aiBuildings("Chapel",true);return b[1]end
+  if unitType=="Thief"then local b=AI.aiBuildings("Barracks",true);return b[1]end
+  if unitType == "Swordsman"
+			or unitType == "Spearman"
+			or unitType == "Shieldman"
+			or unitType == "Halberdier" then
+			neededType = "Barracks"
+
+		elseif unitType == "Bowman"
+			or unitType == "Crossbowman"
+			or unitType == "Longbowman" then
+			neededType = "ArcheryRange"
+
+		elseif unitType == "Scout"
+			or unitType == "LightCavalry"
+			or unitType == "Knight"
+			or unitType == "MountedArcher" then
+			neededType = "Stable"
+
+		elseif unitType == "BatteringRam"
+			or unitType == "Catapult" then
+			neededType = "SiegeWorkshop"
+
+		elseif unitType == "Trebuchet" then
+			neededType = "TrebuchetWorkshop"
+
+		elseif unitType == "Surgeon" then
+			neededType = "Hospital"
+		end
+
+		if neededType then
+			local buildings = AI.aiBuildings(neededType, true)
+			return buildings[1]
+		end
+
+		return nil
+	end
+
+	function AI.aiCanTrain(unitType)
+  if not V9.Army:canRecruit(aiController.UserId,unitType)then return false end
+  if V9.Development and not V9.Development:allowed(aiController,"Unit",unitType)then return false end
+		local def = Constants.Units[unitType]
+		local building = def and AI.aiProductionBuildingFor(unitType)
+		if not def or not building or aiBrain.TrainingBuildings[building] then return false end
+  if def.MovementLayer=="Sea"and map:GetAttribute("RTS_NavalEnabled")~=true then return false end
+		if def.RequiresBuilding and AI.aiCompletedBuilding(def.RequiresBuilding) < 1 then return false end
+
+		local state = ensurePlayerState(aiController)
+		local reserve = Constants.SingleplayerAI.MinimumGoldReserve or 0
+  -- Fund the current economy plan before optional recruits consume every income tick.
+  local plan=AI.aiDesiredPlan()
+  if AI.aiCountBuilding("Farm")<(plan.Farms or 0)then reserve+=Constants.Buildings.Farm.GoldCost or 0 end
+  if unitType=="Builder"and #AI.aiUnits("Builder")==0 then reserve=0 end
+		if state.Gold < V9.unitQuote(aiController,unitType).GoldCost + reserve then return false end
+		if housingUsed(aiController) + state.PendingHousing + (def.Housing or 1) > housingCap(aiController) then return false end
+
+		return true, building
+	end
+
+	function AI.aiTrain(unitType)
+		local canTrain, building = AI.aiCanTrain(unitType)
+		if not canTrain then return false end
+		local def = Constants.Units[unitType]
+		local state = ensurePlayerState(aiController)
+
+		local quote=V9.unitQuote(aiController,unitType)
+  state.Gold -= quote.GoldCost
+        state.PendingHousing+=def.Housing or 1
+        local epoch,generation=V9.RoundEpoch,aiBrain.Generation
+		aiBrain.TrainingBuildings[building] = true
+		building:SetAttribute("RTS_TrainingType", unitType)
+		building:SetAttribute("RTS_TrainingProgress", 0)
+
+		task.spawn(function()
+			local elapsed = 0
+			local trainTime = quote.TrainTime
+
+			while building.Parent and elapsed < trainTime and singleplayerStarted and not matchEnded and epoch==V9.RoundEpoch and generation==aiBrain.Generation do
+				task.wait(0.2)
+				elapsed += 0.2*V9.productionSpeedMultiplier(aiController,building)
+				building:SetAttribute("RTS_TrainingProgress", math.clamp(elapsed / trainTime, 0, 1))
+			end
+
+			local spawnCF
+   while building.Parent and singleplayerStarted and not matchEnded and epoch==V9.RoundEpoch and generation==aiBrain.Generation do
+    spawnCF=productionSpawnCF(building,unitType)
+    if spawnCF then break end
+    building:SetAttribute("RTS_ProductionStatus","Exit blocked")
+    task.wait(.5)
+   end
+   state.PendingHousing=math.max(0,state.PendingHousing-(def.Housing or 1))
+            if building.Parent and singleplayerStarted and not matchEnded and epoch==V9.RoundEpoch and generation==aiBrain.Generation then
+				local unit = spawnCF and createUnit(aiController, unitType, spawnCF, nil, building)
+				if unit then
+					unit:SetAttribute("RTS_AIControlled", true)
+     unit:SetAttribute("RTS_PurchaseGold",quote.GoldCost)
+     V9.Reinforcements:prepare(aiController,unit,building)
+					print("[RTS AI] Trained", unitType)
+				end
+			else
+				state.Gold += math.floor(quote.GoldCost * Constants.Production.CancelRefund)
+			end
+
+			if building.Parent then
+				building:SetAttribute("RTS_TrainingType", nil)
+    building:SetAttribute("RTS_ProductionStatus",nil)
+				building:SetAttribute("RTS_TrainingProgress", nil)
+			end
+			aiBrain.TrainingBuildings[building] = nil
+		end)
+
+		return true
+	end
+
+	function AI.humanUnitComposition()
+		local counts = {
+			Ranged = 0,
+			Cavalry = 0,
+			HeavyInfantry = 0,
+			ShieldInfantry = 0,
+			Siege = 0,
+			Spearman = 0,
+			Buildings = 0,
+			Fortifications = 0,
+		}
+
+		for _, unit in ipairs(unitsFolder:GetChildren()) do
+			if unit:IsA("Model")
+				and unit.Parent
+				and unit:GetAttribute("RTS_Garrisoned") ~= true
+				and getTeamId(unit) > 0
+				and getTeamId(unit) ~= aiBrain.TeamId and AI.canSee(unit) then
+
+				local class = unit:GetAttribute("RTS_CombatClass")
+
+				if class == "RangedCavalry" then
+					counts.Ranged += 1
+					counts.Cavalry += 1
+				elseif class == "HeavyPolearm" then
+					counts.Spearman += 1
+					counts.HeavyInfantry += 1
+				elseif counts[class] ~= nil then
+					counts[class] += 1
+				end
+			end
+		end
+
+		for _, building in ipairs(AI.aiEnemyBuildings()) do
+			counts.Buildings += 1
+			if building:GetAttribute("RTS_CombatClass") == "Fortification" then
+				counts.Fortifications += 1
+			end
+		end
+
+		return counts
+	end
+
+	function AI.aiChooseUnitToTrain()
+		local combat = AI.aiUnits("Combat")
+		if #combat >= (Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
+
+		if #AI.aiUnits("Builder") < 2 then return "Builder" end
+		-- pass 190: the AI used to spend every coin on Swordsmen and never afford the production buildings
+		-- in its own plan (one unit type all game). Once a small guard exists, save for the next planned building.
+		do
+			local plan=AI.aiDesiredPlan();local state=ensurePlayerState(aiController)
+			if #combat>=3 then
+				for _,entry in ipairs({{"BuildHut",plan.BuildHuts},{"House",plan.Houses},{"Barracks",plan.Barracks},{"ArcheryRange",plan.ArcheryRanges}})do
+					local kind,want=entry[1],entry[2]or 0
+					if want>0 and AI.aiCountBuilding(kind)<math.min(want,1)then
+						local cost=(Constants.Buildings[kind]and Constants.Buildings[kind].GoldCost or 0)+(Constants.SingleplayerAI.MinimumGoldReserve or 0)+15
+						if state.Gold<cost then return nil end
+						break
+					end
+				end
+			end
+		end
+
+		if #AI.aiUnits("Repairman") < 1
+			and AI.aiCompletedBuilding("Watchtower") > 0 then
+			return "Repairman"
+		end
+
+		if AI.aiCompletedBuilding("Hospital") > 0
+			and #AI.aiUnits("Surgeon") < 1 then
+			return "Surgeon"
+		end
+
+		local enemy = AI.humanUnitComposition()
+  if enemy.Ranged>=3 and #AI.aiUnits("BeastTamer")<2 and AI.aiCanTrain("BeastTamer")then return "BeastTamer"end
+  if #AI.aiUnits("Thief")<1 and #combat>=5 and AI.aiCanTrain("Thief")then return "Thief"end
+  if(enemy.Cavalry>=2 or enemy.ShieldInfantry>=2)and #AI.aiUnits("Wizard")<3 and AI.aiCanTrain("Wizard")then return "Wizard"end
+  if enemy.ShieldInfantry>=2 and #AI.aiUnits("Catapult")<2 and AI.aiCanTrain("Catapult")then return "Catapult"end
+  if enemy.Siege>=1 and #AI.aiUnits("LightCavalry")<2 and AI.aiCanTrain("LightCavalry")then return "LightCavalry"end
+
+		if enemy.Cavalry>=2 and #AI.aiUnits("Bola")<2 and AI.aiCanTrain("Bola")then return "Bola"end
+  if (enemy.HeavyInfantry>=4 or enemy.HeavyInfantry>=6)and #AI.aiUnits("Ballista")<1 and AI.aiCanTrain("Ballista")then return "Ballista"end
+  if enemy.Cavalry >= 2 then
+			if AI.aiProductionBuildingFor("Halberdier")
+				and AI.aiCompletedBuilding("Armory") > 0 then
+				return "Halberdier"
+			elseif AI.aiProductionBuildingFor("Spearman") then
+				return "Spearman"
+			end
+		end
+
+		if enemy.Ranged >= 3 and AI.aiCanTrain("Knight") then
+			return "Knight"
+		end
+
+		if enemy.HeavyInfantry >= 3 then
+			if AI.aiProductionBuildingFor("Crossbowman") then
+				return "Crossbowman"
+			end
+		end
+
+		if enemy.Fortifications >= 2 or enemy.Buildings >= 6 then
+			if AI.aiProductionBuildingFor("Trebuchet")
+				and AI.aiCompletedBuilding("Armory") > 0 then
+				return "Trebuchet"
+			elseif AI.aiProductionBuildingFor("BatteringRam") then
+				return "BatteringRam"
+			end
+		end
+
+		if #combat >= 10 and AI.aiProductionBuildingFor("Catapult") then
+			local catapults = 0
+			for _, unit in ipairs(combat) do
+				if unit:GetAttribute("RTS_UnitType") == "Catapult" then
+					catapults += 1
+				end
+			end
+			if catapults < 2 then return "Catapult" end
+		end
+
+  local covenant=Constants.King.Perks[V9.getSecret(aiController,"RTS_KingPerk_1")]
+  if covenant and math.random()<.55 then
+   local preferred,best=nil,math.huge
+   for _,kind in ipairs(covenant.AIPreference or{})do
+    local count=#AI.aiUnits(kind)
+    if count<best and AI.aiCanTrain(kind)then preferred,best=kind,count end
+   end
+   if preferred then return preferred end
+  end
+		local counts = {}
+		for _, unit in ipairs(combat) do
+			local unitType = unit:GetAttribute("RTS_UnitType")
+			counts[unitType] = (counts[unitType] or 0) + 1
+		end
+
+		if (counts.Shieldman or 0) < math.max(1, math.floor(#combat * 0.18))
+			and AI.aiProductionBuildingFor("Shieldman") then
+			return "Shieldman"
+		end
+
+		if (counts.Swordsman or 0) <= (counts.Bowman or 0) then
+			return AI.aiProductionBuildingFor("Swordsman") and "Swordsman" or "Bowman"
+		end
+
+		if (counts.Bowman or 0) < math.ceil(#combat * 0.30) then
+			return AI.aiProductionBuildingFor("Bowman") and "Bowman" or "Swordsman"
+		end
+
+		if AI.aiProductionBuildingFor("Spearman")
+			and (counts.Spearman or 0) < 2 then
+			return "Spearman"
+		end
+
+		return "Swordsman"
+	end
+
+	function AI.aiRetreatWorkersFromThreats()
+		local enemies = AI.aiEnemyUnits()
+		if #enemies == 0 then return end
+		local castle = AI.aiCastle()
+		local castlePos = castle and getObjectPosition(castle)
+		if not castlePos then return end
+
+		for _, builder in ipairs(AI.aiUnits("Builder")) do
+			if builder:GetAttribute("RTS_AIConstructionOrder") ~= true then
+				local pos = getObjectPosition(builder)
+				local nearest, distance = pos and AI.nearestObject(pos, enemies)
+				if nearest and distance and distance < 18 then
+					local token = nextToken(builder)
+					task.spawn(moveUnitAlongPath, aiController, builder, castlePos, token, 10)
+				end
+			end
+		end
+	end
+
+	function AI.aiRepairDamagedBuilding()
+		local repairmen = AI.aiUnits("Repairman")
+		if #repairmen == 0 then return end
+
+		local damaged = {}
+		for _, building in ipairs(AI.aiBuildings(nil, true)) do
+			local hp = tonumber(building:GetAttribute("RTS_Health")) or 0
+			local maxHP = tonumber(building:GetAttribute("RTS_MaxHealth")) or 0
+			if maxHP > 0 and hp < maxHP * 0.8 then table.insert(damaged, building) end
+		end
+
+		local castle = AI.aiCastle()
+		if castle then
+			local hp = tonumber(castle:GetAttribute("RTS_Health")) or 0
+			local maxHP = tonumber(castle:GetAttribute("RTS_MaxHealth")) or 0
+			if maxHP > 0 and hp < maxHP * 0.9 then table.insert(damaged, castle) end
+		end
+
+		if #damaged == 0 then return end
+
+		for _, repairman in ipairs(repairmen) do
+			if repairman:GetAttribute("RTS_Busy") ~= true then
+				local rp = getObjectPosition(repairman)
+				local target = rp and AI.nearestObject(rp, damaged)
+				if target then
+					local token = nextToken(repairman)
+					repairUnit(aiController, repairman, target, token)
+				end
+			end
+		end
+	end
+
+	function AI.aiHealArmy()
+		local surgeons = AI.aiUnits("Surgeon")
+		if #surgeons == 0 then return end
+
+		local damaged = {}
+		for _, unit in ipairs(AI.aiUnits("All")) do
+			if unit:GetAttribute("RTS_Garrisoned") ~= true
+				and unit:GetAttribute("RTS_UnitType") ~= "Surgeon" then
+
+				local hp = tonumber(unit:GetAttribute("RTS_Health")) or 0
+				local maxHP = tonumber(unit:GetAttribute("RTS_MaxHealth")) or 0
+
+				if maxHP > 0 and hp < maxHP * 0.85 then
+					table.insert(damaged, unit)
+				end
+			end
+		end
+
+		if #damaged == 0 then return end
+
+		for _, surgeon in ipairs(surgeons) do
+			if surgeon:GetAttribute("RTS_Busy") ~= true
+				and surgeon:GetAttribute("RTS_Garrisoned") ~= true then
+
+				local pos = getObjectPosition(surgeon)
+				local target = pos and AI.nearestObject(pos, damaged)
+
+				if target then
+					local token = nextToken(surgeon)
+					V9.healUnit(aiController, surgeon, target, token)
+				end
+			end
+		end
+	end
+
+	function AI.aiUseHospital()
+		local hospitals = AI.aiBuildings("Hospital", true)
+		if #hospitals == 0 then return end
+
+		local hospital = hospitals[1]
+
+		for _, unit in ipairs(AI.aiUnits("Combat")) do
+			if unit.Parent
+				and unit:GetAttribute("RTS_Garrisoned") ~= true
+				and unit:GetAttribute("RTS_Busy") ~= true then
+
+				local hp = tonumber(unit:GetAttribute("RTS_Health")) or 0
+				local maxHP = tonumber(unit:GetAttribute("RTS_MaxHealth")) or 1
+
+				local unitDef = Constants.Units[unit:GetAttribute("RTS_UnitType")]
+
+				if unitDef
+					and unitDef.CombatClass ~= "Siege"
+					and hp / math.max(1, maxHP) <= 0.35
+					and V9.garrisonCount(hospital) < (Constants.Buildings.Hospital.GarrisonCapacity or 6) then
+
+					V9.enterGarrison(aiController, unit, hospital)
+					return
+				end
+			end
+		end
+	end
+
+	function AI.humanCastle()
+  -- Allied bots must target the opposing team, never the human who started the session.
+  local own=AI.aiCastle();local origin=own and getObjectPosition(own)
+  local best,distance
+  for _,candidate in pairs(slotCastles)do
+   if candidate and candidate.Parent and getTeamId(candidate)>0 and getTeamId(candidate)~=aiBrain.TeamId
+    and(tonumber(candidate:GetAttribute("RTS_Health"))or 0)>0 then
+    local pos=getObjectPosition(candidate)
+    local d=origin and pos and distanceXZ(origin,pos)or 0
+    if not distance or d<distance then best,distance=candidate,d end
+   end
+  end
+  return best
+ end
+
+	function AI.aiChooseStrategicTarget()
+		-- Every bot pursues a living enemy Castle; surviving allied/enemy Castles keep the match alive.
+		-- Enemy units are only temporary tactical targets when they threaten the army/base.
+		return AI.humanCastle()
+	end
+
+ function AI.aiScreenUnit(unit,target)
+  -- Passive shields accompany a living fighting unit; they never assault a Castle alone.
+  if not unit.Parent or unit:GetAttribute("RTS_Busy")==true then return false end
+  local origin=getObjectPosition(unit);local toward=target and getObjectPosition(target)
+  if not origin or not toward then return false end
+  local ally,score
+  for _,candidate in AI.aiUnits("Combat")do
+   local d=Constants.Units[candidate:GetAttribute("RTS_UnitType")]
+   local at=getObjectPosition(candidate)
+   if candidate~=unit and at and d and(d.AttackDamage or 0)>0 and not d.MovementLayer then
+    local distance=distanceXZ(at,toward)
+    if not score or distance<score then ally,score=candidate,distance end
+   end
+  end
+  if not ally then return false end
+  local at=getObjectPosition(ally);local delta=Vector3.new(toward.X-at.X,0,toward.Z-at.Z)
+  local goal=at+(delta.Magnitude>1 and delta.Unit*2.5 or Vector3.zero)
+  if distanceXZ(origin,goal)<2 then return false end
+  unit:SetAttribute("RTS_AIObjective","Screen")
+  unit:SetAttribute("RTS_AIRetryAfter",os.clock()+3)
+  local token=nextToken(unit)
+  task.spawn(moveUnitAlongPath,aiController,unit,goal,token,1.25)
+  return true
+ end
+
+	function AI.aiDefendIfNeeded()
+		local castle = AI.aiCastle()
+		local castlePos = castle and getObjectPosition(castle)
+		if not castlePos then return false end
+
+		local threats = {}
+		for _, enemy in ipairs(AI.aiEnemyUnits()) do
+			local pos = getObjectPosition(enemy)
+			if pos and (pos - castlePos).Magnitude <= (Constants.SingleplayerAI.DefenseRadius or 70) then
+				table.insert(threats, enemy)
+			end
+		end
+
+		if #threats == 0 then return false end
+
+		for _, unit in ipairs(AI.aiUnits("Combat")) do
+			if unit.Parent then
+				local pos = getObjectPosition(unit)
+				local target = pos and AI.nearestObject(pos, threats)
+				if target then
+     local d=Constants.Units[unit:GetAttribute("RTS_UnitType")]
+     if d and d.CombatClass=="ShieldInfantry"and(d.AttackDamage or 0)<=0 then AI.aiScreenUnit(unit,target)
+     else
+      local token = nextToken(unit)
+      attackUnit(aiController, unit, target, token)
+     end
+				end
+			end
+		end
+
+		-- King stays close enough to buff defenders, but does not charge the nearest enemy.
+		local king = AI.aiKing()
+		if king and king.Parent then
+			local kingPos = getObjectPosition(king)
+			local hp = tonumber(king:GetAttribute("RTS_Health")) or 0
+			local maxHP = tonumber(king:GetAttribute("RTS_MaxHealth")) or 1
+			local targetPos = castlePos
+
+			if hp / maxHP > (Constants.SingleplayerAI.KingRetreatHealth or 0.38) then
+				local threat = AI.nearestObject(castlePos, threats)
+				local threatPos = threat and getObjectPosition(threat)
+				if threatPos then
+					local direction = Vector3.new(threatPos.X - castlePos.X, 0, threatPos.Z - castlePos.Z)
+					if direction.Magnitude > 1 then
+						targetPos = castlePos + direction.Unit * 15
+					end
+				end
+			end
+
+			if kingPos and (kingPos - targetPos).Magnitude > 5 then
+				local token = nextToken(king)
+				task.spawn(moveUnitAlongPath, aiController, king, targetPos, token, 3)
+			end
+		end
+
+		return true
+	end
+
+	function AI.bridgeEndpoints(bridge)
+		if not bridge or not bridge.Parent or not bridge:IsA("BasePart") then
+			return nil, nil
+		end
+
+		-- The long dimension is the direction the bridge crosses the obstacle.
+		local halfLength
+		local localA
+		local localB
+
+		if bridge.Size.X >= bridge.Size.Z then
+			halfLength = math.max(2, bridge.Size.X * 0.5 - 2)
+			localA = Vector3.new(-halfLength, 0, 0)
+			localB = Vector3.new(halfLength, 0, 0)
+		else
+			halfLength = math.max(2, bridge.Size.Z * 0.5 - 2)
+			localA = Vector3.new(0, 0, -halfLength)
+			localB = Vector3.new(0, 0, halfLength)
+		end
+
+		return bridge.CFrame:PointToWorldSpace(localA),
+			bridge.CFrame:PointToWorldSpace(localB)
+	end
+
+	function AI.bestBridgeRoute(startPosition, targetPosition)
+		local best = nil
+		local bestScore = nil
+
+		for _, bridge in ipairs(bridgeParts) do
+			if bridge and bridge.Parent and bridge:IsA("BasePart") then
+				local a, b = AI.bridgeEndpoints(bridge)
+
+				if a and b then
+					-- Try both directions across the bridge and take the cheaper route.
+					local scoreAB =
+						(Vector3.new(startPosition.X,0,startPosition.Z) - Vector3.new(a.X,0,a.Z)).Magnitude
+						+ (Vector3.new(targetPosition.X,0,targetPosition.Z) - Vector3.new(b.X,0,b.Z)).Magnitude
+
+					local scoreBA =
+						(Vector3.new(startPosition.X,0,startPosition.Z) - Vector3.new(b.X,0,b.Z)).Magnitude
+						+ (Vector3.new(targetPosition.X,0,targetPosition.Z) - Vector3.new(a.X,0,a.Z)).Magnitude
+
+					local entry, exit, score
+					if scoreAB <= scoreBA then
+						entry, exit, score = a, b, scoreAB
+					else
+						entry, exit, score = b, a, scoreBA
+					end
+
+					if not bestScore or score < bestScore then
+						bestScore = score
+						best = {
+							Bridge = bridge,
+							Entry = entry,
+							Center = bridge.Position,
+							Exit = exit,
+						}
+					end
+				end
+			end
+		end
+
+		return best
+	end
+
+	function AI.forceMoveStage(unit, destination, token, stopDistance, stageName)
+		if not unit or not unit.Parent then return false end
+
+		local startPosition = getObjectPosition(unit)
+		if not startPosition then return false end
+
+		local moved = moveUnitAlongPath(nil, unit, destination, token, stopDistance or 2.5)
+
+		if moved then
+			return true
+		end
+
+		if not singleplayerStarted or matchEnded or not tokenValid(unit,token)then return false end
+
+		-- Last-resort direct movement is only allowed when this exact segment is water-safe.
+		-- This prevents the AI from cheating by walking across the river on the hidden Ground.
+		local humanoid = unit:FindFirstChildOfClass("Humanoid")
+		local root = unit:FindFirstChild("HumanoidRootPart")
+
+		if humanoid and root and root:IsA("BasePart")
+			and not segmentCrossesWater(root.Position, destination)
+			and not pointInsideWater(destination, Constants.Pathfinding.WaterPadding) then
+
+			return moveDirectSmooth(
+				unit,
+				humanoid,
+				root,
+				destination,
+				token,
+				stopDistance or 2.5
+			)
+		end
+
+		return false
+	end
+
+	function AI.runCastleAssault(unit)
+  local special=Constants.Units[unit:GetAttribute("RTS_UnitType")];if special and special.MovementLayer then return false end
+  if not singleplayerStarted or matchEnded or not unit or not unit.Parent then return false end
+  local now=os.clock()
+  if unit:GetAttribute("RTS_Busy")==true or now<(unit:GetAttribute("RTS_AIRetryAfter")or 0)then return false end
+  local castle=AI.humanCastle();local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
+  if not castle or not castle.Parent or not def then return false end
+  if def.CombatClass=="ShieldInfantry"and(def.AttackDamage or 0)<=0 then return AI.aiScreenUnit(unit,castle)end
+  if not(def.CanAttackBuildings or def.CanAttackUnits)then return false end
+  local origin=getObjectPosition(unit)
+  local goal=origin and attackApproachPoint(origin,castle,math.max(3,def.AttackRange or 0))
+  if not goal then return false end
+  local token=nextToken(unit)
+  unit:SetAttribute("RTS_AIObjective","DestroyCastle")
+  unit:SetAttribute("RTS_AITargetSlot",ensurePlayerState(aiBrain.HumanPlayer).PlayerSlot)
+  unit:SetAttribute("RTS_AIRetryAfter",now+8)
+  -- Castle spawn locations are authored map objectives; actual targets are still
+  -- acquired through AI vision. The shared navigator owns bridges and detours.
+  V9.attackMove(aiController,unit,goal,token)
+  return true
+ end
+
+function AI.aiExpansion()
+  if not V9.Expansion then return end
+  local state=ensurePlayerState(aiController);local reserve=65
+  local enemyAir=false;for _,u in AI.aiEnemyUnits()do if u:GetAttribute("RTS_TargetLayer")=="Air"and AI.canSee(u)then enemyAir=true;break end end
+  local function build(kind)
+   if AI.aiCompletedBuilding(kind)>0 or state.Gold<Constants.Buildings[kind].GoldCost+reserve then return end
+   local builder=AI.aiChooseBuilder();if not builder then return end
+   local cf=AI.aiFindBuildCF(kind,builder)
+   if cf and V9.Expansion:canBuild(kind,cf)then AI.aiCreateBuilding(kind,cf,builder)end
+  end
+  if enemyAir then build("SkywardTower")end
+  if AI.aiCountBuilding("Farm")>=3 and #AI.aiUnits("Combat")>=5 then build("Aviary")end
+  if AI.aiCountBuilding("Farm")>=4 and state.Gold>=300 then build("Bank")end
+  if AI.aiCountBuilding("Farm")>=2 and #AI.aiUnits("Combat")>=4 and AI.aiCompletedBuilding("Barracks")>0 then -- pass 190: traps only after production exists
+   local cavalry=0;for _,enemy in AI.aiEnemyUnits()do if AI.canSee(enemy)and(enemy:GetAttribute("RTS_CombatClass")=="Cavalry"or enemy:GetAttribute("RTS_CombatClass")=="RangedCavalry")then cavalry+=1 end end
+   local trap=cavalry>=3 and"CaltropTrap"or"SnareTrap"
+   if AI.aiCountBuilding(trap)<2 then
+    local builder=AI.aiChooseBuilder();local cf=builder and AI.aiFindBuildCF(trap,builder);if cf then AI.aiCreateBuilding(trap,cf,builder)end
+   end
+  end
+  if map:GetAttribute("RTS_NavalEnabled")and AI.aiCountBuilding("Farm")>=2 then
+   build("Dock");build("OceanDock")
+   if(AI.aiCompletedBuilding("Dock")>0 or AI.aiCompletedBuilding("OceanDock")>0)and AI.aiCountBuilding("NavalResearch")<1 then build("NavalResearch")end
+  end
+  local chartHouse=AI.aiBuildings("NavalResearch",true)[1]
+  if chartHouse and not chartHouse:GetAttribute("RTS_Researching")then
+   for _,id in Constants.NavyResearchOrder76 do local r=Constants.Upgrades[id]
+    local ok=require(RTS.RTSNavyResearch76).researchAllowed(Constants,id,function(k)return V9.hasUpgrade(aiController,k)end)
+    if not V9.hasUpgrade(aiController,id)and ok and state.Gold>=r.GoldCost+reserve then V9.beginResearch(aiController,id,chartHouse);break end
+   end
+  end
+  if AI.aiCompletedBuilding("Aviary")>0 then AI.aiTrain(#AI.aiUnits("Gryphon")<2 and"Gryphon"or"Wyvern")end
+  if AI.aiCompletedBuilding("Dock")>0 then
+   if #AI.aiUnits("RiverScout")<2 then AI.aiTrain("RiverScout")elseif #AI.aiUnits("FishingBoat")<2 then AI.aiTrain("FishingBoat")elseif #AI.aiUnits("Ferry")<1 and #AI.aiUnits("Combat")>=6 then AI.aiTrain("Ferry")elseif #AI.aiUnits("ArrowGalley")<2 then AI.aiTrain("ArrowGalley")elseif #AI.aiUnits("FireBarge")<1 then AI.aiTrain("FireBarge")end
+  end
+  if AI.aiCompletedBuilding("OceanDock")>0 then
+   if #AI.aiUnits("PatrolShip")<2 then AI.aiTrain("PatrolShip")elseif #AI.aiUnits("Destroyer")<2 then AI.aiTrain("Destroyer")elseif #AI.aiUnits("Cruiser")<1 then AI.aiTrain("Cruiser")elseif #AI.aiUnits("Battleship")<1 then AI.aiTrain("Battleship")end
+  end
+  local sites=map:FindFirstChild("NavalSites")
+  for _,u in AI.aiUnits("FishingBoat")do if u:GetAttribute("RTS_Busy")~=true and(u:GetAttribute("RTS_FishingIncome")or 0)==0 then
+   local selected,score
+   for _,spot in sites and sites:GetChildren()or{}do if spot:GetAttribute("RTS_FishingSpot")then
+    local occupied=false;for _,other in unitsFolder:GetChildren()do if other~=u and other:GetAttribute("RTS_UnitType")=="FishingBoat"and(other:GetPivot().Position-spot.Position).Magnitude<6 then occupied=true;break end end
+    local distance=distanceXZ(u:GetPivot().Position,spot.Position)
+    if not occupied and(not score or distance<score)then selected=spot;score=distance end
+   end end
+   if selected then task.spawn(moveUnitAlongPath,aiController,u,selected.Position,nextToken(u),2)end
+  end end
+  local castle=AI.aiCastle()
+  if castle then V9.Expansion:aiFerries(aiController,AI.aiUnits("All"),castle:GetPivot().Position)end
+  for _,id in {"NetWeaving","HullBracing","ObsidianHulls","SkyHarness"}do local r=Constants.Upgrades[id];local b=AI.aiBuildings(r.Building,true)[1]
+   if b and not b:GetAttribute("RTS_Researching")and not V9.hasUpgrade(aiController,id)and state.Gold>=r.GoldCost+reserve then V9.beginResearch(aiController,id,b);break end
+  end
+  local bank=AI.aiBuildings("Bank",true)[1]
+  if bank then
+   local loan=V9.Expansion.Loans[aiController.UserId]
+   if loan and state.Gold>=loan.Owed+reserve then V9.Expansion:repay(aiController)
+   elseif not loan and state.Gold<90 and AI.aiCountBuilding("Farm")>=3 and #AI.aiUnits("Combat")>=3 then V9.Expansion:borrow(aiController,100)end
+  end
+  for _,u in AI.aiUnits("All")do
+   local def=Constants.Units[u:GetAttribute("RTS_UnitType")]
+   if def and def.MovementLayer and def.CanAttackUnits and not u:GetAttribute("RTS_Busy")then
+    local target
+    for _,enemy in AI.aiEnemyUnits()do if validAttackTarget(def,enemy)and AI.canSee(enemy)and(not target or distanceXZ(u:GetPivot().Position,enemy:GetPivot().Position)<distanceXZ(u:GetPivot().Position,target:GetPivot().Position))then target=enemy end end
+    if target then attackUnit(aiController,u,target,nextToken(u))end
+   end
+  end
+ end
+function AI.aiDevelopment()
+  AI.aiExpansion()
+  local state=ensurePlayerState(aiController)
+  -- Price-aware discretionary budget: keep two counters and a replacement worker funded.
+  local reserve=math.max(45,(Constants.Units.Spearman.GoldCost or 20)*2+(Constants.Units.Builder.GoldCost or 10))
+  local mature=AI.aiCountBuilding("Farm")>=3
+  if mature then
+   -- Each producer can work; eligibility and doctrine exclusions use the same shared rules as humans.
+   local candidates={}
+   local units=AI.aiUnits("All")
+   local focusActors=table.clone(units);for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(aiController,b)then focusActors[#focusActors+1]=b end end;local focusCastle=AI.aiCastle();if focusCastle then focusActors[#focusActors+1]=focusCastle end
+   local tactical=V9.TacticalResearch and V9.TacticalResearch:aiChoices(units,AI.aiEnemyUnits())or{}
+   for order,id in ipairs(Constants.UpgradeOrder)do local r=Constants.Upgrades[id]
+    local ok=V9.ResearchRules78.allowed(Constants,id,function(k)return V9.hasUpgrade(aiController,k)end,function(k)
+     for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(aiController,b)and b:GetAttribute("RTS_Researching")==k then return true end end
+     return false
+    end)
+    if ok and state.Gold>=r.GoldCost+reserve then
+     local relevance=0
+     for _,u in units do local ud=Constants.Units[u:GetAttribute("RTS_UnitType")]
+      for _,m in r.Modifiers78 or{}do if(m.Units and table.find(m.Units,u:GetAttribute("RTS_UnitType")))or(ud and m.Group==ud.CombatClass)then relevance+=1;break end end
+     end
+     local focusScore=V9.FocusResearch145 and V9.FocusResearch145:aiScore(id,focusActors)
+     if tactical[id]~=false and(not focusScore or focusScore>=0)and(not r.Modifiers78 or relevance>0)then candidates[#candidates+1]={Id=id,Score=(tactical[id]or focusScore or relevance*10)-order*.01}end
+    end
+   end
+   table.sort(candidates,function(a,b)return a.Score>b.Score end)
+   local started=0
+   for _,entry in candidates do
+    local r=Constants.Upgrades[entry.Id]
+    for _,b in buildingsFolder:GetChildren()do
+     if isOwnedByPlayer(aiController,b)and b:GetAttribute("RTS_UnderConstruction")~=true and not b:GetAttribute("RTS_Researching")and not b:GetAttribute("RTS_UpgradeFinishes")and V9.ResearchRules78.supports(r,b:GetAttribute("RTS_BuildingType"))and state.Gold>=r.GoldCost+reserve then
+      local completed=V9.beginResearch(aiController,entry.Id,b);if completed or b:GetAttribute("RTS_Researching")==entry.Id then started+=1 end;break
+     end
+    end
+    if started>=2 then break end
+   end
+  end
+  local D=V9.Development;if not D then return end
+  if mature and #AI.aiUnits("Combat")>=4 then
+   for _,farm in ipairs(AI.aiBuildings("Farm",true))do
+    local level=farm:GetAttribute("RTS_Level")or 1
+    local upgrade=Constants.BuildingLevels.Farm[level]
+    if level<Constants.Buildings.Farm.MaxLevel and upgrade and state.Gold>=upgrade.Cost+reserve then
+     if D:upgrade(aiController,farm)then break end
+    end
+   end
+   local markets=AI.aiBuildings("Market",true);local principal=Constants.Investments.Amounts[1]
+   if markets[1]and state.Gold>=principal+reserve+Constants.Units.Wizard.GoldCost then D:invest(aiController,markets[1],principal)end
+   -- Producer research is selected above with shared prerequisite and doctrine checks.
+  end
+  local targets={}
+  for _,b in ipairs(AI.aiEnemyBuildings())do if b:GetAttribute("RTS_BuildingType")=="Farm"and AI.canSee(b)then targets[#targets+1]=b end end
+  for _,u in ipairs(AI.aiUnits("Thief"))do
+   if u:GetAttribute("RTS_Busy")~=true and(u:GetAttribute("RTS_TheftCooldownUntil")or 0)<=workspace:GetServerTimeNow()then
+    local f=AI.nearestObject(u:GetPivot().Position,targets)
+    if f then attackUnit(aiController,u,f,nextToken(u))end
+   end
+  end
+  for _,b in ipairs(AI.aiBuildings("SpellFactory",true))do
+   local j=D.Spells[b];local enemy=nearestEnemyUnit(b,80)
+   local wounded,missing;local ally
+   for _,u in AI.aiUnits("All")do
+    local pos=getObjectPosition(u);local gap=(u:GetAttribute("RTS_MaxHealth")or 0)-(u:GetAttribute("RTS_Health")or 0)
+    if pos and distanceXZ(pos,b:GetPivot().Position)<=80 and u:GetAttribute("RTS_Garrisoned")~=true then
+     if gap>25 and(not missing or gap>missing)then wounded,missing=u,gap end
+     if(Constants.Units[u:GetAttribute("RTS_UnitType")].AttackDamage or 0)>0 then ally=ally or u end
+    end
+   end
+   if j then
+    local healing=j.Id=="HealingAura"or j.Id=="Mending"
+    local offensiveBuff=j.Id=="BattleCry"or j.Id=="Rally"
+    local target
+    if healing then target=wounded elseif offensiveBuff then target=ally else target=enemy end
+    if target and AI.canSee(target)then D:cast(aiController,b,target:GetPivot().Position)end
+   else
+    local id
+    if wounded and missing>=65 then id="HealingAura"
+    elseif enemy and AI.canSee(enemy)then
+     local n=0;for _,u in V9.Spatial:query(enemy:GetPivot().Position,11,"Unit")do if isEnemy(b,u)and V9.canOwnerSee(aiController,u)then n+=1 end end
+     if n>=5 then id="Meteor"
+     elseif n>=3 then id="FrostNova"
+     elseif enemy:GetAttribute("RTS_CombatClass")=="Cavalry"then id="Lightning"
+     elseif ally then id="BattleCry"else id="Cinder"end
+    end
+    if id and ensurePlayerState(aiController).Gold>=Constants.Spells[id].Cost+45 then D:prepareSpell(aiController,b,id)end
+   end
+  end
+ end
+ function AI.guidedOpening149(combat, elapsed, defending)
+  if not V9.Match or not V9.Match.Guided or elapsed >= 155 then return false end
+  local field = require(RTS.RTSOpeningGround160).field(map)
+  if not field then return false end
+  local probe = aiBrain.OpeningProbe149
+  if probe then
+   local unit = probe.Unit
+   if not unit.Parent or (unit:GetAttribute("RTS_Health") or 0)<=0 then return true end
+   if defending or not tokenValid(unit, probe.Token) then return true end
+   local position = getObjectPosition(unit)
+   if not position then return true end
+   if probe.Stage=="Approach" and elapsed>=probe.At+12 and (position-field.Position).Magnitude<18 then
+    local castle = AI.humanCastle()
+    local toward = castle and getObjectPosition(castle)
+    if toward then
+     probe.Stage, probe.At, probe.Token = "Skirmish", elapsed, nextToken(unit)
+     V9.attackMove(aiController,unit,field.Position:Lerp(toward,0.28),probe.Token)
+    end
+   elseif (probe.Stage=="Approach" and elapsed>=probe.At+27) or (probe.Stage=="Skirmish" and elapsed>=probe.At+20) then
+    local castle = AI.aiCastle()
+    local home = castle and getObjectPosition(castle)
+    if home then
+     probe.Stage, probe.Token = "Retreat", nextToken(unit)
+     local fallback = field.Position:Lerp(home,0.78)
+     local retreatToken = probe.Token
+     task.spawn(function() AI.forceMoveStage(unit,fallback,retreatToken,4,"OpeningRetreat") end)
+    end
+   end
+   return true
+  end
+  if defending or elapsed<56 then return true end
+  local human = aiBrain.HumanPlayer
+  if elapsed<80 then
+   if countCompletedBuilding(human,"Farm")<1 then return true end
+   local hasTroop = false
+   for _, unit in unitsFolder:GetChildren() do
+    local kind = unit:GetAttribute("RTS_UnitType")
+    local def = Constants.Units[kind]
+    if unit:GetAttribute("RTS_OwnerUserId")==human.UserId and (unit:GetAttribute("RTS_Health") or 0)>0
+     and def and def.CanAttackUnits and (def.AttackDamage or 0)>0 and kind~="King" and kind~="Commander" then
+     hasTroop = true
+     break
+    end
+   end
+   if not hasTroop then return true end
+  end
+  local choice
+  for _, unit in combat do
+   local def = Constants.Units[unit:GetAttribute("RTS_UnitType")]
+   if def and def.CanAttackUnits and not def.MovementLayer and (def.AttackDamage or 0)>0
+    and not unit:GetAttribute("RTS_Busy") then
+    choice = choice or unit
+    if def.CombatClass=="Cavalry" then choice=unit;break end
+   end
+  end
+  if choice then
+   local token = nextToken(choice)
+   aiBrain.OpeningProbe149 = {Unit=choice, Token=token, At=elapsed, Stage="Approach"}
+   choice:SetAttribute("RTS_AIObjective","OpeningPatrol")
+   V9.attackMove(aiController,choice,field.Position,token)
+  end
+  return true
+ end
+
+ function AI.aiCommandArmy()
+		local humanCastle = AI.humanCastle()
+		if not humanCastle then
+			print("[RTS AI] Cannot assault: human Castle reference is missing.")
+			return
+		end
+
+		local combat = AI.aiUnits("Combat")
+		if #combat == 0 then
+			-- Wait for the economy to recruit an army.
+			return
+		end
+
+		-- Defend immediately, including during the opening preparation period.
+		local defending = AI.aiDefendIfNeeded()
+		local elapsed = os.clock() - aiBrain.StartedAt
+  if AI.guidedOpening149(combat,elapsed,defending) then return end
+		local level = Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"]
+		if elapsed < level.AssaultDelay or #combat < level.AttackSize then return end
+		local issued = 0
+
+		if not defending then
+			for _, unit in ipairs(combat) do
+				if unit.Parent and unit:GetAttribute("RTS_Busy") ~= true then
+					if AI.runCastleAssault(unit)then issued+=1 end
+				end
+			end
+		end
+
+		if issued > 0 then
+			aiBrain.AttackWave += 1
+			if os.clock()-(aiBrain.LastAssaultLog or -math.huge)>=15 then
+    aiBrain.LastAssaultLog=os.clock()
+    print(string.format("[RTS AI] Castle assault: %d new orders.",issued))
+   end
+		end
+
+		-- King follows the combat group but is not counted as an attacking unit.
+		local king = AI.aiKing()
+		if king and king.Parent and king:GetAttribute("RTS_Busy") ~= true then
+			local hp = tonumber(king:GetAttribute("RTS_Health")) or 0
+			local maxHP = tonumber(king:GetAttribute("RTS_MaxHealth")) or 1
+			local kingTarget
+
+			if hp / maxHP <= (Constants.SingleplayerAI.KingRetreatHealth or 0.38) then
+				local ownCastle = AI.aiCastle()
+				kingTarget = ownCastle and getObjectPosition(ownCastle)
+			else
+				local center = Vector3.zero
+				local count = 0
+
+				for _, unit in ipairs(combat) do
+					local pos = getObjectPosition(unit)
+					if pos then
+						center += pos
+						count += 1
+					end
+				end
+
+				if count > 0 then
+					kingTarget = center / count
+				end
+			end
+
+			if kingTarget then
+				local token = nextToken(king)
+				task.spawn(function()
+					AI.forceMoveStage(
+						king,
+						kingTarget,
+						token,
+						Constants.SingleplayerAI.KingFollowDistance or 18,
+						"King follow"
+					)
+				end)
+			end
+		end
+	end
+
+	function AI.aiMovementWatchdog()
+		for _, unit in ipairs(AI.aiUnits("Combat")) do
+			if unit.Parent then
+				local root = unit:FindFirstChild("HumanoidRootPart")
+				local now = os.clock()
+
+				if root and root:IsA("BasePart") then
+					local lastX = tonumber(unit:GetAttribute("RTS_AILastX"))
+					local lastY = tonumber(unit:GetAttribute("RTS_AILastY"))
+					local lastZ = tonumber(unit:GetAttribute("RTS_AILastZ"))
+					local lastMovedAt = tonumber(unit:GetAttribute("RTS_AILastMovedAt")) or now
+
+					if lastX and lastY and lastZ then
+						local lastPos = Vector3.new(lastX, lastY, lastZ)
+						if (root.Position - lastPos).Magnitude >= 0.75 then
+							unit:SetAttribute("RTS_AILastMovedAt", now)
+						elseif unit:GetAttribute("RTS_Attacking") == true or(unit:GetAttribute("RTS_RootedUntil")or 0)>workspace:GetServerTimeNow()then
+							unit:SetAttribute("RTS_AILastMovedAt", now)
+						elseif unit:GetAttribute("RTS_Busy") == true and now - lastMovedAt > 12 then
+							-- Whatever order owned this unit has stalled. Cancel it and let the
+							-- next AI command tick issue a fresh Castle assault.
+							nextToken(unit)
+							unit:SetAttribute("RTS_Busy", false)
+							unit:SetAttribute("RTS_AILastMovedAt", now)
+
+							unit:SetAttribute("RTS_AIRetryAfter",now+6)
+						end
+					else
+						unit:SetAttribute("RTS_AILastMovedAt", now)
+					end
+
+					unit:SetAttribute("RTS_AILastX", root.Position.X)
+					unit:SetAttribute("RTS_AILastY", root.Position.Y)
+					unit:SetAttribute("RTS_AILastZ", root.Position.Z)
+				end
+			end
+		end
+	end
+
+	function AI.aiEconomyTick(elapsedSeconds)
+  if not singleplayerStarted or matchEnded then return end
+		local state = ensurePlayerState(aiController)
+		local income = farmIncomeForPlayer(aiController)
+		state.Gold += income*(elapsedSeconds or Constants.Economy.IncomeInterval)
+	end
+
+	function AI.stopSingleplayerAI()
+		singleplayerStarted = false
+		aiBrain.Generation = (aiBrain.Generation or 0) + 1
+		aiBrain.BuildBusy = false
+		aiBrain.TrainingBuildings = setmetatable({}, { __mode = "k" })
+	end
+
+	function AI.startSingleplayerAI(humanPlayer,forcedSlot)
+		if singleplayerStarted then return end
+
+		local humanState = ensurePlayerState(humanPlayer)
+		local aiSlot = forcedSlot or AI.findOpponentSlotForPlayer(humanPlayer)
+		if not aiSlot then
+			sendInfo(humanPlayer, "Singleplayer AI could not start: no enemy Castle was recognized on this saved map.")
+			return
+		end
+
+		local aiCastleObject = slotCastles[aiSlot]
+		local aiTeamId = modeInfo.Teams[aiSlot] or(aiCastleObject and tonumber(aiCastleObject:GetAttribute("RTS_TeamId")))
+		if not aiTeamId then
+			aiTeamId = (humanState.TeamId == 1) and 2 or 1
+		end
+
+		singleplayerStarted = true
+		local generation = aiBrain.Generation or 0
+		aiBrain.StartedAt = os.clock()
+		aiBrain.Slot = aiSlot
+		aiBrain.TeamId = aiTeamId
+		aiBrain.HumanPlayer = humanPlayer
+		aiBrain.BuildBusy = false
+		aiBrain.LastBuildDecision = 0
+		aiBrain.LastTrainDecision = 0
+		aiBrain.LastCommand = 0
+		aiBrain.LastEconomy = os.clock()
+		aiBrain.AttackWave = 0
+
+		local aiState = ensurePlayerState(aiController)
+		aiState.PlayerSlot = aiSlot
+		aiState.TeamId = aiTeamId
+		aiState.Gold = Constants.SingleplayerAI.StartingGold or Constants.Economy.StartingGold
+		V9.Secrets[aiController.UserId] = {}
+  local covenants=Constants.King.PerkOrder
+  V9.setSecret(aiController,"RTS_KingPerk_1",covenants[math.random(1,#covenants)])
+  V9.setSecret(aiController,"RTS_PerkLocked",true)
+  for _,kind in ipairs(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end
+		aiState.PendingHousing = 0
+
+		slotPlayers[aiSlot] = aiController
+		AI.configureAICastle(aiSlot, aiTeamId)
+
+		if not AI.hasOwnedUnitType(aiController.UserId, "King") then
+			local king = createUnit(aiController, "King", AI.spawnCFForSlot(aiSlot, 0))
+			if king then
+				king:SetAttribute("RTS_IsUniqueKing", true)
+				king:SetAttribute("RTS_AIControlled", true)
+			end
+		end
+
+		-- The AI starts viable but not overloaded: two workers and a tiny defensive force.
+		for index, unitType in ipairs(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits) do
+			local unit = createUnit(aiController, unitType, AI.spawnCFForSlot(aiSlot, (index - 2.5) * 4))
+			if unit then unit:SetAttribute("RTS_AIControlled", true) end
+		end
+
+
+
+		print(string.format(
+			"[RTS AI] SMART AI STARTED • slot P%d • team %d • castle=%s • farm spots=%d",
+			aiSlot,
+			aiTeamId,
+			tostring(aiCastleObject ~= nil),
+			farmSpots and #farmSpots:GetChildren() or 0
+			))
+
+		local objectiveCastle = AI.humanCastle()
+		local objectivePosition = objectiveCastle and getObjectPosition(objectiveCastle)
+		local aiCastlePosition = aiCastleObject and getObjectPosition(aiCastleObject)
+
+		print(string.format(
+			"[RTS AI] PRIMARY OBJECTIVE • enemy Castle found=%s • target slot=P%d • combat units=%d • bridges=%d",
+			tostring(objectiveCastle ~= nil),
+			objectiveCastle and(objectiveCastle:GetAttribute("RTS_PlayerSlot")or 0)or 0,
+			#AI.aiUnits("Combat"),
+			#bridgeParts
+			))
+
+		if objectivePosition and aiCastlePosition then
+			print(string.format(
+				"[RTS AI] Castle distance %.1f studs • direct route crosses water=%s",
+				(Vector3.new(objectivePosition.X,0,objectivePosition.Z) - Vector3.new(aiCastlePosition.X,0,aiCastlePosition.Z)).Magnitude,
+				tostring(segmentCrossesWater(aiCastlePosition, objectivePosition))
+				))
+		end
+
+		-- Do not wait for an economy/build cycle before the first military order.
+		task.delay(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].AssaultDelay, function()
+			if singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) then
+				AI.aiCommandArmy()
+			end
+		end)
+
+		task.spawn(function()
+			while singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) do
+				local think = Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].ThinkInterval
+				task.wait(think)
+
+				local castle = AI.aiCastle()
+				if not castle or not castle.Parent or (tonumber(castle:GetAttribute("RTS_Health")) or 0) <= 0 then
+     if generation~=(aiBrain.Generation or 0)or matchEnded or #AI.aiUnits("Combat")==0 then break end
+     -- A team may still have living Castles: surviving bot troops keep fighting.
+     AI.aiMovementWatchdog();AI.aiHealArmy();AI.aiUseHospital()
+     local now=os.clock()
+     if now-aiBrain.LastCommand>=(Constants.SingleplayerAI.CommandInterval or 2.25)then aiBrain.LastCommand=now;AI.aiCommandArmy()end
+     continue
+				end
+
+				if generation ~= (aiBrain.Generation or 0) or matchEnded then break end
+				local now = os.clock()				if #V9.Kings:choices(aiController)==0 then V9.setSecret(aiController,"RTS_KingPerk_1","WarDrums");V9.setSecret(aiController,"RTS_PerkLocked",true)end
+
+
+    -- Income is paid by the shared match heartbeat, on the same tick as human players.
+
+    if now-(aiBrain.LastDevelopment or 0)>=8 then aiBrain.LastDevelopment=now;AI.aiDevelopment()end
+				AI.aiMovementWatchdog()
+				AI.aiRetreatWorkersFromThreats()
+				AI.aiRepairDamagedBuilding()
+				AI.aiHealArmy()
+				AI.aiUseHospital()
+
+				if not aiBrain.BuildBusy
+					and now - aiBrain.LastBuildDecision >= (Constants.SingleplayerAI.BuildDecisionInterval or 2) then
+					aiBrain.LastBuildDecision = now
+					AI.aiChooseBuildOrder()
+				end
+
+				if now - aiBrain.LastTrainDecision >= (Constants.SingleplayerAI.TrainDecisionInterval or 1.25) then
+					aiBrain.LastTrainDecision = now
+					local unitType = AI.aiChooseUnitToTrain()
+					if unitType then AI.aiTrain(unitType) end
+				end
+
+				if now - aiBrain.LastCommand >= (Constants.SingleplayerAI.CommandInterval or 2.25) then
+					aiBrain.LastCommand = now
+					AI.aiCommandArmy()
+				end
+			end
+
+			print("[RTS AI] Strategic loop ended.")
+		end)
+	end
+
+ return AI,aiController
+end
+
+-- The helper only supplies stateless spawn/King helpers; active brains are per-slot.
+local aiHelper=AI.createBrain(0)
+AI.ensureStartingKing=aiHelper.ensureStartingKing
+V9.AIVisible=function(owner,target)
+ local brain=owner and AI.Brains[owner.UserId]
+ return brain and brain.canSee(target)or false
+end
+function AI.stopSingleplayerAI()
+ for _,brain in pairs(AI.Brains)do brain.stopSingleplayerAI()end
+ table.clear(AI.Brains);table.clear(V9.AIControllers);RTS:SetAttribute("RTS_BotCount",0)
+end
+function AI.startSingleplayerAI(humanPlayer)
+ AI.stopSingleplayerAI()
+ local allies,enemies=0,0
+ local humanTeam=ensurePlayerState(humanPlayer).TeamId
+ for slot=1,requiredSlots do
+  if not slotPlayers[slot]then
+   assert(slotCastles[slot]and slotSpawns[slot],"Missing bot slot "..slot)
+   local brain,controller=AI.createBrain(slot)
+   AI.Brains[controller.UserId]=brain;V9.AIControllers[controller.UserId]=controller
+   brain.startSingleplayerAI(humanPlayer,slot)
+   if modeInfo.Teams[slot]==humanTeam then allies+=1 else enemies+=1 end
+  end
+ end
+ RTS:SetAttribute("RTS_BotCount",allies+enemies)
+ sendInfo(humanPlayer,string.format("%s: %d allied bot%s and %d opponent%s.",modeName,allies,allies==1 and""or"s",enemies,enemies==1 and""or"s"))
+end
+function AI.aiEconomyTick(elapsedSeconds)
+ for _,brain in pairs(AI.Brains)do brain.aiEconomyTick(elapsedSeconds)end
+end
+
+-- =========================================================
+-- PLAYER ASSIGNMENT
+-- =========================================================
+
+local function freeSlot()
+	for slot = 1, requiredSlots do if not slotPlayers[slot] then return slot end end
+	return nil
+end
+
+local function configureCastleOwner(player, slot)
+	local castle = slotCastles[slot]
+	if not castle or not castle.Parent then return end
+	castle:SetAttribute("RTS_OwnerUserId", player.UserId)
+	castle:SetAttribute("RTS_PlayerSlot", slot)
+	castle:SetAttribute("RTS_TeamId", modeInfo.Teams[slot])
+	castle:SetAttribute("RTS_Team", "Team" .. modeInfo.Teams[slot])
+	castle:SetAttribute("RTS_VisionRadius", Constants.Castle.VisionRadius or 70)
+	for _, d in ipairs(castle:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = true end end
+	ensureBuildingClickTarget(castle, Vector3.new(2, 2, 2))
+end
+
+local function findSpawnForSlot(slot)
+	local cached = slotSpawns[slot]
+	if cached and cached.Parent and cached:IsA("BasePart") then
+		return cached
+	end
+
+	-- Re-scan the live map in case it was loaded/replaced after server startup.
+	for _, object in ipairs(map:GetDescendants()) do
+		if object:IsA("BasePart")
+			and tonumber(object:GetAttribute("RTS_PlayerSlot")) == slot then
+
+			local mapType = object:GetAttribute("RTS_MapObjectType")
+			if mapType == "PlayerSpawn" or string.find(string.lower(object.Name), "spawn", 1, true) then
+				slotSpawns[slot] = object
+				return object
+			end
+		end
+	end
+
+	return nil
+end
+
+local function moveAvatarToSpawn(player, character)
+	local state = ensurePlayerState(player)
+	local spawn = findSpawnForSlot(state.PlayerSlot)
+	if not spawn then
+		warn(string.format("[RTS SPAWN] No PlayerSpawn found for P%d", state.PlayerSlot))
+		return false
+	end
+
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if root then
+		local target = spawn.CFrame * CFrame.new(0, 3.5, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		root.CFrame = target
+		avatarLastSafeCFrame[player.UserId] = target
+  if V9.AvatarMotion then V9.AvatarMotion:reset(player,target)end
+		print(string.format("[RTS SPAWN] %s moved to P%d spawn pad", player.Name, state.PlayerSlot))
+		return true
+	end
+
+	return false
+end
+
+local function assignSlot(player)
+	local state = ensurePlayerState(player)
+	if state.PlayerSlot > 0 then return end
+	local slot = freeSlot()
+	if not slot then
+		player.Neutral = true
+		player:SetAttribute("RTS_PlayerSlot", 0)
+		player:SetAttribute("RTS_TeamId", 0)
+		return
+	end
+	local teamId = modeInfo.Teams[slot]
+	state.PlayerSlot, state.TeamId = slot, teamId
+	slotPlayers[slot] = player
+	player:SetAttribute("RTS_PlayerSlot", slot)
+	player:SetAttribute("RTS_TeamId", teamId)
+	player:SetAttribute("RTS_GameMode", modeName)
+	player.Team = robloxTeams[teamId]
+	player.Neutral = false
+	configureCastleOwner(player, slot)
+	print(string.format("[RTS] %s -> P%d Team %d (%s)", player.Name, slot, teamId, modeName))
+end
+
+local function clearArrayTable(t)
+	for k in pairs(t) do
+		t[k] = nil
+	end
+end
+
+local function refreshLiveMapReferences(requestedMode)
+	-- Re-bind folders because the map may have been replaced after voting.
+	farmSpots = map:FindFirstChild("FarmSpots")
+	if not farmSpots then
+		farmSpots = Instance.new("Folder")
+		farmSpots.Name = "FarmSpots"
+		farmSpots.Parent = map
+	end
+
+	-- Use the selected map's authored mode whenever possible.
+	local authoredMode = map:GetAttribute("RTS_GameMode")
+	if Constants.Match.Modes[authoredMode] then
+		modeName = authoredMode
+	elseif Constants.Match.Modes[requestedMode] then
+		modeName = requestedMode
+	else
+		modeName = Constants.Match.DefaultMode
+	end
+	modeInfo = Constants.Match.Modes[modeName]
+	requiredSlots = modeInfo.RequiredPlayers
+
+	clearArrayTable(waterParts)
+	clearArrayTable(roadParts)
+	clearArrayTable(bridgeParts)
+	clearArrayTable(slotCastles)
+	clearArrayTable(slotSpawns)
+
+	-- Rebuild map navigation references and authored slot references.
+	for _, object in ipairs(map:GetDescendants()) do
+		if object:IsA("BasePart") then
+			local mapType = object:GetAttribute("RTS_MapObjectType")
+
+			if mapType == "Water" then
+				object.CanCollide = false
+				object.CanTouch = false
+				object.CanQuery = true
+				object:SetAttribute("RTS_BlocksGroundUnits", true)
+
+				local nav = object:FindFirstChild("RTS_WaterNavVolume")
+				if not nav then
+					nav = Instance.new("Part")
+					nav.Name = "RTS_WaterNavVolume"
+					nav.Parent = object
+				end
+				nav.Size = Vector3.new(object.Size.X + 1.5, 8, object.Size.Z + 1.5)
+				nav.CFrame = object.CFrame * CFrame.new(0, 3.7, 0)
+				nav.Anchored = true
+				nav.CanCollide = false
+				nav.CanTouch = false
+				nav.CanQuery = false
+				nav.Transparency = 1
+				require(RTS.RTSNavalArchitecture76).clipWaterNavigation(map, object, nav)
+				ensurePathModifier(nav, "Water", false)
+				table.insert(waterParts, object)
+
+			elseif mapType == "Road" then
+				object.CanCollide = map:GetAttribute("RTS_HandAuthored55")==true and object:GetAttribute("RTS_WalkSurface")==true
+				object.CanTouch = false
+				ensurePathModifier(object, "Road", false)
+				table.insert(roadParts, object)
+
+			elseif mapType == "Bridge" or object:GetAttribute("RTS_BridgeWalkable") == true then
+				object.CanCollide = true
+				object.CanTouch = false
+				ensurePathModifier(object, "Bridge", false)
+				table.insert(bridgeParts, object)
+			end
+		end
+
+		local slot = tonumber(object:GetAttribute("RTS_PlayerSlot"))
+		if slot and slot >= 1 and slot <= 6 then
+			local mapType = object:GetAttribute("RTS_MapObjectType")
+			local buildingType = object:GetAttribute("RTS_BuildingType")
+
+			if mapType == "Castle" or buildingType == "Castle" then
+				slotCastles[slot] = topAuthoredObject(object)
+			elseif object:IsA("BasePart") and mapType == "PlayerSpawn" then
+				slotSpawns[slot] = object
+			end
+		end
+	end
+
+	-- Prepare every authored Castle that exists. In Singleplayer we do NOT delete
+	-- extra castles; the AI can pick a valid opposing team castle from the map.
+	for slot = 1, 6 do
+		local castle = slotCastles[slot]
+		if castle and castle.Parent then
+			local authoredTeam = tonumber(castle:GetAttribute("RTS_TeamId"))
+			local teamId = authoredTeam or (modeInfo.Teams and modeInfo.Teams[slot]) or (slot == 1 and 1 or 2)
+
+			setBuildingCoreAttributes(
+				castle,
+				0,
+				slot,
+				teamId,
+				"Castle",
+				Constants.Castle.MaxHealth,
+				0,
+				"Fortification"
+			)
+			castle:SetAttribute("RTS_UnderConstruction", false)
+			local previous = V9.CastleConnections[slot]
+			if previous then previous:Disconnect() end
+			V9.CastleConnections[slot] = castle.Destroying:Connect(function()
+				if not matchEnded then castleEverDestroyed = true; task.defer(checkVictory) end
+			end)
+
+			for _, d in ipairs(castle:GetDescendants()) do
+				if d:IsA("BasePart") then d.CanQuery = true end
+			end
+
+			ensureBuildingClickTarget(castle, Vector3.new(2, 2, 2))
+			if castle:IsA("Model") then
+				decorateCastleModel(castle, teamId)
+			end
+		end
+	end
+
+	for _, spot in ipairs(farmSpots:GetChildren()) do
+		if spot:IsA("BasePart") then
+			spot.Anchored = true
+			spot.CanCollide = false
+			spot.CanTouch = false
+			spot.CanQuery = true
+			spot:SetAttribute("RTS_ObjectType", "FarmSpot")
+			if V9.FarmOccupancy[spot] == nil then V9.FarmOccupancy[spot] = nil end
+			setFarmSpotVisual(spot, V9.FarmOccupancy[spot] == true)
+		end
+	end
+
+	print(string.format(
+		"[RTS MAP] Refreshed live map '%s' • mode %s • castles P1=%s P2=%s • spawns P1=%s P2=%s",
+		tostring(map:GetAttribute("RTS_MapName") or map.Name),
+		modeName,
+		tostring(slotCastles[1] ~= nil),
+		tostring(slotCastles[2] ~= nil),
+		tostring(slotSpawns[1] ~= nil),
+		tostring(slotSpawns[2] ~= nil)
+		))
+end
+
+local function loadSelectedSavedMap(selectedMapName, requestedMode)
+	selectedMapName = tostring(selectedMapName or "")
+	if selectedMapName == "" then
+		refreshLiveMapReferences(requestedMode)
+		return false
+	end
+
+	local mapsFolder = ServerStorage:FindFirstChild("RTSMaps")
+	local template = mapsFolder and mapsFolder:FindFirstChild(selectedMapName)
+
+	if not template then
+		warn("[RTS MAP] Voted map not found in ServerStorage.RTSMaps:", selectedMapName)
+		refreshLiveMapReferences(requestedMode)
+		return false
+	end
+
+	-- A prototype match starts fresh. Remove units/buildings from the previous
+	-- lobby/runtime map before replacing the authored map.
+	for _, child in ipairs(unitsFolder:GetChildren()) do child:Destroy() end
+	for _, child in ipairs(buildingsFolder:GetChildren()) do child:Destroy() end
+	for _, child in ipairs(effectsFolder:GetChildren()) do child:Destroy() end
+
+	local oldMap = map
+	local clone = require(script.Parent.RTSRuntimeFlood).clone(template)
+ if clone:GetAttribute("RTS_HandAuthored55")~=true then
+ require(ServerStorage.RTSExpansionMapBuilder48).apply(clone,Constants)
+ local farmLayoutOK,farmLayoutReason=require(ServerStorage.RTSFarmLayout49).apply(clone)
+ if not farmLayoutOK then warn("[RTS MAP] "..tostring(farmLayoutReason))end
+ local terrainOK,terrainReason=require(ServerStorage.RTSTerrainMapBuilder50).apply(clone)
+ if not terrainOK then warn("[RTS MAP] "..tostring(terrainReason))end
+ local duelOK,duelReason=require(ServerStorage.RTSDuelMapScale51).apply(clone)
+ if not duelOK then warn("[RTS MAP] "..tostring(duelReason))end
+ end
+	clone.Name = "RTSMap"
+ clone:SetAttribute("RTS_RuntimeBattlefield",true)
+ clone.ModelStreamingMode=Enum.ModelStreamingMode.Persistent
+ clone:SetAttribute("RTS_MapName", selectedMapName)
+
+	if oldMap and oldMap.Parent then
+		oldMap:Destroy()
+	end
+
+ require(RTS.RTSNavalRules).removeLegacyHarborLabels(clone)
+ V9.SnowMountainBarriers.apply(clone)
+ require(script.Parent.RTSAvatarWater161).apply(clone)
+ pcall(function()require(RTS.RTSMedievalStyle95).studCastles(clone)end) -- pass189 stud castles
+	clone.Parent = workspace
+	map = clone
+
+	refreshLiveMapReferences(requestedMode)
+	print("[RTS MAP] Loaded voted map for match:", selectedMapName)
+	return true
+end
+
+function V9.applyUpgradeToExistingUnits(player)
+	for _, unit in ipairs(unitsFolder:GetChildren()) do
+		if unit:IsA("Model") and isOwnedByPlayer(player, unit) then
+			local def = Constants.Units[unit:GetAttribute("RTS_UnitType")]
+			if def then
+				local hp=V9.unitMaxHealth(player,def,unit:GetAttribute("RTS_OutpostGuard")==true)
+                unit:SetAttribute("RTS_BaseMaxHealth",hp)
+				V9.applyVeterancy(unit)
+			end
+		end
+	end
+end
+
+V9.Research=setmetatable({},{__mode="k"})
+function V9.cancelResearch(player,building)
+ local job=building and V9.Research[building]
+ if not job or job.Owner~=player.UserId or not ownsProductionBuilding(player,building)then return false end
+ job.Cancelled=true;V9.Research[building]=nil
+ local def=Constants.Upgrades[job.Id]
+ local refund=math.floor((def.GoldCost or 0)*Constants.Research.CancelRefund)
+ ensurePlayerState(player).Gold+=refund
+ building:SetAttribute("RTS_Researching",nil);building:SetAttribute("RTS_ResearchProgress",nil)
+ sendInfo(player,"Research cancelled. Refunded "..refund.." Gold.");sendAllStates()
+ return true
+end
+function V9.canResearch(player)
+ if matchEnded then return false end
+ if typeof(player) == "Instance" then
+  return player:IsA("Player") and player.Parent == Players and V9.CanPlay(player)
+ end
+ if typeof(player) ~= "table" or V9.AIControllers[player.UserId] ~= player then return false end
+ if not V9.Match or V9.Match.Phase ~= "Playing" then return false end
+ local state = playerState[player.UserId]
+ local castle = state and slotCastles[state.PlayerSlot]
+ return castle ~= nil and castle.Parent ~= nil and (castle:GetAttribute("RTS_Health") or 0) > 0
+end
+
+function V9.beginResearch(player,upgradeId,building)
+ if not V9.canResearch(player) then return end
+ if typeof(player)=="Instance"then building=V9.Stream:resolve(building)end
+ local def=typeof(upgradeId)=="string"and Constants.Upgrades[upgradeId]
+ if not def then return end
+ local navyOK,navyReason=V9.ResearchRules78.allowed(Constants,upgradeId,function(id)return V9.hasUpgrade(player,id)end,function(id)
+  for _,other in buildingsFolder:GetChildren()do if isOwnedByPlayer(player,other)and other:GetAttribute("RTS_Researching")==id then return true end end
+  return false
+ end)
+ if not navyOK then sendInfo(player,navyReason);return end
+ for _,need in ipairs(def.RequiresUpgrades or{})do
+  if not V9.hasUpgrade(player,need)then sendInfo(player,"Requires "..Constants.Upgrades[need].DisplayName..".");return end
+ end
+ if V9.hasUpgrade(player,upgradeId)then sendInfo(player,"Upgrade already researched.");return end
+ if not building or not ownsProductionBuilding(player,building)or (building:GetAttribute("RTS_BuildingType")~=def.Building and not table.find(def.Buildings or{},building:GetAttribute("RTS_BuildingType"))) or building:GetAttribute("RTS_UpgradeFinishes")then sendInfo(player,"Select your "..tostring(def.Building).." first.");return end
+ if building:GetAttribute("RTS_Researching")then sendInfo(player,"That building is already researching.");return end
+ for _,other in ipairs(buildingsFolder:GetChildren())do
+  if isOwnedByPlayer(player,other)and other:GetAttribute("RTS_Researching")==upgradeId then sendInfo(player,"That upgrade is already being researched.");return end
+ end
+ local state=ensurePlayerState(player)
+ if state.Gold<def.GoldCost then sendInfo(player,"Not enough Gold.");return end
+ state.Gold-=def.GoldCost
+ -- Commit before notifications/visual updates: repeats cannot purchase or refund twice.
+ if (def.ResearchTime or 0)<=0 then
+  V9.setSecret(player,"RTS_Upgrade_"..upgradeId,true)
+  if V9.Profiles then V9.Profiles:challengeEvent(player,"ResearchCompleted",1,upgradeId)end
+  V9.applyUpgradeToExistingUnits(player)
+  sendInfo(player,(def.DisplayName or upgradeId).." completed.");sendAllStates();return true
+ end
+ local epoch=V9.RoundEpoch
+ local job={Id=upgradeId,Owner=player.UserId};V9.Research[building]=job
+ building:SetAttribute("RTS_Researching",upgradeId);building:SetAttribute("RTS_ResearchProgress",0)
+ sendAllStates()
+ task.spawn(function()
+  local elapsed,total=0,def.ResearchTime or 10
+  while building.Parent and elapsed<total and epoch==V9.RoundEpoch and not matchEnded and V9.Research[building]==job do
+   task.wait(.25)
+   if V9.Research[building]~=job then return end
+   elapsed+=.25;building:SetAttribute("RTS_ResearchProgress",math.clamp(elapsed/total,0,1))
+  end
+  if V9.Research[building]~=job then return end
+  V9.Research[building]=nil
+  if not building.Parent then return end
+  building:SetAttribute("RTS_Researching", nil)
+  building:SetAttribute("RTS_ResearchProgress", nil)
+  if epoch == V9.RoundEpoch and elapsed >= total and V9.canResearch(player) and ownsProductionBuilding(player, building) then
+   V9.setSecret(player, "RTS_Upgrade_"..upgradeId, true)
+   if V9.Profiles then V9.Profiles:challengeEvent(player, "ResearchCompleted", 1, upgradeId) end
+   V9.applyUpgradeToExistingUnits(player)
+   sendInfo(player, (def.DisplayName or upgradeId).." completed.")
+  end
+  sendAllStates()
+ end)
+end
+-- Shared research purchases are instant; ownership, costs and doctrine checks remain authoritative.
+V9.UpgradeRequested.OnServerEvent:Connect(function(player,id,building)
+ if V9.CanPlay(player)and rateLimit(player,"Upgrade",.15)then V9.beginResearch(player,id,building)end
+end)
+
+V9.KingPerkRequested.OnServerEvent:Connect(function(player,id)
+ if not V9.CanPlay(player)or not rateLimit(player,"KingPerk",0.5)then return end
+ local ok,message=V9.Kings:choose(player,id)
+ V9.KingPerkRequested:FireClient(player,{Ok=ok,Message=message,Status=V9.Kings:status(player)})
+ if ok then sendAllStates()end
+end)
+V9.KingPathRequested.OnServerEvent:Connect(function(player)
+ if V9.CanPlay(player)and rateLimit(player,"KingPath",1)then sendInfo(player,"Choose royal perks from the KING button.")end
+end)
+
+local function applyAvatarWalkSpeed(player, character)
+	local targetSpeed = tonumber(player:GetAttribute("RTS_AvatarWalkSpeed"))
+		or (Constants.Avatar and Constants.Avatar.DefaultWalkSpeed)
+		or 16
+
+	local minSpeed = (Constants.Avatar and Constants.Avatar.MinWalkSpeed) or 8
+	local maxSpeed = (Constants.Avatar and Constants.Avatar.MaxWalkSpeed) or 30
+	targetSpeed = math.clamp(targetSpeed, minSpeed, maxSpeed)
+
+	player:SetAttribute("RTS_AvatarWalkSpeed", targetSpeed)
+
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = targetSpeed
+	end
+end
+
+AvatarSpeedRequested.OnServerEvent:Connect(function(player, requestedSpeed)
+	if typeof(requestedSpeed) ~= "number"or requestedSpeed~=requestedSpeed or not rateLimit(player,"AvatarSpeed",.15)then return end
+
+	local minSpeed = (Constants.Avatar and Constants.Avatar.MinWalkSpeed) or 8
+	local maxSpeed = (Constants.Avatar and Constants.Avatar.MaxWalkSpeed) or 30
+	local step = (Constants.Avatar and Constants.Avatar.Step) or 2
+
+	-- Snap to the configured increments and clamp server-side.
+	local speed = math.clamp(requestedSpeed, minSpeed, maxSpeed)
+	speed = math.floor((speed / step) + 0.5) * step
+	speed = math.clamp(speed, minSpeed, maxSpeed)
+
+	player:SetAttribute("RTS_AvatarWalkSpeed", speed)
+	if player.Character then
+		applyAvatarWalkSpeed(player, player.Character)
+	end
+end)
+
+function V9.enterLobby(player)
+	local state = ensurePlayerState(player)
+	state.Gold, state.PendingHousing, state.PlayerSlot, state.TeamId = Constants.Economy.StartingGold, 0, 0, 0
+	player.Neutral = true
+	player:SetAttribute("RTS_PlayerSlot", 0)
+	player:SetAttribute("RTS_TeamId", 0)
+	player:SetAttribute("RTS_LobbyReady", false)
+	V9.setSecret(player, "RTS_KingDead", false)
+	V9.setSecret(player, "RTS_KingPath", nil)
+	for slot=1,Constants.King.MaxPerks do V9.setSecret(player,"RTS_KingPerk_"..slot,nil)end
+	V9.setSecret(player,"RTS_KingSecondPerkUnlocked",false)
+	for upgradeId in pairs(Constants.Upgrades or {}) do V9.setSecret(player, "RTS_Upgrade_" .. upgradeId, nil) end
+	local character = player.Character
+	if character then
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid then humanoid.WalkSpeed = Constants.Avatar.DefaultWalkSpeed or 16 end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root then
+   root.Anchored=false
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = require(script.Parent.RTSLobbyWorld).spawnFor(player)
+			avatarLastSafeCFrame[player.UserId] = root.CFrame
+   if V9.AvatarMotion then V9.AvatarMotion:reset(player,root.CFrame)end
+		end
+	end
+end
+
+function V9.resetRound()
+ RTS:SetAttribute("RTS_AdminAssisted131",false)
+ if V9.Feedback then V9.Feedback:reset()end
+	matchEnded, castleEverDestroyed = true, false
+ if V9.Development then V9.Development:reset()end
+ if V9.Expansion then V9.Expansion:reset()end
+ if V9.Beasts then V9.Beasts:reset()end
+ if V9.Outposts then V9.Outposts:reset()end
+	V9.RoundEpoch += 1
+ if V9.GarrisonAdmission144 then V9.GarrisonAdmission144:reset()end
+ if V9.Garrisons then V9.Garrisons:reset()end
+ RTS:SetAttribute("RTS_BattlePrepared",false)
+ if V9.BuildingApproach then V9.BuildingApproach:reset()end
+ if V9.RangedApproach124 then V9.RangedApproach124:reset()end
+ if V9.Reinforcements then V9.Reinforcements:reset()end
+ if V9.Repairs then V9.Repairs:reset()end
+ if V9.Construction then V9.Construction:reset()end
+	if AI.stopSingleplayerAI then AI.stopSingleplayerAI() end
+	if V9.Stream then
+		for _, castle in ipairs(V9.CastleSpace:GetChildren()) do castle:Destroy() end
+		V9.Stream:reset(V9.RoundEpoch)
+	end
+	for _, connection in pairs(V9.CastleConnections) do connection:Disconnect() end
+	table.clear(V9.CastleConnections)
+	for _, unit in ipairs(unitsFolder:GetChildren()) do
+		if unit:IsA("Model") then nextToken(unit) end
+		unit:Destroy()
+	end
+	for _, building in ipairs(buildingsFolder:GetChildren()) do building:Destroy() end
+	for _, effect in ipairs(effectsFolder:GetChildren()) do effect:Destroy() end
+	for _, collection in ipairs({
+		productionQueues, rallyPoints, manualLockUntil, wallLinksByTowerId, V9.DisabledWallPairs108, rateTimes, V9.Research,
+		V9.GarrisonBuildingByUnit, V9.GarrisonUnitsByBuilding, V9.OrderQueues, V9.OrderQueueRunning, defenseLastShot, V9.Secrets, V9.FarmOccupancy,
+		playerState, slotPlayers, avatarLastSafeCFrame,
+	}) do table.clear(collection) end
+	nextWallTowerId = 0
+	if V9.Gates then V9.Gates:reset()end
+	V9.Spatial.Cells = {};V9.Spatial.At = -math.huge
+	for _, player in ipairs(Players:GetPlayers()) do V9.enterLobby(player) end
+end
+
+function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, difficulty)
+	RTS:SetAttribute("RTS36_PrepareAt",workspace:GetServerTimeNow())
+ local assetDeadline=os.clock()+Constants.Loading.AssetTimeout
+ while RTS:GetAttribute("RTS_CombatAssetsReady")~=true do
+  if RTS:GetAttribute("RTS_AssetError")or os.clock()>assetDeadline then error("Combat assets could not prepare.")end
+  task.wait(.05)
+ end
+ V9.Difficulty = difficulty or "Normal"
+ V9.resetRound()
+	local authoredMode = MatchModes.battlefield(requestedMode)
+	assert(loadSelectedSavedMap(selectedMapName, requestedMode), "Selected map was not loaded.")
+	assert(modeName == authoredMode, "Map and match mode disagree.")
+	for slot, player in ipairs(participants) do
+		assert(player.Parent == Players and slotCastles[slot] and slotSpawns[slot], "Participant or map slot is missing.")
+		local state = ensurePlayerState(player)
+		state.Gold, state.PendingHousing, state.PlayerSlot, state.TeamId = Constants.Economy.StartingGold, 0, slot, modeInfo.Teams[slot]
+		slotPlayers[slot] = player
+		player:SetAttribute("RTS_PlayerSlot", slot)
+		player:SetAttribute("RTS_TeamId", state.TeamId)
+		player:SetAttribute("RTS_GameMode", requestedMode)
+		player:SetAttribute("RTS_SelectedMap", selectedMapName)
+		player.Team, player.Neutral = robloxTeams[state.TeamId], false
+		configureCastleOwner(player, slot)
+		if player.Character then
+   moveAvatarToSpawn(player,player.Character)
+   local root=player.Character:FindFirstChild("HumanoidRootPart");if root then root.Anchored=true end
+  end
+		AI.ensureStartingKing(player)
+  V9.Development:lock(player)
+	end
+	castleEverDestroyed = false
+ if V9.Feedback then V9.Feedback:begin(participants)end
+	V9.Stream:bindCastles(slotCastles)
+	V9.Stream:reset(V9.RoundEpoch)
+	RTS:SetAttribute("RTS_ActiveMap", selectedMapName)
+	RTS:SetAttribute("RTS_RoundEpoch", V9.RoundEpoch)
+ local partCount=0;for _,p in map:GetDescendants()do if p:IsA("BasePart")then partCount+=1 end end
+ map:SetAttribute("RTS_MapEpoch",V9.RoundEpoch);map:SetAttribute("RTS_ExpectedParts",partCount)
+ RTS:SetAttribute("RTS36_PreparedAt",workspace:GetServerTimeNow())
+end
+
+function V9.startMatch(participants, requestedMode)
+	matchEnded = false
+ V9.Profiles:beginChallenges(participants,V9.Profiles.Session..":"..V9.Match.Round)
+	V9.NextIncomeAt = os.clock() + Constants.Economy.IncomeInterval
+	for _,player in ipairs(participants)do if player.Character then
+  local root=player.Character:FindFirstChild("HumanoidRootPart");if root then root.Anchored=false end
+  applyAvatarWalkSpeed(player,player.Character)
+ end end
+	if MatchModes.isSolo(requestedMode)then AI.startSingleplayerAI(participants[1])end
+	sendAllStates()
+	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
+end
+
+function V9.eliminatePlayer(player)
+	V9.Profiles:addMatch(player, false, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,false)
+	local state = ensurePlayerState(player)
+	for _, unit in ipairs(unitsFolder:GetChildren()) do
+		if isOwnedByPlayer(player, unit) then nextToken(unit); unit:Destroy() end
+	end
+	for _, building in ipairs(buildingsFolder:GetChildren()) do if isOwnedByPlayer(player, building) then building:Destroy() end end
+	-- Resolve by authoritative ownership: PlayerRemoving handlers may already have cleared playerState.
+	for _, castle in ipairs(V9.CastleSpace:GetChildren()) do
+		if isOwnedByPlayer(player, castle) then castle:SetAttribute("RTS_Health", 0); castle:Destroy() end
+	end
+	state.PendingHousing = 0
+	castleEverDestroyed = true
+	checkVictory()
+end
+
+function V9.finishMatch(winner, participants)
+	matchEnded = true
+	V9.RoundEpoch += 1
+	AI.stopSingleplayerAI()
+	for _, unit in ipairs(unitsFolder:GetChildren()) do
+		if unit:IsA("Model") then
+			nextToken(unit)
+			unit:SetAttribute("RTS_Busy", false)
+			local humanoid = unit:FindFirstChildOfClass("Humanoid")
+			local root = unit:FindFirstChild("HumanoidRootPart")
+			if humanoid then humanoid.WalkSpeed = 0; if root then humanoid:MoveTo(root.Position) end end
+		end
+	end
+	for _, player in ipairs(participants) do
+		if player.Parent == Players then
+			local won = ensurePlayerState(player).TeamId == winner
+   local resultReason=V9.Match.ResultReason or""
+   local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
+			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,not quit)
+			ensurePlayerState(player).PendingHousing = 0
+			GameMessage:FireClient(player, won and "VICTORY" or "DEFEAT", won and "Your team won the match." or "Your team lost the match.")
+		end
+	end
+	sendAllStates()
+end
+
+V9.TacticalResearch=require(script.Parent.RTSTacticalResearch142).new({
+ Focus145=function()return V9.FocusResearch145 end,
+ C=Constants,Now=function()return workspace:GetServerTimeNow()end,Epoch=function()return V9.RoundEpoch end,
+ Owner=V9.ownerPlayerForObject,Team=getTeamId,Has=V9.hasUpgrade,Playing=function(p)return p and not matchEnded and(typeof(p)=="table"or V9.CanPlay(p))end,
+ Valid=function(a,t)return validAttackTarget(Constants.Units.Crossbowman,t)end,CanSee=V9.canOwnerSee,
+ Query=function(at,radius,kind)return V9.Spatial:query(at,radius,kind)end,Point=function(t)return targetPoint(t)end,
+ Sight=lineOfSight,Damage=damageObject,RawDamage=function(a,t)return attackDamage(a,Constants.Units.Crossbowman,t)end,
+ Trace=function(from,to)
+  local d=to-from;if d.Magnitude<.1 then return end
+  local p=Instance.new("Part");p.Name="PenetratingBolt";p.Size=Vector3.new(.1,.1,math.min(d.Magnitude,3))
+  p.CFrame=CFrame.lookAt((from+to)*.5,to);p.Color=Color3.fromRGB(191,207,216);p.Material=Enum.Material.Metal
+  p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.Transparency=.15;p.Parent=effectsFolder
+  game:GetService("Debris"):AddItem(p,.25)
+ end,
+})
+V9.FocusResearch145=require(script.Parent.RTSFocusResearch145).new({
+ C=Constants,Tactical=V9.TacticalResearch,Units=unitsFolder,Buildings=buildingsFolder,Castles=V9.CastleSpace,Effects=effectsFolder,
+ Now=function()return workspace:GetServerTimeNow()end,Epoch=function()return V9.RoundEpoch end,
+ Owner=V9.ownerPlayerForObject,Team=getTeamId,Has=V9.hasUpgrade,
+ Playing=function(p)return p and not matchEnded and(typeof(p)=="table"or V9.CanPlay(p))end,
+ Point=getObjectPosition,Distance=attackSurfaceDistance,CanSee=V9.canOwnerSee,Sight=lineOfSight,Damage=damageObject,
+ Query=function(at,radius,kind)return V9.Spatial:query(at,radius,kind)end,
+ Valid=function(a,t)local d=Constants.Units[a:GetAttribute("RTS_UnitType")]or Constants.Buildings[a:GetAttribute("RTS_BuildingType")]or(a:GetAttribute("RTS_BuildingType")=="Castle"and Constants.Castle);return d and validAttackTarget(d,t)end,
+})
+V9.Development=require(script.Parent.RTSDevelopmentService).new({
+ FocusResearch145=V9.FocusResearch145,TacticalResearch=V9.TacticalResearch,
+ C=Constants,Events=eventsFolder,Units=unitsFolder,Buildings=buildingsFolder,Castles=V9.CastleSpace,Effects=effectsFolder,
+ OwnsPerk=function(p,id)return typeof(p)=="table"or(V9.Profiles and V9.Profiles:ownsPlaystyle(p,id))end,
+ SelectPerk=function(p,id)return typeof(p)=="table"or(V9.Profiles and V9.Profiles:selectPlaystyle(p,id))end,
+ Phase=function()return V9.Match and V9.Match.Phase or "Lobby"end,
+ Playing=function(p)return not matchEnded and(typeof(p)=="table"or V9.CanPlay(p))end,
+ State=ensurePlayerState,Epoch=function()return V9.RoundEpoch end,Owner=V9.ownerPlayerForObject,
+ Team=getTeamId,Get=V9.getSecret,Set=V9.setSecret,HasUpgrade=V9.hasUpgrade,
+ Resolve=function(x)return V9.Stream:resolve(x)end,Info=sendInfo,Send=sendAllStates,Damage=damageObject,
+ OnMap=V9.PositionOnMap,CanSee=V9.canOwnerSee,Move=moveDuringOrder,Approach=attackApproachPoint,Valid=tokenValid,
+ SeePoint=function(p,pos)
+  if require(RTS.RTSTerritory).contains(map,ensurePlayerState(p).TeamId,pos)then return true end
+  if typeof(p)=="table"then
+   for _,u in V9.Spatial:query(pos,160)do if getTeamId(u)==ensurePlayerState(p).TeamId and u:GetAttribute("RTS_Garrisoned")~=true then local q=getObjectPosition(u);if q and distanceXZ(q,pos)<=(u:GetAttribute("RTS_VisionRadius")or 34)and require(RTS.RTSTerrainRules).clearSight(map,q,pos)then return true end end end;return false
+  end
+  local sources=V9.Stream:buildSources(p);local cell=32
+  for _,source in ipairs(sources.Grid[math.floor(pos.X/cell)..":"..math.floor(pos.Z/cell)]or{})do
+   if distanceXZ(source.Position,pos)<=source.Radius and require(RTS.RTSTerrainRules).clearSight(map,source.Position,pos)then return true end
+  end;return false
+ end,
+ Ground=function(pos)
+  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances={map};params.IgnoreWater=false
+  local hit=workspace:Raycast(pos+Vector3.new(0,8,0),Vector3.new(0,-25,0),params)
+  return hit and hit.Material~=Enum.Material.Water and hit.Position or nil
+ end,
+})
+V9.Beasts=require(script.Parent.RTSBeastService).new({
+ C=Constants,Create=createUnit,Epoch=function()return V9.RoundEpoch end,Playing=function()return not matchEnded end,
+ Team=getTeamId,CanSee=V9.canOwnerSee,
+ Research=function(p)return V9.Development:research(p,Constants.Units.BeastTamer,"MarkSeconds")end,
+ Stop=function(u)local t=nextToken(u);local h=u:FindFirstChildOfClass("Humanoid");if h and u.PrimaryPart then h:MoveTo(u.PrimaryPart.Position)end;u:SetAttribute("RTS_Busy",false);return t end,
+ Attack=function(p,u,t)attackUnit(p,u,t,nextToken(u))end,
+ Follow=function(p,u,t,offset)V9.followTarget(p,u,t,nextToken(u),offset)end,
+ Spawn=function(handler,index,hounds)
+  local pivot=handler:GetPivot();local anchor=(pivot*CFrame.new(index==1 and -3 or 3,-4,3)).Position
+  local reserved={};for _,h in hounds do if h.Parent then reserved[#reserved+1]=h:GetPivot().Position end end
+  local points=V9.FormationPlacement:plan({handler},anchor,function()return Vector3.zero end,{MaxSurfaceProbes=32,ReservedPositions=reserved,Accept=function(p)return distanceXZ(p,pivot.Position)<=12 end})
+  return points[1]and CFrame.new(points[1]+Vector3.new(0,4,0))*pivot.Rotation or nil
+ end,
+})
+V9.Elevation=require(script.Parent.RTSElevationVision).new({C=Constants,Map=function()return map end})
+V9.Outposts=require(script.Parent.RTSOutpostService).new({
+ C=Constants,Units=unitsFolder,Buildings=buildingsFolder,Owner=V9.ownerPlayerForObject,Team=getTeamId,
+ Epoch=function()return V9.RoundEpoch end,Playing=function()return not matchEnded end,
+ Create=createUnit,CanSee=V9.canOwnerSee,Elevation=V9.Elevation,
+ Resolve=function(id)return V9.Stream and V9.Stream:resolve(id)end,
+ Enemies=function(at,radius)return V9.Spatial:query(at,radius,"Unit")end,
+ Stop=function(u)
+  if not u.Parent then return end
+  V9.OrderQueues[u]=nil;nextToken(u);u:SetAttribute("RTS_Busy",false);u:SetAttribute("RTS_GuardAttacking",false)
+  local h=u:FindFirstChildOfClass("Humanoid");if h and u.PrimaryPart then h:MoveTo(u.PrimaryPart.Position)end
+ end,
+ Attack=function(p,u,t)u:SetAttribute("RTS_GuardAttacking",true);attackUnit(p,u,t,nextToken(u))end,
+ Move=function(p,u,at)
+  local token=nextToken(u);u:SetAttribute("RTS_Busy",true);u:SetAttribute("RTS_GuardAttacking",false)
+  task.spawn(function()moveUnitAlongPath(p,u,at,token,2);if tokenValid(u,token)then u:SetAttribute("RTS_Busy",false)end end)
+ end,
+ Spawn=function(post,kind,index,slots)
+  local stub=Instance.new("Model");stub:SetAttribute("RTS_CombatClass",Constants.Units[kind].CombatClass)
+  local root=post.PrimaryPart;local pivot=post:GetPivot()
+  local y=root.Position.Y-root.Size.Y/2
+  local reserved={};for _,slot in slots do if slot.Unit and slot.Unit.Parent then reserved[#reserved+1]=slot.Unit:GetPivot().Position end end
+  local chosen
+  for _,angle in {0,math.pi/2,-math.pi/2,math.pi}do
+   local front=(pivot*CFrame.Angles(0,angle,0)*CFrame.new(index==1 and -5 or index==2 and 5 or 0,0,-14)).Position
+   local anchor=Vector3.new(front.X,y,front.Z)
+   local points=V9.FormationPlacement:plan({stub},anchor,function()return Vector3.zero end,{ReservedPositions=reserved,MaxSurfaceProbes=32,Accept=function(p)return distanceXZ(p,pivot.Position)<=23 end})
+   if points[1]then chosen=CFrame.new(points[1]+Vector3.new(0,4,0))*pivot.Rotation;break end
+  end
+  stub:Destroy();return chosen
+ end,
+})
+V9.AvatarMotion=require(script.Parent.RTSAvatarMotion).new({
+ Config=Constants.Avatar,Playing=function(p)return not matchEnded and V9.CanPlay(p)end,
+ Ground=function()return map and map:FindFirstChild("Ground")end,
+})
+V9.Expansion=require(script.Parent.RTSExpansionService).new({
+ C=Constants,Events=eventsFolder,Units=unitsFolder,Buildings=buildingsFolder,Castles=V9.CastleSpace,
+ Map=function()return map end,Epoch=function()return V9.RoundEpoch end,
+ Playing=function(p)return not matchEnded and(not p or typeof(p)=="table"or V9.CanPlay(p))end,
+ Resolve=function(id)return V9.Stream and V9.Stream:resolve(id)end,
+ Owner=V9.ownerPlayerForObject,Team=getTeamId,State=ensurePlayerState,Info=sendInfo,Send=sendAllStates,HasUpgrade=V9.hasUpgrade,
+ Damage=damageObject,Valid=tokenValid,MoveGround=moveDuringOrder,
+ Speed=function(u,d)return(u:GetAttribute("RTS_RootedUntil")or 0)>workspace:GetServerTimeNow()and 0 or math.min(d.WalkSpeed*1.4,d.WalkSpeed*V9.moveSpeedMultiplierForUnit(u))end,
+ Stop=function(u)V9.OrderQueues[u]=nil;local t=nextToken(u);u:SetAttribute("RTS_Busy",false);return t end,
+ GroundSlot=function(u,at,reserved)
+  local points=V9.FormationPlacement:plan({u},at,function()return Vector3.zero end,{MaxSurfaceProbes=48,ReservedPositions=reserved or{}})
+  return points[1]and points[1]+Vector3.new(0,4,0)or nil
+ end,
+ Sight=function(a,b)return lineOfSight(a,b,getObjectPosition(a)+Vector3.new(0,2,0),getObjectPosition(b)+Vector3.new(0,1,0))end,
+ Enemies=function(at,r)return V9.Spatial:query(at,r,"Unit")end,
+ Effect=function(at,r,col,time)V9.Development:effect(at,r,col,time)end,
+})
+V9.Profiles = require(script.Parent.RTSProfileService).new({RTS=RTS,BeforeClose=function(p)
+ if V9.Match and V9.Match.Phase=="Playing"and V9.Match:isParticipant(p)then
+  V9.Profiles:addMatch(p,false,V9.Match.Mode,V9.Profiles.Session..":"..V9.Match.Round,false)
+ end
+end})
+V9.Stream = require(script.Parent.RTSWorldStream).new({
+	RTS = RTS, Units = unitsFolder, Buildings = buildingsFolder, Castles = V9.CastleSpace, Effects = effectsFolder, FarmOccupancy = V9.FarmOccupancy,
+ TrapVisible=function(p,m)return V9.Expansion:trapVisible(p,m)end,
+	Map = function() return map end,
+	Participant = function(player) return V9.Match and V9.Match:isParticipant(player) end,
+	Phase = function() return V9.Match and V9.Match.Phase or "Lobby" end,
+})
+-- Every public blueprint warms independently of enemy production, behind the usable lobby.
+function V9.warmBlueprints()
+ RTS:SetAttribute("RTS36_BlueprintsAt",workspace:GetServerTimeNow())
+	local prototype = { UserId = 0, Name = "Blueprint", Parent = nil }
+	local prototypeState = ensurePlayerState(prototype)
+ local prepared,total=0,0
+ for _ in Constants.Units do total+=2 end
+ for _ in Constants.Buildings do total+=2 end
+ local function preparedTemplate()prepared+=1;RTS:SetAttribute("RTS_LoadProgress",math.clamp(prepared/math.max(1,total),0,1))end
+	local spot = Instance.new("Part"); spot.Name = "BlueprintFarm"; spot.CFrame = CFrame.new()
+	for team = 1, 2 do
+		prototypeState.TeamId, prototypeState.PlayerSlot = team, team
+		for unitType in pairs(Constants.Units) do
+			local model = createUnit(prototype, unitType, CFrame.new(0, 30, 0))
+			if model then V9.Stream:addTemplate("Unit", unitType, team, model); model:Destroy() end
+   preparedTemplate()
+			task.wait()
+		end
+		for buildingType in pairs(Constants.Buildings) do
+			local factory = FACTORIES[buildingType]
+			local model
+			if factory then model = factory(prototype, buildingType == "Farm" and spot or CFrame.new())
+			elseif buildingType == "LinkedWall" then model = createWallModel(prototype, CFrame.new()) end
+			if model then V9.Stream:addTemplate("Building", buildingType, team, model); model:Destroy() end
+   preparedTemplate()
+			task.wait()
+		end
+		local sourceMap
+  for _,candidate in ServerStorage.RTSMaps:GetChildren()do if candidate:GetAttribute("RTS_LaunchReady")==true and candidate:FindFirstChildWhichIsA("Model",true)then sourceMap=candidate;break end end
+  local castle=sourceMap and sourceMap:FindFirstChild("Castle_P1",true)
+  if not castle and sourceMap then for _,o in sourceMap:GetDescendants()do if o:IsA("Model")and o:GetAttribute("RTS_MapObjectType")=="Castle"then castle=o;break end end end
+  if castle and castle:GetAttribute("RTS_CastleStyle76")=="Pirate"then
+   castle=nil
+   for _,candidate in ServerStorage.RTSMaps:GetChildren()do for _,o in candidate:GetDescendants()do
+    if o:IsA("Model")and o:GetAttribute("RTS_MapObjectType")=="Castle"and o:GetAttribute("RTS_CastleStyle76")~="Pirate"then castle=o;break end
+   end;if castle then break end end
+  end
+  if castle then
+            local clone = castle:Clone()
+			decorateCastleModel(clone, team)
+   clone:SetAttribute("RTS_TeamId",team)
+   pcall(function()require(RTS.RTSMedievalStyle95).studCastle(clone)end) -- pass189: clients draw castles from this template
+			V9.Stream:addTemplate("Castle", "Castle", team, clone)
+			clone:Destroy()
+		end
+	end
+	spot:Destroy(); playerState[0] = nil
+ RTS:SetAttribute("RTS_CombatAssetsReady",true);RTS:SetAttribute("RTS36_BlueprintsDoneAt",workspace:GetServerTimeNow())
+end
+V9.Stream:bindCastles(slotCastles)
+V9.Stream:start()
+
+V9.Match = require(script.Parent.RTSMatchService).new({
+	RTS = RTS, Constants = Constants, Reset = V9.resetRound, ManagedLobby=true,
+ Results=function(participants)return V9.Feedback and V9.Feedback:snapshot(participants)or{}end,
+	Prepare = V9.prepareMatch, Start = V9.startMatch, Finish = V9.finishMatch, EnterLobby = V9.enterLobby,
+	Eliminate = V9.eliminatePlayer,
+})
+
+
+
+V9.LobbyWorld=require(script.Parent.RTSLobbyWorld).ensure(RTS)
+V9.Feedback=require(script.Parent.RTSBattleFeedback).new({
+ RTS=RTS,Playing=function(p)return V9.CanPlay(p)end,Position=getObjectPosition,
+ Progress=function(p,metric,amount,token,active,detail)V9.Profiles:challengeEvent(p,metric,amount,tostring(token),active,detail)end,
+ Visible=function(p,pos)return V9.Stream:canSeePoint(p,pos)end,
+ Ground=function(pos)local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Include;ray.FilterDescendantsInstances={map}
+  local h=workspace:Raycast(pos+Vector3.new(0,40,0),Vector3.new(0,-100,0),ray);return h and h.Position end,
+ ValidPosition=function(pos)
+  if not map or not map:IsA("Model")then return false end
+  local ground=map:FindFirstChild("Ground");if not ground then return false end
+  local at=ground.CFrame:PointToObjectSpace(pos)
+  return math.abs(at.X)<=ground.Size.X/2 and math.abs(at.Z)<=ground.Size.Z/2 and pos.Y>=-25 and pos.Y<=100
+ end,
+ Ally=function(p)
+  local c=playerCastle(p)
+  return {CastleHealth=c and c:GetAttribute("RTS_Health")or 0,CastleMax=c and c:GetAttribute("RTS_MaxHealth")or 1,Position=c and getObjectPosition(c),Troops=housingUsed(p),Housing=housingCap(p)}
+ end,
+})
+V9.Queue=require(script.Parent.RTSMatchmakingService).new({RTS=RTS,Match=V9.Match,Profiles=V9.Profiles,EnterLobby=V9.enterLobby})
+V9.StateQueries={}
+V9.GetPlayerState=eventsFolder:FindFirstChild("GetPlayerState")or Instance.new("RemoteFunction")
+V9.GetPlayerState.Name="GetPlayerState";V9.GetPlayerState.Parent=eventsFolder
+V9.GetPlayerState.OnServerInvoke=function(player)
+ local now=os.clock();local previous=V9.StateQueries[player.UserId]
+ if previous and now-previous.At<.75 then return previous.Packet end
+ local packet=statePacket(player);V9.StateQueries[player.UserId]={At=now,Packet=packet};return packet
+end
+Players.PlayerRemoving:Connect(function(p)V9.StateQueries[p.UserId]=nil end)
+RTS:SetAttribute("RTS_LoadProgress",1)
+RTS:SetAttribute("RTS_GameReady",true)
+
+local function setupPlayer(player)
+	V9.enterLobby(player)
+	if player:GetAttribute("RTS_AvatarWalkSpeed") == nil then player:SetAttribute("RTS_AvatarWalkSpeed", Constants.Avatar.DefaultWalkSpeed or 16) end
+	player.CharacterAdded:Connect(function(character)
+  require(script.Parent.RTSCollision).character(player,character)
+		task.defer(function()
+			local root = character:WaitForChild("HumanoidRootPart", 10)
+			if not root or player.Parent ~= Players then return end
+			if V9.Match and V9.Match:isParticipant(player)and V9.Match.Phase=="Countdown"then
+    if ensurePlayerState(player).PlayerSlot>0 then moveAvatarToSpawn(player,character)end
+    root.Anchored=true
+   elseif V9.CanPlay(player)then moveAvatarToSpawn(player,character);applyAvatarWalkSpeed(player,character)
+   else V9.enterLobby(player)end
+		end)
+	end)
+	if player.Character then require(script.Parent.RTSCollision).character(player,player.Character);V9.enterLobby(player) end
+	task.defer(function()
+		if player.Parent == Players then sendState(player); V9.Match:publish() end
+	end)
+end
+
+-- Legacy start requests can only join the server's ready phase.
+StartPrototypeMatch.OnServerEvent:Connect(function(player, requestedMode)
+	V9.Match:request(player, "Join", requestedMode)
+end)
+Players.PlayerAdded:Connect(setupPlayer)
+Players.PlayerRemoving:Connect(function(player)
+	playerState[player.UserId], rateTimes[player], avatarLastSafeCFrame[player.UserId] = nil, nil, nil
+ if V9.AvatarMotion then V9.AvatarMotion:forget(player)end
+end)
+for _, player in ipairs(Players:GetPlayers()) do setupPlayer(player) end
+RTS:SetAttribute("RTS36_LobbyAt",workspace:GetServerTimeNow())
+RTS:SetAttribute("RTS_CombatAssetsReady",false)
+task.spawn(function()
+ local ok,err=pcall(V9.warmBlueprints)
+ if not ok then RTS:SetAttribute("RTS_AssetError",tostring(err));warn("[RTS ASSETS]",err)end
+end)
+
+-- =========================================================
+-- PLAYER AVATAR RECOVERY: sample-to-sample travel, including ordinary jumping.
+-- Grounded safety is used only for falling below the authored floor.
+task.spawn(function()
+ while true do
+  task.wait(.08)
+  if V9.AvatarMotion then for _,p in Players:GetPlayers()do V9.AvatarMotion:step(p,p.Character)end end
+ end
+end)
+
+-- =========================================================
+-- ECONOMY / STATE / VICTORY HEARTBEATS
+-- =========================================================
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		if matchEnded or not V9.NextIncomeAt or os.clock() < V9.NextIncomeAt then continue end
+		-- Advance the scheduled clock, not "now + interval": preserve late tick time.
+  local interval=Constants.Economy.IncomeInterval
+  local periods=math.floor((os.clock()-V9.NextIncomeAt)/interval)+1
+  V9.NextIncomeAt+=periods*interval
+  local elapsedSeconds=periods*interval
+		for _, player in ipairs(Players:GetPlayers()) do
+			if V9.CanPlay(player) then
+				local income = farmIncomeForPlayer(player)*elapsedSeconds
+				if income > 0 then ensurePlayerState(player).Gold += income;if V9.Feedback then V9.Feedback:income(player,income)end end
+			end
+		end
+  if AI.aiEconomyTick then AI.aiEconomyTick(elapsedSeconds)end
+		sendAllStates()
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if matchEnded then continue end
+		checkVictory()
+		sendAllStates()
+	end
+end)
+
+require(script.Parent.RTSAdminGame131).configure({
+ Active=function(p)return not matchEnded and V9.CanPlay(p)end,State=ensurePlayerState,
+ Units=unitsFolder,Buildings=buildingsFolder,Castles=V9.CastleSpace,Send=sendAllStates,
+ Stop=function(u)
+  V9.OrderQueues[u]=nil;nextToken(u);u:SetAttribute("RTS_Busy",false);u:SetAttribute("RTS_Attacking",false)
+  u:SetAttribute("RTS_ManualCommand101",nil)
+  local h=u:FindFirstChildOfClass("Humanoid");if h and u.PrimaryPart then h:MoveTo(u.PrimaryPart.Position)end
+ end,
+})
+print("[RTS] Medieval RTS v9.0 READY • expansion server systems loaded")
+
+-- Interrupted revision 77 temporary testing hook removed in 78.
+-- Pass127 focused checks completed; temporary runtime bridge removed.
+-- Pass128 focused assault instrumentation removed.
+-- Interrupted performance instrumentation removed in pass130.
+
+
+
+
+
+

@@ -1,0 +1,364 @@
+-- Reversible client-only terrain finish. Never changes geometry or gameplay tags.
+local MS=game:GetService("MaterialService")
+local T={}
+local rgb=Color3.fromRGB
+local looks={
+ Default={Earth=rgb(122,113,91),Road=rgb(153,151,137),Grass=rgb(119,135,95)},
+ Pine={Earth=rgb(112,108,86),Road=rgb(140,148,133),Grass=rgb(107,128,88)},
+ Coast={Earth=rgb(162,150,117),Road=rgb(171,166,143),Grass=rgb(139,151,104)},
+ Snow={Earth=rgb(139,146,142),Road=rgb(158,169,174),Grass=rgb(182,198,187)},
+ Ash={Earth=rgb(107,103,96),Road=rgb(131,130,122),Grass=rgb(120,120,93)},
+ Desert={Earth=rgb(179,155,112),Road=rgb(185,172,141),Grass=rgb(161,153,102)},
+}
+function T.protected(p,root)
+ local a=p
+ while a do
+  if a:GetAttribute("RTS_SurfaceOverride70")==true or a:GetAttribute("RTS_ArtPreserveMaterials135")==true then return true end
+  if a==root then break end
+  a=a.Parent
+ end
+ return false
+end
+local function role(p,root)
+ if p:IsA("MeshPart") or p:IsA("UnionOperation") or p.Transparency>=.95 then return end
+ if p:GetAttribute("RTS_MountainMaterial71") or p:GetAttribute("RTS_MountainMaterial72") then return end
+ local kind=p:GetAttribute("RTS_MapObjectType")
+ if kind=="Water" then
+  local liquid=tostring(p:GetAttribute("RTS_LiquidType63")or""):lower()
+  if not p:GetAttribute("RTS_Lava63") and not(liquid:find("lava")or liquid:find("acid")or liquid:find("poison"))then return "Water" end
+  return
+ end
+ if kind=="FarmPlot"or p:GetAttribute("RTS_ObjectType")=="FarmSpot"then return end
+ local mountain=false;local a=p
+ while a and a~=root do
+  local k=a:GetAttribute("RTS_MapObjectType")
+  if k=="Castle"or k=="Tree"or a:GetAttribute("RTS_ImportedTree73")or a:GetAttribute("RTS_ArtistAsset95")then return end
+  if k=="Mountain"or k=="Cave"then mountain=true end
+  a=a.Parent
+ end
+ -- pass189: Map Workshop bakes matte low-poly stone and tags it; it keeps the stone role (ridge dressing, palette).
+ local baked=p:GetAttribute("RTS_LowPolyStone189")==true
+ if mountain and(baked or p.Material==Enum.Material.Rock or p.Material==Enum.Material.Granite or p.Material==Enum.Material.Slate)then return "Rock"end
+ -- pass189: loose boulders, rock clusters and ruin rubble get the same matte low-poly stone (walk surfaces excluded)
+ if root:GetAttribute("RTS_RuntimeBattlefield")==true and kind~="Ground"and kind~="Road"and p:GetAttribute("RTS_WalkSurface")~=true and p~=root:FindFirstChild("Ground")
+  and(baked or p.Material==Enum.Material.Rock or p.Material==Enum.Material.Granite or p.Material==Enum.Material.Slate or p.Material==Enum.Material.Basalt or p.Material==Enum.Material.Cobblestone)then return "Rock"end
+ if p==root:FindFirstChild("Ground")or kind=="Ground"or kind=="Road"or p:GetAttribute("RTS_WalkSurface")==true then
+  if p.Material==Enum.Material.Cobblestone or kind=="Road"and p.Material==Enum.Material.Ground then return "Road"end
+  if p.Material==Enum.Material.Grass or p.Material==Enum.Material.LeafyGrass then return "Grass"end
+  if p.Material==Enum.Material.Ground or p.Material==Enum.Material.Mud then return "Earth"end
+  if p.Material==Enum.Material.Sand or p.Material==Enum.Material.Sandstone then return "Sand"end
+  if p.Material==Enum.Material.Snow then return "Snow"end
+ end
+end
+local function remember(state,p)
+ if state.Parts[p]then return end
+ state.Parts[p]={Color=p.Color,Material=p.Material,MaterialVariant=p.MaterialVariant,Reflectance=p.Reflectance,Transparency=p.Transparency}
+ -- Material is cosmetic here: preserve the original friction/density even
+ -- for a collidable terrain piece or a locally simulated player character.
+ state.Physics[p]=p.CustomPhysicalProperties or false
+ p.CustomPhysicalProperties=p.CurrentPhysicalProperties
+end
+local function variant(p,name)
+ local v=MS:FindFirstChild(name)
+ if v and v:IsA("MaterialVariant")then p.Material=v.BaseMaterial;p.MaterialVariant=name end
+end
+local function cosmetic(state,name,size,cf,color,alpha,metric)
+ local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Color=color;p.Transparency=alpha
+ p.Material=Enum.Material.Ground;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+ p:SetAttribute("RTS_DecorativeOnly140",true);p.Parent=state.Folder
+ metric=metric or"TrimParts";state.Metrics[metric]=(state.Metrics[metric]or 0)+1
+ return p
+end
+local function finishEdges(state,roads,waters,support)
+ local g=state.Root:FindFirstChild("Ground")
+ if not g or not g:IsA("BasePart")then return end
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Include;params.FilterDescendantsInstances=support
+ local roadSet={}for _,p in roads do roadSet[p]=true end
+ local waterSet={}for _,p in waters do waterSet[p]=true end
+ local directions={Vector3.new(1,0,0),Vector3.new(-1,0,0),Vector3.new(0,0,1),Vector3.new(0,0,-1)}
+ -- Only exposed, supported edges get a narrow worn margin. No random patches,
+ -- no strips across a neighbouring road, water, elevated drop or custom surface.
+ local function edges(parts,water,budget)
+  local used=0
+  table.sort(parts,function(a,b)if a.Position.X==b.Position.X then return a.Position.Z<b.Position.Z end return a.Position.X<b.Position.X end)
+  for _,p in parts do
+   if used>=budget then break end
+   if math.abs(p.CFrame.UpVector.Y)<.999 then continue end
+   local top=p.Position.Y+p.Size.Y/2
+   for _,d in directions do
+    if used>=budget then break end
+    local half=(d.X~=0 and p.Size.X or p.Size.Z)/2
+    local point=p.CFrame:PointToWorldSpace(d*(half+.28)+Vector3.new(0,p.Size.Y/2,0))
+    local hit=workspace:Raycast(point+Vector3.new(0,2,0),Vector3.new(0,-4,0),params)
+    if not hit or T.protected(hit.Instance,state.Root)or roadSet[hit.Instance]or waterSet[hit.Instance]or math.abs(hit.Position.Y-top)>(water and .68 or .32) then continue end
+    -- Keep all cosmetic trim inside the authored map; never bridge a water exit.
+    local q=g.CFrame:PointToObjectSpace(hit.Position)
+    if math.abs(q.X)>g.Size.X/2-.8 or math.abs(q.Z)>g.Size.Z/2-.8 then continue end
+    local length=math.min(d.X~=0 and p.Size.Z or p.Size.X,24)
+    if length<2 then continue end
+    local centre=hit.Position+Vector3.new(0,.022,0)
+    local worldDirection=p.CFrame:VectorToWorldSpace(d)
+    local cf=CFrame.lookAt(centre,centre+Vector3.new(worldDirection.X,0,worldDirection.Z))
+    local tone=hit.Instance.Color:Lerp(state.Look.Earth,water and .56 or .35)
+    cosmetic(state,water and "Damp bank"or"Worn path edge",Vector3.new(length*(water and .92 or 1),.024,water and 1.05 or .42),cf,tone,water and .14 or .38)
+    if water and length<=14 and used%2==0 then
+     local inset=cosmetic(state,"Waterline silt",Vector3.new(length*.62,.026,.75),cf*CFrame.new(0,top-hit.Position.Y+.004,.24),tone:Lerp(p.Color,.40),.12)
+     inset.Material=Enum.Material.SmoothPlastic
+    end
+    used+=1
+   end
+  end
+ end
+ edges(roads,false,64);edges(waters,true,32)
+end
+local function dressRockSteps(state,bases,palette)
+ local art=game.ReplicatedStorage.RTS:FindFirstChild("RTSEnvironmentArt135")
+ local template=art and art:FindFirstChild("DistantCliff")
+ if not template then return end
+ local candidates={}
+ for model,base in bases do
+  if model:GetAttribute("RTS_MapObjectType")~="Mountain" or base.Name~="Rock shelf" then continue end
+  local shelves={}
+  local safe=true
+  for _,p in model:GetDescendants()do
+   if p:IsA("BasePart") and p.Transparency<.95 then
+    if p.Name~="Rock shelf" or p:GetAttribute("RTS_WalkSurface")==true or p.CFrame.UpVector.Y<.999 then safe=false;break end
+    shelves[#shelves+1]=p
+   end
+  end
+  if safe and #shelves>=3 then candidates[#candidates+1]={Base=base,Shelves=shelves} end
+ end
+ table.sort(candidates,function(a,b)return a.Base.Size.X*a.Base.Size.Z>b.Base.Size.X*b.Base.Size.Z end)
+ for i=1,math.min(18,#candidates)do
+  local entry=candidates[i]
+  local base=entry.Base
+  local toe=base.Position.Y-base.Size.Y*.5
+  local summit=toe
+  for _,p in entry.Shelves do summit=math.max(summit,p.Position.Y+p.Size.Y*.5) end
+  local height=summit-toe
+  local anchor=CFrame.new(base.Position.X,toe,base.Position.Z)*base.CFrame.Rotation
+  local rock=base.Color:Lerp(palette.Stone,.45)
+  for index,face in ipairs({{.82,.83,.93,.02,0,12},{.53,.78,.65,-.24,-.10,-29},{.63,.50,.52,.15,.24,23}})do
+   local x,z,h,dx,dz,angle=table.unpack(face)
+   local variants=art:FindFirstChild("RockVariants189");variants=variants and variants:GetChildren()
+   local p=(variants and #variants>0 and variants[(i+index)%#variants+1]or template):Clone();p.Name="Ridge face" -- pass189 low-poly rock variants
+   p.Size=Vector3.new(base.Size.X*x,base.Size.Z*z,height*h)
+   p.CFrame=anchor*CFrame.new(dx*base.Size.X,height*h*.48,dz*base.Size.Z)*CFrame.Angles(0,math.rad(angle),0)*CFrame.Angles(-math.pi/2,0,0)
+   p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Color=rock:Lerp(state.Look.Earth,index==1 and .14 or .25)
+   p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+   p:SetAttribute("RTS_DecorativeOnly140",true);p.Parent=state.Folder
+   state.Metrics.RockAccents+=1
+  end
+  -- These uninterrupted blocking stacks use client art in the same footprint.
+  -- Authored instances still provide placement and navigation geometry.
+  for _,p in entry.Shelves do
+   state.RockVisibility[p]=p.LocalTransparencyModifier
+   p.LocalTransparencyModifier=1
+  end
+ end
+end
+local function finishFields(state,plots)
+ for _,plot in plots do
+  if #state.Fields>=36 or math.abs(plot.CFrame.UpVector.Y)<.99 or math.min(plot.Size.X,plot.Size.Z)<3 then continue end
+  local record={Plot=plot,Rows={},Alpha=-1}
+  local tone=plot.Color:Lerp(rgb(173,140,86),.48)
+  for row=1,4 do
+   local x=(row-2.5)*plot.Size.X*.20
+   local ridge=cosmetic(state,"Field furrow",Vector3.new(math.clamp(plot.Size.X*.047,.16,.57),.027,plot.Size.Z*(row%2==0 and .82 or .87)),plot.CFrame*CFrame.new(x,plot.Size.Y/2+.017,0),tone,.14,"FieldRows")
+   record.Rows[#record.Rows+1]=ridge
+  end
+  for _,side in {-1,1}do
+   local border=cosmetic(state,"Grassy field margin",Vector3.new(plot.Size.X*.056,.033,plot.Size.Z*.89),plot.CFrame*CFrame.new(side*plot.Size.X*.464,plot.Size.Y/2+.018,0),state.Look.Grass:Lerp(tone,.32),.14,"FieldRows")
+   record.Rows[#record.Rows+1]=border
+  end
+  state.Fields[#state.Fields+1]=record;state.Metrics.Fields+=1
+ end
+end
+local function softenTarns(state,waters)
+ if state.Root:GetAttribute("RTS_DesignPass133")~=true then return end
+ local tarns={}
+ local function key(p)return ("%.2f %.2f %.2f"):format(p.X,p.Y,p.Z) end
+ for _,tile in waters do
+  if tile.Name:match("^Tarn_") and tile.Size.X==8 and tile.Size.Z==8 then tarns[key(tile.Position)]=tile end
+ end
+ for _,tile in tarns do
+  for _,dir in {Vector3.xAxis,-Vector3.xAxis,Vector3.zAxis,-Vector3.zAxis}do
+   if tarns[key(tile.Position+dir*8)] then continue end
+   local edge=tile.Position+dir*3.87+Vector3.new(0,tile.Size.Y*.5+.03,0)
+   local cf=CFrame.lookAt(edge,edge+dir)
+   local tone=state.Look.Earth:Lerp(tile.Color,.40)
+   local bank=cosmetic(state,"Shallow tarn shelf",Vector3.new(7.94,.042,1.46),cf,tone,.09)
+   bank.Material=Enum.Material.SmoothPlastic
+   local inner=cosmetic(state,"Tarn shallows",Vector3.new(7.75,.028,.92),cf*CFrame.new(0,-.006,.94),tone:Lerp(tile.Color,.52),.17)
+   inner.Material=Enum.Material.SmoothPlastic
+  end
+ end
+end
+local function dressCitadel(state)
+ local map=state.Root
+ if map:GetAttribute("RTS_UpperCitadel171")~=true then return end
+ local scenery=map:FindFirstChild("Static")
+ if not scenery then return end
+ for _,prop in scenery:GetChildren()do
+  if prop.Name=="Iron lantern" then
+   for _,flame in prop:GetDescendants()do
+    if flame:IsA("BasePart") and flame.Name:find("Flame",1,true) then
+     local glow=cosmetic(state,"Citadel lantern light",Vector3.one*.16,flame.CFrame,rgb(255,186,103),1)
+     local light=Instance.new("PointLight");light.Color=rgb(255,176,101)
+     light.Range=15;light.Brightness=.95;light.Shadows=false;light.Parent=glow
+     break
+    end
+   end
+  end
+ end
+ local furnishings=scenery:FindFirstChild("East market furnishings")
+ local ground=map:FindFirstChild("Ground")
+ if not furnishings or not ground then return end
+ local filter=RaycastParams.new();filter.FilterType=Enum.RaycastFilterType.Include
+ filter.FilterDescendantsInstances={ground,scenery,map:FindFirstChild("TerrainTiles")}
+ local anchor=furnishings:GetPivot()
+ local supplies={
+  {"Barrel_Colored",-9,12,19},{"GrainSacks_Stack_Colored",-7.1,12.5,-15},
+  {"Barrel_Colored",18,13,7},
+ }
+ for _,entry in supplies do
+  local source=furnishings:FindFirstChild(entry[1],true)
+  if not source or not source:IsA("BasePart") then continue end
+  local point=anchor.Position+ground.CFrame:VectorToWorldSpace(Vector3.new(entry[2],0,entry[3]))
+  local hit=workspace:Raycast(point+Vector3.new(0,5,0),Vector3.new(0,-13,0),filter)
+  if hit and hit.Normal.Y>.95 and not hit.Instance:IsDescendantOf(furnishings)then
+   local prop=source:Clone();prop.Name="Market provisions";prop.Anchored=true
+   prop.CanCollide=false;prop.CanQuery=false;prop.CanTouch=false;prop.CastShadow=false
+   prop.CFrame=CFrame.new(hit.Position+Vector3.new(0,prop.Size.Y*.5,0))*CFrame.Angles(0,math.rad(entry[4]),0)*source.CFrame.Rotation
+   prop:SetAttribute("RTS_DecorativeOnly140",true);prop.Parent=state.Folder
+  end
+ end
+end
+local function nearColor(a,b)
+ return math.abs(a.R-b.R)<.007 and math.abs(a.G-b.G)<.007 and math.abs(a.B-b.B)<.007
+end
+local function finishPine(state,part)
+ -- Harmonize only the imported Pine's original flat colors. Authored tint
+ -- overrides and the other tree species retain their own palette.
+ if not part:IsA("MeshPart") or part:FindFirstChildOfClass("SurfaceAppearance") then return end
+ local color
+ if part.MeshId=="rbxassetid://12545269850"
+  and nearColor(part.Color,rgb(40,127,71)) then
+  color=rgb(65,109,76)
+ elseif part.MeshId=="rbxassetid://12545267056"
+  and nearColor(part.Color,rgb(160,95,53)) then
+  color=rgb(112,83,57)
+ end
+ if color then
+  remember(state,part)
+  part.Color=color
+  part.Material=Enum.Material.SmoothPlastic
+  part.MaterialVariant=""
+  part.Reflectance=0
+  state.Metrics.PineParts=(state.Metrics.PineParts or 0)+1
+ end
+end
+function T.style(root,key,palette)
+ local state={Root=root,Parts={},Physics={},Textures={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
+ local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
+ if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
+ local roads,waters,support,bases,plots={},{},{},{},{}
+ local all=root:GetDescendants()
+ for i,p in all do
+  if i%400==0 then task.wait()end
+  if not root.Parent then break end
+  if not p:IsA("BasePart")then continue end
+  if root:GetAttribute("RTS_RuntimeBattlefield")==true and p:GetAttribute("RTS_MapObjectType")=="PlayerSpawn" then
+   state.RockVisibility[p]=p.LocalTransparencyModifier
+   p.LocalTransparencyModifier=1
+  end
+  if p.CanQuery and(p==root:FindFirstChild("Ground")or p:GetAttribute("RTS_WalkSurface")==true or p:GetAttribute("RTS_MapObjectType")=="Ground"or p:GetAttribute("RTS_MapObjectType")=="Water")then support[#support+1]=p end
+  if T.protected(p,root)then state.Metrics.Protected+=1;continue end
+  finishPine(state,p)
+  if p:GetAttribute("RTS_MapObjectType")=="FarmPlot"or p:GetAttribute("RTS_ObjectType")=="FarmSpot"then plots[#plots+1]=p end
+  local r=role(p,root)
+  if r then
+   remember(state,p);state.Metrics.Styled+=1
+   if r=="Rock"then
+    -- Keep foreground facets quiet. The natural imported texture belongs on
+    -- mesh accents and distant formations, not every broad block face.
+    p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Color=p.Color:Lerp(palette.Stone,.58);p.Reflectance=0 -- pass189 matte low-poly stone
+    local a=p.Parent
+    while a and a~=root and a:GetAttribute("RTS_MapObjectType")~="Mountain"do a=a.Parent end
+    if a and a~=root and(not bases[a]or p.Size.X*p.Size.Z>bases[a].Size.X*bases[a].Size.Z)then bases[a]=p end
+   elseif r=="Road"then
+    p.MaterialVariant="";p.Color=p.Color:Lerp(state.Look.Road,.34);p.Reflectance=0
+    roads[#roads+1]=p
+   elseif r=="Grass"then
+    p.Color=p.Color:Lerp(state.Look.Grass,.24);p.Reflectance=0
+   elseif r=="Earth"or r=="Sand"then
+    p.Color=p.Color:Lerp(state.Look.Earth,r=="Sand"and .14 or .22);p.Reflectance=0
+   elseif r=="Snow"then
+    p.Color=p.Color:Lerp(rgb(219,229,229),.18);p.Reflectance=0
+   elseif r=="Water"then
+    -- Eliminate per-cell glass refraction and glare; leave lava and custom
+    -- Workshop liquids exactly as authored. This changes no liquid metadata.
+    p.Material=Enum.Material.Neon;p.MaterialVariant="";p.Reflectance=0;p.Transparency=0
+    local environment=require(script.Parent.RTSEnvironment134)
+    p.Color=environment.waterColor(p.Color:Lerp(environment.Profiles[key].Sea,.18))
+    waters[#waters+1]=p;state.Metrics.Water+=1
+    if #state.Textures<128 and not p:FindFirstChildOfClass("Texture")then
+     local t=Instance.new("Texture");t.Name="QuietWater140";t.Face=Enum.NormalId.Top;t.Texture="rbxassetid://5722422984";t.StudsPerTileU=32;t.StudsPerTileV=32;t.Transparency=.982;t.Parent=p
+    state.Textures[#state.Textures+1]={Object=t,Part=p,U=(p.Position.X-p.Size.X/2)%32,V=(p.Position.Z-p.Size.Z/2)%32}
+    end
+   end
+  elseif p.Anchored and not p.CanCollide and p.Material==Enum.Material.Fabric and p.Name:lower():find("banner")and p.Transparency<.9 and #state.Banners<8 then
+   state.Banners[#state.Banners+1]={Part=p,CF=p.CFrame,Pivot=p.CFrame*CFrame.new(-p.Size.X/2,0,0),Half=p.Size.X/2}
+  end
+ end
+ if not root.Parent or not folder.Parent then return state end
+ finishEdges(state,roads,waters,support)
+ softenTarns(state,waters)
+ dressRockSteps(state,bases,palette)
+ finishFields(state,plots)
+ dressCitadel(state)
+ return state
+end
+function T.step(state,camera,quality,reduced,time)
+ if not state or not camera then return end
+ -- Follow the source plot's render visibility, never its occupancy/ownership.
+ -- This adds no fog-of-war or hidden-enemy information.
+ for _,field in state.Fields do if field.Plot.Parent then
+  local alpha=math.max(field.Plot.Transparency,field.Plot.LocalTransparencyModifier)
+  if alpha~=field.Alpha then field.Alpha=alpha;for _,p in field.Rows do p.Transparency=.14+(1-.14)*alpha end end
+ end end
+ local animated=quality~="Low"and not reduced
+ if state.Animated~=animated then
+  state.Animated=animated
+  for _,r in state.Textures do if r.Object.Parent then r.Object.Transparency=animated and .982 or 1 end end
+ end
+ local budget=0;local count=#state.Textures
+ -- Rotate the small update budget; a distant or later pond must not remain
+ -- permanently static merely because it came later in descendant order.
+ for _=1,count do
+  local cursor=(state.WaterCursor or 0)%count+1;state.WaterCursor=cursor
+  local r=state.Textures[cursor]
+  local t,p=r.Object,r.Part
+  if t.Parent and p.Parent then
+   if animated and budget<16 and(p.Position-camera.CFrame.Position).Magnitude<320 then
+    t.OffsetStudsU=(r.U+time*.18)%32;t.OffsetStudsV=(r.V+time*.07)%32;budget+=1
+   end
+  end
+  if budget>=16 then break end
+ end
+ for i,r in state.Banners do
+  if r.Part.Parent then r.Part.CFrame=animated and r.Pivot*CFrame.Angles(0,math.sin(time*1.25+i)*.025,0)*CFrame.new(r.Half,0,0)or r.CF end
+ end
+end
+function T.restore(state)
+ if not state then return end
+ for p,v in state.Parts do if p.Parent then for k,x in v do p[k]=x end end end
+ for p,v in state.Physics do if p.Parent then p.CustomPhysicalProperties=v or nil end end
+ for p,alpha in state.RockVisibility do if p.Parent then p.LocalTransparencyModifier=alpha end end
+ table.clear(state.RockVisibility)
+ for _,r in state.Textures do r.Object:Destroy()end
+ for _,r in state.Banners do if r.Part.Parent then r.Part.CFrame=r.CF end end
+ if state.Folder then state.Folder:Destroy()end
+ table.clear(state.Parts);table.clear(state.Physics);table.clear(state.Textures);table.clear(state.Banners);table.clear(state.Fields)
+end
+return T

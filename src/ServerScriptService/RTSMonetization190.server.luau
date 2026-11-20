@@ -1,0 +1,91 @@
+-- Pass 190: Robux purchases. Game passes: Double Vote + cosmetic effects. Developer products: Season Pass tiers.
+-- Nothing here affects battles. Season tier purchases are granted only after the profile save succeeds.
+local Players=game:GetService("Players")
+local MPS=game:GetService("MarketplaceService")
+local RunService=game:GetService("RunService")
+local RTS=game.ReplicatedStorage:WaitForChild("RTS")
+local Store=require(RTS:WaitForChild("RTSStore190"))
+local Season=require(RTS:WaitForChild("RTSSeason189"))
+local Cosmetics=require(RTS:WaitForChild("RTSCosmetics189"))
+local PS=require(game.ServerScriptService:WaitForChild("RTSProfileService"))
+local function service()local t=os.clock()+60;while not PS.Current and os.clock()<t do task.wait(.2)end;return PS.Current end
+
+local owned={} -- [userId][passKey]=true
+local function ownsPass(p,pass)
+ if pass.Id<=0 then return false end
+ local ok,res=pcall(function()return MPS:UserOwnsGamePassAsync(p.UserId,pass.Id)end)
+ return ok and res==true
+end
+local function applyPass(p,pass)
+ owned[p.UserId]=owned[p.UserId]or{}
+ owned[p.UserId][pass.Key]=true
+ p:SetAttribute("RTS_Pass_"..pass.Key,true)
+ if pass.Key=="DoubleVote"then p:SetAttribute("RTS_DoubleVote190",true)end
+ if pass.Effect then
+  local ps=service();local profile=ps and ps.Profiles[p.UserId]
+  if profile and profile.Data and profile.Data.Cosmetics then
+   local c=profile.Data.Cosmetics
+   if not c.Owned[pass.Effect]then c.Owned[pass.Effect]=true;profile.Revision=(profile.Revision or 0)+1 end
+   ps:publish(p)
+  end
+ end
+end
+local function sync(p)
+ -- wait for the profile so effect ownership lands in saved cosmetics
+ local t=os.clock()+40
+ while p.Parent==Players and p:GetAttribute("RTS_ProfileStatus")~="Ready"and os.clock()<t do task.wait(.5)end
+ if p.Parent~=Players then return end
+ for _,pass in Store.Passes do
+  if ownsPass(p,pass)or(RunService:IsStudio()and p:GetAttribute("RTS_TestPass_"..pass.Key)==true)then applyPass(p,pass)end
+ end
+end
+Players.PlayerAdded:Connect(function(p)task.spawn(sync,p)end)
+for _,p in Players:GetPlayers()do task.spawn(sync,p)end
+Players.PlayerRemoving:Connect(function(p)owned[p.UserId]=nil end)
+MPS.PromptGamePassPurchaseFinished:Connect(function(p,id,purchased)
+ local pass=Store.PassById[id]
+ if purchased and pass then applyPass(p,pass)end
+end)
+
+-- Season tiers (developer products). Idempotent through Data.Receipts.
+local function grantTiers(profile,n,now)
+ local d=profile.Data
+ d.Season=d.Season or Season.normalize(nil)
+ local before=Season.tier(d.Season)
+ local want=math.min(Season.Tiers,before+n)
+ local need=want*Season.XPPerTier-d.Season.XP
+ if need>0 then Season.addXP(d.Season,need,now)end
+ local got=Season.tier(d.Season)-before
+ local refund=(n-got)*50 -- tiers that could not be used (max tier / season over) become Royal Gold
+ if refund>0 then d.Progression.Gold=math.min(100000000,(d.Progression.Gold or 0)+refund)end
+ return got,refund
+end
+MPS.ProcessReceipt=function(info)
+ local p=Players:GetPlayerByUserId(info.PlayerId)
+ local product=Store.ProductById[info.ProductId]
+ if not product then return Enum.ProductPurchaseDecision.NotProcessedYet end
+ if not p then return Enum.ProductPurchaseDecision.NotProcessedYet end
+ local ps=service();local profile=ps and ps.Profiles[p.UserId]
+ if not profile or not profile.Loaded or profile.Status=="Loading"or profile.Closing then return Enum.ProductPurchaseDecision.NotProcessedYet end
+ local d=profile.Data;d.Receipts=d.Receipts or{}
+ local id=tostring(info.PurchaseId)
+ if not table.find(d.Receipts,id)then
+  local got,refund=grantTiers(profile,product.Tiers or 1,os.time())
+  table.insert(d.Receipts,id);while #d.Receipts>60 do table.remove(d.Receipts,1)end
+  profile.Revision=(profile.Revision or 0)+1
+  p:SetAttribute("RTS_LastStorePurchase190",product.Name..": +"..got.." tier"..(got==1 and""or"s")..(refund>0 and(" (+"..refund.." Royal Gold for unused tiers)")or""))
+ end
+ profile.PendingPurchase={Id="Robux",Revision=profile.Revision}
+ local ok,saved=pcall(function()return ps:save(p,false)end)
+ if ok and saved and(profile.SavedRevision or -1)>=profile.Revision then
+  ps:publish(p)
+  return Enum.ProductPurchaseDecision.PurchaseGranted
+ end
+ return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+-- Studio-only test hook: grant a pass without buying (ServerStorage.RTSStoreTest190:Invoke(userId, key))
+if RunService:IsStudio()then
+ local hook=game.ServerStorage:FindFirstChild("RTSStoreTest190")or Instance.new("BindableFunction")
+ hook.Name="RTSStoreTest190";hook.Parent=game.ServerStorage
+ hook.OnInvoke=function(userId,key)local p=Players:GetPlayerByUserId(userId);local pass=Store.PassByKey[key];if p and pass then applyPass(p,pass);return true end;return false end
+end
