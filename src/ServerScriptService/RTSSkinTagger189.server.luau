@@ -9,7 +9,15 @@ local function skinFor(model)
  local isUnit=kind=="Unit"
  local isBuilding=kind=="Building"or model:GetAttribute("RTS_BuildingType")~=nil
  if not isUnit and not isBuilding then return nil end
- local id=p:GetAttribute(isUnit and"RTS_SkinUnits189"or"RTS_SkinBuildings189")
+ -- per-type pick from the skin selector (RTS_SkinTypes190), else the equipped set when it re-models this type
+ local target=isUnit and"Units"or"Buildings"
+ local typeName=isUnit and model:GetAttribute("RTS_UnitType")or model:GetAttribute("RTS_BuildingType")
+ local picks=Cos.decodeTypes(p:GetAttribute("RTS_SkinTypes190"))
+ local id=typeName and picks[target..":"..typeName]
+ if not id then
+  id=p:GetAttribute(isUnit and"RTS_SkinUnits189"or"RTS_SkinBuildings189")
+  if typeName and table.find(Cos.Kinds[target],typeName)and not Cos.covers(Cos.ById[id],typeName)then id=nil end
+ end
  local skin=id and Cos.ById[id]
  if not skin or skin.Default then return nil end
  return id

@@ -122,11 +122,11 @@ local sShade,sPanel=modal("SkinShop",920,580,"Skin Shop")
 local goldLabel=txt(sPanel,"",18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-76,0,32),Size=UDim2.fromOffset(260,26),ZIndex=22})
 local tab="Units"
 local tabs={}
-for i,t in ipairs({{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Crest","Crests"}})do
- local b=btn(sPanel,t[2]);b.Position=UDim2.fromOffset(26+(i-1)*178,72);b.Size=UDim2.fromOffset(168,40);b.ZIndex=22
+for i,t in ipairs({{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Crest","Crests"},{"Customize","Customize"}})do
+ local b=btn(sPanel,t[2]);b.Position=UDim2.fromOffset(26+(i-1)*142,72);b.Size=UDim2.fromOffset(134,40);b.ZIndex=22
  tabs[t[1]]=b
 end
-txt(sPanel,"Skins are cosmetic: your team colour always stays, so armies are easy to tell apart. Earn Royal Gold from matches and daily rewards.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(566,74),Size=UDim2.new(1,-592,0,36),ZIndex=22})
+txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(600,74),Size=UDim2.new(1,-626,0,36),ZIndex=22})
 local grid=UI.make("ScrollingFrame",sPanel,{Position=UDim2.fromOffset(26,124),Size=UDim2.new(1,-52,1,-150),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})
 UI.make("UIGridLayout",grid,{CellSize=UDim2.fromOffset(276,300),CellPadding=UDim2.fromOffset(14,14),SortOrder=Enum.SortOrder.LayoutOrder})
 local previewKinds={Units={"Unit_Knight_1","Unit_Swordsman_1"},Buildings={"Building_Barracks_1","Building_House_1","Building_Watchtower_1"}}
@@ -218,10 +218,15 @@ local function preview(card,skin)
  local dist=math.max(size.X,size.Y,size.Z)*1.45
  cam.CFrame=CFrame.lookAt(cf.Position+Vector3.new(dist*.55,dist*.35,-dist*.8),cf.Position)
 end
+local drawCustomize
+local locker
 local function drawShop()
  local c=cos();if not c then return end
  goldLabel.Text=tostring(profile.Progression and profile.Progression.Gold or player:GetAttribute("RTS_RoyalGold")or 0).." Royal Gold"
  for id,b in pairs(tabs)do UI.selected(b,id==tab)end
+ local customizing=tab=="Customize"
+ grid.Visible=not customizing;locker.Visible=customizing
+ if customizing then for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end;drawCustomize();return end
  for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end
  local order=0
  for _,skin in ipairs(Cos.Skins)do if skin.Target==tab then
@@ -246,6 +251,81 @@ local function drawShop()
   elseif not owned and skin.Season then UI.enabled(b,false)
   elseif not owned then UI.enabled(b,(profile.Progression and profile.Progression.Gold or 0)>=skin.Price and profile.Status=="Ready")end
  end end
+end
+-- Skin selector (Customize tab): one row per unit/building type, one card per skin that re-models it.
+locker=UI.make("ScrollingFrame",sPanel,{Name="Customize",Position=UDim2.fromOffset(26,124),Size=UDim2.new(1,-52,1,-150),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22,Visible=false})
+UI.make("UIListLayout",locker,{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder})
+-- one model of one type wearing one skin, for a small viewport card
+local function typePreview(vp,target,kind,skin)
+ local wm=UI.make("WorldModel",vp,{})
+ local m
+ if target=="Buildings"then
+  local lib=RTS:FindFirstChild("StudSkins190")
+  local name=skin.Models and skin.Models[kind]
+  local src=name and lib and lib:FindFirstChild("StudVoxel_"..name)
+  if not src then -- standard look: the battlefield's building blueprint
+   local v=RTS:FindFirstChild("Visuals");src=v and v:FindFirstChild("Building_"..kind.."_1")
+  end
+  if not src then return false end
+  m=src:Clone();m.Parent=wm
+  for _,d in m:GetDescendants()do
+   if d:IsA("LuaSourceContainer")or d:IsA("BillboardGui")or d:IsA("ParticleEmitter")then d:Destroy()
+   elseif d:IsA("BasePart")and d.Name:find("TeamCloth",1,true)then d.Color=Color3.fromRGB(56,88,123)end
+  end
+  m:PivotTo(CFrame.Angles(0,math.rad(200),0))
+ else
+  local v=RTS:FindFirstChild("Visuals");local t=v and v:FindFirstChild("Unit_"..kind.."_1")
+  if not t then return false end
+  m=t:Clone()
+  for _,d in m:GetDescendants()do if d:IsA("LuaSourceContainer")or d:IsA("Humanoid")or d:IsA("BillboardGui")or d:IsA("ParticleEmitter")then d:Destroy()end end
+  m:SetAttribute("RTS_UnitType",kind);m.Parent=wm
+  m:PivotTo(CFrame.Angles(0,math.rad(200),0))
+  if not skin.Default then View.apply(m,skin.Id,false)end
+ end
+ local cf,size=m:GetBoundingBox()
+ local cam=UI.make("Camera",vp,{FieldOfView=30});vp.CurrentCamera=cam
+ local dist=math.max(size.X,size.Y,size.Z)*1.5
+ cam.CFrame=CFrame.lookAt(cf.Position+Vector3.new(dist*.55,dist*.3,-dist*.8),cf.Position)
+ return true
+end
+drawCustomize=function()
+ local c=cos();if not c then return end
+ for _,x in locker:GetChildren()do if x:IsA("GuiObject")then x:Destroy()end end
+ local order=0
+ local function add(x)order+=1;x.LayoutOrder=order;return x end
+ add(txt(locker,"Pick a look for each troop and building. Equipping a set from the other tabs resets these picks to that set.",12,{TextColor3=C.Muted,Size=UDim2.new(1,-10,0,18),ZIndex=23}))
+ for _,target in ipairs({"Units","Buildings"})do
+  add(txt(locker,target=="Units"and"TROOPS"or"BUILDINGS",13,{Font=Theme.Strong,TextColor3=C.Gold,Size=UDim2.new(1,-10,0,20),ZIndex=23}))
+  for _,kind in ipairs(Cos.Kinds[target])do
+   -- the skin this type wears now: its own pick, else the equipped set when that set covers it
+   local current=c.PerType and c.PerType[target..":"..kind]
+   if not current then local set=c.Equipped[target];current=Cos.covers(Cos.ById[set],kind)and set or Cos.Defaults[target]end
+   local rowF=add(UI.make("Frame",locker,{Size=UDim2.new(1,-10,0,168),BackgroundColor3=C.Raised,ZIndex=23}));UI.panel(rowF,true)
+   txt(rowF,kind,20,{Font=Theme.Heading,Position=UDim2.fromOffset(14,10),Size=UDim2.fromOffset(150,26),ZIndex=24})
+   txt(rowF,"Wearing: "..(Cos.ById[current]and(Cos.ById[current].Default and"Standard"or Cos.ById[current].Name)or"Standard"),12,{TextColor3=C.Muted,Position=UDim2.fromOffset(14,38),Size=UDim2.fromOffset(150,40),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=24})
+   local strip=UI.make("ScrollingFrame",rowF,{Position=UDim2.fromOffset(170,8),Size=UDim2.new(1,-180,1,-16),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.X,AutomaticCanvasSize=Enum.AutomaticSize.X,CanvasSize=UDim2.new(),ZIndex=24})
+   UI.make("UIListLayout",strip,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder})
+   local n=0
+   for _,skin in ipairs(Cos.Skins)do if skin.Target==target and Cos.covers(skin,kind)then
+    n+=1
+    local owned=c.Owned[skin.Id];local on=current==skin.Id
+    local card=UI.make("TextButton",strip,{LayoutOrder=n,Text="",AutoButtonColor=false,Size=UDim2.fromOffset(132,148),BackgroundColor3=on and C.Selected or C.Panel,ZIndex=25});corner(card,8)
+    UI.stroke(card,on and C.Gold or rgb(Cos.RarityColor[skin.Rarity]),on and 0 or .45).Thickness=on and 3 or 1
+    local vp=UI.make("ViewportFrame",card,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,96),BackgroundColor3=rgb(skin.Accent or{70,90,140}),Ambient=Color3.fromRGB(170,170,185),LightColor=Color3.fromRGB(255,240,220),LightDirection=Vector3.new(-1,-1,-.6),ZIndex=26});corner(vp,6)
+    pcall(typePreview,vp,target,kind,skin)
+    if not owned then vp.ImageTransparency=.5 end
+    txt(card,skin.Default and"Standard"or skin.Name,12,{Font=Theme.Strong,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,104),Size=UDim2.new(1,-8,0,18),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=26})
+    local status=on and"Selected"or owned and"Select"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or(skin.Price.." G · in shop")
+    txt(card,status,11,{TextColor3=on and C.Gold or owned and C.Text or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,124),Size=UDim2.new(1,-8,0,18),ZIndex=26})
+    card.Activated:Connect(function()
+     if on then return end
+     if owned then act("EquipSkinType",{Target=target,Kind=kind,Id=skin.Id})
+     elseif not skin.Season then tab=target;drawShop() -- jump to the shop tab that sells it
+     else say(skin.Name.." is a Season Pass reward (tier "..(skin.SeasonTier or"?")..").")end
+    end)
+   end end
+  end
+ end
 end
 for id,b in pairs(tabs)do b.Activated:Connect(function()tab=id;drawShop()end)end
 local pShade,pPanel=modal("SeasonPass",1000,540,"Season Pass")
