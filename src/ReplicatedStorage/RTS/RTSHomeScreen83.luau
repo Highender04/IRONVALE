@@ -217,30 +217,48 @@ function Home:renderPlay(solo)
  if not solo and partyLeads and partySize>Modes.teamSize(self.Mode) then
   self.Mode=partySize==2 and "2v2" or "3v3"
  end
- local format=solo and self.SoloFormat or self.Mode
- self:section(solo and"Battle size · bot teams"or"Battle size · human teams")
+ local swift=not solo and self.Speed=="Swift"
+ if swift and partyLeads and partySize>(Modes.teamSize(self.SwiftMode or"Swift1v1")or 1)then
+  self.SwiftMode=partySize==2 and"Swift2v2"or self.SwiftMode
+ end
+ local format=solo and self.SoloFormat or swift and(self.SwiftMode or"Swift1v1")or self.Mode
+ if not solo then
+  -- Swiftplay: same battlefields, faster economy and training, and a starting army.
+  self:section("Match speed")
+  local speedRow=make("Frame",self.Content,{Name="MatchSpeed",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+  for i,id in {"Standard","Swift"}do
+   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Standard",function()self.Speed=id;self.O.Refresh()end,(self.Speed or"Standard")==id)
+   b.Position=UDim2.new((i-1)/2,0,0,0);b.Size=UDim2.new(1/2,-6,0,44)
+  end
+  if swift then
+   local rules=self.O.C.Match.Swiftplay
+   self:row("Swiftplay rules",string.format("Troops train %dx faster, all income is %dx, and you start with %dx gold plus Builders, Swordsmen, Spearmen and Bowmen beside your King.",math.floor(1/rules.TrainTimeMultiplier+.5),rules.IncomeMultiplier,rules.StartingGoldMultiplier))
+  end
+ end
+ self:section(solo and"Battle size · bot teams"or swift and"Swiftplay · battle size"or"Battle size · human teams")
  local shortCards=self.Root.AbsoluteSize.Y<480
  local compactCards=self.PagePanel.Size.X.Offset<600
  local cardHeight=shortCards and 54 or compactCards and 124 or 110
  local modes=make("Frame",self.Content,{Name=solo and"SingleplayerFormats"or"MultiplayerFormats",Size=UDim2.new(1,-6,0,cardHeight),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
  make("UIGridLayout",modes,{CellSize=UDim2.new(1/3,-7,0,cardHeight),CellPadding=UDim2.fromOffset(10,0),SortOrder=Enum.SortOrder.LayoutOrder})
  local formats=d.BattleFormats
- for i,id in Modes.Formats do
+ for i,id in(swift and Modes.SwiftFormats or Modes.Formats)do
   local size=Modes.teamSize(id);local yes=format==id
+  local ffa=Modes.isFreeForAll(id)
   local available=not formats or formats[id]and formats[id].Available
-  local b=button(modes,id,"",function()if solo then self.SoloFormat=id else self.Mode=id end;self.O.Refresh()end);b.LayoutOrder=i
+  local b=button(modes,id,"",function()if solo then self.SoloFormat=id elseif swift then self.SwiftMode=id else self.Mode=id end;self.O.Refresh()end);b.LayoutOrder=i
   b.BackgroundColor3=yes and T.Selected or T.Raised
   local st=b:FindFirstChildOfClass("UIStroke");st.Color=yes and T.Accent or T.Line;st.Transparency=yes and .15 or .8
   make("Frame",b,{Name="SelectionBar",Size=UDim2.new(0,2,1,0),BorderSizePixel=0,BackgroundColor3=T.Accent,Visible=yes,ZIndex=14})
-  text(b,"Format",id,shortCards and 26 or 32,{Font=Enum.Font.Garamond,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
-  text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
+  text(b,"Format",Modes.short(id),shortCards and 26 or 32,{Font=Enum.Font.Garamond,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
+  text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or ffa and"6 players · every kingdom for itself"or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
   if not solo and partySize>size then
    enable(b,false)
-   b.Description.Text="Party too large"
+   b.Description.Text=ffa and"Solo only"or"Party too large"
   elseif not available then
    local desc=b:FindFirstChild("Description");desc.Text="Map needed";desc.TextColor3=T.Muted
   elseif shortCards then
-   b.Description.Text=solo and(size==1 and"1 opponent"or(size-1).." allies · "..size.." foes")or size.." per team"
+   b.Description.Text=solo and(size==1 and"1 opponent"or(size-1).." allies · "..size.." foes")or ffa and"6 players"or size.." per team"
   end
  end
  if solo then
@@ -259,7 +277,7 @@ function Home:renderPlay(solo)
  local mapReady=not formats or formats[format]and formats[format].Available
  local partyReady=partyLeads and (not solo or canPlaySolo)
  if not mapReady then
-  self:row(format.." is unavailable","There is no playable "..format.." battlefield yet. Choose another available format.")
+  self:row(Modes.label(format).." is unavailable","There is no playable "..Modes.label(format).." battlefield yet. Choose another available format.")
  end
  if not partyLeads then
   self:row("Your party leader starts matchmaking","Stay with your party while the leader chooses a battle.",function()self.O.Navigate("Party")end)
@@ -267,9 +285,9 @@ function Home:renderPlay(solo)
   self:row("Singleplayer needs one player","Leave your party to play with bots, or choose Multiplayer to play with friends.",function()self.O.Navigate("Party")end)
  end
  self.CTA.Text=d.Busy and "Contacting the server…" or not partyLeads and "Waiting for party leader"
-  or not mapReady and ("No "..format.." map available") or solo and ("Start "..format.." with bots  →") or ("Find a "..format.." match  →")
+  or not mapReady and ("No "..Modes.short(format).." map available") or solo and ("Start "..format.." with bots  →") or swift and("Find a Swiftplay "..Modes.short(format).." match  →")or ("Find a "..format.." match  →")
  enable(self.CTA,profileReady and mapReady and partyReady and not d.Busy)
- self.Footnote.Text=not profileReady and("Profile: "..profileStatus..". Please wait.")or solo and"One player · bot-filled teams · normal battlefield rules."or"Ready check → map vote → battle. Everyone starts together."
+ self.Footnote.Text=not profileReady and("Profile: "..profileStatus..". Please wait.")or solo and"One player · bot-filled teams · normal battlefield rules."or swift and(Modes.isFreeForAll(format)and"Six solo players · last castle standing wins."or"Faster economy and training · everyone starts with a small army.")or"Ready check → map vote → battle. Everyone starts together."
  self.Primary=function()self.O.Join(solo and Modes.soloMode(format)or format,false,self.Difficulty)end
 end
 

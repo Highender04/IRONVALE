@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Shared low-poly medieval finish. Cosmetic only: never changes combat or collision.
 local Style={Version=97}
 local V,C=Vector3.new,CFrame.new
@@ -42,7 +43,7 @@ end
 function Style.model(m,kind)
  for _,p in m:GetDescendants()do Style.part(p,kind)end
 end
-local function teamColour(model)return(model:GetAttribute("RTS_TeamId")or 1)==2 and Color3.fromRGB(160,66,56)or Color3.fromRGB(52,99,148)end
+local function teamColour(model)return TC.pick((model:GetAttribute("RTS_TeamId")or 1),Color3.fromRGB(52,99,148),Color3.fromRGB(160,66,56))end
 -- pass189: stud-voxel castle. The previous castle art stays as an invisible ArtistLegacy95 measure layer so the
 -- castle body, selection box and approach geometry are measured exactly as before. Server-only (art lives in ServerStorage).
 function Style.studCastle(model)
@@ -83,7 +84,7 @@ function Style.castle(model)
  if existing then
   Style.model(existing,"Castle")
   local team=model:GetAttribute("RTS_TeamId")or 1
-  for _,p in existing:GetDescendants()do if p:IsA("BasePart")and p:GetAttribute("RTS_ArtistTeam95")then p.Color=team==2 and Color3.fromRGB(160,66,56)or Color3.fromRGB(52,99,148)end end
+  for _,p in existing:GetDescendants()do if p:IsA("BasePart")and p:GetAttribute("RTS_ArtistTeam95")then p.Color=TC.pick(team,Color3.fromRGB(52,99,148),Color3.fromRGB(160,66,56))end end
   return true
  end
  -- Preserve individually authored custom castles. Only migrate the standard Workshop castle.
@@ -106,7 +107,7 @@ function Style.castle(model)
  local team=model:GetAttribute("RTS_TeamId")or 1
  for _,p in render:GetDescendants()do if p:IsA("BasePart")then
   p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false
-  if p:GetAttribute("RTS_ArtistTeam95")then p.Color=team==2 and Color3.fromRGB(160,66,56)or Color3.fromRGB(52,99,148)end
+  if p:GetAttribute("RTS_ArtistTeam95")then p.Color=TC.pick(team,Color3.fromRGB(52,99,148),Color3.fromRGB(160,66,56))end
  end end
  render.Parent=model
  for _,p in original do p:SetAttribute("RTS_OriginalOpacity95",p.Transparency);p:SetAttribute("RTS_ArtistHidden95",true);p.Transparency=1 end

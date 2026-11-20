@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Per-vessel material/texture liveries preserve the existing artist meshes and UV maps.
 local L={}
 L.Profiles={
@@ -36,7 +37,7 @@ function L.apply(actor,kind,team)
     patch(sail,'LiveryStripe107',normalX and Vector3.new(.018,height*.055,width*.48)or Vector3.new(width*.48,height*.055,.018),cf,profile.Trim)
    end
    -- A small team canton keeps player allegiance readable independently of vessel type.
-   local teamColor=team==2 and Color3.fromRGB(169,65,55)or Color3.fromRGB(63,108,172)
+   local teamColor=TC.pick(team,Color3.fromRGB(63,108,172),Color3.fromRGB(169,65,55))
    local cf=normalX and CFrame.new(face*(depth/2+.03),height*.23,-width*.14)or CFrame.new(-width*.14,height*.23,face*(depth/2+.03))
    patch(sail,'TeamCanton107',normalX and Vector3.new(.018,height*.12,width*.16)or Vector3.new(width*.16,height*.12,.018),cf,teamColor)
    if profile.Admiral then

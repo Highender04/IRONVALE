@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- pass189: stud-voxel units. Each library piece carries RTS_StudKey189 (anchor) + RTS_StudOffset189 (CFrame from that
 -- anchor), calibrated once against a reference rig. At runtime every piece is placed at anchor*offset and welded, so
 -- foot units, seated riders and horses all follow RTSUnitMotion's procedural solver. Cosmetic only; gameplay bodies
@@ -5,7 +6,7 @@
 local Art={}
 local coats={Bay=Color3.fromRGB(122,74,40),Dun=Color3.fromRGB(196,164,116),Chestnut=Color3.fromRGB(150,82,46),Grey=Color3.fromRGB(150,150,146),Black=Color3.fromRGB(48,40,36)}
 local function library()local ss=game:FindFirstChild("ServerStorage");return ss and ss:FindFirstChild("RTSStudUnits189")end
-local function teamColour(team)return team==2 and Color3.fromRGB(158,62,50)or Color3.fromRGB(60,94,138)end
+local function teamColour(team)return TC.pick(team,Color3.fromRGB(60,94,138),Color3.fromRGB(158,62,50))end
 function Art.rigMap(model)
  local map={}
  for _,d in model:GetDescendants()do

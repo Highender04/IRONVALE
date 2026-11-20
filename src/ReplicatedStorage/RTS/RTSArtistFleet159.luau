@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Kenney's licensed hulls and existing artist props. This adapter runs on the
 -- public render model and in the gallery. Naval simulation stays separate.
 local Fleet={}
@@ -60,7 +61,7 @@ function Fleet.apply(model,kind,team,definition)
  if not hull or not root then return false end
  if model:FindFirstChild("ArtistFleet159") then return true end
  local landLibrary=storage:FindFirstChild("RTSArtistLibrary98")
- local color=team==2 and rgb(179,82,67) or rgb(78,125,180)
+ local color=TC.pick(team,rgb(78,125,180),rgb(179,82,67))
  local ship=Instance.new("Model")
  ship.Name="ArtistFleet159"
  ship:SetAttribute("ArtistSource93","Kenney "..spec.Hull)

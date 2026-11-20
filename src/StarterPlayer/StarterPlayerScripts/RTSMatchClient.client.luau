@@ -276,14 +276,14 @@ local function apply(state)
 	tutorial.Visible=participating and state.Phase=="Playing" and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true
 	surrender.Visible=participating and state.Phase=="Playing" and surrender.Parent.Name=="RTSHudMenu"
 	local names={}
-	for _,p in ipairs(state.Participants or {}) do table.insert(names,(p.Team==1 and"Blue"or"Red").." · "..p.Name.."  —  "..(p.Ready and"Ready"or"Waiting"))end
+	for _,p in ipairs(state.Participants or {}) do table.insert(names,require(game.ReplicatedStorage.RTS.RTSTeamColors).name(p.Team).." · "..p.Name.."  —  "..(p.Ready and"Ready"or"Waiting"))end
 	roster.Text=table.concat(names,"\n")
  for _,x in rosterCards do x:Destroy()end;rosterCards={}
  if state.Phase=="Ready"then
   for i,p in ipairs(state.Participants or{})do
    local f=UI.make("Frame",readyRoster,{Name="Commander_"..p.UserId,LayoutOrder=i,BackgroundColor3=UI.C.Raised,BorderSizePixel=0});UI.panel(f,true)
    local perk=Constants.King.Perks[p.Perk]
-   UI.make("Frame",f,{Size=UDim2.new(0,3,1,0),BorderSizePixel=0,BackgroundColor3=p.Team==1 and Color3.fromRGB(95,149,204)or Color3.fromRGB(196,104,89)})
+   UI.make("Frame",f,{Size=UDim2.new(0,3,1,0),BorderSizePixel=0,BackgroundColor3=require(game.ReplicatedStorage.RTS.RTSTeamColors).pick(p.Team,Color3.fromRGB(95,149,204),Color3.fromRGB(196,104,89))})
    UI.text(f,"Name",p.Name..(p.UserId==player.UserId and" · You"or""),13,{Font=UI.Strong,Position=UDim2.fromOffset(12,6),Size=UDim2.new(1,-100,0,22),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
    UI.text(f,"Covenant",perk and perk.Name or"Royal covenant",10,{Position=UDim2.fromOffset(12,31),Size=UDim2.new(1,-24,0,20),TextColor3=UI.C.Muted})
    UI.text(f,"Ready",p.Ready and"READY"or"WAITING",10,{Position=UDim2.new(1,-88,0,8),Size=UDim2.fromOffset(76,20),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=p.Ready and UI.C.Green or UI.C.Gold})

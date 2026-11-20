@@ -161,10 +161,10 @@ function Visual:attributes(record,attributes,clear)
  end
  local team=m:GetAttribute("RTS_TeamId")
  -- Group ownership is applied before enabling replica collision. Never edit map ground here.
- if record.Kind~="Unit"and(team==1 or team==2)then for _,p in ipairs(record.Parts)do p.CollisionGroup=(require(script.Parent.RTSWallRules108).isWall(m:GetAttribute("RTS_BuildingType"))and"RTSWall"or"RTSBuilding")..team end end
+ if record.Kind~="Unit"and require(script.Parent.RTSTeamColors).valid(team)then for _,p in ipairs(record.Parts)do p.CollisionGroup=(require(script.Parent.RTSWallRules108).isWall(m:GetAttribute("RTS_BuildingType"))and"RTSWall"or"RTSBuilding")..team end end
 	if record.Team~=team then
 		record.Team=team
-		for _,p in ipairs(record.Parts)do if p.Name=="Banner" then p.Color=team==1 and Color3.fromRGB(65,121,221) or Color3.fromRGB(202,66,59) end end
+		for _,p in ipairs(record.Parts)do if p.Name=="Banner" then p.Color=require(script.Parent.RTSTeamColors).pick(team,Color3.fromRGB(65,121,221),Color3.fromRGB(202,66,59)) end end
 	end
 	local hp,max=m:GetAttribute("RTS_Health") or 0,m:GetAttribute("RTS_MaxHealth") or 1
 	if record.LastHealth and hp<record.LastHealth and record.Model.Parent then

@@ -1692,6 +1692,36 @@ C.Match = {
 				[6] = 2,
 			},
 		},
+
+		-- Swiftplay free-for-all: six players, one per team, seated on the 3v3 battlefields.
+		FFA = {
+			RequiredPlayers = 6,
+			FreeForAll = true,
+			MapMode = "3v3",
+			HousingLimit = 32,
+			Teams = {
+				[1] = 1,
+				[2] = 2,
+				[3] = 3,
+				[4] = 4,
+				[5] = 5,
+				[6] = 6,
+			},
+		},
+	},
+
+	-- Swiftplay (Swift1v1, Swift2v2, SwiftFFA): shorter matches on the normal battlefields.
+	Swiftplay = {
+		TrainTimeMultiplier = 0.5, -- troops train twice as fast
+		IncomeMultiplier = 2, -- twice the gold from every income source
+		StartingGoldMultiplier = 2,
+		-- Starting army beside the King. Their housing is added on top of the normal cap.
+		StartingUnits = {
+			{ Type = "Builder", Count = 2 },
+			{ Type = "Swordsman", Count = 3 },
+			{ Type = "Spearman", Count = 2 },
+			{ Type = "Bowman", Count = 2 },
+		},
 	},
 }
 

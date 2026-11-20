@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Restrained client-only detailing. Never changes collision, targeting, costs or authored maps.
 local P={}
 local V,C=Vector3.new,CFrame.new
@@ -60,7 +61,7 @@ function P.building(m,kind,level)
   local wheel=detail("EngineeringWheel",V(.10,1.3,1.3),C()*CFrame.Angles(0,math.pi/2,0),leather,Enum.Material.Wood);wheel.Shape=Enum.PartType.Cylinder
   for _,angle in {0,math.pi/2}do detail("WheelSpoke",V(.13,1.15,.13),C(0,0,-.09)*CFrame.Angles(0,0,angle),metal,Enum.Material.Metal)end
  elseif kind=="Barracks"or kind=="Castle"or kind=="Keep"then
-  local team=m:GetAttribute("RTS_TeamId")==2 and Color3.fromRGB(146,65,55)or Color3.fromRGB(61,100,147)
+  local team=TC.pick(m:GetAttribute("RTS_TeamId"),Color3.fromRGB(61,100,147),Color3.fromRGB(146,65,55))
   detail("CompanyPennant",V(.75,1.25,.045),C(),team,Enum.Material.Fabric)
   detail("PennantRail",V(1.0,.10,.10),C(0,.67,0),wood,Enum.Material.Wood)
  elseif kind=="Market"or kind=="Bank"then

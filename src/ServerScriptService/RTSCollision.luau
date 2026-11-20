@@ -5,35 +5,43 @@ local Collision={}
 local installed=false
 local avatarWater="RTSAvatarWater161"
 local bound=setmetatable({},{__mode="k"})
-function Collision.unitGroup(team)return(team==1 or team==2)and("RTSUnits"..team)or"RTSUnits"end
+-- Up to six teams (Swiftplay free-for-all). 27 groups in total, under Roblox's limit of 32.
+local TEAMS=6
+local function teamOk(team)return typeof(team)=="number"and team>=1 and team<=TEAMS and team%1==0 end
+function Collision.unitGroup(team)return teamOk(team)and("RTSUnits"..team)or"RTSUnits"end
 function Collision.buildingGroup(model)
  local team=model:GetAttribute("RTS_TeamId")
- return(team==1 or team==2)and((Walls.isWall(model:GetAttribute("RTS_BuildingType"))and"RTSWall"or"RTSBuilding")..team)or"Default"
+ return teamOk(team)and((Walls.isWall(model:GetAttribute("RTS_BuildingType"))and"RTSWall"or"RTSBuilding")..team)or"Default"
 end
 function Collision.install()
  if installed then return end
  installed=true
- local units={"RTSUnits","RTSUnits1","RTSUnits2"}
- for _,name in {"RTSUnits","RTSUnits1","RTSUnits2","RTSAvatar0","RTSAvatar1","RTSAvatar2","RTSBuilding1","RTSBuilding2","RTSWall1","RTSWall2"}do pcall(Physics.RegisterCollisionGroup,Physics,name)end
+ local units={"RTSUnits"}
+ local names={"RTSUnits","RTSAvatar0"}
+ for team=1,TEAMS do
+  units[#units+1]="RTSUnits"..team
+  for _,prefix in {"RTSUnits","RTSAvatar","RTSBuilding","RTSWall"}do names[#names+1]=prefix..team end
+ end
+ for _,name in names do pcall(Physics.RegisterCollisionGroup,Physics,name)end
  pcall(Physics.RegisterCollisionGroup, Physics, avatarWater)
  for _,group in Physics:GetRegisteredCollisionGroups() do
   Physics:CollisionGroupSetCollidable(avatarWater, group.name, false)
  end
- for team=0,2 do
+ for team=0,TEAMS do
   Physics:CollisionGroupSetCollidable(avatarWater, "RTSAvatar"..team, true)
  end
  for _,a in units do
   for _,b in units do Physics:CollisionGroupSetCollidable(a,b,false)end
-  for other=0,2 do Physics:CollisionGroupSetCollidable(a,"RTSAvatar"..other,false)end
+  for other=0,TEAMS do Physics:CollisionGroupSetCollidable(a,"RTSAvatar"..other,false)end
  end
- for team=1,2 do
-  for other=1,2 do
+ for team=1,TEAMS do
+  for other=1,TEAMS do
    Physics:CollisionGroupSetCollidable("RTSUnits"..team,"RTSWall"..other,team~=other)
    Physics:CollisionGroupSetCollidable("RTSUnits"..team,"RTSBuilding"..other,true)
    Physics:CollisionGroupSetCollidable("RTSAvatar"..team,"RTSWall"..other,team~=other)
    Physics:CollisionGroupSetCollidable("RTSAvatar"..team,"RTSBuilding"..other,team~=other)
   end
-  for other=0,2 do Physics:CollisionGroupSetCollidable("RTSAvatar"..team,"RTSAvatar"..other,false)end
+  for other=0,TEAMS do Physics:CollisionGroupSetCollidable("RTSAvatar"..team,"RTSAvatar"..other,false)end
  end
 end
 local function bind(model,apply,signals)
@@ -61,7 +69,7 @@ function Collision.building(model)
 end
 function Collision.character(player,character)
  local function apply(p)
-  if p:IsA("BasePart")then local team=player:GetAttribute("RTS_TeamId");p.CollisionGroup=(team==1 or team==2)and("RTSAvatar"..team)or"RTSAvatar0"end
+  if p:IsA("BasePart")then local team=player:GetAttribute("RTS_TeamId");p.CollisionGroup=teamOk(team)and("RTSAvatar"..team)or"RTSAvatar0"end
  end
  bind(character,apply,{player:GetAttributeChangedSignal("RTS_TeamId")})
 end

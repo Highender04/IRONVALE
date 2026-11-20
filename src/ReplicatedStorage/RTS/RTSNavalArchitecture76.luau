@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Additional coastal architecture; the original Castle recipe is never modified.
 local A={};local V,C,R=Vector3.new,CFrame.new,CFrame.Angles
 local wood=Color3.fromRGB(142,111,75);local dark=Color3.fromRGB(79,60,42);local sand=Color3.fromRGB(213,194,147);local stone=Color3.fromRGB(153,157,146);local iron=Color3.fromRGB(73,83,85)
@@ -20,7 +21,7 @@ local function barrel(p,at,scale)
  for _,y in {.3,2.2}do p('Barrel hoop',V(.13,2.08,2.08)*scale,at+V(0,y*scale,0),iron,Enum.Material.Metal,false,R(0,0,math.pi/2),'Cylinder')end
 end
 local function banner(p,beam,at,height,team)
- local tint=team==2 and Color3.fromRGB(169,65,55)or Color3.fromRGB(63,108,172)
+ local tint=TC.pick(team,Color3.fromRGB(63,108,172),Color3.fromRGB(169,65,55))
  p('Signal mast',V(.25,height,.25),at+V(0,height/2,0),dark,Enum.Material.Wood,true)
  p('Team pennant',V(3,2,.09),at+V(1.5,height-1,0),tint,Enum.Material.Fabric,false)
  beam('Pennant diagonal',at+V(.7,height-.5,-.07),at+V(2.2,height-1.5,-.07),.1,sand,false)

@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Licensed KayKit actors on the established gameplay anchors. Cosmetic only.
 local Art={}
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
@@ -29,8 +30,8 @@ local function boneMap(m)
  local b={};for _,x in m:GetDescendants()do if x:IsA("Bone")then b[x.Name:match("__(.+)$")or x.Name]=x end end;return b
 end
 local function colorCloth(m,kind,team)
- local color=team==2 and Color3.fromRGB(153,55,44)or Color3.fromRGB(46,88,139)
- if kind=="King"or kind=="Commander"then color=team==2 and Color3.fromRGB(137,42,34)or Color3.fromRGB(39,69,112)end
+ local color=TC.pick(team,Color3.fromRGB(46,88,139),Color3.fromRGB(153,55,44))
+ if kind=="King"or kind=="Commander"then color=TC.pick(team,Color3.fromRGB(39,69,112),Color3.fromRGB(137,42,34))end
  for _,p in m:GetDescendants()do if p:IsA("BasePart")and(p:GetAttribute("Artist97_Part")or""):find("_Cape",1,true)then
   local skin=p:FindFirstChildWhichIsA("SurfaceAppearance")
   if skin then skin.ColorMap="";skin.Color=Color3.new(1,1,1)end

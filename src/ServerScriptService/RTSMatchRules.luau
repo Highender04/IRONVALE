@@ -3,9 +3,24 @@ local Rules={}
 local Modes=require(game.ReplicatedStorage.RTS.RTSMatchModes86)
 function Rules.teamSize(constants,mode)
  local d=constants.Match.Modes[Modes.battlefield(mode)]
+ if d and d.FreeForAll then return 1 end
  return d and d.RequiredPlayers/2
 end
-function Rules.seat(participants,queueGroups,capacity)
+-- Free-for-all: every player is a team of one, seated in join order.
+function Rules.seatFreeForAll(participants,queueGroups,required)
+ if #participants>required then return nil,"The match is full."end
+ local groups={}
+ for _,p in ipairs(participants)do
+  local key=queueGroups[p.UserId]or tostring(p.UserId)
+  groups[key]=(groups[key]or 0)+1
+  if groups[key]>1 then return nil,"Free-for-all is solo only. Leave your party to join."end
+ end
+ local seats,teams={},{}
+ for i,p in ipairs(participants)do seats[i]=p;teams[p.UserId]=i end
+ return seats,teams
+end
+function Rules.seat(participants,queueGroups,capacity,freeForAll)
+ if freeForAll then return Rules.seatFreeForAll(participants,queueGroups,freeForAll)end
  if not capacity or #participants>capacity*2 then return nil,"The match is full."end
  local groups,ordered={},{}
  for _,p in ipairs(participants)do

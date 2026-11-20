@@ -11,6 +11,12 @@ function Planner.pick(tickets,mode,now)
  end
  table.sort(pool,function(a,b)return a.Created==b.Created and a.Id<b.Id or a.Created<b.Created end)
  if Modes.isSolo(mode)then return pool[1]and{{pool[1]}, {}}or nil end
+ -- Free-for-all: the six oldest solo tickets, each its own team.
+ if Modes.isFreeForAll(mode)then
+  if #pool<6 then return nil end
+  local plan={};for i=1,6 do plan[i]={pool[i]}end
+  return plan
+ end
  -- At most 16 capacity states (team sizes <= 3); never exponential subset search.
  local states={["0:0"]={A={},B={},Users={}}}
  for _,t in ipairs(pool)do

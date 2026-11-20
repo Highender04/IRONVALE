@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Purpose-built silhouettes and additive levels, contained within original footprints.
 local A={};local V=Vector3.new;local C=CFrame.new
 local stone=Color3.fromRGB(170,174,161);local dark=Color3.fromRGB(69,81,84);local wood=Color3.fromRGB(109,78,48);local gold=Color3.fromRGB(194,156,78)
@@ -129,7 +130,7 @@ function A.level(m,level,constants)
   for _,zz in {-z+.8,z-.8}do for _,x in {-4.5,4.5}do window(f,base,x,8,zz)end end
   for _,side in {-1,1}do for _,zz in {-3.4,3.4}do window(f,base*C(side*(w-.45),0,zz)*CFrame.Angles(0,side*math.pi/2,0),0,4.5,0)end end
   for _,zz in {-z+.45,z-.45}do
-   local banner=part(f,"MusterBanner",V(1.5,3,.14),base*C(0,5.2,zz),(m:GetAttribute("RTS_TeamId")or 1)==2 and Color3.fromRGB(163,63,53)or Color3.fromRGB(57,99,154),Enum.Material.Fabric)
+   local banner=part(f,"MusterBanner",V(1.5,3,.14),base*C(0,5.2,zz),TC.pick((m:GetAttribute("RTS_TeamId")or 1),Color3.fromRGB(57,99,154),Color3.fromRGB(163,63,53)),Enum.Material.Fabric)
    part(f,"BannerRail",V(2.1,.18,.28),banner.CFrame*C(0,1.6,0),wood,Enum.Material.Wood)
   end
   if level==3 then

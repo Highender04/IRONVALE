@@ -21,6 +21,8 @@ function T.layout(map)
 end
 function T.contains(map,team,pos)
  if team~=1 and team~=2 then return false end
+ -- Free-for-all has no home halves: sight comes only from units and buildings.
+ if map and map:GetAttribute("RTS_FreeForAll")==true then return false end
  local d=T.layout(map);if not d or not d.Ground then return false end
  local p=d.Ground.CFrame:PointToObjectSpace(pos)
  if math.abs(p.X)>d.Ground.Size.X/2 or math.abs(p.Z)>d.Ground.Size.Z/2 then return false end

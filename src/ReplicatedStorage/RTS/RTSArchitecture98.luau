@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Original Quaternius architecture fitted to existing gameplay anchors. No balance or collision changes.
 local Art={Version=98}
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
@@ -131,7 +132,7 @@ local function frontage(model,layer,kind)
   return
  end
  local x,z=root.Size.X*.42,-root.Size.Z*.43
- local team=model:GetAttribute("RTS_TeamId")==2 and Color3.fromRGB(144,76,60)or Color3.fromRGB(72,104,136)
+ local team=TC.pick(model:GetAttribute("RTS_TeamId"),Color3.fromRGB(72,104,136),Color3.fromRGB(144,76,60))
  for _,side in {-1,1}do
   detail("Training trestle leg",V(.24,1.28,.24),V(x+side*.55,floor+.60,z+.15),Enum.Material.Wood,wood)
  end
@@ -187,7 +188,7 @@ studOverlay189=function(model,kind)
  for _,p in m:GetDescendants()do if p:IsA("BasePart")then
   p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=true
   p:SetAttribute("RTS_StudNativeArt189",true)
-  if p.Name=="TeamCloth"then p.Color=team==2 and Color3.fromRGB(144,62,49)or Color3.fromRGB(56,88,123)end
+  if p.Name=="TeamCloth"then p.Color=TC.pick(team,Color3.fromRGB(56,88,123),Color3.fromRGB(144,62,49))end
  end end
  m.Parent=model
 end
@@ -243,9 +244,9 @@ function Art.building(model,kind)
     local skin=p:FindFirstChildWhichIsA("SurfaceAppearance");if skin then skin:Destroy()end
     p.Material=Enum.Material.Limestone;p.Color=material=="Stone_Light"and Color3.fromRGB(156,151,132)or Color3.fromRGB(112,115,105)
    end
-   if p.Name=="TeamCloth"then p.Color=team==2 and Color3.fromRGB(144,62,49)or Color3.fromRGB(56,88,123)end -- pass189 stud team colours
+   if p.Name=="TeamCloth"then p.Color=TC.pick(team,Color3.fromRGB(56,88,123),Color3.fromRGB(144,62,49))end -- pass189 stud team colours
    if material=="Main"then
-    p.Color=(kind=="SpellFactory"or kind=="WizardTower")and Color3.fromRGB(75,100,120)or forts[kind]and(team==2 and Color3.fromRGB(144,62,49)or Color3.fromRGB(56,88,123))or kind=="Armory"and Color3.fromRGB(71,83,88)or Color3.fromRGB(162,79,50)
+    p.Color=(kind=="SpellFactory"or kind=="WizardTower")and Color3.fromRGB(75,100,120)or forts[kind]and(TC.pick(team,Color3.fromRGB(56,88,123),Color3.fromRGB(144,62,49)))or kind=="Armory"and Color3.fromRGB(71,83,88)or Color3.fromRGB(162,79,50)
     local skin=p:FindFirstChildWhichIsA("SurfaceAppearance")
     if skin then skin.Color=p.Color;p.Color=Color3.new(1,1,1)elseif p:IsA("MeshPart")then p.TextureID=""end
    end

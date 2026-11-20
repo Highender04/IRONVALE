@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Compact original silhouettes. Cosmetics never supply collision or combat authority.
 local A={}
 local V,C,R=Vector3.new,CFrame.new,CFrame.Angles
@@ -14,7 +15,7 @@ function A.unit(kind,team)
  local m=Instance.new("Model");m.Name=kind
  local root=part(m,"HumanoidRootPart",V(3,3,5),C(),dark);root.Transparency=1;m.PrimaryPart=root
  local hum=Instance.new("Humanoid");hum.RequiresNeck=false;hum.BreakJointsOnDeath=false;hum.Parent=m
- local blue=team==2 and Color3.fromRGB(169,65,55)or Color3.fromRGB(63,108,172)
+ local blue=TC.pick(team,Color3.fromRGB(63,108,172),Color3.fromRGB(169,65,55))
  local function p(n,s,cf,col,mat,shape)
   local v=part(m,n,s,cf,col,mat,shape);v:SetAttribute("RTS_ExpansionRest",cf);return v
  end
@@ -79,7 +80,7 @@ function A.building(m,kind,cf)
  if kind=="NavalResearch"then return require(script.Parent.RTSNavalArchitecture76).research(m,cf)end
  local f=Instance.new("Model");f.Name="ExpansionArchitecture";f.Parent=m
  local function p(n,s,off,col,mat,shape)return part(f,n,s,cf*off,col,mat,shape)end
- local team=m:GetAttribute("RTS_TeamId")==2 and Color3.fromRGB(169,65,55)or Color3.fromRGB(63,108,172)
+ local team=TC.pick(m:GetAttribute("RTS_TeamId"),Color3.fromRGB(63,108,172),Color3.fromRGB(169,65,55))
  if kind=="SeaMine"then
   p("MooredCharge",V(1.35,.65,1.35),C(0,.12,0),iron,Enum.Material.Metal,"Ball")
   p("BuoyRim",V(1.7,.16,1.7),C(0,.23,0),wood,Enum.Material.WoodPlanks)

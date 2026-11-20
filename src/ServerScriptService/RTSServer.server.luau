@@ -16,6 +16,7 @@ require(script.Parent.RTSCollision).install()
 local RTS = ReplicatedStorage:WaitForChild("RTS")
 local Constants = require(RTS:WaitForChild("Constants"))
 local MatchModes=require(RTS.RTSMatchModes86)
+local TeamColors=require(RTS:WaitForChild("RTSTeamColors"))
 RTS:SetAttribute("RTS_LoadProgress",0)
 RTS:SetAttribute("RTS_GameReady",false)
 local GateLayout = require(RTS:WaitForChild("RTSGateLayout"))
@@ -313,13 +314,17 @@ local function ensureTeam(teamId)
 		team = Instance.new("Team")
 		team.Name = name
 		team.AutoAssignable = false
-		team.TeamColor = teamId == 1 and BrickColor.new("Bright blue") or BrickColor.new("Bright red")
+		team.TeamColor = TeamColors.brickColor(teamId)
 		team.Parent = Teams
 	end
 	return team
 end
 
-local robloxTeams = { [1] = ensureTeam(1), [2] = ensureTeam(2) }
+-- Teams 3-6 (Swiftplay free-for-all) are created the first time a match seats them.
+local robloxTeams = setmetatable({ [1] = ensureTeam(1), [2] = ensureTeam(2) }, {__index=function(t,teamId)
+	if not TeamColors.valid(teamId) then return nil end
+	local team = ensureTeam(teamId); rawset(t, teamId, team); return team
+end})
 local slotCastles = {}
 local slotSpawns = {}
 
@@ -475,8 +480,23 @@ V9.ResearchRules78=require(RTS.RTSResearchRules78)
 function V9.researchModifier78(player,def,effect)
  return V9.ResearchRules78.modifier(Constants,function(id)return player and V9.hasUpgrade(player,id)end,def,effect)
 end
+-- Swiftplay rules for the current round (nil in normal matches). Set by V9.prepareMatch.
+V9.ModeRules=nil
 function V9.unitQuote(player,unitType)
- return V9.Covenants.unit(Constants,V9.getSecret(player,"RTS_KingPerk_1"),unitType)
+ local quote=V9.Covenants.unit(Constants,V9.getSecret(player,"RTS_KingPerk_1"),unitType)
+ local rules=V9.ModeRules
+ if quote and rules and rules.TrainTimeMultiplier and(quote.TrainTime or 0)>0 then
+  quote.TrainTime=math.max(1,math.floor(quote.TrainTime*rules.TrainTimeMultiplier*10+.5)/10)
+ end
+ return quote
+end
+-- Housing that Swiftplay's starting army occupies; added on top of the normal cap.
+function V9.startingArmyHousing()
+ local rules=V9.ModeRules;local total=0
+ for _,entry in rules and rules.StartingUnits or{}do
+  local def=Constants.Units[entry.Type];total+=(def and(def.Housing or 1)or 1)*(entry.Count or 0)
+ end
+ return total
 end
 V9.Kings = require(script.Parent.RTSKingPerks).new({
  Constants=Constants,Units=unitsFolder,Buildings=buildingsFolder,
@@ -570,6 +590,7 @@ local function housingCap(player)
  for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(player,b)and b:GetAttribute("RTS_UnderConstruction")~=true then cap+=b:GetAttribute("RTS_ExtraHousing")or 0 end end
  local limit=modeInfo.HousingLimit
  cap=limit and math.min(cap,limit)or cap
+ cap+=V9.startingArmyHousing()
  return V9.Expansion and V9.Expansion:cap(player,cap)or cap
 end
 
@@ -624,13 +645,16 @@ function V9.economyBreakdown(player)
 
 	local keepIncome=#getCompletedOwnedBuildings(player,"Keep")*Constants.Economy.KeepIncome
  local marketIncome = V9.CombatRules.marketIncome(Constants,#markets,V9.hasUpgrade(player,"TradeRoutes"))
+ local fishing=V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0
+ local boost=V9.ModeRules and V9.ModeRules.IncomeMultiplier or 1 -- Swiftplay doubles every source
+ castleIncome,keepIncome,farmIncome,marketIncome,fishing=castleIncome*boost,keepIncome*boost,farmIncome*boost,marketIncome*boost,fishing*boost
 	return {
 		Castle = castleIncome,
   Keeps = keepIncome,
 		Farms = farmIncome,
 		Markets = marketIncome,
-		Fishing = V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0,
-		Total = castleIncome + keepIncome + farmIncome + marketIncome +(V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0),
+		Fishing = fishing,
+		Total = castleIncome + keepIncome + farmIncome + marketIncome + fishing,
 		FarmCount = #farms,
 		MarketCount = #markets,
 	}
@@ -785,7 +809,7 @@ local function weldBall(parent, root, name, size, offset, color, material)
 end
 
 local function teamColor(teamId)
-	return teamId == 1 and Color3.fromRGB(65, 121, 221) or Color3.fromRGB(202, 66, 59)
+	return TeamColors.pick(teamId, Color3.fromRGB(65, 121, 221), Color3.fromRGB(202, 66, 59))
 end
 
 local function setupBuildingAttributes(model, player, buildingType)
@@ -2636,10 +2660,10 @@ local function pathCostsForUnit(unit)
 	for key, value in pairs(Constants.Pathfinding.Costs or {}) do costs[key] = value end
 	if unit:GetAttribute("RTS_CanCrossWater") == true then costs.Water = 1 end
 	local team=getTeamId(unit)
-	costs.AlliedGateTeam1=team==1 and 1 or math.huge
-	costs.AlliedGateTeam2=team==2 and 1 or math.huge
- costs.AlliedWallTeam1=team==1 and 1 or math.huge
- costs.AlliedWallTeam2=team==2 and 1 or math.huge
+	for other=1,TeamColors.MaxTeams do
+		costs["AlliedGateTeam"..other]=team==other and 1 or math.huge
+		costs["AlliedWallTeam"..other]=team==other and 1 or math.huge
+	end
  costs.LockedGate=math.huge;costs.OpenGate=1
  costs.SnowMountain157=math.huge
 	return costs
@@ -4901,11 +4925,17 @@ end
 
 local function checkVictory()
 	if matchEnded or not castleEverDestroyed then return end
-	local t1, t2 = liveCastleCount(1), liveCastleCount(2)
-	local winner
-	if t1 <= 0 and t2 > 0 then winner = 2 elseif t2 <= 0 and t1 > 0 then winner = 1 end
-	if not winner then return end
-	if V9.Match then V9.Match:finish(winner, "All enemy castles destroyed.") end
+	local standing, winner = 0, nil
+	local seen = {}
+	for slot = 1, requiredSlots do
+		local team = modeInfo.Teams[slot]
+		if team and not seen[team] then
+			seen[team] = true
+			if liveCastleCount(team) > 0 then standing += 1; winner = team end
+		end
+	end
+	if standing ~= 1 then return end
+	if V9.Match then V9.Match:finish(winner, modeInfo.FreeForAll and "Last castle standing." or "All enemy castles destroyed.") end
 end
 
 -- Castle destruction listeners are rebound for each loaded match map.
@@ -6797,7 +6827,11 @@ local function refreshLiveMapReferences(requestedMode)
 
 	-- Use the selected map's authored mode whenever possible.
 	local authoredMode = map:GetAttribute("RTS_GameMode")
-	if Constants.Match.Modes[authoredMode] then
+	local requestedFormat = MatchModes.battlefield(requestedMode)
+	local requestedInfo = requestedFormat and Constants.Match.Modes[requestedFormat]
+	if requestedInfo and requestedInfo.MapMode and requestedInfo.MapMode == authoredMode then
+		modeName = requestedFormat -- Swiftplay FFA seats one team per castle of a 3v3 layout
+	elseif Constants.Match.Modes[authoredMode] then
 		modeName = authoredMode
 	elseif Constants.Match.Modes[requestedMode] then
 		modeName = requestedMode
@@ -6806,6 +6840,7 @@ local function refreshLiveMapReferences(requestedMode)
 	end
 	modeInfo = Constants.Match.Modes[modeName]
 	requiredSlots = modeInfo.RequiredPlayers
+	map:SetAttribute("RTS_FreeForAll", modeInfo.FreeForAll == true or nil)
 
 	clearArrayTable(waterParts)
 	clearArrayTable(roadParts)
@@ -6873,7 +6908,7 @@ local function refreshLiveMapReferences(requestedMode)
 	for slot = 1, 6 do
 		local castle = slotCastles[slot]
 		if castle and castle.Parent then
-			local authoredTeam = tonumber(castle:GetAttribute("RTS_TeamId"))
+			local authoredTeam = not modeInfo.FreeForAll and tonumber(castle:GetAttribute("RTS_TeamId")) or nil
 			local teamId = authoredTeam or (modeInfo.Teams and modeInfo.Teams[slot]) or (slot == 1 and 1 or 2)
 
 			setBuildingCoreAttributes(
@@ -7190,6 +7225,23 @@ function V9.resetRound()
 	for _, player in ipairs(Players:GetPlayers()) do V9.enterLobby(player) end
 end
 
+-- Swiftplay: a small army in rows in front of the spawn, beside the King.
+function V9.spawnStartingArmy(player, slot)
+	local rules = V9.ModeRules
+	local spawn = slotSpawns[slot]
+	if not rules or not rules.StartingUnits or not spawn then return 0 end
+	local spawned, index = 0, 0
+	for _, entry in ipairs(rules.StartingUnits) do
+		for _ = 1, entry.Count or 0 do
+			local column, row = index % 5, math.floor(index / 5)
+			index += 1
+			local cf = spawn.CFrame * CFrame.new((column - 2) * 4, 2.5, -11 - row * 4.5)
+			if createUnit(player, entry.Type, cf) then spawned += 1 end
+		end
+	end
+	return spawned
+end
+
 function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, difficulty)
 	RTS:SetAttribute("RTS36_PrepareAt",workspace:GetServerTimeNow())
  local assetDeadline=os.clock()+Constants.Loading.AssetTimeout
@@ -7200,12 +7252,20 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
  V9.Difficulty = difficulty or "Normal"
  V9.resetRound()
 	local authoredMode = MatchModes.battlefield(requestedMode)
+	V9.ModeRules = MatchModes.isSwift(requestedMode) and Constants.Match.Swiftplay or nil
+	RTS:SetAttribute("RTS_TrainTimeMultiplier", V9.ModeRules and V9.ModeRules.TrainTimeMultiplier or nil)
+	RTS:SetAttribute("RTS_IncomeMultiplier", V9.ModeRules and V9.ModeRules.IncomeMultiplier or nil)
 	assert(loadSelectedSavedMap(selectedMapName, requestedMode), "Selected map was not loaded.")
 	assert(modeName == authoredMode, "Map and match mode disagree.")
+	-- Free-for-all teams 3-6 need their own coloured blueprints before anyone can see them.
+	for _, team in ipairs(modeInfo.Teams) do
+		if team > 2 then V9.warmTeamBlueprints(team) end
+	end
+	local startingGold = Constants.Economy.StartingGold * (V9.ModeRules and V9.ModeRules.StartingGoldMultiplier or 1)
 	for slot, player in ipairs(participants) do
 		assert(player.Parent == Players and slotCastles[slot] and slotSpawns[slot], "Participant or map slot is missing.")
 		local state = ensurePlayerState(player)
-		state.Gold, state.PendingHousing, state.PlayerSlot, state.TeamId = Constants.Economy.StartingGold, 0, slot, modeInfo.Teams[slot]
+		state.Gold, state.PendingHousing, state.PlayerSlot, state.TeamId = startingGold, 0, slot, modeInfo.Teams[slot]
 		slotPlayers[slot] = player
 		player:SetAttribute("RTS_PlayerSlot", slot)
 		player:SetAttribute("RTS_TeamId", state.TeamId)
@@ -7218,6 +7278,7 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
    local root=player.Character:FindFirstChild("HumanoidRootPart");if root then root.Anchored=true end
   end
 		AI.ensureStartingKing(player)
+		V9.spawnStartingArmy(player, slot)
   V9.Development:lock(player)
 	end
 	castleEverDestroyed = false
@@ -7280,7 +7341,8 @@ function V9.finishMatch(winner, participants)
    local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
 			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,not quit)
 			ensurePlayerState(player).PendingHousing = 0
-			GameMessage:FireClient(player, won and "VICTORY" or "DEFEAT", won and "Your team won the match." or "Your team lost the match.")
+			local ffa = modeInfo.FreeForAll == true
+			GameMessage:FireClient(player, won and "VICTORY" or "DEFEAT", ffa and (won and "Your kingdom is the last one standing." or "Your kingdom has fallen.") or (won and "Your team won the match." or "Your team lost the match."))
 		end
 	end
 	sendAllStates()
@@ -7417,16 +7479,17 @@ V9.Stream = require(script.Parent.RTSWorldStream).new({
 	Phase = function() return V9.Match and V9.Match.Phase or "Lobby" end,
 })
 -- Every public blueprint warms independently of enemy production, behind the usable lobby.
-function V9.warmBlueprints()
- RTS:SetAttribute("RTS36_BlueprintsAt",workspace:GetServerTimeNow())
+-- Builds every unit, building and castle blueprint for one team colour. Teams 1-2 warm at
+-- server start; Swiftplay free-for-all warms teams 3-6 the first time a match seats them.
+V9.WarmedTeams={}
+function V9.warmTeamBlueprints(team, preparedTemplate)
+	if V9.WarmedTeams[team] then return end
+	V9.WarmedTeams[team]=true
+	preparedTemplate = preparedTemplate or function() end
 	local prototype = { UserId = 0, Name = "Blueprint", Parent = nil }
 	local prototypeState = ensurePlayerState(prototype)
- local prepared,total=0,0
- for _ in Constants.Units do total+=2 end
- for _ in Constants.Buildings do total+=2 end
- local function preparedTemplate()prepared+=1;RTS:SetAttribute("RTS_LoadProgress",math.clamp(prepared/math.max(1,total),0,1))end
 	local spot = Instance.new("Part"); spot.Name = "BlueprintFarm"; spot.CFrame = CFrame.new()
-	for team = 1, 2 do
+	do
 		prototypeState.TeamId, prototypeState.PlayerSlot = team, team
 		for unitType in pairs(Constants.Units) do
 			local model = createUnit(prototype, unitType, CFrame.new(0, 30, 0))
@@ -7463,6 +7526,15 @@ function V9.warmBlueprints()
 		end
 	end
 	spot:Destroy(); playerState[0] = nil
+end
+
+function V9.warmBlueprints()
+ RTS:SetAttribute("RTS36_BlueprintsAt",workspace:GetServerTimeNow())
+ local prepared,total=0,0
+ for _ in Constants.Units do total+=2 end
+ for _ in Constants.Buildings do total+=2 end
+ local function preparedTemplate()prepared+=1;RTS:SetAttribute("RTS_LoadProgress",math.clamp(prepared/math.max(1,total),0,1))end
+	for team = 1, 2 do V9.warmTeamBlueprints(team, preparedTemplate) end
  RTS:SetAttribute("RTS_CombatAssetsReady",true);RTS:SetAttribute("RTS36_BlueprintsDoneAt",workspace:GetServerTimeNow())
 end
 V9.Stream:bindCastles(slotCastles)
