@@ -1,12 +1,14 @@
 -- Shared lobby/match format identity. Gameplay sizes still come from Constants.Match.Modes.
 -- Swiftplay modes (Swift1v1, Swift2v2, SwiftFFA) reuse the normal battlefields with faster
--- economy and training (Constants.Match.Swiftplay). FFA is six single-player teams on 3v3 maps.
+-- economy and training (Constants.Match.Swiftplay). FFA is six single-player teams on FFA or 3v3 maps.
 local Modes={}
 local solo={Singleplayer="1v1",Singleplayer2v2="2v2",Singleplayer3v3="3v3"}
 local swift={Swift1v1="1v1",Swift2v2="2v2",SwiftFFA="FFA"}
 local valid={["1v1"]=true,["2v2"]=true,["3v3"]=true,FFA=true}
--- Authored map layouts. FFA has no maps of its own; it seats one player per 3v3 castle.
+-- Authored map layouts. FFA plays its own maps (e.g. Sixfold Crown) and also seats one player
+-- per castle of any 3v3 map.
 local mapModes={FFA="3v3"}
+local layoutModes={FFA={"FFA","3v3"}}
 Modes.Formats={"1v1","2v2","3v3"}
 Modes.SwiftFormats={"Swift1v1","Swift2v2","SwiftFFA"}
 function Modes.battlefield(mode)
@@ -19,6 +21,12 @@ function Modes.isFreeForAll(mode)return Modes.battlefield(mode)=="FFA"end
 function Modes.mapMode(mode)
  local format=Modes.battlefield(mode)
  return format and(mapModes[format]or format)or nil
+end
+-- Every authored RTS_GameMode a match of this mode may be played on.
+function Modes.mapModes(mode)
+ local format=Modes.battlefield(mode)
+ if not format then return {}end
+ return layoutModes[format]or{format}
 end
 function Modes.soloMode(format)
  if format=="1v1"then return "Singleplayer"end

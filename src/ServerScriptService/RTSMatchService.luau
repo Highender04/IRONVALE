@@ -83,13 +83,15 @@ function MatchService:canPlay(player)
 end
 
 function MatchService:mapOptions(mode)
-	local authoredMode = Modes.mapMode(mode)
-	local definition = self.Options.Constants.Match.Modes[authoredMode]
+	local layouts = {}
+	for _, layout in Modes.mapModes(mode) do layouts[layout] = true end
+	local definition = self.Options.Constants.Match.Modes[Modes.battlefield(mode) or ""]
 	local folder = ServerStorage:FindFirstChild("RTSMaps")
 	local result = {}
 	if not definition or not folder then return result end
 	for _, map in ipairs(folder:GetChildren()) do
-		if (map:IsA("Model") or map:IsA("Folder")) and map:GetAttribute("RTS_GameMode") == authoredMode
+		local authoredMode = map:GetAttribute("RTS_GameMode")
+		if (map:IsA("Model") or map:IsA("Folder")) and layouts[authoredMode] and self.Options.Constants.Match.Modes[authoredMode]
 			and map:GetAttribute("RTS_LaunchReady") == true and (map:GetAttribute("RTS_AuditErrorCount") or 0) == 0 then
 			local castles, spawns, farms, bridges, water = {}, {}, 0, 0, 0
 			for _, object in ipairs(map:GetDescendants()) do

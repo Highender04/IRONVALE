@@ -71,7 +71,7 @@ local function modeMatches(templateMode, requestedMode)
 	requestedMode = tostring(requestedMode or "1v1")
 
 	if MatchModes.isSolo(requestedMode) or MatchModes.isSwift(requestedMode) then
-		return templateMode == MatchModes.mapMode(requestedMode)
+		return table.find(MatchModes.mapModes(requestedMode), templateMode) ~= nil
 	end
 
 	if requestedMode == "1v1"
