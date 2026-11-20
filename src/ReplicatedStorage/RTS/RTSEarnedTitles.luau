@@ -26,6 +26,7 @@ Titles.Catalogue = {
 	{Id = "S1Warlord", Name = "Warlord", Rarity = "Epic", Medal = "S1Warlord"},
 	{Id = "S1BoneCollector", Name = "Bone Collector", Rarity = "Epic", Medal = "S1BoneCollector"},
 	{Id = "S1CryptLord", Name = "Lord of the Crypt", Rarity = "Legendary", Medal = "S1CryptLord"},
+	{Id = "Recruiter190", Name = "Banner Recruiter", Rarity = "Epic", Medal = "Recruiter190"},
 }
 
 local byId = {}

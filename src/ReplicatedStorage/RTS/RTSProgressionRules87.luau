@@ -13,6 +13,7 @@ R.Badges={
  {Id="S1Wallbreaker",Name="Season 1 Wallbreaker",Description="Season 1 Pass reward (tier 17).",Metric="SeasonOnly190",Goal=1,Icon="Flag",Rarity="Rare",Tier="II"},
  {Id="S1Warlord",Name="Season 1 Warlord",Description="Season 1 Pass reward (tier 22).",Metric="SeasonOnly190",Goal=1,Icon="Crown",Rarity="Epic",Tier="III"},
  {Id="S1BoneCollector",Name="Season 1 Bone Collector",Description="Season 1 Pass reward (tier 26).",Metric="SeasonOnly190",Goal=1,Icon="Crown",Rarity="Epic",Tier="III"},
+ {Id="Recruiter190",Name="Banner Recruiter",Description="Invite 5 friends who finish their first match.",Metric="ReferralOnly190",Goal=1,Icon="Flag",Rarity="Epic",Tier="II"},
  {Id="S1CryptLord",Name="Season 1 Crypt Lord",Description="Season 1 Pass final reward (tier 30).",Metric="SeasonOnly190",Goal=1,Icon="Crown",Rarity="Legendary",Tier="III"},
  {Id="FirstCampaign",Name="Campaign Ribbon",Description="Finish your first active match.",Metric="Completed",Goal=1,Icon="Flag",Rarity="Common",Tier="I"},
  {Id="FirstVictory",Name="Victor's Crest",Description="Win an active match.",Metric="Victories",Goal=1,Icon="Crown",Rarity="Common",Tier="I"},
