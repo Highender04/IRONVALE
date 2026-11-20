@@ -69,7 +69,8 @@ function C.normalize(raw)
  -- per-type picks ("Units:Swordsman"="OrcWarband"); only owned skins that re-model that type survive
  if typeof(raw.PerType)=="table"then
   for key,id in pairs(raw.PerType)do
-   local target,kind=typeof(key)=="string"and key:match("^(%a+):(%a+)$")
+   local target,kind
+   if typeof(key)=="string"then target,kind=key:match("^(%a+):(%a+)$")end
    local skin=typeof(id)=="string"and C.ById[id]
    if target and validKind(target,kind)and skin and skin.Target==target and s.Owned[id]and C.covers(skin,kind)then s.PerType[key]=id end
   end
