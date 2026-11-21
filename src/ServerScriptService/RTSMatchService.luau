@@ -85,7 +85,8 @@ function MatchService:canPlay(player)
 	return self.Phase == "Playing" and self:isParticipant(player)
 end
 
-function MatchService:mapOptions(mode)
+-- story: include story-only battlefields (RTS_StoryOnly), which normal ballots never offer
+function MatchService:mapOptions(mode,story)
 	local authoredMode = Modes.battlefield(mode)
 	local definition = self.Options.Constants.Match.Modes[authoredMode]
 	local folder = ServerStorage:FindFirstChild("RTSMaps")
@@ -93,7 +94,8 @@ function MatchService:mapOptions(mode)
 	if not definition or not folder then return result end
 	for _, map in ipairs(folder:GetChildren()) do
 		if (map:IsA("Model") or map:IsA("Folder")) and map:GetAttribute("RTS_GameMode") == authoredMode
-			and map:GetAttribute("RTS_LaunchReady") == true and (map:GetAttribute("RTS_AuditErrorCount") or 0) == 0 then
+			and map:GetAttribute("RTS_LaunchReady") == true and (map:GetAttribute("RTS_AuditErrorCount") or 0) == 0
+			and (story or map:GetAttribute("RTS_StoryOnly") ~= true) then
 			local castles, spawns, farms, bridges, water = {}, {}, 0, 0, 0
 			for _, object in ipairs(map:GetDescendants()) do
 				local kind = object:GetAttribute("RTS_MapObjectType")
@@ -194,7 +196,7 @@ end
 function MatchService:startVoting()
  if self.Busy or not self:allReady()then return end
  self.Busy=true
- local catalog=self:mapOptions(self.Mode)
+ local catalog=self:mapOptions(self.Mode,self.Campaign~=nil)
  local chapter=self.Campaign and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[self.Campaign]
  if chapter and #catalog>0 then
   -- the chapter's own battlefield when it is playable, else any map of this mode

@@ -4,25 +4,25 @@
 local K={}
 K.Name="The Ironvale Chronicle"
 K.FinalTitle="StoryHero" -- medal granted by the last chapter (RTSEarnedTitles / RTSProgressionRules87)
--- Map: preferred battlefield (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
+-- Map: the chapter's own story-only battlefield, built in Studio by tools/maps/story_maps.lua (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
 K.Chapters={
- {Id="C1",Title="The Border Farms",Mode="Singleplayer",Difficulty="Easy",Map="Pine Highlands",Reward=40,
+ {Id="C1",Title="The Border Farms",Mode="Singleplayer",Difficulty="Easy",Map="Story: The Border Farms",Reward=40,
   Story="Raiders from the north are burning the border farms. Raise a Builder, plant your fields and drive them back.",
   Goal="Destroy the raiders' Castle."},
- {Id="C2",Title="Snowbound Watch",Mode="Singleplayer",Difficulty="Normal",Map="Snowy Valley",Reward=60,
+ {Id="C2",Title="Snowbound Watch",Mode="Singleplayer",Difficulty="Normal",Map="Story: Snowbound Watch",Reward=60,
   Story="The raiders fled into the mountains. Their winter camp hides in the snow valley. Follow them before the passes close.",
   Goal="Destroy the winter camp's Castle."},
- {Id="C3",Title="The Orc Vanguard",Mode="Singleplayer",Difficulty="Normal",Map="Map by quinten200411",Reward=80,
+ {Id="C3",Title="The Orc Vanguard",Mode="Singleplayer",Difficulty="Normal",Map="Story: The Orc Vanguard",Reward=80,
   EnemyUnits={"Swordsman","Swordsman","Swordsman","Bowman","Bowman"},
   Story="The raiders were scouts. An orc warband marches behind them, and its vanguard is already on the field.",
   Goal="Survive the vanguard's first push, then take their Castle."},
- {Id="C4",Title="Brothers in Arms",Mode="Singleplayer2v2",Difficulty="Normal",Reward=100,
+ {Id="C4",Title="Brothers in Arms",Mode="Singleplayer2v2",Difficulty="Normal",Map="Story: Brothers in Arms",Reward=100,
   Story="A neighbouring lord rides to your side. Together you face two warlords who have joined the orcs.",
   Goal="Fight beside your ally and destroy both enemy Castles."},
- {Id="C5",Title="Fire Mountain",Mode="Singleplayer",Difficulty="Hard",Map="Volcano 1v1 By lightburt",Reward=120,
+ {Id="C5",Title="Fire Mountain",Mode="Singleplayer",Difficulty="Hard",Map="Story: Fire Mountain",Reward=120,
   Story="The warband's forge burns inside the volcano. Its smiths arm every soldier the orcs send.",
   Goal="Cross the lava fields and destroy the forge Castle."},
- {Id="C6",Title="The Iron Crown",Mode="Singleplayer",Difficulty="Hard",Reward=200,
+ {Id="C6",Title="The Iron Crown",Mode="Singleplayer",Difficulty="Hard",Map="Story: The Iron Crown",Reward=200,
   EnemyUnits={"Swordsman","Swordsman","Swordsman","Swordsman","Spearman","Spearman","Bowman","Bowman","Bowman"},
   Story="The orc king waits behind his walls with his royal guard. End the war here, and Ironvale is safe.",
   Goal="Break the royal guard and destroy the orc king's Castle.",Final=true},
