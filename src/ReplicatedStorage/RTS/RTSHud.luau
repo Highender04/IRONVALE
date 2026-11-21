@@ -49,7 +49,7 @@ function Hud.new(options)
  UI.surface(self.MatchInfo,false,.32,10);self.MatchInfo.BackgroundColor3=P.Ink
  self.Icons=require(script.Parent.RTSModelIcons).new(game.ReplicatedStorage.RTS)
  for i,kind in {"Gold","Army","House"}do
-  local icon=UI.icon(r.Top,kind,20);icon.Name="Resource_"..kind;icon.Position=UDim2.new(({0,.47,.73})[i],i==1 and 12 or 0,0,12)
+  local icon=UI.icon(r.Top,kind,30);icon.Name="Resource_"..kind;icon.Position=UDim2.new(({0,.47,.73})[i],i==1 and 10 or 0,0,7)
  end
  
  make("Frame",r.Dock,{Name="IronvaleAccent",Size=UDim2.new(1,0,0,1),BackgroundColor3=P.Accent,BackgroundTransparency=.72,BorderSizePixel=0,ZIndex=25})
@@ -286,9 +286,9 @@ function Hud:update()
  self.QuickButtons.Sell.Visible=demolish
  local resourceWidth=math.min(mobile and 340 or 460,width-24)
  r.Top.Size=UDim2.fromOffset(resourceWidth,44);r.Top.Position=UDim2.fromOffset(12,short and 8 or 56)
- r.Gold.Size=UDim2.new(.47,-38,1,0);r.Gold.Position=UDim2.fromOffset(38,0);r.Gold.TextSize=14;r.Gold.Font=UI.Strong;r.Gold.TextColor3=P.Gold
- r.Housing.Size=UDim2.new(.26,-26,1,0);r.Housing.Position=UDim2.new(.47,26,0,0);r.Housing.TextSize=13;r.Housing.Font=UI.Body;r.Housing.TextColor3=P.Text
- r.Capacity.Visible=true;r.Capacity.Position=UDim2.new(.73,26,0,0);r.Capacity.Size=UDim2.new(.27,-34,1,0);r.Capacity.TextSize=12;r.Capacity.Font=UI.Body;r.Capacity.TextColor3=P.Muted;r.PlayerInfo.Visible=false
+ r.Gold.Size=UDim2.new(.47,-46,1,0);r.Gold.Position=UDim2.fromOffset(46,0);r.Gold.TextSize=14;r.Gold.Font=UI.Strong;r.Gold.TextColor3=P.Gold
+ r.Housing.Size=UDim2.new(.26,-34,1,0);r.Housing.Position=UDim2.new(.47,34,0,0);r.Housing.TextSize=13;r.Housing.Font=UI.Body;r.Housing.TextColor3=P.Text
+ r.Capacity.Visible=true;r.Capacity.Position=UDim2.new(.73,34,0,0);r.Capacity.Size=UDim2.new(.27,-42,1,0);r.Capacity.TextSize=12;r.Capacity.Font=UI.Body;r.Capacity.TextColor3=P.Muted;r.PlayerInfo.Visible=false
  self.Nav.Position=UDim2.new(1,-12,0,short and 8 or(width<600 and 104 or 56))
  local navHeight=44
  self.Nav.Size=UDim2.fromOffset(166,navHeight)

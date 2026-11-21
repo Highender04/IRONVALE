@@ -59,6 +59,8 @@ function UI.rule(parent,y,width)
  UI.make("Frame",line,{Name="Seal",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(5,5),Rotation=45,BackgroundColor3=UI.C.Gold,BorderSizePixel=0})
  return line
 end
+-- the display fonts have no glyphs for these symbols
+local glyphs={["×"]=true,["‹"]=true,["›"]=true,["✓"]=true,["★"]=true,["☆"]=true}
 local dangerNames={Sell=true,Disband=true,Demolish=true,SurrenderButton=true}
 function UI.button(x,primary)
  if not x:IsA("GuiButton")then return x end
@@ -73,7 +75,7 @@ function UI.button(x,primary)
   UI.stroke(x,(main or x:GetAttribute("IronSelected"))and UI.C.Accent or UI.C.Edge,(main or x:GetAttribute("IronSelected"))and .1 or .12)
   if not x.Active then x.BackgroundTransparency=.48 end
  end
- if x:IsA("TextButton")then x.Font=UI.Strong;x.TextColor3=danger and UI.C.Red or UI.C.Text;x.TextStrokeColor3=UI.C.Edge;x.TextStrokeTransparency=hit and 1 or .55;x.TextSize=(x.Text=="×"or x.Text=="‹"or x.Text=="›")and math.clamp(x.TextSize,16,24)or math.max(12,math.min(x.TextSize,16))end
+ if x:IsA("TextButton")then x.Font=glyphs[x.Text]and Enum.Font.BuilderSansBold or UI.Strong;x.TextColor3=danger and UI.C.Red or UI.C.Text;x.TextStrokeColor3=UI.C.Edge;x.TextStrokeTransparency=hit and 1 or .55;x.TextSize=(x.Text=="×"or x.Text=="‹"or x.Text=="›")and math.clamp(x.TextSize,16,24)or math.max(12,math.min(x.TextSize,16))end
  if x:GetAttribute("IronButton")then return x end
  x:SetAttribute("IronButton",true)
  local hovered,pressed=false,false

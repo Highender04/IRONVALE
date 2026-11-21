@@ -53,7 +53,7 @@ local function act(action,value,after)
   else say("Connection interrupted. Please try again.")end
  end)
 end
-local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(196,284),BackgroundTransparency=1})
+local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,284),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
 local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
 fitSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSide)
@@ -90,11 +90,10 @@ local tiles={}
 for i,r in ipairs(Cos.Daily)do
  local t=UI.make("Frame",row,{Size=UDim2.new(1/7,-9,1,0),BackgroundColor3=C.Raised,ZIndex=22,LayoutOrder=i});UI.panel(t,true)
  txt(t,"Day "..i,15,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,10),Size=UDim2.new(1,0,0,22),ZIndex=23})
- local coin=UI.make("Frame",t,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,46),Size=UDim2.fromOffset(46,46),BackgroundColor3=C.Gold,ZIndex=23});corner(coin,23);UI.stroke(coin,C.Edge,.1)
- txt(coin,i==7 and"★"or"G",i==7 and 24 or 20,{Font=Theme.Heading,TextColor3=C.Ink,TextXAlignment=Enum.TextXAlignment.Center,Size=UDim2.fromScale(1,1),ZIndex=24})
+ local coin=UI.icon(t,i==7 and"Economy"or"Gold",54);coin.AnchorPoint=Vector2.new(.5,0);coin.Position=UDim2.new(.5,0,0,40);coin.ZIndex=23
  txt(t,"+"..r.Gold,18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,102),Size=UDim2.new(1,0,0,24),ZIndex=23})
  txt(t,r.Skin and(Cos.ById[r.Skin].Name.." skin")or"Royal Gold",11,{TextColor3=r.Skin and rgb(Cos.RarityColor.Rare)or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,128),Size=UDim2.new(1,-8,0,30),ZIndex=23})
- local mark=txt(t,"✓",30,{Font=Theme.Heading,TextColor3=C.Green,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,0,1,-40),Size=UDim2.new(1,0,0,34),ZIndex=23,Visible=false})
+ local mark=txt(t,"✓",30,{Font=Enum.Font.BuilderSansBold,TextColor3=C.Green,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,0,1,-40),Size=UDim2.new(1,0,0,34),ZIndex=23,Visible=false})
  tiles[i]={Frame=t,Mark=mark}
 end
 local claim=btn(dPanel,"Claim",true,function()act("ClaimDaily",nil,function(r)if r.Ok then task.delay(.8,function()dShade.Visible=false end)end end)end)
@@ -119,7 +118,8 @@ local function drawDaily()
  if d.Available and profile.Status~="Ready"then claim.Text="Waiting for your profile…"end
 end
 local sShade,sPanel=modal("SkinShop",920,580,"Skin Shop")
-local goldLabel=txt(sPanel,"",18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-76,0,32),Size=UDim2.fromOffset(260,26),ZIndex=22})
+local goldLabel=txt(sPanel,"",18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-112,0,32),Size=UDim2.fromOffset(260,26),ZIndex=22})
+do local coin=UI.icon(sPanel,"Gold",34);coin.AnchorPoint=Vector2.new(1,0);coin.Position=UDim2.new(1,-74,0,28);coin.ZIndex=22 end
 local tab="Units"
 local tabs={}
 for i,t in ipairs({{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Crest","Crests"},{"Customize","Customize"}})do
@@ -417,6 +417,10 @@ local MPS=game:GetService("MarketplaceService")
 local storeBtn=btn(side,"");storeBtn.Position=UDim2.fromOffset(0,222);storeBtn.Size=UDim2.new(1,0,0,62)
 txt(storeBtn,"Royal Store",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(120,200,120),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
 txt(storeBtn,"Effects · Double Vote · Tiers",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
+for b,kind in {[dailyBtn]="Gold",[shopBtn]="Ward",[seasonBtn]="Star",[storeBtn]="Gem"}do
+ local ic=UI.icon(b,kind,44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=b.ZIndex+1
+ for _,c in b:GetChildren()do if c:IsA("TextLabel")then c.Position+=UDim2.fromOffset(44,0);c.Size-=UDim2.fromOffset(44,0)end end
+end
 local rShade,rPanel=modal("RoyalStore",940,640,"Royal Store")
 txt(rPanel,"Support IRONVALE with Robux. Nothing here wins battles: only cosmetic effects, a stronger lobby vote and Season Pass tiers.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(26,66),Size=UDim2.new(1,-120,0,32),ZIndex=22})
 local rGrid=UI.make("ScrollingFrame",rPanel,{Position=UDim2.fromOffset(26,104),Size=UDim2.new(1,-52,1,-128),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})

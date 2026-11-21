@@ -140,7 +140,7 @@ function Shell:layout()
   local x=row and 14 or 20
   card.Title.Position=UDim2.fromOffset(x,10);card.Title.Size=UDim2.new(1,-x-36,0,34);card.Title.TextSize=row and 22 or 29
   card.Description.Position=UDim2.fromOffset(x,row and 43 or 49);card.Description.Size=UDim2.new(1,-x-20,0,20);card.Description.TextSize=row and 10 or 12
-  card.Arrow.Position=UDim2.new(1,-46,0,12);card.Arrow.Size=UDim2.fromOffset(36,36)
+  card.Arrow.Position=UDim2.new(1,-58,.5,-24);card.Arrow.Size=UDim2.fromOffset(48,48)
   if card.Guided then
    local show=self.GuidedAvailable==true
    card.Guided.Visible=show
