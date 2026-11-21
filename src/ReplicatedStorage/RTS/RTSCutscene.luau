@@ -1,0 +1,124 @@
+-- Story cutscenes (client only): letterbox, chapter title card, camera flights over the live battlefield,
+-- typed subtitles and a cinematic grade. Cutscene.play yields until the scene ends or is skipped.
+-- Shots: Overview | Enemy | Home | Front | Ruins | Rise. Everything it creates is removed on exit.
+local Players=game:GetService("Players")
+local Tween=game:GetService("TweenService")
+local Lighting=game:GetService("Lighting")
+local UIS=game:GetService("UserInputService")
+local Theme=require(script.Parent.RTSInterfaceTheme90)
+local Cutscene={}
+Cutscene.ShotSeconds=5
+Cutscene.TitleSeconds=3.2
+
+local player=Players.LocalPlayer
+local ROMAN={"I","II","III","IV","V","VI","VII","VIII","IX","X"}
+local function castles()
+ local mine,enemy
+ for _,o in workspace:GetDescendants()do
+  if o:IsA("Model")and o:GetAttribute("RTS_BuildingType")=="Castle"and(o:GetAttribute("RTS_Health")or 1)>0 then
+   local owner=tonumber(o:GetAttribute("RTS_OwnerUserId"))
+   if owner==player.UserId then mine=o:GetPivot().Position
+   elseif o:GetAttribute("RTS_TeamId")~=player:GetAttribute("RTS_TeamId")and owner then enemy=enemy or o:GetPivot().Position end
+  end
+ end
+ return mine,enemy
+end
+-- Two camera frames (from, to) for a shot. home/enemy are castle positions; enemy may be remembered from the intro.
+local function frames(shot,home,enemy)
+ home=home or enemy or Vector3.zero;enemy=enemy or home+Vector3.new(0,0,200)
+ local mid=(home+enemy)/2;local dir=Vector3.new(enemy.X-home.X,0,enemy.Z-home.Z)
+ dir=dir.Magnitude>1 and dir.Unit or Vector3.new(0,0,1)
+ local side=dir:Cross(Vector3.yAxis)
+ local span=math.max(120,(enemy-home).Magnitude)
+ if shot=="Overview"then
+  return CFrame.lookAt(mid-side*span*.55+Vector3.new(0,span*.75,0),mid),CFrame.lookAt(mid+side*span*.25+Vector3.new(0,span*.55,0),mid)
+ elseif shot=="Enemy"then
+  return CFrame.lookAt(enemy-dir*95+side*40+Vector3.new(0,48,0),enemy+Vector3.new(0,10,0)),CFrame.lookAt(enemy-dir*48-side*14+Vector3.new(0,22,0),enemy+Vector3.new(0,14,0))
+ elseif shot=="Home"then
+  return CFrame.lookAt(home+dir*90-side*36+Vector3.new(0,40,0),home+Vector3.new(0,8,0)),CFrame.lookAt(home+dir*42+side*18+Vector3.new(0,18,0),home+Vector3.new(0,12,0))
+ elseif shot=="Front"then
+  return CFrame.lookAt(mid-dir*30+Vector3.new(0,9,0),enemy+Vector3.new(0,12,0)),CFrame.lookAt(mid+dir*15+Vector3.new(0,6,0),enemy+Vector3.new(0,14,0))
+ elseif shot=="Ruins"then
+  local a=CFrame.Angles(0,math.rad(70),0)
+  return CFrame.lookAt(enemy+side*60+Vector3.new(0,30,0),enemy),CFrame.lookAt(enemy+a:VectorToWorldSpace(side)*45+Vector3.new(0,20,0),enemy)
+ else -- Rise: from your Castle up into the sky
+  return CFrame.lookAt(home+dir*25+Vector3.new(0,10,0),home+Vector3.new(0,14,0)),CFrame.lookAt(home-dir*40+Vector3.new(0,span*.6,0),mid)
+ end
+end
+local function make(class,parent,props)local x=Instance.new(class);for k,v in props do x[k]=v end;x.Parent=parent;return x end
+local function tw(obj,t,goal,style)local x=Tween:Create(obj,TweenInfo.new(t,style or Enum.EasingStyle.Quad,Enum.EasingDirection.InOut),goal);x:Play();return x end
+
+-- scene = {Number=3, Title="The Orc Vanguard", Kind="Intro"|"Outro", Shots={{Shot="Enemy",Text="..."},...}, Final=bool}
+-- enemyMemory: an enemy Castle position remembered from the intro (the Castle is gone by the outro).
+function Cutscene.play(scene,enemyMemory)
+ local camera=workspace.CurrentCamera
+ local pg=player:WaitForChild("PlayerGui")
+ local skipped=false
+ local hidden={}
+ for _,g in pg:GetChildren()do if g:IsA("ScreenGui")and g.Enabled and g.Name~="RTSCutscene"then g.Enabled=false;hidden[#hidden+1]=g end end
+ player:SetAttribute("RTS_CutscenePlaying",true)
+ local gui=make("ScreenGui",pg,{Name="RTSCutscene",DisplayOrder=500,IgnoreGuiInset=true,ResetOnSpawn=false})
+ local top=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,Size=UDim2.new(1,0,0,0)})
+ local bottom=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,0)})
+ local fade=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,Size=UDim2.fromScale(1,1),BackgroundTransparency=0,ZIndex=5})
+ local sub=make("TextLabel",bottom,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(.8,0,.8,0),Font=Theme.Body,TextSize=22,TextColor3=Color3.fromRGB(245,236,214),TextWrapped=true,Text="",ZIndex=3})
+ local kicker=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.40),Size=UDim2.new(1,0,0,30),Font=Theme.Strong,TextSize=22,TextColor3=Theme.C.Gold,TextTransparency=1,ZIndex=6,Text=""})
+ local title=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1,0,0,90),Font=Theme.Heading,TextSize=72,TextColor3=Color3.fromRGB(250,240,214),TextTransparency=1,TextStrokeTransparency=1,TextStrokeColor3=Color3.new(0,0,0),ZIndex=6,Text=""})
+ local rule=make("Frame",gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.585),Size=UDim2.fromOffset(0,2),BackgroundColor3=Theme.C.Gold,BorderSizePixel=0,ZIndex=6})
+ local skip=make("TextButton",gui,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-24,0,18),Size=UDim2.fromOffset(110,36),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.4,Font=Theme.Strong,TextSize=16,TextColor3=Color3.fromRGB(230,220,200),Text="Skip  ›",ZIndex=7,AutoButtonColor=true})
+ make("UICorner",skip,{CornerRadius=UDim.new(0,8)})
+ local grade=make("ColorCorrectionEffect",Lighting,{Name="RTSCutsceneGrade",Contrast=.12,Saturation=-.08,TintColor=Color3.fromRGB(255,238,214),Brightness=.02})
+ local dof=make("DepthOfFieldEffect",Lighting,{Name="RTSCutsceneFocus",FarIntensity=.35,FocusDistance=60,InFocusRadius=45,NearIntensity=.2})
+ local bloom=make("BloomEffect",Lighting,{Name="RTSCutsceneBloom",Intensity=.6,Size=28,Threshold=1.6})
+ local typing=0
+ local function stop()skipped=true end
+ skip.Activated:Connect(stop)
+ local key=UIS.InputBegan:Connect(function(i,processed)if not processed and(i.KeyCode==Enum.KeyCode.Space or i.KeyCode==Enum.KeyCode.Escape)then stop()end end)
+ local function waitFor(seconds)local t=os.clock()+seconds;while os.clock()<t and not skipped do task.wait()end end
+ local function say(text)
+  typing+=1;local id=typing;sub.Text=text;sub.MaxVisibleGraphemes=0
+  task.spawn(function()for i=1,#text do if typing~=id or skipped then return end;sub.MaxVisibleGraphemes=i;task.wait(.028)end end)
+ end
+
+ local home,enemy=castles();enemy=enemy or enemyMemory
+ local prevType,prevCF,prevFov=camera.CameraType,camera.CFrame,camera.FieldOfView
+ camera.CameraType=Enum.CameraType.Scriptable;camera.FieldOfView=50
+ tw(top,.6,{Size=UDim2.new(1,0,.12,0)});tw(bottom,.6,{Size=UDim2.new(1,0,.16,0)})
+ -- title card over black
+ local outro=scene.Kind=="Outro"
+ kicker.Text=outro and(scene.Final and"THE WAR IS WON"or"VICTORY")or("CHAPTER "..(ROMAN[scene.Number]or tostring(scene.Number)))
+ title.Text=outro and(scene.Final and"Hero of Ironvale"or scene.Title)or scene.Title
+ title.Size=UDim2.new(1,0,0,90);title.TextSize=60
+ tw(kicker,.7,{TextTransparency=0});tw(title,1.1,{TextTransparency=0,TextStrokeTransparency=.4,TextSize=72},Enum.EasingStyle.Quart)
+ tw(rule,1.1,{Size=UDim2.fromOffset(320,2)},Enum.EasingStyle.Quart)
+ pcall(function()local s=make("Sound",gui,{SoundId="rbxasset://sounds/swordslash.wav",Volume=.45});s:Play()end)
+ waitFor(Cutscene.TitleSeconds-.8)
+ tw(kicker,.6,{TextTransparency=1});tw(title,.6,{TextTransparency=1,TextStrokeTransparency=1});tw(rule,.6,{Size=UDim2.fromOffset(0,2)})
+ for index,shot in scene.Shots do
+  if skipped then break end
+  local a,b=frames(shot.Shot,home,enemy)
+  camera.CFrame=a
+  tw(fade,.45,{BackgroundTransparency=1})
+  say(shot.Text or"")
+  local move=Tween:Create(camera,TweenInfo.new(Cutscene.ShotSeconds,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{CFrame=b});move:Play()
+  waitFor(Cutscene.ShotSeconds-.45)
+  move:Cancel()
+  if index<#scene.Shots and not skipped then tw(fade,.4,{BackgroundTransparency=0});waitFor(.42)end
+ end
+ -- out: fade, drop the bars, give the camera and HUD back
+ typing+=1
+ tw(fade,.35,{BackgroundTransparency=0});task.wait(.38)
+ key:Disconnect();gui:Destroy();grade:Destroy();dof:Destroy();bloom:Destroy()
+ camera.FieldOfView=prevFov;camera.CameraType=prevType==Enum.CameraType.Scriptable and Enum.CameraType.Custom or prevType
+ if prevType==Enum.CameraType.Scriptable then camera.CFrame=prevCF end
+ local cam=require(script.Parent.RTSCamera).Current
+ if cam then cam:restore();task.delay(.1,function()cam:establishView()end)end
+ for _,g in hidden do if g.Parent then g.Enabled=true end end
+ player:SetAttribute("RTS_CutscenePlaying",false)
+ return enemy
+end
+-- Length of an unskipped scene, so the server can hold the bots during an intro.
+function Cutscene.length(shotCount)
+ return Cutscene.TitleSeconds+shotCount*(Cutscene.ShotSeconds+.42)+.4
+end
+return Cutscene

@@ -27,7 +27,55 @@ K.Chapters={
   Story="The orc king waits behind his walls with his royal guard. End the war here, and Ironvale is safe.",
   Goal="Break the royal guard and destroy the orc king's Castle.",Final=true},
 }
-K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;K.ById[c.Id]=c end
+-- Cutscenes (RTSCutscene): Intro plays as the chapter's battle opens, Outro after a win.
+-- Shots: Overview (whole field) | Enemy (their Castle) | Home (yours) | Front (between) | Ruins (their fallen Castle) | Rise (up from yours)
+local scenes={
+ C1={Intro={
+   {Shot="Overview",Text="Ironvale. For a hundred years its border farms fed the kingdom in peace."},
+   {Shot="Enemy",Text="Then smoke rose in the north. Raiders built a camp on our own fields."},
+   {Shot="Home",Text="The old castle is yours now, commander. Plant the fields. Raise the levy. Drive them out."}},
+  Outro={
+   {Shot="Ruins",Text="The raiders' camp burns. The border farms are safe tonight."},
+   {Shot="Rise",Text="But their tracks lead north, into the mountains. This was only the beginning."}}},
+ C2={Intro={
+   {Shot="Overview",Text="Snow closes the mountain passes. Somewhere in this valley, the raiders wait out the winter."},
+   {Shot="Enemy",Text="Our scouts found their camp. Warm fires, thick walls, and many more men than we thought."},
+   {Shot="Front",Text="Strike before the passes freeze shut. In spring they will come back twice as strong."}},
+  Outro={
+   {Shot="Ruins",Text="The winter camp is ash. Among the ruins lie banners we have never seen: black iron and orc tusks."},
+   {Shot="Rise",Text="The raiders were scouts. Something larger is marching behind them."}}},
+ C3={Intro={
+   {Shot="Enemy",Text="The orc warband has crossed the river. Its vanguard is already on the field, blades drawn."},
+   {Shot="Front",Text="They will not wait for you to be ready. Hold the line when they charge."},
+   {Shot="Home",Text="Break their first push, then march on their castle. Show them Ironvale does not kneel."}},
+  Outro={
+   {Shot="Ruins",Text="The vanguard is broken. Orcs flee across the river, howling for their warlords."},
+   {Shot="Rise",Text="Riders arrive from the east under a friendly banner. You will not fight alone."}}},
+ C4={Intro={
+   {Shot="Overview",Text="Two human warlords have sold their swords to the orcs, and their armies stand together."},
+   {Shot="Home",Text="Lord Aldric of the east rides at your side. Trust him, and guard his flank as he guards yours."},
+   {Shot="Enemy",Text="Two castles, two traitors. Bring down both, and the orcs lose their allies."}},
+  Outro={
+   {Shot="Ruins",Text="The traitors' banners fall. Their soldiers lay down their arms and swear to Ironvale."},
+   {Shot="Rise",Text="A prisoner talks: every orc blade comes from one forge, deep inside the fire mountain."}}},
+ C5={Intro={
+   {Shot="Overview",Text="Fire Mountain. Rivers of lava, ash in the air, and the hammer of the forge never stops."},
+   {Shot="Enemy",Text="Here the orc smiths arm every soldier the warband sends. Their guards are the best they have."},
+   {Shot="Front",Text="Cross the lava fields. Silence the forge, and the war machine starves."}},
+  Outro={
+   {Shot="Ruins",Text="The forge falls silent. Its fires gutter and die for the first time in a hundred years."},
+   {Shot="Rise",Text="Only the orc king remains, waiting behind his walls with his royal guard. It ends there."}}},
+ C6={Intro={
+   {Shot="Overview",Text="The last stronghold of the orc king. Every warrior he has left stands on these walls."},
+   {Shot="Enemy",Text="His royal guard is already in the field: nine veterans of every war he has fought."},
+   {Shot="Front",Text="Everything you built led here. Every farm, every soldier, every battle won."},
+   {Shot="Home",Text="End the war, commander. Ironvale is watching."}},
+  Outro={
+   {Shot="Ruins",Text="The orc king's castle falls. His crown lies in the ashes of his throne room."},
+   {Shot="Front",Text="The warbands scatter into the wild lands. They will not return for a generation."},
+   {Shot="Rise",Text="From the border farms to the fire mountain, they speak one name. Hero of Ironvale."}}},
+}
+K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;K.ById[c.Id]=c;c.Intro=scenes[c.Id].Intro;c.Outro=scenes[c.Id].Outro end
 
 -- Keeps only known chapter ids (profile data is untrusted after load).
 function K.normalize(raw)
@@ -51,6 +99,7 @@ function K.test()
  assert(K.unlocked(done,"C1")and K.unlocked(done,"C2")and not K.unlocked(done,"C3")and not K.unlocked(done,"X"))
  assert(K.complete(done,"C2")and not K.complete(done,"C2")and K.unlocked(done,"C3"))
  assert(#K.Chapters==6 and K.Chapters[6].Final)
- return "RTSCampaign: 4/4 checks passed"
+ for _,c in K.Chapters do assert(#c.Intro>=3 and #c.Outro>=2,c.Id)end
+ return "RTSCampaign: 5/5 checks passed"
 end
 return K

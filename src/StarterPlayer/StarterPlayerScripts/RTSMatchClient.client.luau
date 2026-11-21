@@ -252,9 +252,29 @@ end)
 
 local function displayMap(value)return tostring(value or ""):gsub("^Solo_",""):gsub("(%l)(%u)","%1 %2")end
 
+-- Story mode: intro cutscene as a chapter's battle opens, outro after a chapter win (once per round).
+local storyIntro,storyOutro,storyEnemy
+local function storyScenes(state)
+ local chapter=state.Campaign and state.Participant and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[state.Campaign]
+ if not chapter then return end
+ local Cutscene=require(game.ReplicatedStorage.RTS.RTSCutscene)
+ local key=tostring(state.Round)
+ if state.Phase=="Playing"and storyIntro~=key then
+  storyIntro=key
+  -- after the camera's own Playing reset (0.4 s) so the flight is not overwritten
+  task.delay(.8,function()storyEnemy=Cutscene.play({Number=chapter.Number,Title=chapter.Title,Kind="Intro",Shots=chapter.Intro})end)
+ elseif state.Phase=="Results"and state.Won and storyOutro~=key then
+  storyOutro=key
+  task.spawn(function()
+   while player:GetAttribute("RTS_CutscenePlaying")==true do task.wait(.2)end
+   Cutscene.play({Number=chapter.Number,Title=chapter.Title,Kind="Outro",Shots=chapter.Outro,Final=chapter.Final},storyEnemy)
+  end)
+ end
+end
 local function apply(state)
 	if typeof(state)~="table" then return end
 	if latest and state.Revision < latest.Revision then return end
+ storyScenes(state)
  if state.Guided and (not latest or not latest.Guided or state.Round~=latest.Round) then
   player:SetAttribute("RTS_GuideHidden",false)
   player:SetAttribute("RTS_ShowTutorial",true)

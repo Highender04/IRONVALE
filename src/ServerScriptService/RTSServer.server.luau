@@ -6613,6 +6613,8 @@ function AI.aiDevelopment()
 		end)
 
 		task.spawn(function()
+   -- story chapters open with a cutscene: bots wait it out so the player loses no time
+   if chapter and chapter.Intro then task.wait(require(RTS.RTSCutscene).length(#chapter.Intro))end
 			while singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) do
 				local think = Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].ThinkInterval
 				task.wait(think)
