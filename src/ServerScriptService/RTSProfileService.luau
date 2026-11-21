@@ -135,6 +135,7 @@ function ProfileService:publish(p)
  p:SetAttribute("RTS_VisualGuideSeen132",state.Settings.VisualGuideSeen132==true)
  p:SetAttribute("RTS_RoyalGold",state.Progression.Gold)
  p:SetAttribute("RTS_SkinUnits189",state.Cosmetics.Equipped.Units);p:SetAttribute("RTS_Crest190",state.Cosmetics.Equipped.Crest);p:SetAttribute("RTS_Effect190",state.Cosmetics.Equipped.Effect);p:SetAttribute("RTS_SkinBuildings189",state.Cosmetics.Equipped.Buildings)
+ do local d=self.Profiles[p.UserId]and self.Profiles[p.UserId].Data;p:SetAttribute("RTS_SkinTypes190",d and d.Cosmetics and Cosmetics.encodeTypes(d.Cosmetics)or"")end
  p:SetAttribute("RTS_DailyReady189",state.Cosmetics.Daily.Available==true)
  p:SetAttribute("RTS_FeaturedMedals",HttpService:JSONEncode(state.Progression.Featured))
  local phase=p:GetAttribute("RTS_MatchPhase")or"Lobby"
@@ -313,7 +314,7 @@ function ProfileService:request(p,action,value)
 	self.Rates[p.UserId]=now
 	if profile.ProgressionBusy then return {Ok=false,Message="Your unlock is saving. Please wait.",Profile=self:snapshot(p)}end
  if action=="UnlockPlaystyle"then return self:unlockPlaystyle(p,value)
- elseif action=="ClaimDaily"or action=="BuySkin"or action=="EquipSkin"or action=="ClaimSeason"then return self:cosmeticAction(p,action,value)
+ elseif action=="ClaimDaily"or action=="BuySkin"or action=="EquipSkin"or action=="EquipSkinType"or action=="ClaimSeason"then return self:cosmeticAction(p,action,value)
  elseif action=="FeatureMedal"then
   local ok,why=Progression.feature(profile.Data.Progression,value)
   if not ok then return {Ok=false,Message=why,Profile=self:snapshot(p)}end
@@ -512,12 +513,16 @@ function ProfileService:cosmeticAction(p,action,value)
  if action=="ClaimDaily"then ok,res=Cosmetics.claim(d.Cosmetics,d.Progression,self.Now());if ok then res.SeasonXP=Season.addXP(d.Season,Season.XP.Daily,self.Now())end
  elseif action=="ClaimSeason"then ok,res=Season.claim(d.Season,d.Cosmetics,d.Progression,value,Random.new(),self.Now())
  elseif action=="BuySkin"then ok,res=Cosmetics.buy(d.Cosmetics,d.Progression,value)
+ elseif action=="EquipSkinType"then
+  -- skin selector: {Target="Units"|"Buildings",Kind="Swordsman",Id="OrcWarband"}
+  if typeof(value)~="table"or typeof(value.Target)~="string"or typeof(value.Kind)~="string"or typeof(value.Id)~="string"then return {Ok=false,Message="Invalid skin choice.",Profile=self:snapshot(p)}end
+  ok,res=Cosmetics.equipType(d.Cosmetics,value.Target,value.Kind,value.Id)
  else ok,res=Cosmetics.equip(d.Cosmetics,value)end
  if not ok then return {Ok=false,Message=res,Profile=self:snapshot(p)}end
  profile.Revision=(profile.Revision or 0)+1
  local revision=profile.Revision
  local committed=true
- if action~="EquipSkin"then
+ if action~="EquipSkin"and action~="EquipSkinType"then
   profile.PendingPurchase={Id=action,Revision=revision};profile.ProgressionBusy=true
   local called,saved=pcall(function()return self:save(p,false)end)
   profile.ProgressionBusy=false
@@ -525,11 +530,12 @@ function ProfileService:cosmeticAction(p,action,value)
   if not called then warn("[RTS PROFILE] Cosmetic save deferred:",saved)end
  end
  self:publish(p)
- local skin=typeof(value)=="string"and Cosmetics.ById[value]
+ local skin=typeof(value)=="string"and Cosmetics.ById[value]or typeof(value)=="table"and Cosmetics.ById[value.Id]
  local function skinNames(list)local t={};for _,id in ipairs(list or{})do t[#t+1]=Cosmetics.ById[id]and Cosmetics.ById[id].Name or id end;return table.concat(t,", ")end
  local message=action=="ClaimDaily"and("Day "..res.Slot.." reward claimed: +"..res.Gold.." Royal Gold"..(res.Skin and(" and the "..Cosmetics.ById[res.Skin].Name.." skin!")or".")..((res.SeasonXP or 0)>0 and(" +"..res.SeasonXP.." Season XP")or""))
   or action=="ClaimSeason"and(function()local t={};if res.Gold>0 then t[#t+1]="+"..res.Gold.." Royal Gold"..(#res.Chests>0 and(" (war chest: "..table.concat(res.Chests,", ")..")")or"")end;if #res.Skins>0 then t[#t+1]=skinNames(res.Skins)end;if #res.Crests>0 then t[#t+1]=skinNames(res.Crests).." crest"end;for _,id in ipairs(res.Titles)do local ti=Titles.get(id);t[#t+1]="the title '"..(ti and ti.Name or id).."'"end;if res.Boost>0 then t[#t+1]="Double Season XP for "..res.Boost.." matches"end;return "Season rewards: "..table.concat(t,", ").."!"end)()
   or action=="BuySkin"and((skin and skin.Name or"Skin").." unlocked. Equip it from the Shop.")
+  or action=="EquipSkinType"and((skin and skin.Name or"Skin").." "..tostring(value.Kind).." selected. It shows in your next match.")
   or((skin and skin.Name or"Skin").." equipped. It shows in your next match.")
  if not committed then message="Saving… your reward is kept and will save automatically."end
  return {Ok=true,Committed=committed==true,Reward=typeof(res)=="table"and res or nil,Message=message,Profile=self:snapshot(p)}
