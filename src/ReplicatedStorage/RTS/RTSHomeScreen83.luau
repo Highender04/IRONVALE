@@ -251,7 +251,7 @@ function Home:renderPlay(solo)
   local st=b:FindFirstChildOfClass("UIStroke");st.Color=yes and T.Accent or T.Line;st.Transparency=yes and .15 or .8
   make("Frame",b,{Name="SelectionBar",Size=UDim2.new(0,2,1,0),BorderSizePixel=0,BackgroundColor3=T.Accent,Visible=yes,ZIndex=14})
   text(b,"Format",Modes.short(id),shortCards and 26 or 32,{Font=Enum.Font.Garamond,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
-  text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or ffa and"6 players · every kingdom for itself"or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
+  text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or ffa and"6 players · every kingdom for itself"or size==1 and"1 player per team"or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
   if not solo and partySize>size then
    enable(b,false)
    b.Description.Text=ffa and"Solo only"or"Party too large"
