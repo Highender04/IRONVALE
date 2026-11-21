@@ -227,9 +227,20 @@ local tutorial=Instance.new("Frame")
 tutorial.Name, tutorial.AnchorPoint, tutorial.Position, tutorial.Size="OpeningGuide",Vector2.zero,UDim2.fromOffset(12,98),UDim2.fromOffset(300,44)
 tutorial.BackgroundColor3, tutorial.BackgroundTransparency, tutorial.BorderSizePixel=UI.C.Panel,0.14,0
 rounded(tutorial); tutorial.Visible=false; tutorial.Parent=gui;UI.panel(tutorial)
-local guideLimit=Instance.new("UISizeConstraint");guideLimit.MaxSize=Vector2.new(350,84);guideLimit.Parent=tutorial
-local guide=label(tutorial,"Guide",UDim2.fromOffset(8,3),UDim2.new(1,-120,1,-6),11)
-guide.TextXAlignment=Enum.TextXAlignment.Left
+-- Objective card: step picture, "Step n of 8" with progress pips, the instruction, Show me.
+local GuideBeacon=require(game.ReplicatedStorage.RTS:WaitForChild("RTSGuideBeacon"))
+local guideIcon=UI.icon(tutorial,"House",52);guideIcon.Position=UDim2.fromOffset(10,12)
+local guideHeader=label(tutorial,"StepHeader",UDim2.fromOffset(72,8),UDim2.new(1,-112,0,20),15)
+guideHeader.Font=UI.Heading;guideHeader.TextColor3=UI.C.Gold;guideHeader.TextStrokeColor3=UI.C.Edge;guideHeader.TextStrokeTransparency=.3;guideHeader.TextXAlignment=Enum.TextXAlignment.Left
+local guidePips={}
+for i=1,8 do
+ local pip=Instance.new("Frame");pip.Name="Pip"..i;pip.BorderSizePixel=0;pip.Size=UDim2.fromOffset(20,6);pip.Position=UDim2.fromOffset(72+(i-1)*24,32)
+ pip.BackgroundColor3=UI.C.Ink;Instance.new("UICorner",pip).CornerRadius=UDim.new(0,3);pip.Parent=tutorial;guidePips[i]=pip
+end
+local guide=label(tutorial,"Guide",UDim2.fromOffset(72,44),UDim2.new(1,-84,0,40),14)
+guide.Font=UI.Body;guide.TextXAlignment=Enum.TextXAlignment.Left;guide.TextYAlignment=Enum.TextYAlignment.Top
+local stepDing=Instance.new("Sound");stepDing.SoundId="rbxasset://sounds/electronicpingshort.wav";stepDing.Volume=.35;stepDing.Parent=tutorial
+local lastGuideNumber,guideDoneUntil=0,0
 local surrender=button(gui,"SurrenderButton","SURRENDER",UDim2.new(1,-150,0,56),UDim2.fromOffset(136,34),Color3.fromRGB(104,54,54))
 surrender.Visible=false
 surrender.LayoutOrder=100;surrender.ZIndex=141;surrender.TextSize=12
@@ -406,10 +417,10 @@ end
 stateRemote.OnClientEvent:Connect(apply)
 task.spawn(function() local ok,state=pcall(function() return snapshotRemote:InvokeServer() end);if ok then apply(state) end end)
 local guideTarget="Castle"
-local showMe=button(tutorial,"ShowMe","Show",UDim2.new(1,-106,0,0),UDim2.fromOffset(58,44),colors.Blue)
-showMe.TextSize=11
-local closeGuide=button(tutorial,"CloseGuide","×",UDim2.new(1,-46,0,0),UDim2.fromOffset(44,44),colors.Blue)
-closeGuide.TextSize=15
+local showMe=button(tutorial,"ShowMe","Show me",UDim2.new(1,-124,1,-46),UDim2.fromOffset(112,36),colors.Blue)
+showMe.TextSize=14;UI.button(showMe,true)
+local closeGuide=button(tutorial,"CloseGuide","×",UDim2.new(1,-38,0,6),UDim2.fromOffset(32,32),colors.Blue)
+closeGuide.TextSize=18
 closeGuide.Activated:Connect(function()
  player:SetAttribute("RTS_GuideHidden",true)
  player:SetAttribute("RTS_OpeningHelpSkipped149",true)
@@ -448,7 +459,7 @@ RunService.Heartbeat:Connect(function(dt)
  end
  surrender.Visible=menu~=nil and latest.Participant and latest.Phase=="Playing"
  tutorial.Position=UDim2.fromOffset(12,viewport.Y<440 and 58 or 104)
- tutorial.Size=UDim2.fromOffset(math.min(phone and 300 or 350,viewport.X-24),phone and 44 or 50)
+ tutorial.Size=UDim2.fromOffset(math.min(phone and 320 or 400,viewport.X-24),phone and 112 or 124)
  tutorial.Visible=latest.Participant and latest.Phase=="Playing"and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and player:GetAttribute("RTS_OverlayOpen")~=true
  local placement=hud and hud:FindFirstChild("BuildPlacementStatus",true)
  local details=hud and hud:FindFirstChild("BuildingContextPanel",true)
@@ -456,7 +467,7 @@ RunService.Heartbeat:Connect(function(dt)
  local trayObscuresGuide = player:GetAttribute("RTS_BuildTrayExpanded")==true
  if trayObscuresGuide and latest.Guided and tray then
   trayObscuresGuide = tray.AbsolutePosition.X < tutorial.AbsolutePosition.X+tutorial.AbsoluteSize.X
-   and tray.AbsolutePosition.Y < tutorial.AbsolutePosition.Y+84
+   and tray.AbsolutePosition.Y < tutorial.AbsolutePosition.Y+tutorial.AbsoluteSize.Y
  end
  if placement and placement.Visible or details and details.Visible or trayObscuresGuide then tutorial.Visible=false end
 	if latest.Phase=="Voting" or latest.Phase=="Countdown" then
@@ -475,14 +486,25 @@ RunService.Heartbeat:Connect(function(dt)
   if latest.Guided and os.clock()-guideStepAt149>22 then
    hint = stalledOpeningHints149[nextStep.Action] or hint
   end
-  guideTarget=nextStep.Action;guide.Text=hint;showMe.Text=nextStep.Button
-  showMe.Active=nextStep.Action~=nil
+  guideTarget=nextStep.Action;guide.Text=(hint:gsub("^%d+/%d+%s+",""));showMe.Text=nextStep.Button=="Show"and"Show me"or nextStep.Button
+  showMe.Active=nextStep.Action~=nil;showMe.Visible=not nextStep.Complete
+  -- progress: pips fill as steps pass; a finished step gets a check, a ding and a moment on screen
+  local n=nextStep.Step or 0
+  if n>lastGuideNumber and lastGuideNumber>0 then guideDoneUntil=os.clock()+1.6;stepDing:Play()end
+  lastGuideNumber=n
+  for i,pip in guidePips do pip.BackgroundColor3=(i<n or nextStep.Complete)and UI.C.Green or i==n and UI.C.Gold or UI.C.Ink end
+  guideHeader.Text=nextStep.Complete and"✓ Opening complete!"or os.clock()<guideDoneUntil and"✓ Step done!"or string.format("Step %d of %d",n,nextStep.Total or 8)
+  guideHeader.Font=guideHeader.Text:sub(1,1)=="✓"and Enum.Font.BuilderSansBold or UI.Heading
+  guideHeader.TextColor3=guideHeader.Text:sub(1,1)=="✓"and UI.C.Green or UI.C.Gold
+  local kind=nextStep.Complete and"Trophy"or GuideBeacon.icon(nextStep.Action)
+  if guideIcon:GetAttribute("Kind")~=kind then local fresh=UI.icon(tutorial,kind,52);fresh:SetAttribute("Kind",kind);fresh.Position=guideIcon.Position;guideIcon:Destroy();guideIcon=fresh end
+  if nextStep.Complete then GuideBeacon.hide()else GuideBeacon.show(GuideBeacon.target(nextStep.Action,player))end
   if nextStep.Complete then
    openingCompleteAt101=openingCompleteAt101 or os.clock()
    if os.clock()-openingCompleteAt101>5 then player:SetAttribute("RTS_GuideHidden",true);tutorial.Visible=false end
   else openingCompleteAt101=nil end
-  tutorial.Size=UDim2.fromOffset(math.min(phone and 300 or 350,viewport.X-24),math.clamp(guide.TextBounds.Y+12,phone and 44 or 50,84))
   tutorial:SetAttribute("Step",nextStep.Step);tutorial:SetAttribute("NextAction",nextStep.Action)
+ else GuideBeacon.hide()
 
 	end
 end)
