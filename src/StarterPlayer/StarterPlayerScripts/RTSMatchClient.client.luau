@@ -235,7 +235,7 @@ guideHeader.Font=UI.Heading;guideHeader.TextColor3=UI.C.Gold;guideHeader.TextStr
 local guidePips={}
 for i=1,8 do
  local pip=Instance.new("Frame");pip.Name="Pip"..i;pip.BorderSizePixel=0;pip.Size=UDim2.fromOffset(20,6);pip.Position=UDim2.fromOffset(72+(i-1)*24,32)
- pip.BackgroundColor3=UI.C.Ink;Instance.new("UICorner",pip).CornerRadius=UDim.new(0,3);pip.Parent=tutorial;guidePips[i]=pip
+ pip.BackgroundColor3=UI.C.Line;Instance.new("UICorner",pip).CornerRadius=UDim.new(0,3);pip.Parent=tutorial;guidePips[i]=pip
 end
 local guide=label(tutorial,"Guide",UDim2.fromOffset(72,44),UDim2.new(1,-84,0,40),14)
 guide.Font=UI.Body;guide.TextXAlignment=Enum.TextXAlignment.Left;guide.TextYAlignment=Enum.TextYAlignment.Top
@@ -492,7 +492,7 @@ RunService.Heartbeat:Connect(function(dt)
   local n=nextStep.Step or 0
   if n>lastGuideNumber and lastGuideNumber>0 then guideDoneUntil=os.clock()+1.6;stepDing:Play()end
   lastGuideNumber=n
-  for i,pip in guidePips do pip.BackgroundColor3=(i<n or nextStep.Complete)and UI.C.Green or i==n and UI.C.Gold or UI.C.Ink end
+  for i,pip in guidePips do pip.BackgroundColor3=(i<n or nextStep.Complete)and UI.C.Green or i==n and UI.C.Gold or UI.C.Line end
   guideHeader.Text=nextStep.Complete and"✓ Opening complete!"or os.clock()<guideDoneUntil and"✓ Step done!"or string.format("Step %d of %d",n,nextStep.Total or 8)
   guideHeader.Font=guideHeader.Text:sub(1,1)=="✓"and Enum.Font.BuilderSansBold or UI.Heading
   guideHeader.TextColor3=guideHeader.Text:sub(1,1)=="✓"and UI.C.Green or UI.C.Gold
