@@ -23,6 +23,11 @@ function T.shouldRetreat(startStrength,ours,enemy,retreatAt)
  return ours<startStrength*retreatAt and enemy>ours
 end
 
+-- Castles shred small early armies: go for the Castle only with siege or a large wave, else raid the economy.
+function T.hitCastle(hasSiege,size)
+ return hasSiege or size>=12
+end
+
 -- Health-weighted strength of a list of {Health, Damage} facts.
 function T.strength(list)
  local total=0
@@ -38,6 +43,7 @@ function T.test()
  assert(T.marchDone(7,10,0)and not T.marchDone(6,10,10)and T.marchDone(0,10,30)and not T.marchDone(0,0,99))
  assert(T.shouldRetreat(100,30,40,.4)and not T.shouldRetreat(100,30,20,.4)and not T.shouldRetreat(100,50,90,.4)and not T.shouldRetreat(100,10,90,nil))
  assert(T.strength({{Health=100,Damage=0},{Health=50,Damage=20}})==200)
- return "RTSBotTactics: 5/5 checks passed"
+ assert(T.hitCastle(true,3)and T.hitCastle(false,12)and not T.hitCastle(false,7))
+ return "RTSBotTactics: 6/6 checks passed"
 end
 return T

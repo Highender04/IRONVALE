@@ -6427,6 +6427,19 @@ function AI.aiDevelopment()
   unit:SetAttribute("RTS_AIRetryAfter",os.clock()+4)
   if attack then V9.attackMove(aiController,unit,point,token)else task.spawn(moveUnitAlongPath,aiController,unit,point,token,4)end
  end
+ function AI.enemyFarmPlots()
+  local enemy=AI.humanCastle();local own=AI.aiCastle()
+  local ep=enemy and getObjectPosition(enemy);local op=own and getObjectPosition(own)
+  local list={}
+  if not ep or not op then return list end
+  for _,plot in farmSpots:GetChildren()do if plot:IsA("BasePart")then
+   local p=plot.Position;local toEnemy=distanceXZ(p,ep)
+   -- stay outside the Castle's own arrows: early troops die to it in two shots
+   if toEnemy<distanceXZ(p,op)and toEnemy>(Constants.Buildings.Castle and Constants.Buildings.Castle.AttackRange or 30)+20 then list[#list+1]={Position=p,Distance=toEnemy}end
+  end end
+  table.sort(list,function(a,b)return a.Distance<b.Distance end)
+  return list
+ end
  local function inWave(unit)return aiBrain.Wave and aiBrain.Wave.Units[unit]or aiBrain.Raid and aiBrain.Raid.Units[unit]end
  function AI.runRaid(combat,elapsed,level)
   local raid=aiBrain.Raid
@@ -6448,14 +6461,8 @@ function AI.aiDevelopment()
   end
   if not level.RaidAfter or elapsed<level.RaidAfter or os.clock()<(aiBrain.NextRaid or 0)then return end
   -- Farm plots are public map layout: raid the enemy-side plot closest to the enemy Castle (not under its walls).
-  local enemy=AI.humanCastle();local own=AI.aiCastle()
-  local ep=enemy and getObjectPosition(enemy);local op=own and getObjectPosition(own)
-  if not ep or not op then return end
-  local target,best
-  for _,plot in farmSpots:GetChildren()do if plot:IsA("BasePart")then
-   local p=plot.Position;local toEnemy,toOwn=distanceXZ(p,ep),distanceXZ(p,op)
-   if toEnemy<toOwn and toEnemy>25 and(not best or toEnemy<best)then target,best=p,toEnemy end
-  end end
+  local plots=AI.enemyFarmPlots()
+  local target=plots[1]and plots[1].Position
   if not target then return end
   local fast={}
   for _,u in combat do local d=Constants.Units[u:GetAttribute("RTS_UnitType")]
@@ -6464,7 +6471,7 @@ function AI.aiDevelopment()
   if #fast==0 then for _,u in combat do
    if not inWave(u)and u:GetAttribute("RTS_UnitType")=="Swordsman"then fast[#fast+1]=u end
   end end
-  if #fast<2 or #combat-#fast<3 then return end
+  if #fast<2 or #combat<6 then return end
   aiBrain.Raid={Units={},Target=target,At=os.clock()}
   for i=1,math.min(3,#fast)do aiBrain.Raid.Units[fast[i]]=true;send(fast[i],target,true,"Raid")end
   print("[RTS AI] Raid launched on an enemy farm plot.")
@@ -6497,6 +6504,19 @@ function AI.aiDevelopment()
      return
     end
    end
+   if wave.Plots then
+    -- Economy sweep: clear one farm plot after another, then come home and grow the next wave.
+    local goal=wave.Plots[wave.PlotIndex]
+    if not goal then for _,u in alive do send(u,AI.rallyPoint(),false,"Regroup")end;aiBrain.Wave=nil;aiBrain.AttackWave+=1;return end
+    local arrived=0
+    for _,u in alive do local p=getObjectPosition(u);if p and distanceXZ(p,goal)<=20 then arrived+=1 end end
+    if #near==0 and arrived>=math.ceil(#alive*.5)then
+     wave.Clear=wave.Clear or os.clock()
+     if os.clock()-wave.Clear>=6 then wave.PlotIndex+=1;wave.Clear=nil end
+    else wave.Clear=nil end
+    for _,u in alive do if u:GetAttribute("RTS_Busy")~=true and os.clock()>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then send(u,goal,true,"Sweep")end end
+    return
+   end
    for _,u in alive do if u:GetAttribute("RTS_Busy")~=true then AI.runCastleAssault(u)end end
    return
   end
@@ -6511,9 +6531,14 @@ function AI.aiDevelopment()
   local size=Tactics.waveSize(level,aiBrain.AttackWave,Constants.SingleplayerAI.MaxArmySize)
   if elapsed<level.AssaultDelay or os.clock()<(aiBrain.RegroupUntil or 0)or not Tactics.readyToLaunch(atRally,#free,size)then return end
   local staging=AI.stagingPoint()
-  aiBrain.Wave={Units={},Start=Tactics.strength(facts(free)),Stage=staging and"March"or"Assault",Staging=staging,At=os.clock()}
-  for _,u in free do aiBrain.Wave.Units[u]=true;if staging then send(u,staging,true,"March")else AI.runCastleAssault(u)end end
-  print(string.format("[RTS AI] Wave %d launched with %d troops.",aiBrain.AttackWave+1,#free))
+  local siege=false
+  for _,u in free do local d=Constants.Units[u:GetAttribute("RTS_UnitType")];if d and d.CombatClass=="Siege"then siege=true end end
+  local plots=AI.enemyFarmPlots()
+  local sweep=not Tactics.hitCastle(siege,#free)and #plots>0
+  local route={};for i=1,math.min(3,#plots)do route[i]=plots[i].Position end
+  aiBrain.Wave={Units={},Start=Tactics.strength(facts(free)),Stage=(staging and not sweep)and"March"or"Assault",Staging=staging,At=os.clock(),Plots=sweep and route or nil,PlotIndex=1}
+  for _,u in free do aiBrain.Wave.Units[u]=true;if sweep then send(u,route[1],true,"Sweep")elseif staging then send(u,staging,true,"March")else AI.runCastleAssault(u)end end
+  print(string.format("[RTS AI] Wave %d launched with %d troops -> %s.",aiBrain.AttackWave+1,#free,sweep and"enemy farms"or"enemy Castle"))
  end
 
  function AI.aiCommandArmy()
