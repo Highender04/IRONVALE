@@ -94,8 +94,9 @@ function MatchService:mapOptions(mode,story)
 	if not definition or not folder then return result end
 	for _, map in ipairs(folder:GetChildren()) do
 		if (map:IsA("Model") or map:IsA("Folder")) and map:GetAttribute("RTS_GameMode") == authoredMode
-			and map:GetAttribute("RTS_LaunchReady") == true and (map:GetAttribute("RTS_AuditErrorCount") or 0) == 0
-			and (story or map:GetAttribute("RTS_StoryOnly") ~= true) then
+			-- story maps are saved not launch-ready, so code without story mode never offers them
+			and (map:GetAttribute("RTS_StoryOnly") == true and story or map:GetAttribute("RTS_LaunchReady") == true and map:GetAttribute("RTS_StoryOnly") ~= true)
+			and (map:GetAttribute("RTS_AuditErrorCount") or 0) == 0 then
 			local castles, spawns, farms, bridges, water = {}, {}, 0, 0, 0
 			for _, object in ipairs(map:GetDescendants()) do
 				local kind = object:GetAttribute("RTS_MapObjectType")

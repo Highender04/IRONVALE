@@ -1,7 +1,7 @@
 -- Story map generator (Studio command bar / MCP). Builds the six "The Ironvale Chronicle" battlefields into
 -- ServerStorage.RTSMaps by cloning parts from "Briarwatch Vale" so the stud style matches. Re-running replaces them.
 -- Usage: run this chunk once (defines _G.StoryMaps), then _G.StoryMaps.build("C1") ... ("C6"), then .validate(id).
--- Story maps carry RTS_StoryOnly=true: normal map ballots skip them, only their chapter plays them.
+-- Story maps carry RTS_StoryOnly=true and RTS_LaunchReady=false: normal ballots skip them, only their chapter plays them.
 local SS=game.ServerStorage
 local src=SS.RTSMaps["Briarwatch Vale"]
 local T={}
@@ -235,8 +235,9 @@ function M.build(id)
  map:SetAttribute("RTS_GameMode",th.Mode) map:SetAttribute("RTS_MapName",th.Name) map:SetAttribute("RTS_Description",th.Desc)
  map:SetAttribute("RTS_Width",W) map:SetAttribute("RTS_Depth",D) map:SetAttribute("RTS_PlayableSizeStuds",math.min(W,D)-28)
  map:SetAttribute("RTS_MapContentVersion",math.floor(DateTime.now().UnixTimestampMillis))
+ -- not launch-ready on purpose: only story mode (RTSMatchService:mapOptions with story=true) plays these
  map:SetAttribute("RTS_StoryOnly",true) map:SetAttribute("RTS_StoryChapter",id)
- map:SetAttribute("RTS_LaunchReady",true)
+ map:SetAttribute("RTS_LaunchReady",false)
  map.Parent=SS.RTSMaps
  return string.format("%s built: %d tiles, %d rock, %d road, %d farms, %d pines, %d rocks",th.Name,counts.tiles,counts.rock,counts.road,#Farms:GetChildren(),placed,rocks)
 end

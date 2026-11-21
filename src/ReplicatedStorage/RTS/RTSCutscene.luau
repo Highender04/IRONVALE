@@ -37,7 +37,7 @@ local function frames(shot,home,enemy)
  elseif shot=="Home"then
   return CFrame.lookAt(home+dir*90-side*36+Vector3.new(0,60,0),home+Vector3.new(0,8,0)),CFrame.lookAt(home+dir*42+side*18+Vector3.new(0,26,0),home+Vector3.new(0,12,0))
  elseif shot=="Front"then
-  return CFrame.lookAt(mid-dir*40+Vector3.new(0,45,0),enemy+Vector3.new(0,10,0)),CFrame.lookAt(mid+dir*10+Vector3.new(0,32,0),enemy+Vector3.new(0,12,0))
+  return CFrame.lookAt(mid-dir*40+Vector3.new(0,62,0),enemy+Vector3.new(0,10,0)),CFrame.lookAt(mid+dir*10+Vector3.new(0,48,0),enemy+Vector3.new(0,12,0))
  elseif shot=="Ruins"then
   local a=CFrame.Angles(0,math.rad(70),0)
   return CFrame.lookAt(enemy+side*55+Vector3.new(0,62,0),enemy),CFrame.lookAt(enemy+a:VectorToWorldSpace(side)*45+Vector3.new(0,44,0),enemy)
