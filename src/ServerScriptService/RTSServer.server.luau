@@ -6556,6 +6556,10 @@ function AI.aiDevelopment()
   local vanguard=chapter and chapter.EnemyUnits and aiTeamId~=humanState.TeamId and chapter.EnemyUnits or nil
   local startingUnits=vanguard or Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits
   if not vanguard then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
+  -- story cutscenes film the enemy Castle, which fog hides from the client; its authored spot is public map layout
+  if chapter and aiTeamId~=humanState.TeamId and aiCastleObject and not RTS:GetAttribute("RTS_StoryEnemyCastle")then
+   RTS:SetAttribute("RTS_StoryEnemyCastle",getObjectPosition(aiCastleObject))
+  end
 		aiState.PendingHousing = 0
 
 		slotPlayers[aiSlot] = aiController
@@ -6675,6 +6679,7 @@ V9.AIVisible=function(owner,target)
  return brain and brain.canSee(target)or false
 end
 function AI.stopSingleplayerAI()
+ RTS:SetAttribute("RTS_StoryEnemyCastle",nil)
  for _,brain in pairs(AI.Brains)do brain.stopSingleplayerAI()end
  table.clear(AI.Brains);table.clear(V9.AIControllers);RTS:SetAttribute("RTS_BotCount",0)
 end

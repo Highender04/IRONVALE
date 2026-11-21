@@ -33,14 +33,14 @@ local function frames(shot,home,enemy)
  if shot=="Overview"then
   return CFrame.lookAt(mid-side*span*.55+Vector3.new(0,span*.75,0),mid),CFrame.lookAt(mid+side*span*.25+Vector3.new(0,span*.55,0),mid)
  elseif shot=="Enemy"then
-  return CFrame.lookAt(enemy-dir*95+side*40+Vector3.new(0,48,0),enemy+Vector3.new(0,10,0)),CFrame.lookAt(enemy-dir*48-side*14+Vector3.new(0,22,0),enemy+Vector3.new(0,14,0))
+  return CFrame.lookAt(enemy-dir*90+side*40+Vector3.new(0,75,0),enemy+Vector3.new(0,8,0)),CFrame.lookAt(enemy-dir*50-side*16+Vector3.new(0,42,0),enemy+Vector3.new(0,10,0))
  elseif shot=="Home"then
-  return CFrame.lookAt(home+dir*90-side*36+Vector3.new(0,40,0),home+Vector3.new(0,8,0)),CFrame.lookAt(home+dir*42+side*18+Vector3.new(0,18,0),home+Vector3.new(0,12,0))
+  return CFrame.lookAt(home+dir*90-side*36+Vector3.new(0,60,0),home+Vector3.new(0,8,0)),CFrame.lookAt(home+dir*42+side*18+Vector3.new(0,26,0),home+Vector3.new(0,12,0))
  elseif shot=="Front"then
-  return CFrame.lookAt(mid-dir*30+Vector3.new(0,9,0),enemy+Vector3.new(0,12,0)),CFrame.lookAt(mid+dir*15+Vector3.new(0,6,0),enemy+Vector3.new(0,14,0))
+  return CFrame.lookAt(mid-dir*40+Vector3.new(0,45,0),enemy+Vector3.new(0,10,0)),CFrame.lookAt(mid+dir*10+Vector3.new(0,32,0),enemy+Vector3.new(0,12,0))
  elseif shot=="Ruins"then
   local a=CFrame.Angles(0,math.rad(70),0)
-  return CFrame.lookAt(enemy+side*60+Vector3.new(0,30,0),enemy),CFrame.lookAt(enemy+a:VectorToWorldSpace(side)*45+Vector3.new(0,20,0),enemy)
+  return CFrame.lookAt(enemy+side*55+Vector3.new(0,62,0),enemy),CFrame.lookAt(enemy+a:VectorToWorldSpace(side)*45+Vector3.new(0,44,0),enemy)
  else -- Rise: from your Castle up into the sky
   return CFrame.lookAt(home+dir*25+Vector3.new(0,10,0),home+Vector3.new(0,14,0)),CFrame.lookAt(home-dir*40+Vector3.new(0,span*.6,0),mid)
  end
@@ -55,13 +55,16 @@ function Cutscene.play(scene,enemyMemory)
  local pg=player:WaitForChild("PlayerGui")
  local skipped=false
  local hidden={}
- for _,g in pg:GetChildren()do if g:IsA("ScreenGui")and g.Enabled and g.Name~="RTSCutscene"then g.Enabled=false;hidden[#hidden+1]=g end end
+ local function hideScreens()
+  for _,g in pg:GetChildren()do if g:IsA("ScreenGui")and g.Enabled and g.Name~="RTSCutscene"then g.Enabled=false;if not table.find(hidden,g)then hidden[#hidden+1]=g end end end
+ end
+ hideScreens()
  player:SetAttribute("RTS_CutscenePlaying",true)
  local gui=make("ScreenGui",pg,{Name="RTSCutscene",DisplayOrder=500,IgnoreGuiInset=true,ResetOnSpawn=false})
  local top=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,Size=UDim2.new(1,0,0,0)})
  local bottom=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,0)})
  local fade=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,Size=UDim2.fromScale(1,1),BackgroundTransparency=0,ZIndex=5})
- local sub=make("TextLabel",bottom,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(.8,0,.8,0),Font=Theme.Body,TextSize=22,TextColor3=Color3.fromRGB(245,236,214),TextWrapped=true,Text="",ZIndex=3})
+ local sub=make("TextLabel",bottom,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(.8,0,.8,0),Font=Theme.Body,TextSize=26,TextColor3=Color3.fromRGB(245,236,214),TextWrapped=true,Text="",ZIndex=3})
  local kicker=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.40),Size=UDim2.new(1,0,0,30),Font=Theme.Strong,TextSize=22,TextColor3=Theme.C.Gold,TextTransparency=1,ZIndex=6,Text=""})
  local title=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1,0,0,90),Font=Theme.Heading,TextSize=72,TextColor3=Color3.fromRGB(250,240,214),TextTransparency=1,TextStrokeTransparency=1,TextStrokeColor3=Color3.new(0,0,0),ZIndex=6,Text=""})
  local rule=make("Frame",gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.585),Size=UDim2.fromOffset(0,2),BackgroundColor3=Theme.C.Gold,BorderSizePixel=0,ZIndex=6})
@@ -74,13 +77,22 @@ function Cutscene.play(scene,enemyMemory)
  local function stop()skipped=true end
  skip.Activated:Connect(stop)
  local key=UIS.InputBegan:Connect(function(i,processed)if not processed and(i.KeyCode==Enum.KeyCode.Space or i.KeyCode==Enum.KeyCode.Escape)then stop()end end)
- local function waitFor(seconds)local t=os.clock()+seconds;while os.clock()<t and not skipped do task.wait()end end
+ local function waitFor(seconds)local t=os.clock()+seconds;while os.clock()<t and not skipped do hideScreens();task.wait()end end
  local function say(text)
   typing+=1;local id=typing;sub.Text=text;sub.MaxVisibleGraphemes=0
   task.spawn(function()for i=1,#text do if typing~=id or skipped then return end;sub.MaxVisibleGraphemes=i;task.wait(.028)end end)
  end
 
- local home,enemy=castles();enemy=enemy or enemyMemory
+ local home,enemy=castles();enemy=enemy or script.Parent:GetAttribute("RTS_StoryEnemyCastle")or enemyMemory
+ -- the enemy Castle is fogged on this client: mark its place with a burning beacon (smoke, flames, embers, glow)
+ local beacon
+ if enemy then
+  beacon=make("Part",workspace,{Name="RTSCutsceneBeacon",Anchored=true,CanCollide=false,CanQuery=false,CanTouch=false,Transparency=1,Size=Vector3.new(16,2,16),CFrame=CFrame.new(enemy+Vector3.new(0,4,0))})
+  make("Smoke",beacon,{Color=Color3.fromRGB(70,64,60),Opacity=.55,RiseVelocity=14,Size=14})
+  make("Fire",beacon,{Heat=18,Size=16,Color=Color3.fromRGB(255,140,40),SecondaryColor=Color3.fromRGB(200,40,20)})
+  make("PointLight",beacon,{Color=Color3.fromRGB(255,120,50),Brightness=1.6,Range=40})
+  make("ParticleEmitter",beacon,{Texture="rbxasset://textures/particles/sparkles_main.dds",Color=ColorSequence.new(Color3.fromRGB(255,170,60),Color3.fromRGB(255,80,30)),Rate=40,Lifetime=NumberRange.new(2,4),Speed=NumberRange.new(10,22),SpreadAngle=Vector2.new(30,30),Size=NumberSequence.new(.6,0),LightEmission=1})
+ end
  local prevType,prevCF,prevFov=camera.CameraType,camera.CFrame,camera.FieldOfView
  camera.CameraType=Enum.CameraType.Scriptable;camera.FieldOfView=50
  tw(top,.6,{Size=UDim2.new(1,0,.12,0)});tw(bottom,.6,{Size=UDim2.new(1,0,.16,0)})
@@ -108,7 +120,7 @@ function Cutscene.play(scene,enemyMemory)
  -- out: fade, drop the bars, give the camera and HUD back
  typing+=1
  tw(fade,.35,{BackgroundTransparency=0});task.wait(.38)
- key:Disconnect();gui:Destroy();grade:Destroy();dof:Destroy();bloom:Destroy()
+ key:Disconnect();gui:Destroy();grade:Destroy();dof:Destroy();bloom:Destroy();if beacon then beacon:Destroy()end
  camera.FieldOfView=prevFov;camera.CameraType=prevType==Enum.CameraType.Scriptable and Enum.CameraType.Custom or prevType
  if prevType==Enum.CameraType.Scriptable then camera.CFrame=prevCF end
  local cam=require(script.Parent.RTSCamera).Current
