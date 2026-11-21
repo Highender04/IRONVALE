@@ -64,7 +64,7 @@ local function settings(k,v)
   local r=request("ProfileAction","Settings",{[k]=v});if r and r.Profile then profile=r.Profile;redraw()end
  end)
 end
-local function join(mode,tutorial)
+local function join(mode,tutorial,campaign)
  if busy then return end
  busy=true
  if tutorial then
@@ -74,7 +74,7 @@ local function join(mode,tutorial)
  else message("Requesting "..mode.."…") end
  if homePresentation then redraw() end
  task.spawn(function()
-  local r=request("QueueAction","Join",{Mode=mode,Difficulty=tutorial and "Easy" or difficulty,Guided=tutorial==true})
+  local r=request("QueueAction","Join",{Mode=mode,Difficulty=tutorial and "Easy" or difficulty,Guided=tutorial==true,Campaign=campaign})
   if r and r.Ok and not tutorial and selected=="Home" then
    selected=MatchModes.isSolo(mode)and"Practice"or"Play"
   end
@@ -91,6 +91,7 @@ homePresentation=require(RTS:WaitForChild("RTSHomeScreen83")).new({
  Refresh=function()redraw()end,
  Explore=function()player:SetAttribute("RTS_LobbyWalking",true)end,
  Join=function(mode,tutorial,level)if not tutorial then difficulty=level or difficulty end;join(mode,tutorial)end,
+ StartChapter=function(id)local c=require(RTS.RTSCampaign).ById[id];if c then join(c.Mode,false,id)end end,
  Party=party,Setting=settings,
  InviteFriends=function()
   if busy then return end;busy=true;redraw()

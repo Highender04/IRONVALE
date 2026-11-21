@@ -41,7 +41,7 @@ function MatchService.new(options)
 end
 
 -- Only trusted matchmaking admission bypasses the public queue.
-function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes)
+function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,campaign)
  if self.Busy or self.Phase~="Lobby"or #self.Participants>0 then return false end
  local def=self.Options.Constants.Match.Modes[Modes.battlefield(mode)]
  local required=Modes.requiredHumans(self.Options.Constants,mode)
@@ -56,17 +56,20 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes)
  if not self:seatTeams()then self.Participants={};return false end
  self.RematchLoadout=false
  self.Guided=guided==true and mode=="Singleplayer" and difficulty=="Easy"
+ -- story mode: a known chapter, solo only; it skips the ballot like a guided match
+ local chapter=Modes.isSolo(mode)and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[campaign]or nil
+ self.Campaign=chapter and chapter.Id or nil
  if arrivalTimes then
   for _, player in roster do FirstMatch.arrive(player,self.Guided,self.Mode,arrivalTimes[tostring(player.UserId)]) end
  end
  self.Prepared,self.Counting,self.ClientReady=false,false,{}
  self.Phase,self.Deadline="Ready",0
  for _,p in roster do p:SetAttribute("RTS_SelectedMode",mode);p:SetAttribute("RTS_LobbyReady",false)end
- if self.Guided then
+ if self.Guided or chapter then
   self.Ready[roster[1].UserId] = true
-  self:publish("Starting your guided battle against Easy AI.")
+  self:publish(chapter and string.format("Chapter %d · %s\n%s\nGoal: %s",chapter.Number,chapter.Title,chapter.Story,chapter.Goal)or"Starting your guided battle against Easy AI.")
   task.defer(function()
-   if self.Guided and self.Phase == "Ready" and self.Participants[1] == roster[1] then self:startVoting() end
+   if(self.Guided or self.Campaign)and self.Phase == "Ready" and self.Participants[1] == roster[1] then self:startVoting() end
   end)
  else
   self:publish("Match found. Everyone must ready up before map voting.")
@@ -145,7 +148,7 @@ function MatchService:snapshot(player)
 	return {
 		Phase = self.Phase, Mode = self.Mode, DisplayMode=Modes.label(self.Mode), BattlefieldMode=Modes.battlefield(self.Mode), BotCount=Modes.isSolo(self.Mode)and(Modes.teamSize(self.Mode)*2-1)or 0, Difficulty = self.Difficulty, Round = self.Round, Revision = self.Revision,
 		Deadline = self.Deadline, Remaining = math.max(0, math.ceil(self.Deadline - workspace:GetServerTimeNow())),
-		Participants = roster, Participant = self:isParticipant(player), Guided = self.Guided==true and self:isParticipant(player), RequiredPlayers = self:requiredPlayers(),
+		Participants = roster, Participant = self:isParticipant(player), Guided = self.Guided==true and self:isParticipant(player), Campaign=self.Campaign, RequiredPlayers = self:requiredPlayers(),
 		Ready = self.Ready[player.UserId] == true, CanChoosePerk=self.Phase=="Results"or(self.Phase=="Ready"and self.RematchLoadout and not self.Ready[player.UserId]), Vote = self.Votes[player.UserId], VoteCounts = counts,
 		Maps = self.Maps, SelectedMap = self.SelectedMap, Winner = self.Winner,
   BattlePrepared=self.Prepared==true,WorldEpoch=self.Options.RTS:GetAttribute("RTS_RoundEpoch"),
@@ -192,6 +195,16 @@ function MatchService:startVoting()
  if self.Busy or not self:allReady()then return end
  self.Busy=true
  local catalog=self:mapOptions(self.Mode)
+ local chapter=self.Campaign and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[self.Campaign]
+ if chapter and #catalog>0 then
+  -- the chapter's own battlefield when it is playable, else any map of this mode
+  local selected=catalog[self.Random:NextInteger(1,#catalog)]
+  for _,entry in catalog do if entry.Name==chapter.Map then selected=entry end end
+  self.Busy=false
+  self.Maps,self.Phase,self.Votes={selected},"Voting",{}
+  self:beginPreparation(selected.Name)
+  return
+ end
  if self.Guided then
   local mapsFolder = ServerStorage:FindFirstChild("RTSMaps")
   local opening = require(game.ReplicatedStorage.RTS.RTSOpeningGround160)
@@ -339,7 +352,7 @@ function MatchService:remove(player, disconnected)
  end
 	if #self.Participants == 0 then
   if not self.Busy then self.Options.Reset()end
-  self.Guided=false
+  self.Guided=false;self.Campaign=nil
 		self.Phase, self.Deadline, self.Winner, self.SelectedMap, self.Votes = "Lobby", 0, nil, nil, {}
   self.StartedAt,self.FinishedAt,self.ResultReason=0,0,""
 	elseif index and (self.Phase == "Voting" or self.Phase == "Countdown") then

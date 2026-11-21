@@ -121,6 +121,13 @@ function Service:join(p,value)
  if self.RoomServer then return {Ok=false,Message="Return to the courtyard to queue."}end
  local mode=typeof(value)=="table"and value.Mode or value
  local difficulty=typeof(value)=="table"and value.Difficulty or"Normal"
+ -- story mode: the chapter decides mode and difficulty; the client only names the chapter
+ local chapter=typeof(value)=="table"and typeof(value.Campaign)=="string"and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[value.Campaign]or nil
+ if typeof(value)=="table"and value.Campaign~=nil then
+  if not chapter then return {Ok=false,Message="Unknown story chapter."}end
+  if not self.Profiles:campaignUnlocked(p,chapter.Id)then return {Ok=false,Message="Win the previous chapter first."}end
+  mode,difficulty=chapter.Mode,chapter.Difficulty
+ end
  local size=Planner.teamSize(mode)
  if not size or(difficulty~="Easy"and difficulty~="Normal"and difficulty~="Hard")then return {Ok=false,Message="Invalid mode."}end
  local group,party=Registry:group(p)
@@ -137,7 +144,7 @@ function Service:join(p,value)
   if not self.Profiles:ownsPlaystyle(member,member:GetAttribute("RTS_LobbyPerk")or"WarDrums")then return {Ok=false,Message="Select an owned playstyle before queuing. Pending unlocks must finish saving first."}end
  end
  if not self:formatEntry(mode).Available then return {Ok=false,Message="No maps are available for this mode yet."}end
- local now=os.time();local t={Id=Http:GenerateGUID(false),Mode=mode,Difficulty=difficulty,Guided=typeof(value)=="table" and value.Guided==true and mode=="Singleplayer" and difficulty=="Easy",Status="Waiting",Owner=self.Owner,Created=now,Expires=now+90,Users={},Perks={}}
+ local now=os.time();local t={Id=Http:GenerateGUID(false),Mode=mode,Difficulty=difficulty,Guided=not chapter and typeof(value)=="table" and value.Guided==true and mode=="Singleplayer" and difficulty=="Easy",Campaign=chapter and chapter.Id or nil,Status="Waiting",Owner=self.Owner,Created=now,Expires=now+90,Users={},Perks={}}
  for _,member in group do table.insert(t.Users,member.UserId);t.Perks[tostring(member.UserId)]=member:GetAttribute("RTS_LobbyPerk")or "WarDrums"end
  for _,member in group do self.Joining[member.UserId]=t;member:SetAttribute("RTS_Queued",true)end
  self:notifyTicket(t,"Joining the "..Modes.label(mode).." queue…")
@@ -228,7 +235,7 @@ function Service:assemble(mode)
   end end
   local code,privateId="studio","studio"
   if not self.Studio then code,privateId=TP:ReserveServerAsync(game.PlaceId)end
-  local room={Id=id,Protocol=33,Status="Preparing",Mode=mode,Difficulty=first.Difficulty,Guided=first.Guided==true,Place=game.PlaceId,Universe=game.GameId,PrivateId=privateId,AccessCode=code,Nonce=Http:GenerateGUID(false),Created=os.time(),Expires=os.time()+240,Users={},Groups={},Arrived={},Perks={},QueuedAt={}}
+  local room={Id=id,Protocol=33,Status="Preparing",Mode=mode,Difficulty=first.Difficulty,Guided=first.Guided==true,Campaign=first.Campaign,Place=game.PlaceId,Universe=game.GameId,PrivateId=privateId,AccessCode=code,Nonce=Http:GenerateGUID(false),Created=os.time(),Expires=os.time()+240,Users={},Groups={},Arrived={},Perks={},QueuedAt={}}
   for _,entry in selected do for _,uid in entry.Ticket.Users do
    table.insert(room.Users,uid);room.QueuedAt[tostring(uid)]=entry.Ticket.Created;room.Groups[tostring(uid)]=entry.Ticket.Id;room.Perks[tostring(uid)]=entry.Ticket.Perks and entry.Ticket.Perks[tostring(uid)]or "WarDrums"
   end end
@@ -250,7 +257,7 @@ function Service:assemble(mode)
   assert(result and result.Status=="Ready","Room cancelled");committed=true
   if self.Studio then
    local roster={};for _,uid in room.Users do local p=Players:GetPlayerByUserId(uid);assert(p,"Local player left");table.insert(roster,p)end
-   assert(self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided))
+   assert(self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,nil,room.Campaign))
    for _,entry in selected do local t=self.Tickets[entry.Ticket.Id];if t then self:clear(t,room.Guided and "Easy 1v1 found. Preparing Pine Highlands." or "Studio match found. Ready up.")end end
   end
  end)
@@ -378,7 +385,7 @@ function Service:tick()
     local r=table.clone(old);r.Status="Started";return r
    end)
    if not started then return end
-   if self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,room.QueuedAt or {})then
+   if self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,room.QueuedAt or {},room.Campaign)then
     self.Admitted=true;self.ReadyDeadline=os.clock()+180
     for _,p in roster do p:SetAttribute("RTS_Queued",false);self:notify(p,room.Guided and "Easy 1v1 found. Preparing the battlefield." or "Match found. Ready up.")end
    else for _,p in roster do task.spawn(function()self:returnLobby(p)end)end end

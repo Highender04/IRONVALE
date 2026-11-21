@@ -6551,7 +6551,11 @@ function AI.aiDevelopment()
   local covenants=Constants.King.PerkOrder
   V9.setSecret(aiController,"RTS_KingPerk_1",covenants[math.random(1,#covenants)])
   V9.setSecret(aiController,"RTS_PerkLocked",true)
-  for _,kind in ipairs(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end
+  -- story chapters give enemy bots a free vanguard; normal bots pay for their starting units
+  local chapter=V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  local vanguard=chapter and chapter.EnemyUnits and aiTeamId~=humanState.TeamId and chapter.EnemyUnits or nil
+  local startingUnits=vanguard or Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits
+  if not vanguard then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
 		aiState.PendingHousing = 0
 
 		slotPlayers[aiSlot] = aiController
@@ -6566,7 +6570,7 @@ function AI.aiDevelopment()
 		end
 
 		-- The AI starts viable but not overloaded: two workers and a tiny defensive force.
-		for index, unitType in ipairs(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits) do
+		for index, unitType in ipairs(startingUnits) do
 			local unit = createUnit(aiController, unitType, AI.spawnCFForSlot(aiSlot, (index - 2.5) * 4))
 			if unit then unit:SetAttribute("RTS_AIControlled", true) end
 		end
@@ -7279,6 +7283,10 @@ function V9.finishMatch(winner, participants)
    local resultReason=V9.Match.ResultReason or""
    local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
 			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,not quit)
+   if won and not quit and V9.Match.Campaign then
+    local note=V9.Profiles:completeChapter(player,V9.Match.Campaign)
+    if note then sendInfo(player,note) end
+   end
 			ensurePlayerState(player).PendingHousing = 0
 			GameMessage:FireClient(player, won and "VICTORY" or "DEFEAT", won and "Your team won the match." or "Your team lost the match.")
 		end

@@ -26,6 +26,8 @@ Titles.Catalogue = {
 	{Id = "S1Warlord", Name = "Warlord", Rarity = "Epic", Medal = "S1Warlord"},
 	{Id = "S1BoneCollector", Name = "Bone Collector", Rarity = "Epic", Medal = "S1BoneCollector"},
 	{Id = "S1CryptLord", Name = "Lord of the Crypt", Rarity = "Legendary", Medal = "S1CryptLord"},
+	-- story mode: final chapter of The Ironvale Chronicle
+	{Id = "StoryHero", Name = "Hero of Ironvale", Rarity = "Legendary", Medal = "StoryHero"},
 }
 
 local byId = {}

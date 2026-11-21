@@ -12,6 +12,7 @@ local Progression=require(game.ReplicatedStorage.RTS.RTSProgressionRules87)
 local Appearance=require(game.ReplicatedStorage.RTS.RTSProfileAppearance88)
 local Cosmetics=require(game.ReplicatedStorage.RTS.RTSCosmetics189)
 local Season=require(game.ReplicatedStorage.RTS.RTSSeason189)
+local Campaign=require(game.ReplicatedStorage.RTS.RTSCampaign)
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
@@ -22,7 +23,7 @@ local function copy(value)
 	local result={};for k,v in pairs(value) do result[k]=copy(v) end;return result
 end
 local function defaults()
-	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil)}
+	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil),Campaign={}}
 end
 local function normalize(raw)
 	local d=defaults()
@@ -44,6 +45,7 @@ local function normalize(raw)
  d.Appearance=Appearance.normalize(typeof(raw)=="table"and raw.Appearance)
  d.Cosmetics=Cosmetics.normalize(typeof(raw)=="table"and raw.Cosmetics)
  d.Season=Season.normalize(typeof(raw)=="table"and raw.Season)
+ d.Campaign=Campaign.normalize(typeof(raw)=="table"and raw.Campaign)
  d.Receipts={} -- pass 190: processed Robux purchase ids (last 60)
  if typeof(raw)=="table"and typeof(raw.Receipts)=="table"then for i=math.max(1,#raw.Receipts-59),#raw.Receipts do if typeof(raw.Receipts[i])=="string"then table.insert(d.Receipts,raw.Receipts[i])end end end
 	for _,key in ipairs({"MusicVolume","SfxVolume"}) do local v=d.Settings[key];d.Settings[key]=typeof(v)=="number" and v==v and math.clamp(v,0,1) or DEFAULT_SETTINGS[key] end
@@ -125,7 +127,7 @@ function ProfileService:snapshot(p)
  local orders=Challenges.snapshot(d.Challenges,self.Now(),d.Progression)
  local banners={}
 	for _,b in ipairs(BANNERS) do table.insert(banners,{Name=b.Name,RequiredXP=b.XP,Unlocked=d.XP>=b.XP}) end
-	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now())}
+	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now()),Campaign=copy(d.Campaign or{})}
 end
 
 function ProfileService:publish(p)
@@ -305,6 +307,27 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
 	d.XP+=MatchModes.isSolo(mode)and (won and 25 or 10) or (won and 75 or 35)
 	self:publish(p)
 	if not profile.Closing then task.spawn(function() self:save(p,false) end)end
+end
+
+-- Story mode: may this player start the chapter (earlier chapters won)?
+function ProfileService:campaignUnlocked(p,id)
+ local profile=self.Profiles[p.UserId]
+ return profile~=nil and Campaign.unlocked(profile.Data.Campaign or{},id)
+end
+-- Records a chapter win. The first win pays the chapter's Royal Gold; the final chapter grants its title.
+-- Returns a message for the player, or nil when there is nothing new.
+function ProfileService:completeChapter(p,id)
+ local profile=self.Profiles[p.UserId];local chapter=Campaign.ById[id]
+ if not profile or profile.Released or not chapter then return nil end
+ local d=profile.Data;d.Campaign=d.Campaign or{}
+ if not Campaign.complete(d.Campaign,id)then return nil end
+ local g=d.Progression
+ g.Gold=math.min(100000000,(g.Gold or 0)+chapter.Reward);g.LifetimeGold=math.min(100000000,(g.LifetimeGold or 0)+chapter.Reward)
+ if chapter.Final then g.Badges=g.Badges or{};g.Badges[Campaign.FinalTitle]=g.Badges[Campaign.FinalTitle]or math.max(1,math.floor(self.Now()))end
+ profile.Revision=(profile.Revision or 0)+1
+ self:publish(p)
+ if not profile.Closing then task.spawn(function()self:save(p,false)end)end
+ return string.format("Chapter %d complete: %s! +%d Royal Gold%s",chapter.Number,chapter.Title,chapter.Reward,chapter.Final and" and the title 'Hero of Ironvale'. The war is won."or". The next chapter is unlocked.")
 end
 
 function ProfileService:request(p,action,value)
