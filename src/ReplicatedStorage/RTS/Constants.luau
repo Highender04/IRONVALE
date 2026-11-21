@@ -1745,9 +1745,11 @@ C.MapBuilder = {
 
 -- Difficulty changes decisions and preparation time; unit stats and income stay identical.
 C.SingleplayerAI.Difficulties = {
- Easy = { ThinkInterval = 1.2, AssaultDelay = 360, AttackSize = 6, StartingUnits = {} },
- Normal = { ThinkInterval = 0.6, AssaultDelay = 240, AttackSize = 6, StartingUnits = {} },
- Hard = { ThinkInterval = 0.35, AssaultDelay = 180, AttackSize = 4, StartingUnits = {} },
+ -- pass 192: waves grow by WaveGrowth troops; RetreatAt = share of a wave's strength left before it regroups;
+ -- RaidAfter = seconds before fast troops start raiding enemy farms (nil: never).
+ Easy = { ThinkInterval = 1.2, AssaultDelay = 360, AttackSize = 5, WaveGrowth = 1, RetreatAt = 0.25, StartingUnits = {} },
+ Normal = { ThinkInterval = 0.6, AssaultDelay = 210, AttackSize = 6, WaveGrowth = 2, RetreatAt = 0.4, RaidAfter = 300, StartingUnits = {} },
+ Hard = { ThinkInterval = 0.35, AssaultDelay = 140, AttackSize = 7, WaveGrowth = 3, RetreatAt = 0.45, RaidAfter = 180, StartingUnits = {} },
 }
 C.SingleplayerAI.PlanTimes={EarlyUntil=240,MidUntil=720}
 C.SingleplayerAI.Mid.Farms=4
