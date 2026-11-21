@@ -7,7 +7,7 @@ end
 local function label(parent,text,at,width,large)
  local p=part(parent,'Label',V(large and 6 or 3.5,.08,width),C(at)*CFrame.Angles(0,math.pi/2,0),Color3.fromRGB(29,37,39))
  local gui=Instance.new('SurfaceGui');gui.Face=Enum.NormalId.Top;gui.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud;gui.PixelsPerStud=24;gui.LightInfluence=0;gui.Parent=p
- local t=Instance.new('TextLabel');t.Size=UDim2.fromScale(1,1);t.BackgroundTransparency=1;t.Text=text;t.TextColor3=large and Color3.fromRGB(225,195,127)or Color3.fromRGB(232,236,230);t.Font=Enum.Font.GothamMedium;t.TextSize=large and 48 or 27;t.TextWrapped=true;t.Parent=gui
+ local t=Instance.new('TextLabel');t.Size=UDim2.fromScale(1,1);t.BackgroundTransparency=1;t.Text=text;t.TextColor3=large and Color3.fromRGB(225,195,127)or Color3.fromRGB(232,236,230);t.Font=Enum.Font.BuilderSansBold;t.TextSize=large and 48 or 27;t.TextWrapped=true;t.Parent=gui
 end
 local function bounds(m)
  local lo,hi=V(math.huge,math.huge,math.huge),V(-math.huge,-math.huge,-math.huge)

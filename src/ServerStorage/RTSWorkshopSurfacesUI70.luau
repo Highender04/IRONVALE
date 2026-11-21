@@ -39,8 +39,8 @@ function Module.new(ctx)
  end
  local fieldBoxes={}
  local function field(parent,label,value,callback)
-  local f=row(parent,32);local labelUi=make("TextLabel",f,{Text=label,TextSize=11,Font=Enum.Font.Gotham,TextColor3=P.Muted,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Size=UDim2.new(.49,0,1,0)})
-  local box=make("TextBox",f,{Name=label:gsub("%W",""),Text=tostring(value),ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,0,1,0)})
+  local f=row(parent,32);local labelUi=make("TextLabel",f,{Text=label,TextSize=11,Font=Enum.Font.BuilderSansMedium,TextColor3=P.Muted,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Size=UDim2.new(.49,0,1,0)})
+  local box=make("TextBox",f,{Name=label:gsub("%W",""),Text=tostring(value),ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Position=UDim2.new(.5,0,0,0),Size=UDim2.new(.5,0,1,0)})
   fieldBoxes[label]=box;bind(box.FocusLost,safe(function()callback(box.Text)end));return box
  end
  local function fold(parent,title,open)
@@ -55,7 +55,7 @@ function Module.new(ctx)
  local previewWorld=Instance.new("WorldModel");previewWorld.Parent=preview
  local previewCamera=Instance.new("Camera");previewCamera.FieldOfView=35;previewCamera.Parent=preview;preview.CurrentCamera=previewCamera
  local swatch=make("Frame",liveRow,{Name="ChosenColor",Position=UDim2.fromOffset(110,0),Size=UDim2.new(1,-110,0,28),BackgroundColor3=L.color(setting.Color),BorderSizePixel=0})
- local chosenInfo=make("TextLabel",liveRow,{Name="ChosenAppearance",Text="",Position=UDim2.fromOffset(110,32),Size=UDim2.new(1,-110,0,54),TextSize=11,Font=Enum.Font.Gotham,TextColor3=P.Text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1})
+ local chosenInfo=make("TextLabel",liveRow,{Name="ChosenAppearance",Text="",Position=UDim2.fromOffset(110,32),Size=UDim2.new(1,-110,0,54),TextSize=11,Font=Enum.Font.BuilderSansMedium,TextColor3=P.Text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1})
  local refresh,changed,rebuildPresets,rebuildMaterials,refreshColors
  local previewOp,previewHistory,stroke,strokeHistory;local previewDirty=false;local previewTime=0;local lastHit,lastDab;local changingSelection=false;local cancelled=false
  local hover=Instance.new("SelectionBox");hover.Name="IronvaleSurfaceHover70";hover.LineThickness=.035;hover.SurfaceTransparency=1;hover.Color3=P.Gold;hover.Parent=game.CoreGui
@@ -143,8 +143,8 @@ function Module.new(ctx)
  local function threeFields(parent,names,boxes,cb)
   local f=row(parent,46)
   for i,n in names do
-   local label=make("TextLabel",f,{Text=n,Font=Enum.Font.Gotham,TextColor3=P.Muted,TextSize=10,BackgroundTransparency=1,Position=UDim2.new((i-1)/3,0,0,0),Size=UDim2.new(1/3,-5,0,16)})
-   local b=make("TextBox",f,{Name=n,Text="",ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Position=UDim2.new((i-1)/3,0,0,18),Size=UDim2.new(1/3,-5,0,28)});boxes[i]=b
+   local label=make("TextLabel",f,{Text=n,Font=Enum.Font.BuilderSansMedium,TextColor3=P.Muted,TextSize=10,BackgroundTransparency=1,Position=UDim2.new((i-1)/3,0,0,0),Size=UDim2.new(1/3,-5,0,16)})
+   local b=make("TextBox",f,{Name=n,Text="",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Position=UDim2.new((i-1)/3,0,0,18),Size=UDim2.new(1/3,-5,0,28)});boxes[i]=b
    bind(b.FocusLost,safe(function()if not syncing then cb(i,tonumber(b.Text));recent("Colors",setting.Color);refreshColors()end end))
   end
  end
@@ -211,7 +211,7 @@ function Module.new(ctx)
    local view=make("ViewportFrame",card,{Size=UDim2.new(1,-6,0,62),Position=UDim2.fromOffset(3,3),BackgroundColor3=P.Panel,BorderSizePixel=0,Ambient=Color3.fromRGB(194,201,188),LightColor=Color3.fromRGB(255,244,218),LightDirection=Vector3.new(-1,-1,-.5)})
    local wm=Instance.new("WorldModel");wm.Parent=view;local p=Instance.new("Part");p.Size=Vector3.new(5,1.8,5);p.Anchored=true;p.Material=Enum.Material[d.Material];p.MaterialVariant=d.Variant;p.Color=L.color(d.Color);p.Transparency=d.Transparency;p.Parent=wm
    local camera=Instance.new("Camera");camera.CFrame=CFrame.lookAt(Vector3.new(7,7,8),Vector3.zero);camera.FieldOfView=38;camera.Parent=view;view.CurrentCamera=camera
-   local label=make("TextLabel",card,{Text=d.Name,Position=UDim2.new(0,3,0,66),Size=UDim2.new(1,-6,0,22),TextSize=10,TextWrapped=true,Font=Enum.Font.GothamMedium,TextColor3=d.Id==chosenMaterial and P.Ink or P.Text,BackgroundTransparency=1})
+   local label=make("TextLabel",card,{Text=d.Name,Position=UDim2.new(0,3,0,66),Size=UDim2.new(1,-6,0,22),TextSize=10,TextWrapped=true,Font=Enum.Font.BuilderSansBold,TextColor3=d.Id==chosenMaterial and P.Ink or P.Text,BackgroundTransparency=1})
    materialConnections[#materialConnections+1]=card.Activated:Connect(safe(function()
     local color=setting.Color;local channel=setting.Channel;local face=setting.Face;local strength=setting.Strength;local variation=setting.Variation
     setting=L.settings(d);setting.Channel=channel;setting.Face=face;setting.Strength=strength;setting.Variation=variation

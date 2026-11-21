@@ -3,6 +3,7 @@ local Shell={};Shell.__index=Shell
 local Tween=game:GetService("TweenService")
 local Theme=require(script.Parent.RTSInterfaceTheme90)
 local C=Theme.C
+local UI=require(script.Parent.IronvaleUI)
 local function make(class,parent,p)local x=Instance.new(class);for k,v in p do x[k]=v end;x.Parent=parent;return x end
 local function label(parent,name,value,size,p)
  local t={Name=name,Text=value,TextSize=size,Font=Theme.Body,TextColor3=C.Text,BackgroundTransparency=1,BorderSizePixel=0,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=parent.ZIndex+1}
@@ -48,8 +49,8 @@ function Shell.new(h)
  self.Links=make("ScrollingFrame",self.Header,{Name="Destinations",BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),ScrollBarThickness=0,ScrollingDirection=Enum.ScrollingDirection.X,ZIndex=16})
  for _,id in {"Perks","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
  self.Hero=make("Frame",root,{Name="CampaignWelcome112",BackgroundTransparency=1,ZIndex=8})
- self.Eyebrow=label(self.Hero,"Eyebrow","MEDIEVAL REAL-TIME STRATEGY",11,{TextColor3=C.Gold,Font=Theme.Strong})
- self.Title=label(self.Hero,"Title","Castles & Conquest",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=Theme.Stud and C.Gold or C.Text,TextStrokeColor3=C.Edge,TextStrokeTransparency=Theme.Stud and .15 or 1})
+ self.Eyebrow=label(self.Hero,"Eyebrow","",11,{TextColor3=C.Gold,Font=Theme.Strong,Visible=false})
+ self.Title=label(self.Hero,"Title","Castles & Conquest",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=C.Gold,TextStrokeColor3=C.Edge,TextStrokeTransparency=.1})
  self.Intro=label(self.Hero,"Introduction","Build your economy. Lead your army.\nBring down the enemy Castle.",15,{TextColor3=C.Muted})
  for i,id in {"Play","Practice"}do
   local card=panel(self.Hero,id.."Card");local primary=i==1
@@ -60,7 +61,7 @@ function Shell.new(h)
   local glyph=label(card,"Index","",12,{TextColor3=primary and C.Gold or C.Muted,Font=Theme.Strong})
   local title=label(card,"Name",primary and"Multiplayer"or"Singleplayer",24,{Font=Theme.Heading,TextColor3=primary and C.Ink or C.Text})
   local desc=label(card,"Description",primary and"Face other commanders"or"Practice against bots",12,{TextColor3=primary and Color3.fromRGB(48,52,45)or C.Muted})
-  local arrow=label(card,"Arrow","→",22,{TextColor3=primary and C.Ink or C.Muted,TextXAlignment=Enum.TextXAlignment.Center})
+  local arrow=UI.icon(card,primary and"Army"or"Castle",30);arrow.Name="Arrow";arrow.ZIndex=card.ZIndex+2
   local guided
   if id=="Practice" then
    guided=action(card,"StartGuidedDuel",function()
@@ -84,12 +85,12 @@ function Shell.new(h)
  studs(self.Banner,.7,Color3.fromRGB(170,186,230))
  self.BannerLabel=label(self.Banner,"Eyebrow","YOUR PLAYSTYLE",10,{TextColor3=C.Muted,Font=Theme.Strong})
  self.BannerName=label(self.Banner,"Covenant","",15,{Font=Theme.Strong,TextColor3=C.Gold})
- self.BannerAction=label(self.Banner,"Change","CHANGE  →",10,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
+ self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
  self.Footer=make("Frame",root,{Name="CitadelFooter112",BackgroundTransparency=1,ZIndex=12})
  h.Utilities.Visible=false
  for i,id in {"Guide","Settings"}do local old=h.NavButtons[id];old.Parent=self.Footer;old.Position=UDim2.fromOffset((i-1)*108,0);old.Size=UDim2.fromOffset(104,44);old.Font=Theme.Strong;old.TextSize=12;old.TextColor3=C.Muted;old.ZIndex=14 end
- h.Explore.Parent=self.Footer;h.Explore.Text="Walk the courtyard  →";h.Explore.TextSize=12;h.Explore.TextColor3=C.Text
+ h.Explore.Parent=self.Footer;h.Explore.Text="Walk the courtyard";h.Explore.TextSize=12;h.Explore.TextColor3=C.Text
  h.Version.Parent=self.Footer;h.Version.Text="PRIVATE PLAYTEST";h.Version.TextColor3=C.Muted
  local field=h.Backdrop:FindFirstChild("FullBleed")
  if field then local left=field:FindFirstChild("LeftFalloff");if left then left.BackgroundColor3=C.Ink;left.UIGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.2),NumberSequenceKeypoint.new(.24,.3),NumberSequenceKeypoint.new(.42,.8),NumberSequenceKeypoint.new(.62,1),NumberSequenceKeypoint.new(1,1)})end end
@@ -139,7 +140,7 @@ function Shell:layout()
   local x=row and 14 or 20
   card.Title.Position=UDim2.fromOffset(x,10);card.Title.Size=UDim2.new(1,-x-36,0,34);card.Title.TextSize=row and 22 or 29
   card.Description.Position=UDim2.fromOffset(x,row and 43 or 49);card.Description.Size=UDim2.new(1,-x-20,0,20);card.Description.TextSize=row and 10 or 12
-  card.Arrow.Position=UDim2.new(1,-39,0,17);card.Arrow.Size=UDim2.fromOffset(24,30)
+  card.Arrow.Position=UDim2.new(1,-46,0,12);card.Arrow.Size=UDim2.fromOffset(36,36)
   if card.Guided then
    local show=self.GuidedAvailable==true
    card.Guided.Visible=show
@@ -165,7 +166,7 @@ function Shell:layout()
  self.Footer.Position=UDim2.new(0,margin,1,-54);self.Footer.Size=UDim2.new(1,-2*margin,0,44);self.Footer.Visible=landing
  local tiny=w<500
  for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 108),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 11 or 12 end
- h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(1,0);h.Explore.Position=UDim2.new(1,0,0,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard  →"or"Walk the courtyard  →"
+ h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(1,0);h.Explore.Position=UDim2.new(1,0,0,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
  h.Version.Visible=false;h.Version.Position=UDim2.new(.5,-100,0,12);h.Version.Size=UDim2.fromOffset(200,20);h.Version.TextXAlignment=Enum.TextXAlignment.Center
  local statusY=heroTop+contentBottom+12
  h.Status.Visible=landing and not short and statusY+24<=ht-60;h.Status.Position=UDim2.fromOffset(margin,statusY);h.Status.Size=UDim2.fromOffset(heroWidth,24);h.Status.TextSize=12
@@ -196,6 +197,6 @@ function Shell:update(data)
  guided=guided==true
  if self.GuidedAvailable~=guided then self.GuidedAvailable=guided;self:layout() end
  self.BannerName.Text=perk and perk.Name or"Choose your playstyle"
- self.BannerAction.Text=h:perkLocked()and"LOCKED"or"CHANGE  →"
+ self.BannerAction.Text=h:perkLocked()and"Locked"or"Change"
 end
 return Shell

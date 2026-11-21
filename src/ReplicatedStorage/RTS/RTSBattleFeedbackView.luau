@@ -8,7 +8,7 @@ local View={};View.__index=View
 local colors={Attack=Color3.fromRGB(231,111,95),Defend=Color3.fromRGB(99,166,214),Help=Color3.fromRGB(233,191,101),Expand=Color3.fromRGB(129,188,117)}
 local function make(class,parent,props)local o=Instance.new(class);for k,v in props do o[k]=v end;o.Parent=parent;return o end
 local function button(parent,name,text,fn)
- local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.new(1,-12,0,40),BackgroundColor3=UI.C.Raised,BorderSizePixel=0,Font=Enum.Font.GothamMedium,TextSize=12,TextColor3=UI.C.Text,ZIndex=145})
+ local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.new(1,-12,0,40),BackgroundColor3=UI.C.Raised,BorderSizePixel=0,Font=Enum.Font.BuilderSansBold,TextSize=12,TextColor3=UI.C.Text,ZIndex=145})
  make("UICorner",b,{CornerRadius=UDim.new(0,4)});UI.button(b);b.Activated:Connect(fn);return b
 end
 function View.new(options)
@@ -26,7 +26,7 @@ function View.new(options)
  self.AllyFrame=make("Frame",options.Gui,{Name="AlliedKingdoms",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-12,0,150),Size=UDim2.fromOffset(226,128),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,Visible=false,ZIndex=144})
  UI.panel(self.AllyFrame)
  local close=button(self.AllyFrame,"Close","ALLIES  ×",function()self.AllyOpen=false;self:renderAllies()end);close.Size=UDim2.new(1,0,0,34)
- self.AllyText=make("TextLabel",self.AllyFrame,{Name="Roster",Position=UDim2.fromOffset(8,38),Size=UDim2.new(1,-16,1,-42),Text="",TextColor3=UI.C.Text,TextSize=12,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,Font=Enum.Font.Gotham,BackgroundTransparency=1,ZIndex=145})
+ self.AllyText=make("TextLabel",self.AllyFrame,{Name="Roster",Position=UDim2.fromOffset(8,38),Size=UDim2.new(1,-16,1,-42),Text="",TextColor3=UI.C.Text,TextSize=12,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,Font=Enum.Font.BuilderSansMedium,BackgroundTransparency=1,ZIndex=145})
  self.Raid=button(options.Gui,"RaidWarning","",function()
   if self.RaidPosition then options.Camera:peek(self.RaidPosition)end
  end);self.Raid.AnchorPoint=Vector2.new(.5,0);self.Raid.Position=UDim2.new(.5,0,0,150);self.Raid.Size=UDim2.new(.8,0,0,40);make("UISizeConstraint",self.Raid,{MaxSize=Vector2.new(430,40)});self.Raid.Visible=false;self.Raid.TextColor3=colors.Attack
@@ -109,7 +109,7 @@ function View:marker(data)
  local color=colors[data.Type]or colors.Help
  local marker=make("Part",workspace,{Name="RTSTeamPing",Size=Vector3.new(.16,7,7),Shape=Enum.PartType.Cylinder,CFrame=CFrame.new(data.Position+Vector3.new(0,.4,0))*CFrame.Angles(0,0,math.pi/2),Color=color,Material=Enum.Material.Neon,Transparency=.35,Anchored=true,CanCollide=false,CanTouch=false,CanQuery=false,CastShadow=false})
  local billboard=make("BillboardGui",marker,{Size=UDim2.fromOffset(180,44),StudsOffsetWorldSpace=Vector3.new(0,6,0),AlwaysOnTop=true,MaxDistance=800})
- make("TextLabel",billboard,{Size=UDim2.fromScale(1,1),BackgroundColor3=UI.C.Panel,BackgroundTransparency=.12,Text=data.Name.." · "..data.Type,TextColor3=color,TextSize=13,Font=Enum.Font.GothamBold,TextWrapped=true})
+ make("TextLabel",billboard,{Size=UDim2.fromScale(1,1),BackgroundColor3=UI.C.Panel,BackgroundTransparency=.12,Text=data.Name.." · "..data.Type,TextColor3=color,TextSize=13,Font=Enum.Font.FredokaOne,TextWrapped=true})
  game:GetService("TweenService"):Create(marker,TweenInfo.new(.5,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,2,true),{Size=Vector3.new(.16,10,10),Transparency=.65}):Play()
  require(script.Parent.RTSAudio).new():play("Result",data.Position)
  table.insert(self.Markers,{World=marker,Position=data.Position});Debris:AddItem(marker,8)

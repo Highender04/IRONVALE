@@ -11,7 +11,7 @@ function View.new(o)
  self.Bar=make("Frame",o.Gui,{Name="SelectionRangeControls",AnchorPoint=Vector2.new(1,0),Size=UDim2.fromOffset(284,44),BackgroundTransparency=1,Visible=false,ZIndex=24})
  self.Buttons={}
  for _,key in {"Attack","Vision","Support","Repair"}do
-  local button=make("TextButton",self.Bar,{Name=key,BackgroundColor3=UI.C.Panel,BorderSizePixel=0,TextColor3=colors[key],TextSize=12,Font=Enum.Font.GothamMedium,ZIndex=25,Visible=false})
+  local button=make("TextButton",self.Bar,{Name=key,BackgroundColor3=UI.C.Panel,BorderSizePixel=0,TextColor3=colors[key],TextSize=12,Font=Enum.Font.BuilderSansBold,ZIndex=25,Visible=false})
   UI.button(button);self.Buttons[key]=button
   button.Activated:Connect(function()self.Visible[key]=not self.Visible[key];self.Signature=nil end)
   if o.Tooltip then o.Tooltip(button,key=="Attack"and"Maximum firing distance. Terrain and structures can block shots. Released projectiles may still hit a target that moves outside it."or key=="Vision"and"This object's vision contribution. Terrain can block sight; allies and friendly territory can reveal more."or"Effective reach, measured horizontally across the battlefield.")end

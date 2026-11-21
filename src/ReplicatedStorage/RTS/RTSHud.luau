@@ -14,7 +14,7 @@ local function style(o)
  if o:IsA("TextButton")then UI.button(o)end
 end
 local function button(parent,name,text,callback)
- local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.fromOffset(64,34),BackgroundColor3=P.Raised,BorderSizePixel=0,TextColor3=P.Text,TextSize=12,Font=Enum.Font.GothamMedium,ZIndex=20})
+ local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.fromOffset(64,34),BackgroundColor3=P.Raised,BorderSizePixel=0,TextColor3=P.Text,TextSize=12,Font=Enum.Font.BuilderSansBold,ZIndex=20})
  UI.button(b);b.Activated:Connect(callback);return b
 end
 function Hud.new(options)
@@ -75,7 +75,7 @@ function Hud.new(options)
  make("UIPadding",menu,{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)})
  make("UIListLayout",menu,{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder})
  local settings=button(menu,"Settings","Settings",function()menu.Visible=false;options.Settings()end);settings.LayoutOrder=22;settings.Size=UDim2.new(1,0,0,44);settings.ZIndex=141
- local header=make("TextLabel",menu,{Name="MatchHeading",Text="Match controls",Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,TextColor3=P.Muted,Font=Enum.Font.GothamMedium,TextSize=11,LayoutOrder=0,ZIndex=141})
+ local header=make("TextLabel",menu,{Name="MatchHeading",Text="Match controls",Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,TextColor3=P.Muted,Font=Enum.Font.BuilderSansBold,TextSize=11,LayoutOrder=0,ZIndex=141})
  for index,def in {{"SelectArmy","Select army","Army"},{"SelectBuilder","Find idle Builder","Builder"},{"SelectCastle","Select castle","Castle"},{"Guide","Opening guide","Guide"}}do
   local b=button(menu,def[1],def[2],function()
    menu.Visible=false
@@ -91,7 +91,7 @@ function Hud.new(options)
  end
  self.MoreButton=button(r.Commands,"More","More",function()self.More=not self.More;self.Dirty=true end)
  self.MoreButton.LayoutOrder=5
- self.ActionHint=make("TextLabel",r.Action,{Name="ActionHint",Size=UDim2.fromScale(1,1),Text="",TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,BackgroundTransparency=1,TextColor3=P.Muted,TextSize=13,Font=Enum.Font.Gotham})
+ self.ActionHint=make("TextLabel",r.Action,{Name="ActionHint",Size=UDim2.fromScale(1,1),Text="",TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,BackgroundTransparency=1,TextColor3=P.Muted,TextSize=13,Font=Enum.Font.BuilderSansMedium})
  self.QuickActions=make("ScrollingFrame",r.Action,{Name="BuildingActions",Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-16),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,Visible=false})
  self.QuickGrid=make("UIGridLayout",self.QuickActions,{CellPadding=UDim2.fromOffset(6,6),CellSize=UDim2.new(.5,-3,0,44),SortOrder=Enum.SortOrder.LayoutOrder})
  self.QuickButtons={}

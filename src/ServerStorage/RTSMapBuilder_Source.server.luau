@@ -54,7 +54,7 @@ local function label(text, height, bold)
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextYAlignment = Enum.TextYAlignment.Center
 	l.TextWrapped = true
-	l.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+	l.Font = bold and Enum.Font.FredokaOne or Enum.Font.BuilderSansMedium
 	l.TextSize = bold and 16 or 13
 	l.Parent = root
 	return l
@@ -67,7 +67,7 @@ local function button(text, height)
 	b.BorderSizePixel = 0
 	b.Text = text
 	b.TextColor3 = Color3.fromRGB(245,245,245)
-	b.Font = Enum.Font.GothamBold
+	b.Font = Enum.Font.FredokaOne
 	b.TextSize = 13
 	b.Parent = root
 	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,5); c.Parent=b
@@ -88,7 +88,7 @@ local function buttonRow(names)
 		b.BorderSizePixel = 0
 		b.Text = name
 		b.TextColor3 = Color3.fromRGB(245,245,245)
-		b.Font = Enum.Font.GothamBold
+		b.Font = Enum.Font.FredokaOne
 		b.TextSize = 12
 		b.Parent = frame
 		local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,5); c.Parent=b
@@ -111,7 +111,7 @@ mapName.Text=""
 mapName.PlaceholderText="CLICK HERE AND TYPE A MAP NAME"
 mapName.TextColor3=Color3.fromRGB(245,245,245)
 mapName.PlaceholderColor3=Color3.fromRGB(150,170,205)
-mapName.Font=Enum.Font.GothamBold
+mapName.Font=Enum.Font.FredokaOne
 mapName.TextSize=14
 mapName.TextXAlignment=Enum.TextXAlignment.Left
 mapName.ClearTextOnFocus=false
@@ -361,7 +361,7 @@ local function refreshSavedMaps()
 		empty.BorderSizePixel=0
 		empty.Text="No saved maps yet — press Save Map / Draft."
 		empty.TextColor3=Color3.fromRGB(190,190,190)
-		empty.Font=Enum.Font.Gotham
+		empty.Font=Enum.Font.BuilderSansMedium
 		empty.TextSize=13
 		empty.Parent=savedMapsFrame
 
@@ -389,7 +389,7 @@ local function refreshSavedMaps()
 			row.TextXAlignment=Enum.TextXAlignment.Left
 			row.Text="  "..(isActive and "★ " or "")..template.Name.."   •   "..mode.."   •   "..size.."   •   "..(valid and "READY" or "DRAFT")..warningTag
 			row.TextColor3=valid and Color3.fromRGB(225,245,225) or Color3.fromRGB(245,215,155)
-			row.Font=Enum.Font.Gotham
+			row.Font=Enum.Font.BuilderSansMedium
 			row.TextSize=12
 			row.Parent=savedMapsFrame
 

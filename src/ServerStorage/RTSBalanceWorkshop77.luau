@@ -14,10 +14,10 @@ function UI.new(plugin)
  local function make(class,parent,props)local x=Instance.new(class);for k,v in props do x[k]=v end;x.Parent=parent;return x end
  local function round(x)make("UICorner",x,{CornerRadius=UDim.new(0,5)})end
  local function label(parent,name,text,size,height,colour)
-  return make("TextLabel",parent,{Name=name,Text=text,Font=Enum.Font.Gotham,TextSize=size or 12,TextColor3=colour or P.Text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Size=UDim2.new(1,0,0,height or 24)})
+  return make("TextLabel",parent,{Name=name,Text=text,Font=Enum.Font.BuilderSansMedium,TextSize=size or 12,TextColor3=colour or P.Text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Size=UDim2.new(1,0,0,height or 24)})
  end
  local function button(parent,name,text,fn,primary)
-  local x=make("TextButton",parent,{Name=name,Text=text,Font=Enum.Font.GothamMedium,TextSize=12,TextWrapped=true,TextColor3=primary and P.Ink or P.Text,BackgroundColor3=primary and P.Gold or P.Raised,BorderSizePixel=0,Size=UDim2.new(1,0,0,34)})
+  local x=make("TextButton",parent,{Name=name,Text=text,Font=Enum.Font.BuilderSansBold,TextSize=12,TextWrapped=true,TextColor3=primary and P.Ink or P.Text,BackgroundColor3=primary and P.Gold or P.Raised,BorderSizePixel=0,Size=UDim2.new(1,0,0,34)})
   round(x);if fn then x.Activated:Connect(fn)end;return x
  end
  local function list(parent,pad)make("UIListLayout",parent,{Padding=UDim.new(0,pad or 6),SortOrder=Enum.SortOrder.LayoutOrder})end
@@ -26,7 +26,7 @@ function UI.new(plugin)
  local title=label(root,"Title","BALANCE WORKSHOP",18,28,P.Gold);title.Position=UDim2.fromOffset(12,8);title.Size=UDim2.new(1,-24,0,28)
  local subtitle=label(root,"Guide","Shared Constants · changes take effect in a fresh Play session",11,32,P.Muted);subtitle.Position=UDim2.fromOffset(12,37);subtitle.Size=UDim2.new(1,-24,0,32)
  local tabs=make("Frame",root,{Position=UDim2.fromOffset(12,76),Size=UDim2.new(1,-24,0,34),BackgroundTransparency=1})
- local search=make("TextBox",root,{Name="Search",Text="",PlaceholderText="Find a unit, building or ability…",ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=13,TextColor3=P.Text,PlaceholderColor3=P.Muted,BackgroundColor3=P.Panel,BorderSizePixel=0,Position=UDim2.fromOffset(12,118),Size=UDim2.new(1,-24,0,34)});round(search)
+ local search=make("TextBox",root,{Name="Search",Text="",PlaceholderText="Find a unit, building or ability…",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=13,TextColor3=P.Text,PlaceholderColor3=P.Muted,BackgroundColor3=P.Panel,BorderSizePixel=0,Position=UDim2.fromOffset(12,118),Size=UDim2.new(1,-24,0,34)});round(search)
  local body=make("Frame",root,{Position=UDim2.fromOffset(12,162),Size=UDim2.new(1,-24,1,-322),BackgroundTransparency=1})
  local entities=make("ScrollingFrame",body,{Name="EntityList",Size=UDim2.new(.31,-6,1,0),BackgroundColor3=P.Panel,BorderSizePixel=0,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ScrollBarThickness=5});round(entities);list(entities)
  local detail=make("Frame",body,{Position=UDim2.new(.31,4,0,0),Size=UDim2.new(.69,-4,1,0),BackgroundTransparency=1})
@@ -80,7 +80,7 @@ function UI.new(plugin)
     end)
     b.Position=UDim2.new(.58,0,0,33);b.Size=UDim2.new(.42,-8,0,31)
    else
-    local input=make("TextBox",row,{Name="Value",Text=formatted(current,f),ClearTextOnFocus=false,Font=Enum.Font.GothamMedium,TextSize=13,TextColor3=P.Gold,BackgroundColor3=P.Raised,BorderSizePixel=0,Position=UDim2.new(.58,0,0,33),Size=UDim2.new(.42,-8,0,31)});round(input)
+    local input=make("TextBox",row,{Name="Value",Text=formatted(current,f),ClearTextOnFocus=false,Font=Enum.Font.BuilderSansBold,TextSize=13,TextColor3=P.Gold,BackgroundColor3=P.Raised,BorderSizePixel=0,Position=UDim2.new(.58,0,0,33),Size=UDim2.new(.42,-8,0,31)});round(input)
     input.FocusLost:Connect(function()
      local value=tonumber(input.Text)
      if not value then say(f.Label..": enter a number.",true);input.Text=formatted(effective(f.Path)or f.Value,f);return end

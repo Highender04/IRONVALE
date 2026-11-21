@@ -85,7 +85,7 @@ function View:render()
   or(status.Active and("Doctrine active. Royal aura: "..tostring(status.Radius or 30).." studs around your deployed King.")or status.Alive and"Doctrine active. Ungarrison your King to add his royal aura."or"Doctrine active. Your fallen King no longer supplies his royal aura.")
  UI.surface(self.Detail,false,.2,12);self.Detail.BackgroundColor3=P.Ink
  local changed=self.Preview and self.Preview~=chosen
- self.Confirm.Text=not o.Lobby and"Find my King"or self.Pending and"Awaiting the council…"or locked and"Locked for this battle"or changed and("Swear "..def.Name.."  →")or("Sworn to "..(selected and selected.Name or def.Name))
+ self.Confirm.Text=not o.Lobby and"Find my King"or self.Pending and"Awaiting the council…"or locked and"Locked for this battle"or changed and("Swear "..def.Name.."")or("Sworn to "..(selected and selected.Name or def.Name))
  UI.enabled(self.Confirm,not o.Lobby or(not locked and changed~=nil and changed and not self.Pending))
  for key,c in pairs(self.Cards)do
   local yes=key==id;UI.selected(c.Button,yes)

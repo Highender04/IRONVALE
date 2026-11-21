@@ -14,7 +14,7 @@ local function make(class,parent,props)
  local x=Instance.new(class);for k,v in props do x[k]=v end;x.Parent=parent;return x
 end
 local function text(parent,name,value,size,props)
- local p={Name=name,Text=value or"",Font=Enum.Font.Gotham,TextSize=size,TextColor3=T.Text,BackgroundTransparency=1,BorderSizePixel=0,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=parent.ZIndex+1}
+ local p={Name=name,Text=value or"",Font=Enum.Font.BuilderSansMedium,TextSize=size,TextColor3=T.Text,BackgroundTransparency=1,BorderSizePixel=0,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=parent.ZIndex+1}
  for k,v in props or{}do p[k]=v end
  return make("TextLabel",parent,p)
 end
@@ -22,7 +22,7 @@ local function edge(parent,color,transparency)
  return make("UIStroke",parent,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=color or T.Line,Transparency=transparency or .5,Thickness=1})
 end
 local function button(parent,name,value,callback,primary)
- local b=make("TextButton",parent,{Name=name,Text=value,Font=Enum.Font.GothamMedium,TextSize=15,TextColor3=T.Text,BackgroundColor3=primary and T.Selected or T.Raised,BorderSizePixel=0,AutoButtonColor=false,TextWrapped=true,ZIndex=parent.ZIndex+1})
+ local b=make("TextButton",parent,{Name=name,Text=value,Font=Enum.Font.BuilderSansBold,TextSize=15,TextColor3=T.Text,BackgroundColor3=primary and T.Selected or T.Raised,BorderSizePixel=0,AutoButtonColor=false,TextWrapped=true,ZIndex=parent.ZIndex+1})
  Visual.glass(b,{Color=primary and T.Selected or T.Raised,Transparency=primary and .04 or .13,Accent=primary and T.Accent or nil,Strong=primary,Radius=12})
  Visual.hover(b)
  if callback then b.Activated:Connect(function()if b.Active then callback()end end)end
@@ -58,7 +58,7 @@ function Home.new(o)
  self.Wordmark=make("Frame",root,{Name="Wordmark",BackgroundTransparency=1,ZIndex=8})
  self.Letters={}
  for i,char in {"I","R","O","N","V","A","L","E"}do
-  self.Letters[i]=text(self.Wordmark,"Letter_"..i,char,60,{Font=Enum.Font.Garamond,TextColor3=T.Text,TextWrapped=false,TextYAlignment=Enum.TextYAlignment.Center})
+  self.Letters[i]=text(self.Wordmark,"Letter_"..i,char,60,{Font=Enum.Font.LuckiestGuy,TextColor3=T.Text,TextWrapped=false,TextYAlignment=Enum.TextYAlignment.Center})
  end
  self.Subtitle=text(root,"Genre","MEDIEVAL STRATEGY",12,{TextColor3=Color3.fromRGB(194,174,134),ZIndex=8})
  self.Rule=make("Frame",root,{Name="SignatureRule",BackgroundColor3=T.Gold,BackgroundTransparency=.1,BorderSizePixel=0,ZIndex=8})
@@ -67,7 +67,7 @@ function Home.new(o)
  local choices={{"Play","Multiplayer"},{"Practice","Singleplayer"},{"Party","Play with friends"},{"Perks","Playstyles"},{"People","Commanders"},{"Contracts","Daily orders"},{"Profile","My profile"},{"Guide","How to play"},{"Settings","Settings"}}
  for i,d in choices do
   -- The landing menu uses typography and focus marks, not a stack of dashboard cards.
-  local b=make("TextButton",i<=6 and self.Nav or self.Utilities,{Name=d[1],Text=d[2],Font=i<=2 and Enum.Font.Garamond or Enum.Font.GothamMedium,TextSize=i<=2 and 30 or 16,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=i==1 and T.Gold or T.Text,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,BackgroundTransparency=1,BackgroundColor3=T.Raised,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i,Size=UDim2.new(1,-6,0,i<=2 and 56 or 46),ZIndex=9})
+  local b=make("TextButton",i<=6 and self.Nav or self.Utilities,{Name=d[1],Text=d[2],Font=i<=2 and Enum.Font.LuckiestGuy or Enum.Font.BuilderSansBold,TextSize=i<=2 and 30 or 16,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=i==1 and T.Gold or T.Text,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,BackgroundTransparency=1,BackgroundColor3=T.Raised,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i,Size=UDim2.new(1,-6,0,i<=2 and 56 or 46),ZIndex=9})
   make("UIPadding",b,{PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,22)})
   if i<=6 then
    local mark=make("Frame",b,{Name="FocusMark",Position=UDim2.new(0,-10,.5,-8),Size=UDim2.fromOffset(2,16),BackgroundColor3=T.Gold,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=10})
@@ -94,18 +94,19 @@ function Home.new(o)
   end)
   self.NavButtons[d[1]]=b
  end
- self.PlayerName=text(root,"PlayerName",o.Player.DisplayName,14,{Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Right,ZIndex=8})
+ self.PlayerName=text(root,"PlayerName",o.Player.DisplayName,14,{Font=Enum.Font.BuilderSansBold,TextXAlignment=Enum.TextXAlignment.Right,ZIndex=8})
  self.PlayerMeta=text(root,"PlayerStanding","",12,{TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Right,ZIndex=8})
- self.Explore=button(root,"Explore","Explore lobby  →",o.Explore);self.Explore.BackgroundTransparency=1
+ self.Explore=button(root,"Explore","Explore lobby",o.Explore);self.Explore.BackgroundTransparency=1
  local exploreEdge=self.Explore:FindFirstChildOfClass("UIStroke");if exploreEdge then exploreEdge.Transparency=1 end
  self.Version=text(root,"Version","PRIVATE PLAYTEST",10,{TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Right,ZIndex=8})
  self.Status=text(root,"ConnectionStatus","",12,{TextColor3=T.Muted,ZIndex=8})
  self.PagePanel=make("Frame",root,{Name="HomePage",BackgroundColor3=T.Panel,BackgroundTransparency=.02,BorderSizePixel=0,ZIndex=10,Visible=false});edge(self.PagePanel,T.Line,.6)
  make("Frame",self.PagePanel,{Name="TopRule",Size=UDim2.new(1,0,0,1),BackgroundColor3=T.Gold,BackgroundTransparency=.35,BorderSizePixel=0,ZIndex=11})
- self.PageTitle=text(self.PagePanel,"Title","",34,{TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.Garamond,Position=UDim2.fromOffset(24,18),Size=UDim2.new(1,-112,0,42),ZIndex=11})
+ self.PageTitle=text(self.PagePanel,"Title","",34,{TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(24,18),Size=UDim2.new(1,-112,0,42),ZIndex=11})
  self.PageHint=text(self.PagePanel,"Subtitle","",13,{Position=UDim2.fromOffset(24,63),Size=UDim2.new(1,-48,0,36),TextColor3=T.Muted,ZIndex=11})
  self.Notice=text(self.PagePanel,"InlineNotice","",12,{TextColor3=T.Accent,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=12})
- self.Wallet=text(self.PagePanel,"RoyalGold","",14,{Font=Enum.Font.GothamMedium,TextColor3=T.Accent,TextXAlignment=Enum.TextXAlignment.Right,ZIndex=12})
+ self.Wallet=text(self.PagePanel,"RoyalGold","",14,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Accent,TextXAlignment=Enum.TextXAlignment.Right,ZIndex=12})
+ make("UIPadding",self.Wallet,{PaddingRight=UDim.new(0,32)});local coin=UI.icon(self.Wallet,"RoyalGold",28);coin.AnchorPoint=Vector2.new(1,.5);coin.Position=UDim2.new(1,32,.5,0);coin.ZIndex=13
  self.Back=button(self.PagePanel,"Back","Home",function()o.Navigate("Home")end);self.Back.Position=UDim2.new(1,-84,0,20);self.Back.Size=UDim2.fromOffset(64,44);self.Back.TextSize=13
  self.Content=make("ScrollingFrame",self.PagePanel,{Name="PageContent",Position=UDim2.fromOffset(24,112),Size=UDim2.new(1,-48,1,-136),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarImageColor3=T.Gold,ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=11});flow(self.Content,10)
  self.Footer=make("Frame",self.PagePanel,{Name="PageActions",Position=UDim2.new(0,24,1,-80),Size=UDim2.new(1,-48,0,64),BackgroundTransparency=1,ZIndex=12,Visible=false})
@@ -143,13 +144,13 @@ function Home:fitWordmark(size,available)
  local key=tostring(size)..":"..tostring(available)
  if self.WordmarkKey==key then return end;self.WordmarkKey=key
  local function measure(fontSize)
-  local sum=0;for _,glyph in self.Letters do sum+=TextService:GetTextSize(glyph.Text,fontSize,Enum.Font.Garamond,Vector2.new(1000,1000)).X end
+  local sum=0;for _,glyph in self.Letters do sum+=TextService:GetTextSize(glyph.Text,fontSize,Enum.Font.LuckiestGuy,Vector2.new(1000,1000)).X end
   return sum+2*7
  end
  local width=measure(size)
  if width>available then size=math.max(24,math.floor(size*available/width));width=measure(size)end
  local x=0;for _,glyph in self.Letters do
-  local gw=TextService:GetTextSize(glyph.Text,size,Enum.Font.Garamond,Vector2.new(1000,1000)).X
+  local gw=TextService:GetTextSize(glyph.Text,size,Enum.Font.LuckiestGuy,Vector2.new(1000,1000)).X
   glyph.TextSize=size;glyph.Position=UDim2.fromOffset(x,0);glyph.Size=UDim2.fromOffset(gw+1,size+12);x+=gw+2
  end
  self.Wordmark.Size=UDim2.fromOffset(width,size+12)
@@ -165,13 +166,13 @@ end
 function Home:row(title,body,callback,options)
  options=options or{}
  local width=math.max(180,self.PagePanel.Size.X.Offset-90)
- local th=math.max(24,TextService:GetTextSize(title,16,Enum.Font.GothamMedium,Vector2.new(width,1000)).Y+2)
- local bh=body and body~=""and TextService:GetTextSize(body,14,Enum.Font.Gotham,Vector2.new(width,4000)).Y or 0
+ local th=math.max(24,TextService:GetTextSize(title,16,Enum.Font.BuilderSansBold,Vector2.new(width,1000)).Y+2)
+ local bh=body and body~=""and TextService:GetTextSize(body,14,Enum.Font.BuilderSansMedium,Vector2.new(width,4000)).Y or 0
  local h=math.max(options.Height or 0,th+bh+30)
  local row=callback and button(self.Content,options.Name or"Action","",callback,options.Primary)or make("Frame",self.Content,{Name=options.Name or"Information",BackgroundColor3=T.Raised,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=12})
  row.Size=UDim2.new(1,-6,0,h);row.LayoutOrder=options.Order or self:nextOrder()
  if callback then row.BackgroundTransparency=options.Primary and .12 or .28 end
- text(row,"Title",title,16,{Font=Enum.Font.GothamMedium,Position=UDim2.fromOffset(14,12),Size=UDim2.new(1,-40,0,th),TextColor3=T.Text})
+ text(row,"Title",title,16,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(14,12),Size=UDim2.new(1,-40,0,th),TextColor3=T.Text})
  if bh>0 then text(row,"Description",body,14,{Position=UDim2.fromOffset(14,18+th),Size=UDim2.new(1,-28,0,bh),TextYAlignment=Enum.TextYAlignment.Top,TextColor3=options.Primary and Color3.fromRGB(212,229,232)or T.Muted})end
  if callback then text(row,"Arrow","›",22,{Position=UDim2.new(1,-28,0,10),Size=UDim2.fromOffset(20,28),TextColor3=options.Primary and T.Text or T.Gold})end
  return row
@@ -232,7 +233,7 @@ function Home:renderPlay(solo)
   b.BackgroundColor3=yes and T.Selected or T.Raised
   local st=b:FindFirstChildOfClass("UIStroke");st.Color=yes and T.Accent or T.Line;st.Transparency=yes and .15 or .8
   make("Frame",b,{Name="SelectionBar",Size=UDim2.new(0,2,1,0),BorderSizePixel=0,BackgroundColor3=T.Accent,Visible=yes,ZIndex=14})
-  text(b,"Format",id,shortCards and 26 or 32,{Font=Enum.Font.Garamond,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
+  text(b,"Format",id,shortCards and 26 or 32,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
   text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
   if not solo and partySize>size then
    enable(b,false)
@@ -267,7 +268,7 @@ function Home:renderPlay(solo)
   self:row("Singleplayer needs one player","Leave your party to play with bots, or choose Multiplayer to play with friends.",function()self.O.Navigate("Party")end)
  end
  self.CTA.Text=d.Busy and "Contacting the server…" or not partyLeads and "Waiting for party leader"
-  or not mapReady and ("No "..format.." map available") or solo and ("Start "..format.." with bots  →") or ("Find a "..format.." match  →")
+  or not mapReady and ("No "..format.." map available") or solo and ("Start "..format.." with bots") or ("Find a "..format.." match")
  enable(self.CTA,profileReady and mapReady and partyReady and not d.Busy)
  self.Footnote.Text=not profileReady and("Profile: "..profileStatus..". Please wait.")or solo and"One player · bot-filled teams · normal battlefield rules."or"Ready check → map vote → battle. Everyone starts together."
  self.Primary=function()self.O.Join(solo and Modes.soloMode(format)or format,false,self.Difficulty)end
@@ -310,11 +311,11 @@ function Home:renderPerks()
    make("UIGradient",portraitMat,{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(235,230,209),Color3.fromRGB(143,168,168)),Transparency=NumberSequence.new(.12,.82)})
   end
   Visual.playstylePortrait(card,id)
-  text(card,"Name",def.Name,22,{Font=T.Heading or Enum.Font.Garamond,Position=UDim2.fromOffset(16,138),Size=UDim2.new(1,-32,0,28),TextColor3=selected and T.Accent or T.Text})
+  text(card,"Name",def.Name,22,{Font=T.Heading or Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(16,138),Size=UDim2.new(1,-32,0,28),TextColor3=selected and T.Accent or T.Text})
   text(card,"Playstyle",def.Playstyle or"",13,{Position=UDim2.fromOffset(16,164),Size=UDim2.new(1,-32,0,34),TextColor3=T.Muted})
   local label=access.Pending and"Saving unlock…"or selected and"Selected"or access.Starter and"Starter · Owned"or access.Owned and"Owned"or((access.Cost or Progression.Prices[id]or 0).." Royal Gold")
   text(card,"Access",label,12,{Position=UDim2.new(0,16,1,-32),Size=UDim2.new(.7,-16,0,22),TextColor3=access.Owned and T.Accent or T.Muted})
-  text(card,"Details","Details →",12,{Position=UDim2.new(.7,0,1,-32),Size=UDim2.new(.3,-16,0,22),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=T.Text})
+  text(card,"Details","Details",12,{Position=UDim2.new(.7,0,1,-32),Size=UDim2.new(.3,-16,0,22),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=T.Text})
  end
 end
 function Home:renderPerkDetail()
@@ -328,7 +329,7 @@ function Home:renderPerkDetail()
  local hero=make("Frame",self.Content,{Name="PlaystyleHero",Size=UDim2.new(1,-6,0,178),LayoutOrder=self:nextOrder(),ZIndex=12,ClipsDescendants=true})
  Visual.glass(hero,{Color=T.Selected,Transparency=.22,Radius=18})
  local portrait=Visual.playstylePortrait(hero,current);portrait.Position=UDim2.fromScale(.52,0);portrait.Size=UDim2.fromScale(.48,1)
- text(hero,"Identity",perk.Playstyle or"",23,{Font=Enum.Font.Garamond,Position=UDim2.fromOffset(20,23),Size=UDim2.new(.52,-32,0,64)})
+ text(hero,"Identity",perk.Playstyle or"",23,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(20,23),Size=UDim2.new(.52,-32,0,64)})
  text(hero,"Summary","Choose before matchmaking. Your playstyle stays locked for the battle.",13,{Position=UDim2.fromOffset(20,103),Size=UDim2.new(.52,-32,0,52),TextColor3=T.Muted})
  local access=progress.Playstyles[current]or{}
  self:section(perk.Name)
@@ -346,7 +347,7 @@ function Home:renderPerkDetail()
   self.Footnote.Text=profile.Status~="Ready"and"A saved profile is required to unlock playstyles."or"One purchase. Permanently owned. Select it after the save completes."
   self.Primary=function()self.O.ProfileAction("UnlockPlaystyle",current)end
  else
-  self.CTA.Text=self.PendingPerk and"Awaiting server confirmation…"or locked and"Locked while queued"or current==chosen and("Selected: "..perk.Name)or("Choose "..perk.Name.."  →")
+  self.CTA.Text=self.PendingPerk and"Awaiting server confirmation…"or locked and"Locked while queued"or current==chosen and("Selected: "..perk.Name)or("Choose "..perk.Name.."")
   enable(self.CTA,not busy and not locked and current~=chosen and not self.PendingPerk)
   self.Footnote.Text=locked and"Leave the queue to change your choice."or"Choose one playstyle. Starting a match locks it for that match."
   self.Primary=function()if self:perkLocked()then return end;self.PendingPerk=current;self.PendingAt=os.clock();self.O.ChoosePerk(current);self.O.Refresh()end
@@ -360,7 +361,7 @@ function Home:renderParty()
  Visual.glass(hero,{Color=T.Selected,Transparency=.2,Radius=18})
  local leaderId=party and party.LeaderUserId or self.O.Player.UserId
  local portrait=Visual.avatar(hero,leaderId,78);portrait.Position=UDim2.fromOffset(22,24)
- text(hero,"Title",party and(party.LeaderDisplayName.."'s banner")or"Bring your allies",25,{Font=Enum.Font.Garamond,Position=UDim2.fromOffset(120,20),Size=UDim2.new(1,-142,0,40)})
+ text(hero,"Title",party and(party.LeaderDisplayName.."'s banner")or"Bring your allies",25,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(120,20),Size=UDim2.new(1,-142,0,40)})
  text(hero,"Subtitle",party and((party.MemberCount or 1).."/"..(party.MaxMembers or 3).." commanders · "..(lobby.MyPartyLeader and"You lead this party"or"The leader chooses the queue"))or"Invite friends, then choose a team battle together.",13,{Position=UDim2.fromOffset(120,66),Size=UDim2.new(1,-142,0,57),TextColor3=T.Muted})
  if not party then
   local create=button(self.Content,"CreateParty","Create your party",function()self.O.Party("Create")end,true);create.Size=UDim2.new(1,-6,0,48);create.LayoutOrder=self:nextOrder();enable(create,not locked)
@@ -377,13 +378,13 @@ function Home:renderParty()
    if member then
     local avatar=Visual.avatar(card,member.UserId,54);avatar.Position=UDim2.new(.5,-27,0,14)
     local player=game.Players:GetPlayerByUserId(member.UserId)
-    text(card,"Name",Titles.name(player and player:GetAttribute(Titles.Attribute),member.DisplayName or member.Name),14,{RichText=true,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.GothamMedium,Position=UDim2.fromOffset(12,81),Size=UDim2.new(1,-24,0,30),TextXAlignment=Enum.TextXAlignment.Center})
+    text(card,"Name",Titles.name(player and player:GetAttribute(Titles.Attribute),member.DisplayName or member.Name),14,{RichText=true,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(12,81),Size=UDim2.new(1,-24,0,30),TextXAlignment=Enum.TextXAlignment.Center})
     text(card,"Role",member.UserId==party.LeaderUserId and"PARTY LEADER"or"PARTY MEMBER",10,{Position=UDim2.fromOffset(12,116),Size=UDim2.new(1,-24,0,20),TextColor3=T.Accent,TextXAlignment=Enum.TextXAlignment.Center})
-    text(card,"Profile","View profile →",11,{Position=UDim2.fromOffset(12,140),Size=UDim2.new(1,-24,0,18),TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Center})
+    text(card,"Profile","View profile",11,{Position=UDim2.fromOffset(12,140),Size=UDim2.new(1,-24,0,18),TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Center})
    else text(card,"Open","Waiting for an ally",14,{Size=UDim2.fromScale(1,1),TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Center})end
   end
   local actions=make("Frame",self.Content,{Name="PartyActions",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
-  local play=button(actions,"FindTeamMatch",lobby.MyPartyLeader and"Choose a team battle →"or"Waiting for the party leader",function()self.Mode=(party.MemberCount or 1)>2 and"3v3"or"2v2";self.O.Navigate("Play")end,true)
+  local play=button(actions,"FindTeamMatch",lobby.MyPartyLeader and"Choose a team battle"or"Waiting for the party leader",function()self.Mode=(party.MemberCount or 1)>2 and"3v3"or"2v2";self.O.Navigate("Play")end,true)
   play.Size=UDim2.new(.67,-6,1,0);enable(play,lobby.MyPartyLeader and not locked)
   local leave=button(actions,"LeaveParty","Leave party",function()self.O.Party("Leave")end);leave.Position=UDim2.fromScale(.67,0);leave.Size=UDim2.new(.33,0,1,0);enable(leave,not locked)
  end
@@ -393,7 +394,7 @@ function Home:renderParty()
  for _,invite in lobby.Invites or{}do
   local card=make("Frame",self.Content,{Name="Invite_"..invite.Id,Size=UDim2.new(1,-6,0,148),LayoutOrder=self:nextOrder(),ZIndex=12});Visual.glass(card)
   local avatar=Visual.avatar(card,invite.From,48);avatar.Position=UDim2.fromOffset(14,14)
-  text(card,"From",invite.Name.." invited you",16,{Font=Enum.Font.GothamMedium,Position=UDim2.fromOffset(76,14),Size=UDim2.new(1,-92,0,28)})
+  text(card,"From",invite.Name.." invited you",16,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(76,14),Size=UDim2.new(1,-92,0,28)})
   text(card,"Expiry","Party invitation · expires after 60 seconds",12,{Position=UDim2.fromOffset(76,47),Size=UDim2.new(1,-92,0,28),TextColor3=T.Muted})
   local accept=button(card,"Accept","Accept",function()self.O.Party("AcceptInvite",invite.Id)end,true);accept.Position=UDim2.new(0,14,1,-58);accept.Size=UDim2.new(.5,-20,0,44);enable(accept,not locked and not party)
   local decline=button(card,"Decline","Decline",function()self.O.Party("DeclineInvite",invite.Id)end);decline.Position=UDim2.new(.5,6,1,-58);decline.Size=UDim2.new(.5,-20,0,44);enable(decline,not locked)
@@ -421,7 +422,7 @@ function Home:renderParty()
  for _,p in others do
   local card=make("Frame",self.Content,{Name="Party_"..p.Id,Size=UDim2.new(1,-6,0,104),LayoutOrder=self:nextOrder(),ZIndex=12});Visual.glass(card)
   local avatar=Visual.avatar(card,p.LeaderUserId,54);avatar.Position=UDim2.fromOffset(16,20)
-  text(card,"Name",p.LeaderDisplayName.."'s banner",17,{Font=Enum.Font.GothamMedium,Position=UDim2.fromOffset(86,18),Size=UDim2.new(1,-230,0,30)})
+  text(card,"Name",p.LeaderDisplayName.."'s banner",17,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(86,18),Size=UDim2.new(1,-230,0,30)})
   text(card,"Slots",(p.MemberCount or 0).."/"..(p.MaxMembers or 3).." commanders",12,{Position=UDim2.fromOffset(86,53),Size=UDim2.new(1,-230,0,28),TextColor3=T.Muted})
   local join=button(card,"Join","Join",function()self.O.Party("Join",p.Id)end,true);join.Position=UDim2.new(1,-118,0,29);join.Size=UDim2.fromOffset(100,44);enable(join,not locked and(p.MemberCount or 0)<(p.MaxMembers or 3))
  end
@@ -466,7 +467,7 @@ function Home:renderTitles()
   edge(card,color,title.Equipped and .15 or title.Unlocked and .5 or .78)
   local label=title.Id==Titles.Default and "No title" or title.Name
   text(card,"Rarity",(rarityShapes[title.Rarity]or"").."  "..title.Rarity:upper(),11,{Position=UDim2.fromOffset(12,7),Size=UDim2.new(1,-24,0,18),TextColor3=color})
-  text(card,"Name",label,18,{Font=Enum.Font.Garamond,TextColor3=color,Position=UDim2.fromOffset(12,25),Size=UDim2.new(1,-24,0,25),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
+  text(card,"Name",label,18,{Font=Enum.Font.LuckiestGuy,TextColor3=color,Position=UDim2.fromOffset(12,25),Size=UDim2.new(1,-24,0,25),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
   text(card,"Requirement",title.Id==Titles.Default and "Show your name on its own." or title.Requirement,12,{Position=UDim2.fromOffset(12,51),Size=UDim2.new(1,-24,0,39),TextColor3=T.Muted,TextYAlignment=Enum.TextYAlignment.Top})
   if title.Unlocked and not title.Equipped then
    local equip=button(card,"Equip",title.Id==Titles.Default and "Clear title" or "Equip title",function()self.O.ProfileAction("Title",title.Id)end)
@@ -507,7 +508,7 @@ function Home:profileHero(p,appearance,preview)
  local style=Appearance.normalize(appearance or p.Appearance);local hero=Visual.banner(self.Content,style,178);hero.LayoutOrder=self:nextOrder()
  local avatar=Visual.avatar(hero,p.UserId or self.O.Player.UserId,88,style);avatar.Position=UDim2.fromOffset(24,27)
  local name=p.DisplayName or self.O.Player.DisplayName
- text(hero,"Name",Titles.name(p.TitleId,name),self.PagePanel.Size.X.Offset<520 and 19 or 26,{RichText=true,Font=Enum.Font.Garamond,Position=UDim2.fromOffset(134,25),Size=UDim2.new(1,-158,0,42),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
+ text(hero,"Name",Titles.name(p.TitleId,name),self.PagePanel.Size.X.Offset<520 and 19 or 26,{RichText=true,Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(134,25),Size=UDim2.new(1,-158,0,42),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
  text(hero,"Identity","Level "..(p.Level or 1),14,{Position=UDim2.fromOffset(134,75),Size=UDim2.new(1,-158,0,30),TextColor3=T.Text})
  text(hero,"Banner",preview and"APPEARANCE PREVIEW"or((p.Banner or"Royal Blue").." · "..(p.XP or 0).." XP"),11,{Position=UDim2.fromOffset(134,116),Size=UDim2.new(1,-158,0,26),TextColor3=Appearance.color(style.Accent)})
  return hero
@@ -523,10 +524,10 @@ function Home:renderPeople()
   local card=button(grid,"Commander_"..commander.UserId,"",function()self.O.ViewProfile(commander.UserId)end)
   card.LayoutOrder=i
   local avatar=Visual.avatar(card,commander.UserId,62);avatar.Position=UDim2.new(.5,-31,0,17)
-  text(card,"Name",Titles.name(commander:GetAttribute(Titles.Attribute),commander.DisplayName)..(commander==self.O.Player and" · You"or""),15,{RichText=true,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.GothamMedium,Position=UDim2.fromOffset(12,94),Size=UDim2.new(1,-24,0,30),TextXAlignment=Enum.TextXAlignment.Center})
+  text(card,"Name",Titles.name(commander:GetAttribute(Titles.Attribute),commander.DisplayName)..(commander==self.O.Player and" · You"or""),15,{RichText=true,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(12,94),Size=UDim2.new(1,-24,0,30),TextXAlignment=Enum.TextXAlignment.Center})
   text(card,"Record","Level "..(commander:GetAttribute("RTS_Level")or 1),12,{Position=UDim2.fromOffset(12,128),Size=UDim2.new(1,-24,0,24),TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Center})
   local status=commander:GetAttribute("RTS_ProfileStatus")
-  text(card,"Action",status=="Loading"and"Loading profile…"or"View profile →",12,{Position=UDim2.fromOffset(12,162),Size=UDim2.new(1,-24,0,22),TextColor3=T.Accent,TextXAlignment=Enum.TextXAlignment.Center})
+  text(card,"Action",status=="Loading"and"Loading profile…"or"View profile",12,{Position=UDim2.fromOffset(12,162),Size=UDim2.new(1,-24,0,22),TextColor3=T.Accent,TextXAlignment=Enum.TextXAlignment.Center})
   enable(card,status~="Loading"and not self.Data.Busy)
  end
 end
@@ -546,7 +547,7 @@ function Home:renderCustomize()
  end
  self:section("Custom accent")
  local custom=make("Frame",self.Content,{Name="CustomAccent",Size=UDim2.new(1,-6,0,58),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
- local hex=make("TextBox",custom,{Name="Hex",Text=draft.Accent,PlaceholderText="#97BBBF",ClearTextOnFocus=false,Font=Enum.Font.GothamMedium,TextSize=16,TextColor3=T.Text,TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.fromOffset(0,4),Size=UDim2.new(.6,-6,0,46),ZIndex=13})
+ local hex=make("TextBox",custom,{Name="Hex",Text=draft.Accent,PlaceholderText="#97BBBF",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansBold,TextSize=16,TextColor3=T.Text,TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.fromOffset(0,4),Size=UDim2.new(.6,-6,0,46),ZIndex=13})
  Visual.glass(hex);make("UIPadding",hex,{PaddingLeft=UDim.new(0,14)})
  local function apply()
   local value=Appearance.hex(hex.Text)
@@ -584,7 +585,7 @@ function Home:renderProfile()
  end
  local stats=make("Frame",self.Content,{Name="MatchRecord",Size=UDim2.new(1,-6,0,90),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
  for i,v in {{"WINS",p.Wins or 0},{"LOSSES",p.Losses or 0},{"MATCHES",p.Matches or 0}}do
-  text(stats,"Stat_"..i,tostring(v[2]),34,{Font=Enum.Font.Garamond,TextColor3=T.Accent,Position=UDim2.new((i-1)/3,0,0,2),Size=UDim2.new(1/3,-6,0,48),TextXAlignment=Enum.TextXAlignment.Center})
+  text(stats,"Stat_"..i,tostring(v[2]),34,{Font=Enum.Font.LuckiestGuy,TextColor3=T.Accent,Position=UDim2.new((i-1)/3,0,0,2),Size=UDim2.new(1/3,-6,0,48),TextXAlignment=Enum.TextXAlignment.Center})
   text(stats,"Caption_"..i,v[1],10,{TextColor3=T.Muted,Position=UDim2.new((i-1)/3,0,0,58),Size=UDim2.new(1/3,-6,0,22),TextXAlignment=Enum.TextXAlignment.Center})
  end
  if own then
@@ -614,7 +615,7 @@ function Home:renderProfile()
   edge(card,Progression.rarity(def.Rarity).Color,def.Earned and .35 or .72)
   text(card,"Rarity",(rarityShapes[def.Rarity]or"").."  "..string.upper(def.Rarity or"Common"),11,{Position=UDim2.fromOffset(64,56),Size=UDim2.new(1,-76,0,18),TextColor3=Progression.rarity(def.Rarity).Color})
   local icon=medalIcon(card,def,42,def.Earned);icon.Position=UDim2.fromOffset(12,12)
-  text(card,"Name",def.Name,15,{Font=Enum.Font.GothamMedium,Position=UDim2.fromOffset(64,12),Size=UDim2.new(1,-76,0,40)})
+  text(card,"Name",def.Name,15,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(64,12),Size=UDim2.new(1,-76,0,40)})
   text(card,"Description",def.Description,12,{Position=UDim2.fromOffset(12,82),Size=UDim2.new(1,-24,0,62),TextColor3=T.Muted,TextYAlignment=Enum.TextYAlignment.Top})
   text(card,"Progress",def.Earned and"EARNED"or(def.Progress or 0).." / "..def.Goal,11,{Position=UDim2.fromOffset(12,148),Size=UDim2.new(1,-24,0,22),TextColor3=def.Earned and T.Accent or T.Muted})
   if own and def.Earned then local action=button(card,"Feature",def.Featured and"Remove from showcase"or"Show on profile",function()self.O.ProfileAction("FeatureMedal",def.Id)end,def.Featured);action.Position=UDim2.new(0,12,1,-54);action.Size=UDim2.new(1,-24,0,44);action.TextSize=12;enable(action,not self.Data.Busy)end

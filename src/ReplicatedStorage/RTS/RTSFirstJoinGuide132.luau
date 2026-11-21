@@ -37,7 +37,7 @@ function Guide.open(options)
  local title=UI.text(panel,"Title","",25,{Font=UI.Heading,TextColor3=UI.C.Bright})
  local caption=UI.text(panel,"Caption","",15,{TextColor3=UI.C.Text,TextWrapped=true,TextYAlignment=Enum.TextYAlignment.Top})
  local back=UI.make("TextButton",panel,{Name="Back",Text="Back",Size=UDim2.fromOffset(92,44),Font=UI.Strong,TextSize=14,TextColor3=UI.C.Text,BorderSizePixel=0});UI.button(back)
- local nextButton=UI.make("TextButton",panel,{Name="Next",Text="Next  →",Size=UDim2.fromOffset(152,44),Font=UI.Strong,TextSize=14,TextColor3=UI.C.Text,BorderSizePixel=0});UI.button(nextButton,true)
+ local nextButton=UI.make("TextButton",panel,{Name="Next",Text="Next",Size=UDim2.fromOffset(152,44),Font=UI.Strong,TextSize=14,TextColor3=UI.C.Text,BorderSizePixel=0});UI.button(nextButton,true)
  local progress=UI.text(panel,"Progress","",12,{TextXAlignment=Enum.TextXAlignment.Center,TextColor3=UI.C.Muted})
  local index=1;local connections={};local previousOverlay=player:GetAttribute("RTS_OverlayOpen")
  player:SetAttribute("RTS_VisualGuideOpen132",true);player:SetAttribute("RTS_OverlayOpen",true)
@@ -63,7 +63,7 @@ function Guide.open(options)
   local page=Assets.Pages[index]
   title.Text=page.Title;caption.Text=page.Caption;picture.Image=page.Image
   step.Text="YOUR FIRST MATCH";progress.Text=index.." / "..#Assets.Pages
-  back.Visible=index>1;nextButton.Text=index==#Assets.Pages and"Start playing  →"or"Next  →"
+  back.Visible=index>1;nextButton.Text=index==#Assets.Pages and"Start playing"or"Next"
   loading.Visible=not picture.IsLoaded
   gui:SetAttribute("Page",index);layout()
  end

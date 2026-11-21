@@ -111,7 +111,7 @@ function Camera:focus(position)
 	label.Text = "WAYPOINT"
 	label.TextColor3 = marker.Color
 	label.TextSize = 13
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.FredokaOne
 	label.Parent = gui
 	marker.Parent = workspace
 	self.Marker = marker

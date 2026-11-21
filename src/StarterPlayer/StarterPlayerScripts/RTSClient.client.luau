@@ -483,7 +483,7 @@ local function makeTopLabel(name, x, width)
 	label.Position = UDim2.fromOffset(x, 0)
 	label.BackgroundTransparency = 1
 	label.TextColor3 = V9.Theme90.Text
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.FredokaOne
 	label.TextSize = 14
 	label.Parent = topBar
 	return label
@@ -509,7 +509,7 @@ speedButton.BackgroundTransparency = 0.08
 speedButton.BorderSizePixel = 0
 speedButton.Text = "CHARACTER SPEED"
 speedButton.TextColor3 = Color3.fromRGB(245, 245, 245)
-speedButton.Font = Enum.Font.GothamBold
+speedButton.Font = Enum.Font.FredokaOne
 speedButton.TextSize = 12
 speedButton.AutoButtonColor = true
 speedButton.Parent = gui
@@ -537,7 +537,7 @@ speedTitle.BackgroundTransparency = 1
 speedTitle.Text = "CHARACTER MOVEMENT"
 speedTitle.TextColor3 = Color3.fromRGB(250, 250, 250)
 speedTitle.TextXAlignment = Enum.TextXAlignment.Left
-speedTitle.Font = Enum.Font.GothamBold
+speedTitle.Font = Enum.Font.FredokaOne
 speedTitle.TextSize = 15
 speedTitle.ZIndex = 121
 speedTitle.Parent = speedMenu
@@ -548,7 +548,7 @@ speedClose.Position = UDim2.new(1, -42, 0, 6)
 speedClose.BackgroundTransparency = 1
 speedClose.Text = "×"
 speedClose.TextColor3 = Color3.fromRGB(245, 245, 245)
-speedClose.Font = Enum.Font.GothamBold
+speedClose.Font = Enum.Font.FredokaOne
 speedClose.TextSize = 25
 speedClose.ZIndex = 122
 speedClose.Parent = speedMenu
@@ -559,7 +559,7 @@ speedCurrent.Position = UDim2.fromOffset(14, 47)
 speedCurrent.BackgroundColor3 = Color3.fromRGB(43, 47, 55)
 speedCurrent.BorderSizePixel = 0
 speedCurrent.TextColor3 = Color3.fromRGB(255, 218, 105)
-speedCurrent.Font = Enum.Font.GothamBold
+speedCurrent.Font = Enum.Font.FredokaOne
 speedCurrent.TextSize = 18
 speedCurrent.ZIndex = 121
 speedCurrent.Parent = speedMenu
@@ -571,7 +571,7 @@ speedHint.Position = UDim2.fromOffset(14, 89)
 speedHint.BackgroundTransparency = 1
 speedHint.Text = "Changes your avatar only — not RTS units"
 speedHint.TextColor3 = Color3.fromRGB(175, 180, 190)
-speedHint.Font = Enum.Font.Gotham
+speedHint.Font = Enum.Font.BuilderSansMedium
 speedHint.TextSize = 11
 speedHint.TextWrapped = true
 speedHint.ZIndex = 121
@@ -584,7 +584,7 @@ speedMinus.BackgroundColor3 = Color3.fromRGB(52, 57, 66)
 speedMinus.BorderSizePixel = 0
 speedMinus.Text = "−"
 speedMinus.TextColor3 = Color3.fromRGB(245, 245, 245)
-speedMinus.Font = Enum.Font.GothamBold
+speedMinus.Font = Enum.Font.FredokaOne
 speedMinus.TextSize = 22
 speedMinus.ZIndex = 121
 speedMinus.Parent = speedMenu
@@ -597,7 +597,7 @@ speedPlus.BackgroundColor3 = Color3.fromRGB(52, 57, 66)
 speedPlus.BorderSizePixel = 0
 speedPlus.Text = "+"
 speedPlus.TextColor3 = Color3.fromRGB(245, 245, 245)
-speedPlus.Font = Enum.Font.GothamBold
+speedPlus.Font = Enum.Font.FredokaOne
 speedPlus.TextSize = 20
 speedPlus.ZIndex = 121
 speedPlus.Parent = speedMenu
@@ -610,7 +610,7 @@ normalSpeed.BackgroundColor3 = Color3.fromRGB(60, 103, 76)
 normalSpeed.BorderSizePixel = 0
 normalSpeed.Text = "NORMAL 16"
 normalSpeed.TextColor3 = Color3.fromRGB(245, 245, 245)
-normalSpeed.Font = Enum.Font.GothamBold
+normalSpeed.Font = Enum.Font.FredokaOne
 normalSpeed.TextSize = 12
 normalSpeed.ZIndex = 121
 normalSpeed.Parent = speedMenu
@@ -636,7 +636,7 @@ local function makeSpeedPreset(text, value)
 	button.BorderSizePixel = 0
 	button.Text = text
 	button.TextColor3 = V9.Theme90.Text
-	button.Font = Enum.Font.GothamBold
+	button.Font = Enum.Font.FredokaOne
 	button.TextSize = 11
 	button.ZIndex = 122
 	button.Parent = speedPresetFrame
@@ -734,7 +734,7 @@ selectionLabel.TextColor3 = Color3.fromRGB(245, 245, 245)
 selectionLabel.TextXAlignment = Enum.TextXAlignment.Left
 selectionLabel.TextYAlignment = Enum.TextYAlignment.Top
 selectionLabel.TextWrapped = true
-selectionLabel.Font = Enum.Font.Gotham
+selectionLabel.Font = Enum.Font.BuilderSansMedium
 selectionLabel.TextSize = 13
 selectionLabel.Text = ""
 selectionLabel.Parent = selectionFrame
@@ -808,7 +808,7 @@ floatingTrainTitle.BackgroundTransparency = 1
 floatingTrainTitle.Text = "Castle"
 floatingTrainTitle.TextColor3 = Color3.fromRGB(250, 250, 250)
 floatingTrainTitle.TextXAlignment = Enum.TextXAlignment.Left
-floatingTrainTitle.Font = Enum.Font.GothamBold
+floatingTrainTitle.Font = Enum.Font.FredokaOne
 floatingTrainTitle.TextSize = 18
 floatingTrainTitle.ZIndex = 101
 floatingTrainTitle.Parent = floatingTrainGui
@@ -820,7 +820,7 @@ floatingTrainClose.BackgroundTransparency = 1
 floatingTrainClose.Text = "×"
 floatingTrainClose.TextColor3 = Color3.fromRGB(250,250,250)
 floatingTrainClose.TextSize = 28
-floatingTrainClose.Font = Enum.Font.GothamBold
+floatingTrainClose.Font = Enum.Font.FredokaOne
 floatingTrainClose.AutoButtonColor = true
 floatingTrainClose.Active = true
 floatingTrainClose.ZIndex = 102
@@ -852,7 +852,7 @@ V9.QueueLabel.BackgroundColor3 = V9.Theme90.Raised
 V9.QueueLabel.BackgroundTransparency = 0.12
 V9.QueueLabel.BorderSizePixel = 0
 V9.QueueLabel.TextColor3 = V9.Theme90.Text
-V9.QueueLabel.Font = Enum.Font.GothamBold
+V9.QueueLabel.Font = Enum.Font.FredokaOne
 V9.QueueLabel.TextSize = 11
 V9.QueueLabel.Text = "QUEUE: 0"
 V9.QueueLabel.ZIndex = 102
@@ -866,7 +866,7 @@ V9.CancelQueueButton.BackgroundColor3 = Color3.fromRGB(105,54,52)
 V9.CancelQueueButton.BorderSizePixel = 0
 V9.CancelQueueButton.Text = "CANCEL LAST"
 V9.CancelQueueButton.TextColor3 = Color3.fromRGB(245,245,245)
-V9.CancelQueueButton.Font = Enum.Font.GothamBold
+V9.CancelQueueButton.Font = Enum.Font.FredokaOne
 V9.CancelQueueButton.TextSize = 10
 V9.CancelQueueButton.ZIndex = 102
 V9.CancelQueueButton.Parent = floatingTrainGui
@@ -878,7 +878,7 @@ V9.RallyHint.Position = UDim2.fromOffset(10,244)
 V9.RallyHint.BackgroundTransparency = 1
 V9.RallyHint.Text = "";V9.RallyHint.Visible=false
 V9.RallyHint.TextColor3 = V9.Theme90.Muted
-V9.RallyHint.Font = Enum.Font.Gotham
+V9.RallyHint.Font = Enum.Font.BuilderSansMedium
 V9.RallyHint.TextSize = 10
 V9.RallyHint.ZIndex = 102
 V9.RallyHint.Parent = floatingTrainGui
@@ -939,7 +939,7 @@ function V9.refreshQueueFooter()
   for index,entry in entries do
    local def=Constants.Units[entry.Kind];local chip=Instance.new("TextLabel");chip.Name="Queued_"..index
    chip.Text=(index==1 and"▶ "or"")..(def and def.DisplayName or entry.Kind)..(entry.Count>1 and(" ×"..entry.Count)or"")
-   chip.Font=Enum.Font.GothamMedium;chip.TextSize=11;chip.TextColor3=V9.Theme90.Accent;chip.BackgroundColor3=V9.Theme90.Raised;chip.BackgroundTransparency=.18;chip.BorderSizePixel=0
+   chip.Font=Enum.Font.BuilderSansBold;chip.TextSize=11;chip.TextColor3=V9.Theme90.Accent;chip.BackgroundColor3=V9.Theme90.Raised;chip.BackgroundTransparency=.18;chip.BorderSizePixel=0
    chip.Size=UDim2.fromOffset(110,UserInputService.TouchEnabled and 34 or 22);chip.LayoutOrder=index;chip.ZIndex=104;chip.Parent=V9.QueuePreview
    V9.UI38.surface(chip,true,.18,8)
    V9.attachTooltip(chip,function()return (def and def.DisplayName or entry.Kind).." ×"..entry.Count.."\nRecruitment stays sequential. Use Cancel to manage the queue; blocked exits wait safely."end)
@@ -1006,7 +1006,7 @@ buildModeLabel.BackgroundColor3 = V9.Theme90.Panel
 buildModeLabel.BackgroundTransparency = 0.1
 buildModeLabel.BorderSizePixel = 0
 buildModeLabel.TextColor3 = Color3.fromRGB(230, 215, 170)
-buildModeLabel.Font = Enum.Font.GothamBold
+buildModeLabel.Font = Enum.Font.FredokaOne
 buildModeLabel.TextSize = 14
 buildModeLabel.Visible = false
 buildModeLabel.Parent = gui
@@ -1019,7 +1019,7 @@ messageLabel.BackgroundTransparency = 1
 messageLabel.Text = ""
 messageLabel.TextColor3 = Color3.new(1,1,1)
 messageLabel.TextStrokeTransparency = 0.3
-messageLabel.Font = Enum.Font.GothamBold
+messageLabel.Font = Enum.Font.FredokaOne
 messageLabel.TextSize = 26
 messageLabel.TextWrapped = true
 messageLabel.Visible = false
@@ -1031,7 +1031,7 @@ helpLabel.Position = UDim2.new(0, 15, 1, -24)
 helpLabel.BackgroundTransparency = 1
 helpLabel.Text = "WASD walk • RMB drag look • wheel zoom • Q attack • P patrol • F follow • Z formation • Backspace stop • Home castle • End army • . Builder"
 helpLabel.TextColor3 = Color3.fromRGB(190, 190, 190)
-helpLabel.Font = Enum.Font.Gotham
+helpLabel.Font = Enum.Font.BuilderSansMedium
 helpLabel.TextSize = 11
 helpLabel.Parent = gui
 
@@ -1051,7 +1051,7 @@ local function makeActionButton(parent, text, layoutOrder, callback)
 	b.Text = text
 	b.TextColor3 = V9.Theme90.Text
 	b.TextWrapped = true
-	b.Font = Enum.Font.GothamBold
+	b.Font = Enum.Font.FredokaOne
 	b.TextSize = 11
 	b.LayoutOrder = layoutOrder or 1
 	b.Parent = parent
@@ -1117,7 +1117,7 @@ V9.TooltipText.TextColor3 = V9.Theme90.Text
 V9.TooltipText.TextXAlignment = Enum.TextXAlignment.Left
 V9.TooltipText.TextYAlignment = Enum.TextYAlignment.Top
 V9.TooltipText.TextWrapped = true
-V9.TooltipText.Font = Enum.Font.Gotham
+V9.TooltipText.Font = Enum.Font.BuilderSansMedium
 V9.TooltipText.TextSize = 12
 V9.TooltipText.ZIndex = 501
 V9.TooltipText.Parent = V9.Tooltip
@@ -1198,7 +1198,7 @@ function V9.makeStanceButton(label, stance)
 	button.BorderSizePixel = 0
 	button.Text = label
 	button.TextColor3 = Color3.fromRGB(245,245,245)
-	button.Font = Enum.Font.GothamBold
+	button.Font = Enum.Font.FredokaOne
 	button.TextSize = 11
 	button.Parent = V9.StanceFrame
 	addCorner(button, 5)
@@ -1222,7 +1222,7 @@ V9.IdleBuilderButton.Position = UDim2.new(0, 366, 1, -228)
 V9.IdleBuilderButton.BackgroundColor3 = Color3.fromRGB(52, 57, 66)
 V9.IdleBuilderButton.BorderSizePixel = 0
 V9.IdleBuilderButton.TextColor3 = Color3.fromRGB(245,245,245)
-V9.IdleBuilderButton.Font = Enum.Font.GothamBold
+V9.IdleBuilderButton.Font = Enum.Font.FredokaOne
 V9.IdleBuilderButton.TextSize = 11
 V9.IdleBuilderButton.Text = "IDLE BUILDER (0)  [.]"
 V9.IdleBuilderButton.Parent = gui
@@ -1254,7 +1254,7 @@ V9.UnitDetailsButton.Name="UnitDetails"
 V9.UnitDetailsButton.Size=UDim2.fromOffset(78,28)
 V9.UnitDetailsButton.Position=UDim2.new(1,-84,1,-34)
 V9.UnitDetailsButton.Text="DETAILS"
-V9.UnitDetailsButton.Font=Enum.Font.GothamBold
+V9.UnitDetailsButton.Font=Enum.Font.FredokaOne
 V9.UnitDetailsButton.TextSize=11
 V9.UnitDetailsButton.TextColor3=Color3.fromRGB(239,229,198)
 V9.UnitDetailsButton.BackgroundColor3=Color3.fromRGB(54,75,66)
@@ -1290,7 +1290,7 @@ V9.MinimapTitle.BackgroundColor3 = Color3.fromRGB(22,24,28)
 V9.MinimapTitle.BackgroundTransparency = 0.15
 V9.MinimapTitle.Text = "MAP"
 V9.MinimapTitle.TextColor3 = Color3.fromRGB(220,220,220)
-V9.MinimapTitle.Font = Enum.Font.GothamBold
+V9.MinimapTitle.Font = Enum.Font.FredokaOne
 V9.MinimapTitle.TextSize = 11
 V9.MinimapTitle.ZIndex = 301
 V9.MinimapTitle.Parent = V9.Minimap
@@ -1318,7 +1318,7 @@ function V9.contextLabel(text, height, order)
 	label.Text = text
 	label.TextColor3 = Color3.fromRGB(235,235,230)
 	label.TextWrapped = true
-	label.Font = Enum.Font.Gotham
+	label.Font = Enum.Font.BuilderSansMedium
 	label.TextSize = 12
  label.TextXAlignment=Enum.TextXAlignment.Left
  label.TextYAlignment=Enum.TextYAlignment.Top
@@ -1336,7 +1336,7 @@ function V9.contextButton(text, order, callback)
 	button.Text = text
 	button.TextColor3 = Color3.fromRGB(245,245,245)
 	button.TextWrapped = true
-	button.Font = Enum.Font.GothamBold
+	button.Font = Enum.Font.FredokaOne
 	button.TextSize = 11
 	button.LayoutOrder = order or 1
 	button.Parent = V9.ContextPanel
@@ -1677,7 +1677,7 @@ local function createAttackRangeIndicator(building, radius, color, caption)
 	labelText.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 	labelText.Text = (caption or "Range") .. ": " .. formatNumber(radius)
 	labelText.TextColor3 = color
-	labelText.Font = Enum.Font.GothamBold
+	labelText.Font = Enum.Font.FredokaOne
 	labelText.TextSize = 13
 	labelText.Parent = label
 	addCorner(labelText, 6)
@@ -1904,7 +1904,7 @@ local function showFloatingTrainMenu(building,list)
 			)
 			button.TextColor3 = V9.Theme90.Text
 			button.TextWrapped = true
-			button.Font = Enum.Font.GothamBold
+			button.Font = Enum.Font.FredokaOne
 			button.TextSize = 12
 			button.LayoutOrder = i
 			button.AutoButtonColor = true
@@ -2522,7 +2522,7 @@ function V9.refreshContextPanel()
    end
 			if V9.LastContextBuilding~=unit or V9.LastContextSignature~=signature then
 				V9.clearContextPanel();V9.LastContextBuilding=unit;V9.LastContextSignature=signature
-				V9.contextLabel((def.DisplayName or kind):upper(),24,1).Font=Enum.Font.GothamBold
+				V9.contextLabel((def.DisplayName or kind):upper(),24,1).Font=Enum.Font.FredokaOne
 				V9.contextLabel((def.Role or "").."\n"..(def.Tooltip or ""),0,2)
 				local counter=V9.contextLabel(def.CounterHint or "",0,3);counter.TextXAlignment=Enum.TextXAlignment.Left
 				V9.LiveUnitLabel=V9.contextLabel(string.format("HP %d / %d • Base damage %d • Base range %s",math.ceil(unit:GetAttribute("RTS_Health") or 0),unit:GetAttribute("RTS_MaxHealth") or def.MaxHealth,def.AttackDamage or 0,tostring(def.AttackRange)),0,4)
@@ -2609,7 +2609,7 @@ function V9.refreshContextPanel()
 
 	local hasContent = false
  -- Management is now a direct selection-card action.
-	V9.contextLabel(((def.DisplayName or buildingType)..(buildingType=="Keep"and(" · Level "..tostring(selectedBuilding:GetAttribute("RTS_Level")or 1))or"")):upper(), 30, 1).Font = Enum.Font.GothamBold
+	V9.contextLabel(((def.DisplayName or buildingType)..(buildingType=="Keep"and(" · Level "..tostring(selectedBuilding:GetAttribute("RTS_Level")or 1))or"")):upper(), 30, 1).Font = Enum.Font.FredokaOne
 	-- Descriptions stay in tooltips and the optional building details view.
  if buildingType=="LinkedWall"then V9.LiveWallRepairLabel=V9.contextLabel("Repair · 30s active work",48,3)end
  if buildingType=="Warhorn"then V9.contextLabel(selectedBuilding:GetAttribute("RTS_HornActive")==true and"Horn sounding · defenses nearby take 18% less damage."or"Silent · assign your Hornbearer to operate this Warhorn.",48,3)end
@@ -2689,7 +2689,7 @@ function V9.refreshContextPanel()
    local rule=Constants.GateControls.Modes[id]
    local b=Instance.new("TextButton");b.Name="GateMode_"..id;b.Text=(mode==id and "✓ "or"")..rule.DisplayName
    b.Position=UDim2.new((index-1)/3,0,0,0);b.Size=UDim2.new(1/3,-5,0,40)
-   b.Font=Enum.Font.GothamMedium;b.TextSize=12;b.TextWrapped=true;b.BorderSizePixel=0
+   b.Font=Enum.Font.BuilderSansBold;b.TextSize=12;b.TextWrapped=true;b.BorderSizePixel=0
    b.BackgroundColor3=mode==id and Color3.fromRGB(65,91,80)or Color3.fromRGB(43,54,62)
    b.TextColor3=under and Color3.fromRGB(125,135,140)or Color3.fromRGB(232,236,231)
    b.Active=not under and mode~=id;b.AutoButtonColor=b.Active;b.Parent=row;addCorner(b,4)
@@ -3416,14 +3416,14 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
-local info=Instance.new("TextButton");info.Name="ProductionDetails";info.Size=UDim2.fromOffset(58,44);info.Position=UDim2.new(1,-105,0,0);info.Text="INFO";info.Font=Enum.Font.GothamBold;info.TextSize=12;info.TextColor3=Color3.fromRGB(239,236,220);info.BackgroundColor3=Color3.fromRGB(54,91,78);info.BorderSizePixel=0;info.ZIndex=103;info.Parent=floatingTrainGui;info.Visible=V9.Mobile;addCorner(info,6)
+local info=Instance.new("TextButton");info.Name="ProductionDetails";info.Size=UDim2.fromOffset(58,44);info.Position=UDim2.new(1,-105,0,0);info.Text="INFO";info.Font=Enum.Font.FredokaOne;info.TextSize=12;info.TextColor3=Color3.fromRGB(239,236,220);info.BackgroundColor3=Color3.fromRGB(54,91,78);info.BorderSizePixel=0;info.ZIndex=103;info.Parent=floatingTrainGui;info.Visible=V9.Mobile;addCorner(info,6)
 info.Activated:Connect(function() V9.MobileDetails=not V9.MobileDetails;V9.UnitDetails=V9.MobileDetails end)
 V9.MobileCloseDetails=Instance.new("TextButton")
 V9.MobileCloseDetails.Name="CloseDetails"
 V9.MobileCloseDetails.Size=UDim2.fromOffset(160,44)
 V9.MobileCloseDetails.Position=UDim2.fromOffset(12,58)
 V9.MobileCloseDetails.Text="BACK TO BATTLE"
-V9.MobileCloseDetails.Font=Enum.Font.GothamBold
+V9.MobileCloseDetails.Font=Enum.Font.FredokaOne
 V9.MobileCloseDetails.TextSize=12
 V9.MobileCloseDetails.TextColor3=Color3.fromRGB(239,229,198)
 V9.MobileCloseDetails.BackgroundColor3=Color3.fromRGB(54,75,66)
@@ -3577,7 +3577,7 @@ local touchLayout=Instance.new("UIListLayout");touchLayout.FillDirection=Enum.Fi
 local touchOrder=0
 local function touchButton(name,text,callback)
  touchOrder+=1
- local b=Instance.new("TextButton");b.Name=name;b.Text=text;b.Size=UDim2.fromOffset(88,44);b.Font=Enum.Font.GothamBold;b.TextSize=12;b.TextColor3=Color3.fromRGB(239,236,220);b.BackgroundColor3=Color3.fromRGB(54,91,78);b.BorderSizePixel=0;addCorner(b,6);b.LayoutOrder=touchOrder;b.Parent=touchBar;b.Activated:Connect(callback);return b
+ local b=Instance.new("TextButton");b.Name=name;b.Text=text;b.Size=UDim2.fromOffset(88,44);b.Font=Enum.Font.FredokaOne;b.TextSize=12;b.TextColor3=Color3.fromRGB(239,236,220);b.BackgroundColor3=Color3.fromRGB(54,91,78);b.BorderSizePixel=0;addCorner(b,6);b.LayoutOrder=touchOrder;b.Parent=touchBar;b.Activated:Connect(callback);return b
 end
 V9.TouchSelectButton101=touchButton("Select","SELECT",function()
  if V9.CommandMode then V9.CommandMode=nil;V9.TouchToggle101=false else V9.TouchToggle101=not V9.TouchToggle101 end

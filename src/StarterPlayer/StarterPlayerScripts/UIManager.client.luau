@@ -39,7 +39,7 @@ local covenant=UI.action(rail,"Covenant","",function()
 end)
 local covenantHint=UI.text(rail,"CovenantHint","One choice. Locked for the coming battle.",10,{TextColor3=P.Muted})
 local caption=UI.text(bg,"SceneCaption","THE GATES OF IRONVALE\nGather your allies. Write your history.",13,{TextColor3=P.Text,TextXAlignment=Enum.TextXAlignment.Right})
-local walking=UI.action(bg,"Explore","Explore courtyard  →",function()player:SetAttribute("RTS_LobbyWalking",true)end)
+local walking=UI.action(bg,"Explore","Explore courtyard",function()player:SetAttribute("RTS_LobbyWalking",true)end)
 local profile,lobby,match,battleFormats
 local layoutPending=false
 local queue={Status="Idle"};local difficulty="Normal";local busy=false
@@ -221,7 +221,7 @@ redraw=function()
  end
 end
 for i,d in ipairs({{"Play","Find a battle"},{"Contracts","Daily orders"},{"Party","Party"},{"Profile","Your legacy"},{"Guide","Field manual"},{"Settings","Settings"}})do
- local b=UI.action(nav,d[1],d[2]..(i==1 and"   →"or""),function()selected=d[1];redraw()end,i==1);b.LayoutOrder=i;b.TextXAlignment=Enum.TextXAlignment.Left
+ local b=UI.action(nav,d[1],d[2]..(i==1 and""or""),function()selected=d[1];redraw()end,i==1);b.LayoutOrder=i;b.TextXAlignment=Enum.TextXAlignment.Left
  UI.make("UIPadding",b,{PaddingLeft=UDim.new(0,16)});buttons[d[1]]=b
 end
 -- Close uses one ordered callback so layout cannot race content visibility.

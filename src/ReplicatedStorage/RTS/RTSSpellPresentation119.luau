@@ -23,7 +23,7 @@ function P.mount(root,data)
  elseif v.Id=="BattleCry"then for i=1,4 do v.Marks[i]=part(root,"HornWave",Vector3.one,m.Color)end
  else for i=1,7 do v.Marks[i]=part(root,"CinderEmber",Vector3.new(.25,.25,.25),m.Color,Enum.PartType.Ball)end end
  local tag=Instance.new("BillboardGui");tag.Name="SpellCallout";tag.Adornee=root;tag.Size=UDim2.fromOffset(160,24);tag.StudsOffsetWorldSpace=Vector3.new(0,2.2,0);tag.AlwaysOnTop=false;tag.MaxDistance=180;tag.Parent=root
- local label=Instance.new("TextLabel");label.Size=UDim2.fromScale(1,1);label.BackgroundColor3=Color3.fromRGB(19,27,31);label.BackgroundTransparency=.18;label.BorderSizePixel=0;label.TextColor3=m.Color;label.Font=Enum.Font.GothamMedium;label.TextSize=11;label.Parent=tag
+ local label=Instance.new("TextLabel");label.Size=UDim2.fromScale(1,1);label.BackgroundColor3=Color3.fromRGB(19,27,31);label.BackgroundTransparency=.18;label.BorderSizePixel=0;label.TextColor3=m.Color;label.Font=Enum.Font.BuilderSansBold;label.TextSize=11;label.Parent=tag
  local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,5);corner.Parent=label;v.Label=label;v.Tag=tag
  return v
 end

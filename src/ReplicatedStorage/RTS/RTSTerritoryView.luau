@@ -37,6 +37,6 @@ function V.decorate(terrain,map,team,toMap)
   end
   update();terrain:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
  end
- local label=Instance.new("TextLabel");label.Name="HomeVisionLegend";label.Text="HOME HALF · ALWAYS VISIBLE";label.Size=UDim2.new(1,0,0,16);label.Position=UDim2.new(0,0,1,-16);label.BackgroundColor3=Color3.fromRGB(19,23,24);label.BackgroundTransparency=.2;label.TextColor3=Color3.fromRGB(203,218,201);label.Font=Enum.Font.GothamMedium;label.TextSize=8;label.BorderSizePixel=0;label.ZIndex=305;label.Parent=terrain
+ local label=Instance.new("TextLabel");label.Name="HomeVisionLegend";label.Text="HOME HALF · ALWAYS VISIBLE";label.Size=UDim2.new(1,0,0,16);label.Position=UDim2.new(0,0,1,-16);label.BackgroundColor3=Color3.fromRGB(19,23,24);label.BackgroundTransparency=.2;label.TextColor3=Color3.fromRGB(203,218,201);label.Font=Enum.Font.BuilderSansBold;label.TextSize=8;label.BorderSizePixel=0;label.ZIndex=305;label.Parent=terrain
 end
 return V

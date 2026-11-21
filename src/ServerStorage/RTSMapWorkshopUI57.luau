@@ -19,10 +19,10 @@ function UI.new(plugin)
  local function make(class,parent,t)local x=Instance.new(class);for k,v in t do x[k]=v end;x.Parent=parent;return x end
  local function round(x,r)make("UICorner",x,{CornerRadius=UDim.new(0,r or 5)})end
  local function text(parent,name,copy,size,height,colour)
-  return make("TextLabel",parent,{Name=name,Text=copy,Font=Enum.Font.Gotham,TextSize=size or 12,TextColor3=colour or P.Text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,BackgroundTransparency=1,Size=UDim2.new(1,0,0,height or 28)})
+  return make("TextLabel",parent,{Name=name,Text=copy,Font=Enum.Font.BuilderSansMedium,TextSize=size or 12,TextColor3=colour or P.Text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,BackgroundTransparency=1,Size=UDim2.new(1,0,0,height or 28)})
  end
  local function button(parent,name,copy,callback,height,primary)
-  local b=make("TextButton",parent,{Name=name,Text=copy,Font=Enum.Font.GothamMedium,TextSize=13,TextColor3=primary and P.Ink or P.Text,BackgroundColor3=primary and P.Gold or P.Raised,BorderSizePixel=0,Size=UDim2.new(1,0,0,height or 38),AutoButtonColor=true,TextWrapped=true});round(b)
+  local b=make("TextButton",parent,{Name=name,Text=copy,Font=Enum.Font.BuilderSansBold,TextSize=13,TextColor3=primary and P.Ink or P.Text,BackgroundColor3=primary and P.Gold or P.Raised,BorderSizePixel=0,Size=UDim2.new(1,0,0,height or 38),AutoButtonColor=true,TextWrapped=true});round(b)
   if callback then bind(b.Activated,callback)end;return b
  end
  local function list(parent,padding)make("UIListLayout",parent,{Padding=UDim.new(0,padding or 8),SortOrder=Enum.SortOrder.LayoutOrder})end
@@ -78,7 +78,7 @@ function UI.new(plugin)
  end
  local stopButton=button(foot,"Stop","Stop",stop,32);stopButton.Position=UDim2.new(1,-72,0,5);stopButton.Size=UDim2.fromOffset(58,28)
  local function entry(parent,label,value)
-  caption(parent,label,20);local x=ordered(make("TextBox",parent,{Name=label:gsub("%W",""),Text=value,PlaceholderText=label,ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=13,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,38)}));round(x);return x
+  caption(parent,label,20);local x=ordered(make("TextBox",parent,{Name=label:gsub("%W",""),Text=value,PlaceholderText=label,ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=13,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,38)}));round(x);return x
  end
  local choiceGroups={}
  local function choice(parent,names,selected,callback,sharedKey)
@@ -193,7 +193,7 @@ function UI.new(plugin)
  choice(pages.Terrain,{"Sculpt","Ground","Liquids","Mountains","Relief","Coastal"},terrainGroup,function(v)terrainGroup=v;table.clear(palettePages);refreshPalette(true)end)
  choice(pages.Terrain,{"All","Favourites","Recent"},terrainBrowse,function(v)terrainBrowse=v;table.clear(palettePages);refreshPalette(true)end,"TerrainBrowse75")
  caption(pages.Terrain,"Drag to paint. Two-point Bridges and Ramps set their own length and angle. Green fits; red explains blocked placement.",48)
- local terrainSearch=ordered(make("TextBox",pages.Terrain,{Name="TerrainSearch",PlaceholderText="Search this terrain group…",Text="",ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=P.Text,PlaceholderColor3=P.Muted,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,36)}));round(terrainSearch)
+ local terrainSearch=ordered(make("TextBox",pages.Terrain,{Name="TerrainSearch",PlaceholderText="Search this terrain group…",Text="",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=P.Text,PlaceholderColor3=P.Muted,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,36)}));round(terrainSearch)
  local reliefVariants=ordered(make("Frame",pages.Terrain,{Name="MountainVariants72",AutomaticSize=Enum.AutomaticSize.Y,Size=UDim2.new(1,0,0,0),BackgroundTransparency=1}));list(reliefVariants)
  caption(reliefVariants,"Mountain collection",20)
  choice(reliefVariants,{"Original","New styles","All"},mountainBrowse,function(v)mountainBrowse=v;table.clear(palettePages);refreshPalette(true)end)
@@ -201,7 +201,7 @@ function UI.new(plugin)
  choice(reliefVariants,{1,2,3},variant,function(v)variant=v;sync()end)
  local terrainGrid=ordered(make("Frame",pages.Terrain,{Size=UDim2.new(1,0,0,0),BackgroundTransparency=1}));terrainGrid:SetAttribute("Palette",true)
  caption(pages.Objects,"FIND SOMETHING TO PLACE",22)
- local search=ordered(make("TextBox",pages.Objects,{Name="Search",PlaceholderText="Search ruins, trees, fields…",Text="",ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=P.Text,PlaceholderColor3=P.Muted,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,38)}));round(search)
+ local search=ordered(make("TextBox",pages.Objects,{Name="Search",PlaceholderText="Search ruins, trees, fields…",Text="",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=P.Text,PlaceholderColor3=P.Muted,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,38)}));round(search)
  local categoryButtons=choice(pages.Objects,C.Categories,"Nature",function(v)objectCategory=v;search.Text="";table.clear(palettePages);refreshPalette(true)end)
  choice(pages.Objects,{"All","Favourites","Recent"},objectBrowse,function(v)objectBrowse=v;table.clear(palettePages);refreshPalette(true)end,"ObjectBrowse75")
  caption(pages.Objects,"Theme · within the selected category",20)
@@ -425,7 +425,7 @@ function UI.new(plugin)
   caption(precise,"Coordinates use the selection centre, relative to your map centre and ground surface. Apply moves the selection together.",58)
   local xyz=ordered(make("Frame",precise,{Size=UDim2.new(1,0,0,34),BackgroundTransparency=1}));local coords={}
   for i,key in {"X","Y","Z"}do
-   local box=make("TextBox",xyz,{Name="Selection"..key,Text="0",PlaceholderText=key,ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1/3,-5,1,0),Position=UDim2.new((i-1)/3,0,0,0)});round(box);coords[key]=box
+   local box=make("TextBox",xyz,{Name="Selection"..key,Text="0",PlaceholderText=key,ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=P.Text,BackgroundColor3=P.Panel,BorderSizePixel=0,Size=UDim2.new(1/3,-5,1,0),Position=UDim2.new((i-1)/3,0,0,0)});round(box);coords[key]=box
   end
   ordered(button(precise,"ApplyPosition","Apply X / Y / Z",function()
    local x,y,z=tonumber(coords.X.Text),tonumber(coords.Y.Text),tonumber(coords.Z.Text)

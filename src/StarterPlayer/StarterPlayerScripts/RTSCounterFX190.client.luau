@@ -9,7 +9,7 @@ ev.OnClientEvent:Connect(function(pos,good,attackerName,targetName)
  anchor.Transparency=1;anchor.Size=Vector3.new(.2,.2,.2);anchor.CFrame=CFrame.new(pos+Vector3.new(0,4,0));anchor.Parent=workspace
  local bb=Instance.new("BillboardGui");bb.Size=UDim2.fromOffset(170,54);bb.AlwaysOnTop=true;bb.MaxDistance=2500;bb.LightInfluence=0;bb.Parent=anchor
  local t=Instance.new("TextLabel");t.Size=UDim2.fromScale(1,.62);t.BackgroundTransparency=1
- t.Text=good and"COUNTER!"or"COUNTERED";t.Font=Enum.Font.Merriweather;t.TextScaled=true
+ t.Text=good and"COUNTER!"or"COUNTERED";t.Font=Enum.Font.LuckiestGuy;t.TextScaled=true
  t.TextColor3=good and Color3.fromRGB(255,214,96)or Color3.fromRGB(240,90,70);t.TextStrokeTransparency=.15;t.TextStrokeColor3=Color3.fromRGB(20,14,8);t.Parent=bb
  local s=Instance.new("TextLabel");s.Size=UDim2.fromScale(1,.36);s.Position=UDim2.fromScale(0,.62);s.BackgroundTransparency=1
  s.Text=tostring(attackerName).." > "..tostring(targetName);s.Font=Enum.Font.BuilderSansBold;s.TextScaled=true

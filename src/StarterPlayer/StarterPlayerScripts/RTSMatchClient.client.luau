@@ -31,7 +31,7 @@ local function label(parent, name, position, size, textSize)
 	local object = Instance.new("TextLabel")
 	object.Name, object.Position, object.Size = name, position, size
 	object.BackgroundTransparency, object.TextColor3 = 1, colors.Text
-	object.Font, object.TextSize, object.TextWrapped = Enum.Font.Gotham, textSize or 18, true
+	object.Font, object.TextSize, object.TextWrapped = Enum.Font.BuilderSansMedium, textSize or 18, true
 	object.Text = ""; object.Parent = parent
 	return object
 end
@@ -39,7 +39,7 @@ local function button(parent, name, text, position, size, color)
 	local object = Instance.new("TextButton")
 	object.Name, object.Text, object.Position, object.Size = name, text, position, size
 	object.BackgroundColor3, object.TextColor3 = color or colors.Blue, colors.Text
-	object.Font, object.TextSize, object.BorderSizePixel = Enum.Font.GothamBold, 16, 0
+	object.Font, object.TextSize, object.BorderSizePixel = Enum.Font.FredokaOne, 16, 0
 	object.TextWrapped=true
  UI.button(object,name=="ReadyButton"); object.Parent = parent
 	return object
@@ -72,7 +72,7 @@ local layout=Instance.new("UIGridLayout");layout.CellPadding=UDim2.fromOffset(10
 local readyButton=button(panel,"ReadyButton","READY",UDim2.fromScale(0.51,0.82),UDim2.fromScale(0.43,0.09),UI.C.Gold)
 local leaveButton=button(panel,"LeaveButton","BACK TO LOBBY",UDim2.fromScale(0.06,0.82),UDim2.fromScale(0.43,0.09),UI.C.Raised)
 readyButton.TextColor3=UI.C.Text
-local ordersButton=button(panel,"DailyOrders","Daily orders  →",UDim2.new(.05,0,1,-136),UDim2.new(.9,0,0,44));ordersButton.Visible=false
+local ordersButton=button(panel,"DailyOrders","Daily orders",UDim2.new(.05,0,1,-136),UDim2.new(.9,0,0,44));ordersButton.Visible=false
 ordersButton.Activated:Connect(function()local event=player.PlayerScripts:FindFirstChild("RTSOpenOrders");if event then event:Fire()end end)
 local ordersMenuButton=button(gui,"DailyOrdersMenu","Daily orders",UDim2.new(),UDim2.fromOffset(1,44));ordersMenuButton.Visible=false;ordersMenuButton.LayoutOrder=24
 ordersMenuButton.Activated:Connect(function()
@@ -373,7 +373,7 @@ local function apply(state)
    local outline=Instance.new("UIStroke");outline.Name="VoteOutline";outline.Color=colors.Gold;outline.Thickness=2;outline.Transparency=1;outline.Parent=b
    local nameLabel=label(b,"MapTitle",UDim2.fromOffset(8,4),UDim2.new(1,-64,0,20),13);nameLabel.Text=displayMap(map.Name);nameLabel.Font=UI.Strong;nameLabel.TextWrapped=false;nameLabel.TextTruncate=Enum.TextTruncate.AtEnd;nameLabel.TextXAlignment=Enum.TextXAlignment.Left
    local thumb=MapPreview.mount(b,map.Preview or map.Name);thumb.Position=UDim2.fromOffset(6,28);thumb.Size=UDim2.new(1,-12,1,-58)
-   local caption=label(b,"VoteCount",UDim2.new(0,6,1,-26),UDim2.new(1,-12,0,22),12);caption.Font=Enum.Font.GothamBold
+   local caption=label(b,"VoteCount",UDim2.new(0,6,1,-26),UDim2.new(1,-12,0,22),12);caption.Font=Enum.Font.FredokaOne
    local inspect=button(b,"InspectMap","View",UDim2.new(1,-52,0,2),UDim2.fromOffset(46,44),UI.C.Raised);inspect.TextSize=11;inspect.ZIndex=5
    inspect.InputBegan:Connect(function(input)if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then b:SetAttribute("InspectUntil",os.clock()+.4)end end)
    inspect.Activated:Connect(function()showInspector(map)end)
@@ -441,7 +441,7 @@ RunService.Heartbeat:Connect(function(dt)
  ordersMenuButton.Visible=menu~=nil and latest.Participant and latest.Phase=="Playing"
  if latest.Phase=="Results"then
   local fresh=orderReward and(orderReward.At or 0)>=(latest.StartedAt or math.huge)
-  ordersButton.Text=fresh and string.format("Daily order earned · +%d Royal Gold / +%d XP  →",orderReward.Gold or 0,orderReward.XP or 0)or"View daily orders and campaign  →"
+  ordersButton.Text=fresh and string.format("Daily order earned · +%d Royal Gold / +%d XP",orderReward.Gold or 0,orderReward.XP or 0)or"View daily orders and campaign"
  end
  if menu and surrender.Parent~=menu then
   surrender.Parent=menu;surrender.Position=UDim2.new();surrender.Size=UDim2.new(1,0,0,44)

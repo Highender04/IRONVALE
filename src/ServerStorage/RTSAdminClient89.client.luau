@@ -7,14 +7,14 @@ local remote=gui:WaitForChild("Request")
 local C={Back=Color3.fromRGB(16,24,31),Raised=Color3.fromRGB(31,44,53),Text=Color3.fromRGB(236,239,240),Muted=Color3.fromRGB(159,181,192),Accent=Color3.fromRGB(143,191,204)}
 local function make(class,parent,p)local i=Instance.new(class);for k,v in p do i[k]=v end;i.Parent=parent;return i end
 local function label(parent,name,value,size)
- return make("TextLabel",parent,{Name=name,Text=value,TextSize=size or 14,Font=Enum.Font.Gotham,TextColor3=C.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,BackgroundTransparency=1})
+ return make("TextLabel",parent,{Name=name,Text=value,TextSize=size or 14,Font=Enum.Font.BuilderSansMedium,TextColor3=C.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,BackgroundTransparency=1})
 end
 local function panel(i)
  make("UICorner",i,{CornerRadius=UDim.new(0,12)})
  make("UIStroke",i,{Color=C.Accent,Transparency=.72})
 end
 local function button(parent,name,caption,callback)
- local b=make("TextButton",parent,{Name=name,Text=caption,Font=Enum.Font.GothamMedium,TextSize=13,TextWrapped=true,TextColor3=C.Text,BackgroundColor3=C.Raised,BackgroundTransparency=.12,BorderSizePixel=0,AutoButtonColor=true,Size=UDim2.new(1,-8,0,44)})
+ local b=make("TextButton",parent,{Name=name,Text=caption,Font=Enum.Font.BuilderSansBold,TextSize=13,TextWrapped=true,TextColor3=C.Text,BackgroundColor3=C.Raised,BackgroundTransparency=.12,BorderSizePixel=0,AutoButtonColor=true,Size=UDim2.new(1,-8,0,44)})
  panel(b);b.Activated:Connect(callback);return b
 end
 local open=button(gui,"Open","Admin",function()end)
@@ -36,7 +36,7 @@ local tabs=make("Frame",frame,{Name="Tabs",Position=UDim2.fromOffset(20,94),Size
 local content=make("ScrollingFrame",frame,{Name="Content",Position=UDim2.fromOffset(20,148),Size=UDim2.new(1,-40,1,-218),BackgroundTransparency=1,BorderSizePixel=0,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ScrollBarThickness=4})
 make("UIListLayout",content,{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder})
 make("UIPadding",content,{PaddingBottom=UDim.new(0,10)})
-local confirmation=make("TextButton",frame,{Name="Confirm",Position=UDim2.new(0,20,1,-60),Size=UDim2.new(1,-40,0,44),Text="Refresh",Font=Enum.Font.GothamMedium,TextSize=13,TextColor3=C.Text,TextWrapped=true,BackgroundColor3=C.Raised,BorderSizePixel=0});panel(confirmation)
+local confirmation=make("TextButton",frame,{Name="Confirm",Position=UDim2.new(0,20,1,-60),Size=UDim2.new(1,-40,0,44),Text="Refresh",Font=Enum.Font.BuilderSansBold,TextSize=13,TextColor3=C.Text,TextWrapped=true,BackgroundColor3=C.Raised,BorderSizePixel=0});panel(confirmation)
 local state,selected,busy,pending=nil,nil,false,nil
 local tab,reason,announcement,clearId="Players","Disruptive","",""
 local goldAmount="500"
@@ -67,7 +67,7 @@ local function row(titleText,detail)
  return r
 end
 local function textbox(name,placeholder,value,save)
- local x=make("TextBox",content,{Name=name,Size=UDim2.new(1,-8,0,60),Text=value,PlaceholderText=placeholder,Font=Enum.Font.Gotham,TextSize=14,TextColor3=C.Text,PlaceholderColor3=C.Muted,BackgroundColor3=C.Raised,BorderSizePixel=0,ClearTextOnFocus=false,TextWrapped=true})
+ local x=make("TextBox",content,{Name=name,Size=UDim2.new(1,-8,0,60),Text=value,PlaceholderText=placeholder,Font=Enum.Font.BuilderSansMedium,TextSize=14,TextColor3=C.Text,PlaceholderColor3=C.Muted,BackgroundColor3=C.Raised,BorderSizePixel=0,ClearTextOnFocus=false,TextWrapped=true})
  panel(x);x.FocusLost:Connect(function()save(x.Text)end);return x
 end
 render=function()
