@@ -8,6 +8,7 @@ local BuildingActions=require(script.Parent.RTSBuildingActions108)
 local GameplayRules=require(script.Parent.RTSGameplayRules)
 local WallRules=require(script.Parent.RTSWallRules108)
 local CompactDock=require(script.Parent.RTSCompactDock110)
+local Modes=require(script.Parent.RTSMatchModes86)
 local groups={Navy={Dock=true,OceanDock=true,NavalResearch=true,SeaMine=true},Economy={Farm=true,House=true,BuildHut=true,Market=true,Well=true,Bank=true},Army={Aviary=true,Barracks=true,ArcheryRange=true,Stable=true,SiegeWorkshop=true,TrebuchetWorkshop=true,Blacksmith=true,Armory=true,TrainingYard=true,StableYard=true}}
 local function make(class,parent,props)local o=Instance.new(class);for k,v in props do o[k]=v end;o.Parent=parent;return o end
 local function style(o)
@@ -157,7 +158,7 @@ function Hud:update()
   local root=game.ReplicatedStorage.RTS
   local at=root:GetAttribute("RTS_MatchStartedAt")or 0
   local elapsed=at>0 and math.max(0,math.floor(workspace:GetServerTimeNow()-at))or 0
-  self.Menu.MatchHeading.Text=string.format("%s · %02d:%02d",root:GetAttribute("RTS_MatchMode")or"Match",math.floor(elapsed/60),elapsed%60)
+  self.Menu.MatchHeading.Text=string.format("%s · %02d:%02d",Modes.label(root:GetAttribute("RTS_MatchMode")),math.floor(elapsed/60),elapsed%60)
  end
 
  if not playing then self.Menu.Visible=false end
@@ -192,7 +193,7 @@ function Hud:update()
   end
   if state.Building then self:updateBuildingActions(state)end
   local root=game.ReplicatedStorage.RTS;local at=root:GetAttribute("RTS_MatchStartedAt")or 0;local secs=at>0 and math.max(0,math.floor(workspace:GetServerTimeNow()-at))or 0
-  self.MatchInfo.Text=string.format("%s   /   %02d:%02d",root:GetAttribute("RTS_MatchMode")or"Battle",math.floor(secs/60),secs%60)
+  self.MatchInfo.Text=string.format("%s   /   %02d:%02d",Modes.label(root:GetAttribute("RTS_MatchMode")),math.floor(secs/60),secs%60)
  end
  local details=state.Details
  local underConstruction=state.Building and state.Building:GetAttribute("RTS_UnderConstruction")==true

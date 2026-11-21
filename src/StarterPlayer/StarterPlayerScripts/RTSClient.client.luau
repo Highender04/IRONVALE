@@ -1066,7 +1066,7 @@ local function refreshTopBar()
 	goldLabel.Text = string.format("%d  +%.0f/min", math.floor(gold), (goldIncome or 0)*60/math.max(1,incomeInterval))
 	buildCapLabel.Text = (V9.Mobile and "" or "Build ") .. formatNumber(capacity.Build.Current) .. "/" .. formatNumber(capacity.Build.Cap)
 	housingLabel.Text = formatNumber(capacity.Units.Current) .. "/" .. formatNumber(capacity.Units.Cap) .. (V9.Mobile and "" or " troops")
-	playerInfoLabel.Text = string.format("%s • P%d • Team %d", gameMode, playerSlot, teamId)
+	playerInfoLabel.Text = string.format("%s • P%d • Team %d", require(RTS.RTSMatchModes86).label(gameMode), playerSlot, teamId)
 end
 refreshTopBar()
 
