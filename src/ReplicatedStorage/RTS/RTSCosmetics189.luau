@@ -157,8 +157,8 @@ end
 function C.encodeTypes(state)
  local parts={}
  for target,kinds in pairs(C.Kinds)do for _,kind in ipairs(kinds)do
-  local id=C.resolve(state,target,kind)
-  if id~=C.Defaults[target]then parts[#parts+1]=typeKey(target,kind).."="..id end
+  -- every type, Standard included: a missing entry would fall back to the equipped set
+  parts[#parts+1]=typeKey(target,kind).."="..C.resolve(state,target,kind)
  end end
  table.sort(parts)
  return table.concat(parts,";")
