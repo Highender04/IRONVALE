@@ -6,14 +6,18 @@ local rgb=Color3.fromRGB
 local function palette(time,ambient,outdoor,color,decay,density,haze,sea)
  return {Time=time,Ambient=ambient,Outdoor=outdoor,Color=color,Decay=decay,Density=density,Haze=haze,Sea=sea}
 end
+-- Late-afternoon light: lower, warmer sun for long shadows, darker cool ambient so shadows read,
+-- and thicker haze so the horizon fades instead of ending in flat colour.
 E.Profiles={
- Default=palette(14.6,rgb(91,103,118),rgb(132,143,153),rgb(207,222,232),rgb(132,151,167),.18,.80,rgb(104,133,145)),
- Pine=palette(15.15,rgb(91,104,116),rgb(137,145,148),rgb(215,229,237),rgb(137,156,171),.18,.75,rgb(99,128,135)),
- Coast=palette(14.5,rgb(92,107,121),rgb(137,153,161),rgb(211,230,236),rgb(130,159,173),.16,.65,rgb(116,149,156)),
- Snow=palette(14.1,rgb(100,116,134),rgb(147,162,177),rgb(216,230,242),rgb(143,164,187),.17,.70,rgb(130,155,169)),
- Ash=palette(15.5,rgb(103,101,102),rgb(145,141,137),rgb(213,211,203),rgb(149,142,135),.21,1.1,rgb(102,119,123)),
- Desert=palette(15.0,rgb(116,107,98),rgb(164,151,132),rgb(235,225,206),rgb(166,150,128),.18,.85,rgb(126,146,147)),
+ Default=palette(16.0,rgb(64,72,84),rgb(118,127,137),rgb(207,222,232),rgb(106,114,128),.32,1.5,rgb(104,133,145)),
+ Pine=palette(16.2,rgb(64,73,82),rgb(122,129,132),rgb(215,229,237),rgb(106,116,128),.32,1.4,rgb(99,128,135)),
+ Coast=palette(15.8,rgb(64,75,85),rgb(122,136,143),rgb(211,230,236),rgb(108,128,142),.28,1.2,rgb(116,149,156)),
+ Snow=palette(15.4,rgb(70,81,94),rgb(131,144,158),rgb(216,230,242),rgb(122,138,158),.30,1.3,rgb(130,155,169)),
+ Ash=palette(16.4,rgb(72,64,62),rgb(129,118,112),rgb(213,198,184),rgb(128,110,100),.38,2.0,rgb(102,119,123)),
+ Desert=palette(16.0,rgb(81,75,69),rgb(146,134,117),rgb(235,225,206),rgb(150,132,110),.30,1.5,rgb(126,146,147)),
 }
+-- Snow reflects most light: a weaker sun and lower exposure keep its texture and blue shadows.
+E.Profiles.Snow.Brightness=2.1;E.Profiles.Snow.Exposure=-.15
 -- Low-saturation unlit water avoids large-part specular/LOD tile bands.
 -- This is a cosmetic palette transform, never a liquid/gameplay classification.
 function E.waterColor(c)
@@ -38,7 +42,7 @@ end
 local function color(value,fallback)return typeof(value)=="Color3"and value or fallback end
 function E.settings(scene,lobby)
  local key=E.profileKey(scene);local p=E.Profiles[key]
- local v={Key=key,Time=p.Time,Brightness=2.15,Ambient=p.Ambient,Outdoor=p.Outdoor,Density=p.Density}
+ local v={Key=key,Time=p.Time,Brightness=p.Brightness or 3,Ambient=p.Ambient,Outdoor=p.Outdoor,Density=p.Density}
  if lobby and scene then
   v.Time=numeric(scene:GetAttribute(authored[1]),v.Time,0,24)
   v.Brightness=numeric(scene:GetAttribute(authored[2]),v.Brightness,.1,5)
@@ -87,17 +91,17 @@ function E:update(scene,lobby,force)
  local first=not self.Scene;self.Scene=scene;self.Signature=signature
  local v,p=E.settings(scene,lobby);self:remember(Lighting,lightProperties)
  local citadel=lobby and scene:GetAttribute("RTS_UpperCitadel171")==true
- Lighting.GlobalShadows=true;Lighting.ShadowSoftness=citadel and .37 or .45
+ Lighting.GlobalShadows=true;Lighting.ShadowSoftness=citadel and .3 or .25
  self:transition(Lighting,{ClockTime=citadel and math.min(18,v.Time+.49)or v.Time,Brightness=v.Brightness,
-  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=rgb(70,52,24),
-  ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=.82,EnvironmentSpecularScale=.20,
-  ExposureCompensation=citadel and .22 or .18},first or reduced)
+  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=rgb(120,85,40),
+  ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=1,EnvironmentSpecularScale=.35,
+  ExposureCompensation=citadel and .14 or(p.Exposure or .1)},first or reduced)
  local a=self:effect("Atmosphere","Atmosphere",{"Density","Offset","Color","Decay","Haze","Glare"})
- self:transition(a,{Density=v.Density,Offset=.05,Color=p.Color:Lerp(rgb(217,219,210),.28),Decay=p.Decay,Haze=p.Haze,Glare=0},first or reduced)
+ self:transition(a,{Density=v.Density,Offset=.12,Color=p.Color:Lerp(rgb(214,200,170),.45),Decay=p.Decay,Haze=p.Haze,Glare=.35},first or reduced)
  local grade=self:effect("ColorCorrectionEffect","IronvaleGrade",{"Enabled","Brightness","Contrast","Saturation","TintColor"})
- grade.Enabled=true;self:transition(grade,{Brightness=.04,Contrast=.05,Saturation=.06,TintColor=rgb(255,250,240)},first or reduced) -- pass 190b bright medieval daylight
+ grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=.14,Saturation=.12,TintColor=rgb(255,244,228)},first or reduced) -- warm afternoon grade
  local bloom=self:effect("BloomEffect","Bloom",{"Enabled","Intensity","Size","Threshold"})
- bloom.Enabled=quality~="Low";bloom.Intensity=.015;bloom.Size=16;bloom.Threshold=2
+ bloom.Enabled=quality~="Low";bloom.Intensity=.4;bloom.Size=28;bloom.Threshold=1.4 -- only lit windows, fire and highlights glow
  local rays=self:effect("SunRaysEffect","SunRays",{"Enabled","Intensity","Spread"})
  rays.Enabled=false;rays.Intensity=.012;rays.Spread=.82
  -- One aligned, illustrated daylight sky shared by the region and the Citadel.
