@@ -53,7 +53,7 @@ local function act(action,value,after)
   else say("Connection interrupted. Please try again.")end
  end)
 end
-local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,358),BackgroundTransparency=1})
+local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,432),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
 local function phoneHome()local vs=gui.AbsoluteSize;return game:GetService("UserInputService").TouchEnabled and vs.Y<440 end
 local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
@@ -128,13 +128,14 @@ local goldLabel=txt(sPanel,"",18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlig
 do local coin=UI.icon(sPanel,"Gold",34);coin.AnchorPoint=Vector2.new(1,0);coin.Position=UDim2.new(1,-74,0,28);coin.ZIndex=22 end
 local tab="Units"
 local tabs={}
-for i,t in ipairs({{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Crest","Crests"},{"Customize","Customize"}})do
- local b=btn(sPanel,t[2]);b.Position=UDim2.fromOffset(26+(i-1)*142,72);b.Size=UDim2.fromOffset(134,40);b.ZIndex=22
+for i,t in ipairs({{"Locker","My Locker"},{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Crest","Crests"},{"Customize","Customize"}})do
+ local b=btn(sPanel,t[2]);b.Position=UDim2.fromOffset(26+(i-1)*118,72);b.Size=UDim2.fromOffset(112,40);b.ZIndex=22
  tabs[t[1]]=b
 end
-txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(600,74),Size=UDim2.new(1,-626,0,36),ZIndex=22})
+txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(622,74),Size=UDim2.new(1,-648,0,36),ZIndex=22})
 local grid=UI.make("ScrollingFrame",sPanel,{Position=UDim2.fromOffset(26,124),Size=UDim2.new(1,-52,1,-150),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})
 UI.make("UIGridLayout",grid,{CellSize=UDim2.fromOffset(276,300),CellPadding=UDim2.fromOffset(14,14),SortOrder=Enum.SortOrder.LayoutOrder})
+local lockerCount=txt(sPanel,"",13,{Font=Theme.Strong,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-26,1,-6),Size=UDim2.fromOffset(300,18),ZIndex=22,Visible=false})
 local previewKinds={Units={"Unit_Knight_1","Unit_Swordsman_1"},Buildings={"Building_Barracks_1","Building_House_1","Building_Watchtower_1"}}
 local function previewSource(target)
  if target=="Buildings"then
@@ -143,7 +144,7 @@ local function previewSource(target)
   if lobby then for _,n in ipairs({"Stud_Market","Stud_Cottage","Stud_Chapel","Stud_Armory"})do local m=lobby:FindFirstChild(n,true);if m then return m end end end
  end
  local v=RTS:FindFirstChild("Visuals");if not v then return end
- for _,k in ipairs(previewKinds[target])do local m=v:FindFirstChild(k);if m then return m end end
+ for _,k in ipairs(previewKinds[target]or previewKinds.Units)do local m=v:FindFirstChild(k);if m then return m end end
 end
 -- pass 190: portrait crests
 local Titles=require(RTS:WaitForChild("RTSEarnedTitles"))
@@ -232,17 +233,28 @@ local function drawShop()
  for id,b in pairs(tabs)do UI.selected(b,id==tab)end
  local customizing=tab=="Customize"
  grid.Visible=not customizing;locker.Visible=customizing
- if customizing then for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end;drawCustomize();return end
- for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end
+ if customizing then lockerCount.Visible=false;for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end;drawCustomize();return end
+ for _,x in grid:GetChildren()do if x:IsA("Frame")or x:IsA("TextLabel")then x:Destroy()end end
+ -- My Locker: every owned skin across all categories, grouped, with Equip on each card
+ local inLocker=tab=="Locker" -- ("locker" is the Customize list)
+ local groupOrder={Units=1,Buildings=2,Crest=3,Effect=4}
+ local groupName={Units="Troops",Buildings="Buildings",Crest="Crests",Effect="Effects"}
+ local function own(skin)return c.Owned[skin.Id]or skin.Default end
+ if inLocker then
+  local total,mine=0,0
+  for _,skin in ipairs(Cos.Skins)do total+=1;if own(skin)then mine+=1 end end
+  lockerCount.Text=string.format("You own %d of %d skins",mine,total)
+ end
+ lockerCount.Visible=inLocker
  local order=0
- for _,skin in ipairs(Cos.Skins)do if skin.Target==tab then
+ for _,skin in ipairs(Cos.Skins)do if(inLocker and own(skin))or skin.Target==tab then
   order+=1
-  local owned=c.Owned[skin.Id];local equipped=c.Equipped[skin.Target]==skin.Id
-  local card=UI.make("Frame",grid,{LayoutOrder=order,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
+  local owned=c.Owned[skin.Id]or(inLocker and skin.Default);local equipped=c.Equipped[skin.Target]==skin.Id
+  local card=UI.make("Frame",grid,{LayoutOrder=inLocker and(groupOrder[skin.Target]or 9)*1000+order or order,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
   UI.stroke(card,rgb(Cos.RarityColor[skin.Rarity]),equipped and 0 or .35).Thickness=equipped and 3 or 2
   preview(card,skin)
   txt(card,skin.Name,19,{Font=Theme.Heading,Position=UDim2.fromOffset(12,154),Size=UDim2.new(1,-24,0,24),ZIndex=23})
-  txt(card,string.upper(skin.Rarity),11,{Font=Theme.Strong,TextColor3=rgb(Cos.RarityColor[skin.Rarity]),Position=UDim2.fromOffset(12,178),Size=UDim2.new(1,-24,0,16),ZIndex=23})
+  txt(card,string.upper(skin.Rarity)..(inLocker and("  ·  "..string.upper(groupName[skin.Target]or skin.Target))or""),11,{Font=Theme.Strong,TextColor3=rgb(Cos.RarityColor[skin.Rarity]),Position=UDim2.fromOffset(12,178),Size=UDim2.new(1,-24,0,16),ZIndex=23})
   txt(card,skin.Blurb,12,{TextColor3=C.Muted,Position=UDim2.fromOffset(12,196),Size=UDim2.new(1,-24,0,40),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=23})
   local label,primary,fn
   if equipped then label="Equipped"
@@ -492,19 +504,27 @@ local SocialService=game:GetService("SocialService")
 local inviteBtn=btn(side,"");inviteBtn.Position=UDim2.fromOffset(0,296);inviteBtn.Size=UDim2.new(1,0,0,62)
 txt(inviteBtn,"Invite Friends",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(150,200,255),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
 local inviteSub=txt(inviteBtn,"+"..Referral.RecruitGold.." gold per friend",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
+-- Skin Locker: one tap to everything you own (opens the shop on its My Locker tab)
+local lockerBtn=btn(side,"");lockerBtn.Position=UDim2.fromOffset(0,370);lockerBtn.Size=UDim2.new(1,0,0,62)
+txt(lockerBtn,"Skin Locker",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(240,200,120),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
+local lockerSub=txt(lockerBtn,"Everything you own",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
+for b,kind in {[lockerBtn]="Crown"}do
+ local ic=UI.icon(b,kind,44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=b.ZIndex+1
+ for _,c in b:GetChildren()do if c:IsA("TextLabel")then c.Position+=UDim2.fromOffset(44,0);c.Size-=UDim2.fromOffset(44,0)end end
+end
 do -- same icon treatment as the other home cards
  local ic=UI.icon(inviteBtn,"Flag",44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=inviteBtn.ZIndex+1
  for _,c in inviteBtn:GetChildren()do if c:IsA("TextLabel")then c.Position+=UDim2.fromOffset(44,0);c.Size-=UDim2.fromOffset(44,0)end end
 end
 -- phones: the home cards become a row of icon buttons under the profile card
 do
- local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222},{inviteBtn,"Army",296}}
+ local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222},{inviteBtn,"Army",296},{lockerBtn,"Crown",370}}
  for _,c in cards do local i=UI.icon(c[1],c[2],30);i.AnchorPoint=Vector2.new(.5,.5);i.Position=UDim2.fromScale(.5,.5);i.Visible=false;c[4]=i end
  local function layoutSide()
   if gui.AbsoluteSize.X<1 then return end
   local phone=phoneHome()
   side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,10)
-  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,358);fitSide()
+  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,432);fitSide()
   for i,c in cards do
    c[1].Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(0,c[3]);c[1].Size=phone and UDim2.fromOffset(48,48)or UDim2.new(1,0,0,62)
    for _,t in c[1]:GetChildren()do if t:IsA("TextLabel")then t.Visible=not phone end end
@@ -577,9 +597,12 @@ redraw=function()
  local ref=profile and profile.Referral
  if ref then inviteSub.Text=ref.Recruits>0 and(ref.Recruits.." friend"..(ref.Recruits==1 and""or"s").." recruited")or("+"..Referral.RecruitGold.." gold per friend")end
  if fShade.Visible then drawInvite()end
+ local owned=cos()
+ if owned then local n=0;for _,sk in ipairs(Cos.Skins)do if owned.Owned[sk.Id]or sk.Default then n+=1 end end;lockerSub.Text=n.." skins owned"end
 end
 dailyBtn.Activated:Connect(function()if cos()then fShade.Visible=false;dShade.Visible=true;sShade.Visible=false;drawDaily()end end)
-shopBtn.Activated:Connect(function()if cos()then fShade.Visible=false;sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end)
+shopBtn.Activated:Connect(function()if cos()then if tab=="Locker"then tab="Units"end;fShade.Visible=false;sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end)
+lockerBtn.Activated:Connect(function()if cos()then tab="Locker";fShade.Visible=false;sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end)
 seasonBtn.Activated:Connect(function()if profile and profile.Season then fShade.Visible=false;pShade.Visible=true;dShade.Visible=false;sShade.Visible=false;drawSeason()end end)
 Changed.OnClientEvent:Connect(function(p)if typeof(p)=="table"and p.Cosmetics then profile=p;redraw()end end)
 task.spawn(function()
