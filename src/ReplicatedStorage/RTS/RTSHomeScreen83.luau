@@ -188,6 +188,20 @@ function Home:perkLocked()
  local p=self.O.Player
  return p:GetAttribute("RTS_Queued")==true or(self.Data.Queue and self.Data.Queue.Status~="Idle")or(p:GetAttribute("RTS_MatchPhase")or"Lobby")~="Lobby"
 end
+-- Story mode: one row per chapter of The Ironvale Chronicle; won chapters can be replayed.
+function Home:renderStory()
+ local Campaign=require(script.Parent.RTSCampaign)
+ local done=self.Data.Profile and self.Data.Profile.Campaign or{}
+ local won=0;for _,c in Campaign.Chapters do if done[c.Id]then won+=1 end end
+ self:section(string.format("Story · %s (%d/%d)",Campaign.Name,won,#Campaign.Chapters))
+ for _,c in Campaign.Chapters do
+  local open=Campaign.unlocked(done,c.Id)
+  local status=done[c.Id]and"✓ Won · replay"or open and(c.Difficulty.." · "..(c.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1").." · +"..c.Reward.." Royal Gold"..(c.Final and" + a title"or""))or"Locked · win the previous chapter"
+  self:row(string.format("Chapter %d · %s",c.Number,c.Title),status.."\n"..(open and c.Story or"???"),
+   open and not self.Data.Busy and function()self.O.StartChapter(c.Id)end or nil,{Primary=open and not done[c.Id],Name="Chapter_"..c.Id})
+ end
+ self:section("Skirmish")
+end
 function Home:renderPlay(solo)
  local d=self.Data;local q=d.Queue or{Status="Idle"}
  self.Footer.Visible=true
@@ -210,6 +224,7 @@ function Home:renderPlay(solo)
  local canPlaySolo=partySize<=1
  local hasDuel = not d.BattleFormats or d.BattleFormats["1v1"] and d.BattleFormats["1v1"].Available
  local isNew = (d.Profile and d.Profile.Matches or 0) == 0
+ if solo and canPlaySolo and partyLeads and (profileStatus=="Ready" or profileStatus=="Guest") then self:renderStory() end
  if hasDuel and canPlaySolo and partyLeads and (solo or isNew) and (profileStatus=="Ready" or profileStatus=="Guest") then
   self:row("1v1 vs AI","Play one Easy opponent. Optional hints guide your first Farm, troops and fight.",not d.Busy and function()
    self.O.Join("Singleplayer",true,"Easy")

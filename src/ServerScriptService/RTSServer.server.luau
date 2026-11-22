@@ -6581,7 +6581,15 @@ function AI.aiDevelopment()
   local covenants=Constants.King.PerkOrder
   V9.setSecret(aiController,"RTS_KingPerk_1",covenants[math.random(1,#covenants)])
   V9.setSecret(aiController,"RTS_PerkLocked",true)
-  for _,kind in ipairs(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end
+  -- story chapters give enemy bots a free vanguard; normal bots pay for their starting units
+  local chapter=V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  local vanguard=chapter and chapter.EnemyUnits and aiTeamId~=humanState.TeamId and chapter.EnemyUnits or nil
+  local startingUnits=vanguard or Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits
+  if not vanguard then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
+  -- story cutscenes film the enemy Castle, which fog hides from the client; its authored spot is public map layout
+  if chapter and aiTeamId~=humanState.TeamId and aiCastleObject and not RTS:GetAttribute("RTS_StoryEnemyCastle")then
+   RTS:SetAttribute("RTS_StoryEnemyCastle",getObjectPosition(aiCastleObject))
+  end
 		aiState.PendingHousing = 0
 
 		slotPlayers[aiSlot] = aiController
@@ -6596,7 +6604,7 @@ function AI.aiDevelopment()
 		end
 
 		-- The AI starts viable but not overloaded: two workers and a tiny defensive force.
-		for index, unitType in ipairs(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits) do
+		for index, unitType in ipairs(startingUnits) do
 			local unit = createUnit(aiController, unitType, AI.spawnCFForSlot(aiSlot, (index - 2.5) * 4))
 			if unit then unit:SetAttribute("RTS_AIControlled", true) end
 		end
@@ -6639,6 +6647,8 @@ function AI.aiDevelopment()
 		end)
 
 		task.spawn(function()
+   -- story chapters open with a cutscene: bots wait it out so the player loses no time
+   if chapter and chapter.Intro then task.wait(require(RTS.RTSCutscene).length(#chapter.Intro))end
 			while singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) do
 				local think = Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].ThinkInterval
 				task.wait(think)
@@ -6699,6 +6709,7 @@ V9.AIVisible=function(owner,target)
  return brain and brain.canSee(target)or false
 end
 function AI.stopSingleplayerAI()
+ RTS:SetAttribute("RTS_StoryEnemyCastle",nil)
  for _,brain in pairs(AI.Brains)do brain.stopSingleplayerAI()end
  table.clear(AI.Brains);table.clear(V9.AIControllers);RTS:SetAttribute("RTS_BotCount",0)
 end
@@ -7340,6 +7351,10 @@ function V9.finishMatch(winner, participants)
    local resultReason=V9.Match.ResultReason or""
    local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
 			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,not quit)
+   if won and not quit and V9.Match.Campaign then
+    local note=V9.Profiles:completeChapter(player,V9.Match.Campaign)
+    if note then sendInfo(player,note) end
+   end
 			ensurePlayerState(player).PendingHousing = 0
 			local ffa = modeInfo.FreeForAll == true
 			GameMessage:FireClient(player, won and "VICTORY" or "DEFEAT", ffa and (won and "Your kingdom is the last one standing." or "Your kingdom has fallen.") or (won and "Your team won the match." or "Your team lost the match."))

@@ -19,6 +19,8 @@ R.Badges={
  {Id="ChestTreasureHunter",Name="Treasure Hunter",Description="Found in a War Chest.",Metric="SeasonOnly190",Goal=1,Icon="Gold",Rarity="Rare",Tier="II"},
  {Id="ChestFortune",Name="Fortune's Favourite",Description="Found in a War Chest.",Metric="SeasonOnly190",Goal=1,Icon="Gold",Rarity="Epic",Tier="III"},
  {Id="ChestDragonHoard",Name="Keeper of the Hoard",Description="Found in a War Chest.",Metric="SeasonOnly190",Goal=1,Icon="Crown",Rarity="Legendary",Tier="III"},
+ -- story mode (SeasonOnly190: never counted, granted only by finishing the last chapter)
+ {Id="StoryHero",Name="Hero of Ironvale",Description="Finish the last chapter of The Ironvale Chronicle.",Metric="SeasonOnly190",Goal=1,Icon="Crown",Rarity="Legendary",Tier="III"},
  {Id="FirstCampaign",Name="Campaign Ribbon",Description="Finish your first active match.",Metric="Completed",Goal=1,Icon="Flag",Rarity="Common",Tier="I"},
  {Id="FirstVictory",Name="Victor's Crest",Description="Win an active match.",Metric="Victories",Goal=1,Icon="Crown",Rarity="Common",Tier="I"},
  {Id="Campaigner",Name="Veteran Standard",Description="Finish 10 active matches.",Metric="Completed",Goal=10,Icon="Flag",Rarity="Uncommon",Tier="II"},
