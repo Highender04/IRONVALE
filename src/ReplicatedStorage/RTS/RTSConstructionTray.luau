@@ -10,7 +10,11 @@ function Tray.new(o)
  UI.input(self.Search)
  self.Search:GetPropertyChangedSignal("Text"):Connect(function()o.Hud.Search=self.Search.Text;o.Hud:filterBuild()end)
  local tabs=UI.make("Frame",frame,{Position=UDim2.fromOffset(6,46),Size=UDim2.new(1,-12,0,44),BackgroundTransparency=1,ZIndex=76})
- for i,name in ipairs({"Economy","Army","Defenses","Navy"})do local b=UI.action(tabs,name,name,function()o.Hud.Category=name;o.Hud:filterBuild();self:layout(false)end);b.Position=UDim2.new((i-1)/4,0,0,0);b.Size=UDim2.new(1/4,-3,1,0);b.ZIndex=77;b.TextSize=12;self.TabButtons[name]=b end
+ self.Tabs=tabs;self.TabIcons={}
+ for i,name in ipairs({"Economy","Army","Defenses","Navy"})do local b=UI.action(tabs,name,name,function()o.Hud.Category=name;o.Hud:filterBuild();self:layout(false)end);b.Position=UDim2.new((i-1)/4,0,0,0);b.Size=UDim2.new(1/4,-3,1,0);b.ZIndex=77;b.TextSize=12;self.TabButtons[name]=b
+  local icon=UI.icon(b,({Economy="Wheat",Army="Sword",Defenses="Tower",Navy="Anchor"})[name],26);icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.5);icon.ZIndex=78;icon.Visible=false;self.TabIcons[name]=icon end
+ -- phones: the closed tray is one square button with a castle icon
+ self.ToggleIcon=UI.icon(toggle,"Castle",28);self.ToggleIcon.AnchorPoint=Vector2.new(.5,.5);self.ToggleIcon.Position=UDim2.fromScale(.5,.5);self.ToggleIcon.ZIndex=77;self.ToggleIcon.Visible=false
  o.Panel.ZIndex=77;local function layer(x)if x:IsA("GuiObject")then x.ZIndex=x:IsA("TextButton")and 78 or 79 end end;for _,x in ipairs(o.Panel:GetDescendants())do layer(x)end;o.Panel.DescendantAdded:Connect(layer)
  o.Panel.Parent=frame;o.Panel.Position=UDim2.fromOffset(6,138);o.Panel.Size=UDim2.new(1,-12,1,-144);o.Panel.BackgroundTransparency=1
  o.Grid.CellSize=UDim2.new(.5,-4,0,72);o.Grid.CellPadding=UDim2.fromOffset(4,6)
@@ -39,13 +43,19 @@ function Tray:layout(animate)
  self.Frame.AnchorPoint=touch and Vector2.new(1,1)or Vector2.new(0,1)
  self.Frame.Position=touch and UDim2.new(1,-12,1,expanded and-12 or-156)or UDim2.new(0,12,1,-12)
  o.Player:SetAttribute("RTS_BuildTrayExpanded",expanded)
- local target=UDim2.fromOffset(expanded and math.min(360,size.X-24)or 154,expanded and math.min(size.Y-24,math.max(228,math.min(410,size.Y-(size.Y<440 and 80 or 180))))or 44)
- self.Toggle.Text=expanded and("Construction / "..o.Hud.Category.."  −")or"Construction  +"
+ local phone=touch and size.Y<440
+ local target=UDim2.fromOffset(expanded and math.min(phone and 300 or 360,size.X-24)or(phone and 52 or 154),expanded and math.min(size.Y-24,math.max(228,math.min(410,size.Y-(size.Y<440 and 80 or 180))))or(phone and 52 or 44))
+ self.Toggle.Text=expanded and(phone and o.Hud.Category.."  −"or"Construction / "..o.Hud.Category.."  −")or(phone and""or"Construction  +")
+ self.Toggle.Size=UDim2.new(1,0,0,phone and not expanded and 52 or 44);self.ToggleIcon.Visible=phone and not expanded
+ for name,b in self.TabButtons do b.Text=phone and""or name;self.TabIcons[name].Visible=phone end
+ -- phones have no room for the search box; the icon tabs sit right under the header
+ self.Search.Visible=not phone
+ local gridTop=phone and 94 or 138
  if self.Target~=target then self.Target=target
   if self.Tween then self.Tween:Cancel();self.Tween=nil end
   if animate and not UI.reducedMotion()then self.Tween=game.TweenService:Create(self.Frame,TweenInfo.new(.13),{Size=target});self.Tween:Play()else self.Frame.Size=target end
  end
- o.Panel.Visible=expanded;o.Panel.Position=UDim2.fromOffset(6,138);o.Panel.Size=UDim2.new(1,-12,1,-144)
+ o.Panel.Visible=expanded;o.Panel.Position=UDim2.fromOffset(6,gridTop);o.Panel.Size=UDim2.new(1,-12,1,-gridTop-6)
  o.Grid.CellSize=UDim2.new(.5,-4,0,72)
 end
 return Tray

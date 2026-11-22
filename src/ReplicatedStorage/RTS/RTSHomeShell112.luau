@@ -114,8 +114,13 @@ function Shell:layout()
  h.PlayerMeta.Visible=true;h.PlayerMeta.Position=UDim2.fromOffset(60,31);h.PlayerMeta.Size=UDim2.new(1,-68,0,19);h.PlayerMeta.TextSize=10;h.PlayerMeta.TextWrapped=false;h.PlayerMeta.TextTruncate=Enum.TextTruncate.AtEnd;h.PlayerMeta.TextXAlignment=Enum.TextXAlignment.Left
  local linkX=stacked and margin or margin+(short and 210 or 284)
  self.Links.Position=UDim2.fromOffset(linkX,stacked and 77 or 24);self.Links.Size=UDim2.fromOffset(stacked and w-2*margin or math.max(100,w-linkX-accountWidth-margin-20),44)
- local linkWidth=stacked and math.max(70,(w-2*margin)/4)or short and 96 or 112
+ -- phones: icon links (the words did not fit beside the profile card)
+ local iconLinks=short and game:GetService("UserInputService").TouchEnabled
+ local linkWidth=iconLinks and 52 or stacked and math.max(70,(w-2*margin)/4)or short and 96 or 112
  for i,id in {"Perks","Party","Contracts","People"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*linkWidth,0);b.Size=UDim2.fromOffset(linkWidth-4,44);b.TextSize=w<500 and 11 or 13;b.BackgroundTransparency=1
+  local icon=b:FindFirstChild("PhoneLinkIcon")or UI.icon(b,({Perks="Crown",Party="Army",Contracts="Book",People="Flag"})[id],28)
+  icon.Name="PhoneLinkIcon";icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.5);icon.Visible=iconLinks;b.TextTransparency=iconLinks and 1 or 0
+  if b:GetAttribute("StrokeT")==nil then b:SetAttribute("StrokeT",b.TextStrokeTransparency)end;b.TextStrokeTransparency=iconLinks and 1 or b:GetAttribute("StrokeT")
   local padding=b:FindFirstChildOfClass("UIPadding");if padding then padding.PaddingLeft=UDim.new(0,4);padding.PaddingRight=UDim.new(0,4)end
   local yes=h.Page==id or id=="Perks"and h.Page=="PerkDetail";b.TextColor3=yes and C.Gold or C.Muted
   local mark=b:FindFirstChild("FocusMark");if mark then mark.Position=UDim2.new(.5,-10,1,-3);mark.Size=UDim2.fromOffset(20,1);mark.BackgroundTransparency=yes and .1 or 1 end

@@ -90,8 +90,12 @@ function View:pickTroop(original,hit)
  for _,u in self.O.Units:GetChildren()do if Selection.available(u,self.O.Player.UserId)then
   local p=u:GetPivot().Position;local s,visible=camera:WorldToScreenPoint(p)
   local d=(Vector2.new(s.X,s.Y)-point).Magnitude
-  if visible and d<threshold and(not dist or d<dist)and(typeof(hit)~="Vector3"or(p-hit).Magnitude<12)then
-   local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude;ray.FilterDescendantsInstances=self.O.Player.Character and{self.O.Player.Character}or{}
+  -- touch: a finger covers the unit and the wall behind it, so buildings may not hide a unit next to them
+  if visible and d<threshold and(not dist or d<dist)and(typeof(hit)~="Vector3"or(p-hit).Magnitude<(Input.TouchEnabled and 20 or 12))then
+   local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude
+   local skip={};if self.O.Player.Character then table.insert(skip,self.O.Player.Character)end
+   if Input.TouchEnabled and workspace:FindFirstChild("RTSBuildings")then table.insert(skip,workspace.RTSBuildings)end
+   ray.FilterDescendantsInstances=skip
    local h=workspace:Raycast(camera.CFrame.Position,p-camera.CFrame.Position,ray)
    if h and h.Instance:IsDescendantOf(u)then best,dist=u,d end
   end

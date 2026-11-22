@@ -1061,7 +1061,7 @@ local function makeActionButton(parent, text, layoutOrder, callback)
 end
 
 local function refreshTopBar()
-	goldLabel.Text = string.format("%d  +%.0f/min", math.floor(gold), (goldIncome or 0)*60/math.max(1,incomeInterval))
+	goldLabel.Text = V9.Mobile and tostring(math.floor(gold)) or string.format("%d  +%.0f/min", math.floor(gold), (goldIncome or 0)*60/math.max(1,incomeInterval))
 	buildCapLabel.Text = (V9.Mobile and "" or "Build ") .. formatNumber(capacity.Build.Current) .. "/" .. formatNumber(capacity.Build.Cap)
 	housingLabel.Text = formatNumber(capacity.Units.Current) .. "/" .. formatNumber(capacity.Units.Cap) .. (V9.Mobile and "" or " troops")
 	playerInfoLabel.Text = string.format("%s • P%d • Team %d", gameMode, playerSlot, teamId)
@@ -2242,6 +2242,8 @@ local function updateBuildGhost()
 		def.GoldCost or 0
 	)
 	buildModeLabel.Text = V9.PlacementReason and (prefix .. "   •   ❌ " .. V9.PlacementReason) or (prefix ..(V9.PlacementAnchored and"   •   ✓ EDGE SNAPPED"or"   •   ✓ PLACE SITE · BUILDER REQUIRED"))
+	-- touch: name, cost and the blocking reason only; the dock button cancels
+	if V9.Mobile then buildModeLabel.Text=string.format("%s · %dG",def.DisplayName or buildMode,def.GoldCost or 0)..(V9.PlacementReason and("  ❌ "..V9.PlacementReason)or"  ✓") end
 	buildModeLabel.TextColor3 = placementValid and Color3.fromRGB(150,240,165) or Color3.fromRGB(255,150,135)
 end
 
