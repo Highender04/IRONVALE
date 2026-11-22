@@ -344,11 +344,12 @@ function Home:renderPerks()
    make("UIGradient",portraitMat,{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(235,230,209),Color3.fromRGB(143,168,168)),Transparency=NumberSequence.new(.12,.82)})
   end
   Visual.playstylePortrait(card,id)
-  text(card,"Name",def.Name,22,{Font=T.Heading or Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(16,138),Size=UDim2.new(1,-32,0,28),TextColor3=selected and T.Accent or T.Text})
-  text(card,"Playstyle",def.Playstyle or"",13,{Position=UDim2.fromOffset(16,164),Size=UDim2.new(1,-32,0,34),TextColor3=T.Muted})
+  text(card,"Name",def.Name,22,{Font=T.Heading or Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(16,138),Size=UDim2.new(1,-32,0,28),TextColor3=selected and T.Ink or T.Text})
+  -- the selected card is gold: all its text goes dark
+  text(card,"Playstyle",def.Playstyle or"",13,{Position=UDim2.fromOffset(16,164),Size=UDim2.new(1,-32,0,34),TextColor3=selected and T.Ink or T.Muted})
   local label=access.Pending and"Saving unlock…"or selected and"Selected"or access.Starter and"Starter · Owned"or access.Owned and"Owned"or((access.Cost or Progression.Prices[id]or 0).." Royal Gold")
-  text(card,"Access",label,12,{Position=UDim2.new(0,16,1,-32),Size=UDim2.new(.7,-16,0,22),TextColor3=access.Owned and T.Accent or T.Muted})
-  text(card,"Details","Details",12,{Position=UDim2.new(.7,0,1,-32),Size=UDim2.new(.3,-16,0,22),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=T.Text})
+  text(card,"Access",label,12,{Position=UDim2.new(0,16,1,-32),Size=UDim2.new(.7,-16,0,22),TextColor3=selected and T.Ink or access.Owned and T.Accent or T.Muted})
+  text(card,"Details","Details",12,{Position=UDim2.new(.7,0,1,-32),Size=UDim2.new(.3,-16,0,22),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=selected and T.Ink or T.Text})
  end
 end
 function Home:renderPerkDetail()
