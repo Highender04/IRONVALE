@@ -507,8 +507,9 @@ RunService.Heartbeat:Connect(function(dt)
   end
   guideIcon.Size=UDim2.fromOffset(slim and 36 or 52,slim and 36 or 52);guideIcon.Position=UDim2.fromOffset(slim and 8 or 10,12)
   for _,pip in guidePips do pip.Visible=not slim end;guideHeader.Visible=not slim
-  guide.Position=UDim2.fromOffset(slim and 52 or 72,slim and 6 or 44);guide.Size=slim and UDim2.new(1,-114,1,-12)or UDim2.new(1,-84,0,40);guide.TextSize=slim and 12 or 14;guide.TextWrapped=true
-  showMe.Size=UDim2.fromOffset(slim and 52 or 112,36);showMe.Position=slim and UDim2.new(1,-58,.5,-18)or UDim2.new(1,-124,1,-46);showMe.TextSize=slim and 16 or 14
+  guide.Position=UDim2.fromOffset(slim and 52 or 72,slim and 6 or 44);guide.Size=slim and UDim2.new(1,-150,1,-12)or UDim2.new(1,-84,0,40);guide.TextSize=slim and 12 or 14;guide.TextWrapped=true
+  showMe.Size=UDim2.fromOffset(slim and 52 or 112,36);showMe.Position=slim and UDim2.new(1,-96,.5,-18)or UDim2.new(1,-124,1,-46)
+  closeGuide.Position=slim and UDim2.new(1,-38,.5,-16)or UDim2.new(1,-38,0,6);showMe.TextSize=slim and 16 or 14
   if nextStep.Complete then GuideBeacon.hide()else GuideBeacon.show(GuideBeacon.target(nextStep.Action,player))end
   if nextStep.Complete then
    openingCompleteAt101=openingCompleteAt101 or os.clock()
