@@ -149,10 +149,12 @@ function Hud:update()
  local state=self.Options.State();local r=self.Refs
  local activeMap=workspace:FindFirstChild("RTSMap");if activeMap~=self.FilterMap then self.FilterMap=activeMap;self:filterBuild()end
  self.PerkView:update()
+ if self.PhoneNav then self.KingButton.Text=""end -- PerkView rewrites "King" every frame
  local overlay=self.PerkView.Shade.Visible
  overlay=self.Options.Player:GetAttribute("RTS_OverlayOpen")==true
  if overlay then self.Menu.Visible=false end
  local playing=self.Options.Playing();self.Nav.Visible=playing
+ self:phoneJump(playing)
  if self.Menu.Visible then
   local root=game.ReplicatedStorage.RTS
   local at=root:GetAttribute("RTS_MatchStartedAt")or 0
@@ -303,6 +305,81 @@ function Hud:update()
  r.Placement.AnchorPoint=Vector2.new(.5,1);r.Placement.Position=UDim2.new(.5,0,1,-dockHeight-dockBottom-12);r.Placement.Size=UDim2.fromOffset(math.min(440,width-24),40);r.Placement.TextSize=12;r.Placement.TextWrapped=true
  r.Message.AnchorPoint=Vector2.new(.5,0);r.Message.Position=UDim2.new(.5,0,0,short and 64 or(width<600 and 156 or 112));r.Message.Size=UDim2.fromOffset(math.min(480,width-24),42);r.Message.ZIndex=950;r.Message.TextSize=14;r.Message.Font=UI.Body;r.Message.TextStrokeTransparency=1;r.Message.BackgroundColor3=P.Panel;r.Message.BackgroundTransparency=.14;UI.panel(r.Message)
  r.ProductionTitle.Visible=false;r.ProductionClose.Visible=false;r.ProductionInfo.Visible=false;r.RallyHint.Visible=false
+ self:phoneLayout(mobile and short,state,phoneScale,width)
+end
+-- Phones (touch, landscape under 440px tall): icons instead of words and nothing large over the battlefield.
+local function glyphIcon(parent,draw)
+ local f=make("Frame",parent,{Name="PhoneGlyph",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(24,24),BackgroundTransparency=1,ZIndex=(parent.ZIndex or 1)+1})
+ draw(f,function(x,y,w,h,rot)return make("Frame",f,{Position=UDim2.fromScale(x,y),Size=UDim2.fromScale(w,h),Rotation=rot or 0,BackgroundColor3=P.Text,BorderSizePixel=0,ZIndex=f.ZIndex})end)
+ return f
+end
+function Hud:phoneLayout(phone,state,phoneScale,width)
+ local r=self.Refs
+ if not self.PhoneIcons then
+  self.PhoneIcons={
+   King=UI.icon(self.KingButton,"Crown",26),
+   Menu=glyphIcon(self.MenuButton,function(_,bar)for i=0,2 do bar(.12,.18+i*.28,.76,.12)end end),
+   Rotate=glyphIcon(self.Rotate,function(f,bar)
+    local ring=make("Frame",f,{Position=UDim2.fromScale(.12,.12),Size=UDim2.fromScale(.76,.76),BackgroundTransparency=1,ZIndex=f.ZIndex})
+    make("UICorner",ring,{CornerRadius=UDim.new(1,0)});make("UIStroke",ring,{Color=P.Text,Thickness=2.5})
+    bar(.56,.02,.3,.3,45).BackgroundColor3=P.Raised -- gap in the ring
+    bar(.62,.06,.26,.1,30);bar(.74,.1,.1,.26,30)       -- arrow head
+   end),
+  }
+  for _,i in self.PhoneIcons do i.AnchorPoint=Vector2.new(.5,.5);i.Position=UDim2.fromScale(.5,.5)end
+ end
+ self.PhoneNav=phone
+ for _,i in self.PhoneIcons do i.Visible=phone end
+ self.KingButton.Text=phone and""or"King";self.MenuButton.Text=phone and""or"Menu"
+ self.KingButton.Size=UDim2.fromOffset(phone and 44 or 96,44);self.MenuButton.Size=UDim2.fromOffset(phone and 44 or 64,44)
+ if phone then
+  self.MenuButton.Position=UDim2.fromOffset(50,0);self.Nav.Size=UDim2.fromOffset(94,44)
+  r.Top.Size=UDim2.fromOffset(math.min(240,width-24),40)
+  phoneScale.Scale=math.clamp(self.Options.Gui.AbsoluteSize.Y/560,.6,1)
+ end
+ -- order buttons: icons for the five core orders (the rest stay words under "+")
+ self.CommandIcons=self.CommandIcons or{}
+ for name,kind in {Move="Flag",Attack="Sword",Formation="Army"}do local btn=r.Commands:FindFirstChild(name)
+  if btn then local icon=self.CommandIcons[name]or UI.icon(btn,kind,24);icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.5);icon.Visible=phone;self.CommandIcons[name]=icon;if phone then btn.Text=""end end
+ end
+ local stop=r.Commands:FindFirstChild("Stop")
+ if stop then
+  self.CommandIcons.Stop=self.CommandIcons.Stop or glyphIcon(stop,function(_,bar)bar(.22,.22,.56,.56)end)
+  self.CommandIcons.Stop.Visible=phone;if phone then stop.Text=""end
+ end
+ if phone and self.MoreButton then self.MoreButton.Text=self.More and"−"or"+";self.MoreButton.TextSize=22 end
+ -- messages sit under the tutorial strip on phones instead of on top of it
+ if phone then r.Message.Position=UDim2.new(.5,0,0,126);r.Message.Size=UDim2.fromOffset(math.min(360,width-24),36);r.Message.TextSize=13 end
+ -- selection card: name, health bar and buttons only; role and vitals text stay on bigger screens
+ self.Role.Visible=not phone;self.Vitals.Visible=not phone
+ if phone and r.Details.Visible then r.Details.Text=state.Details and"‹"or"i";r.Details.Font=Enum.Font.BuilderSansBold;r.Details.TextSize=20 end
+ -- placing a building: only two small icon buttons, bottom centre, so the plot you tap stays visible
+ local placing=phone and state.BuildMode
+ self.Portrait.Visible=not placing;self.Name.Visible=not placing;self.Health.Visible=not placing
+ self.Cancel.Text=placing and"×"or"Cancel";self.Rotate.Text=placing and""or"Rotate";self.PhoneIcons.Rotate.Visible=placing
+ if placing then
+  phoneScale.Scale=1
+  r.Dock.Size=UDim2.fromOffset(112,56);r.Dock.AnchorPoint=Vector2.new(.5,1);r.Dock.Position=UDim2.new(.5,0,1,-8)
+  r.Selection.Size=UDim2.fromScale(1,1)
+  self.Rotate.Size=UDim2.new(.5,-9,0,44);self.Rotate.Position=UDim2.fromOffset(6,6)
+  self.Cancel.Size=UDim2.new(.5,-9,0,44);self.Cancel.Position=UDim2.new(.5,3,0,6);self.Cancel.TextSize=24;self.Cancel.Font=Enum.Font.BuilderSansBold
+  r.Placement.AnchorPoint=Vector2.new(.5,0);r.Placement.Position=UDim2.new(.5,0,0,54);r.Placement.Size=UDim2.fromOffset(math.min(300,width-24),30)
+ else
+  self.Rotate.Size=UDim2.new(.5,-14,0,44);self.Rotate.Position=UDim2.new(0,12,1,-48)
+  self.Cancel.Size=UDim2.new(.5,-14,0,44);self.Cancel.Position=UDim2.new(.5,2,1,-48);self.Cancel.TextSize=12;self.Cancel.Font=UI.Strong
+ end
+end
+-- Phones: the RTS has no use for Roblox's jump button during a match; restore jumping outside matches.
+function Hud:phoneJump(playing)
+ local touch=game:GetService("UserInputService").TouchEnabled
+ local character=self.Options.Player.Character;local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+ local off=touch and playing and humanoid~=nil
+ if humanoid==self.JumpHumanoid and off==self.JumpOff then return end
+ if self.JumpHumanoid and self.JumpHumanoid.Parent and self.JumpSaved then
+  self.JumpHumanoid.JumpPower=self.JumpSaved[1];self.JumpHumanoid.JumpHeight=self.JumpSaved[2]
+ end
+ self.JumpHumanoid,self.JumpOff,self.JumpSaved=humanoid,off,nil
+ if off then self.JumpSaved={humanoid.JumpPower,humanoid.JumpHeight};humanoid.JumpPower=0;humanoid.JumpHeight=0 end
 end
 function Hud:demolitionLabel(building)
  if self.SellBuilding==building and os.clock()<(self.SellUntil or 0)then

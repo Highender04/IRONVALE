@@ -498,6 +498,18 @@ RunService.Heartbeat:Connect(function(dt)
   guideHeader.TextColor3=guideHeader.Text:sub(1,1)=="✓"and UI.C.Green or UI.C.Gold
   local kind=nextStep.Complete and"Trophy"or GuideBeacon.icon(nextStep.Action)
   if guideIcon:GetAttribute("Kind")~=kind then local fresh=UI.icon(tutorial,kind,52);fresh:SetAttribute("Kind",kind);fresh.Position=guideIcon.Position;guideIcon:Destroy();guideIcon=fresh end
+  -- phones: a slim strip (step icon, "2/8" and the instruction, a Go button) instead of the full card
+  local slim=viewport.Y<440 and game:GetService("UserInputService").TouchEnabled
+  if slim then
+   tutorial.Size=UDim2.fromOffset(math.min(300,viewport.X-24),60)
+   guide.Text=string.format("%d/%d  ",n,nextStep.Total or 8)..guide.Text
+   showMe.Text="Go"
+  end
+  guideIcon.Size=UDim2.fromOffset(slim and 36 or 52,slim and 36 or 52);guideIcon.Position=UDim2.fromOffset(slim and 8 or 10,12)
+  for _,pip in guidePips do pip.Visible=not slim end;guideHeader.Visible=not slim
+  guide.Position=UDim2.fromOffset(slim and 52 or 72,slim and 6 or 44);guide.Size=slim and UDim2.new(1,-150,1,-12)or UDim2.new(1,-84,0,40);guide.TextSize=slim and 12 or 14;guide.TextWrapped=true
+  showMe.Size=UDim2.fromOffset(slim and 52 or 112,36);showMe.Position=slim and UDim2.new(1,-96,.5,-18)or UDim2.new(1,-124,1,-46)
+  closeGuide.Position=slim and UDim2.new(1,-38,.5,-16)or UDim2.new(1,-38,0,6);showMe.TextSize=slim and 16 or 14
   if nextStep.Complete then GuideBeacon.hide()else GuideBeacon.show(GuideBeacon.target(nextStep.Action,player))end
   if nextStep.Complete then
    openingCompleteAt101=openingCompleteAt101 or os.clock()

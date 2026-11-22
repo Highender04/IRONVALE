@@ -3,6 +3,8 @@ local I={}
 function I.blocks(object)
  local screen=object:FindFirstAncestorWhichIsA("ScreenGui")
  if not screen or not screen.Enabled then return false end
+ -- Roblox's touch controls: the dynamic thumbstick zone covers the lower-left screen and must not eat world taps
+ if screen.Name=="TouchGui"and screen.Parent and screen.Parent:IsA("PlayerGui")then return false end
  local current=object
  while current and current~=screen do
   if current:IsA("GuiObject")and not current.Visible then return false end

@@ -55,7 +55,8 @@ local function act(action,value,after)
 end
 local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,284),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
-local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
+local function phoneHome()local vs=gui.AbsoluteSize;return game:GetService("UserInputService").TouchEnabled and vs.Y<440 end
+local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
 fitSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSide)
 local dailyBtn=btn(side,"",true);dailyBtn.Size=UDim2.new(1,0,0,62)
 local dailyTitle=txt(dailyBtn,"Daily Reward",18,{Font=Theme.Heading,TextColor3=C.Ink,Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-50,0,24)})
@@ -416,6 +417,24 @@ local Store=require(RTS:WaitForChild("RTSStore190"))
 local MPS=game:GetService("MarketplaceService")
 local storeBtn=btn(side,"");storeBtn.Position=UDim2.fromOffset(0,222);storeBtn.Size=UDim2.new(1,0,0,62)
 txt(storeBtn,"Royal Store",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(120,200,120),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
+-- phones: the four cards become a row of icon buttons under the profile card
+do
+ local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222}}
+ for _,c in cards do local i=UI.icon(c[1],c[2],30);i.AnchorPoint=Vector2.new(.5,.5);i.Position=UDim2.fromScale(.5,.5);i.Visible=false;c[4]=i end
+ local function layoutSide()
+  if gui.AbsoluteSize.X<1 then return end
+  local phone=phoneHome()
+  side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,10)
+  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,284);fitSide()
+  for i,c in cards do
+   c[1].Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(0,c[3]);c[1].Size=phone and UDim2.fromOffset(48,48)or UDim2.new(1,0,0,62)
+   for _,t in c[1]:GetChildren()do if t:IsA("TextLabel")then t.Visible=not phone end end
+   c[4].Visible=phone
+  end
+  for _,d in {dot,seasonDot}do d.Position=phone and UDim2.new(1,-7,0,7)or UDim2.new(1,-22,.5,0);d.Size=UDim2.fromOffset(phone and 12 or 16,phone and 12 or 16)end
+ end
+ layoutSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutSide)
+end
 txt(storeBtn,"Effects · Double Vote · Tiers",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
 for b,kind in {[dailyBtn]="Gold",[shopBtn]="Ward",[seasonBtn]="Star",[storeBtn]="Gem"}do
  local ic=UI.icon(b,kind,44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=b.ZIndex+1

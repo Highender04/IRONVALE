@@ -40,7 +40,8 @@ function View:update(object,active,context)
  if vision>0 then definitions[#definitions+1]={Key="Vision",Radius=vision,Label="Vision"}end
  for _,row in extra do definitions[#definitions+1]=row end
  if #definitions==0 then self:clear();self.Bar.Visible=false;return false end
- self.Bar.Visible=true
+ -- phones: rings on the ground only; the chip row covered the selection
+ self.Bar.Visible=not(game:GetService("UserInputService").TouchEnabled and self.O.Gui.AbsoluteSize.Y<440)
  local size=self.O.Gui.AbsoluteSize;local width=math.min(#definitions*126,size.X-24)
  self.Bar.Size=UDim2.fromOffset(width,44);self.Bar.Position=UDim2.new(1,-12,0,size.X<600 and 158 or 108)
  for _,button in self.Buttons do button.Visible=false end

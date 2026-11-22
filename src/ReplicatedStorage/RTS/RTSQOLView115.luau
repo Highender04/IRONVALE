@@ -86,14 +86,21 @@ function View:beginTarget(purpose,objects)
 end
 function View:pickTroop(original,hit)
  local point=self.O.ScreenPoint();if not point then return original end
- local camera=workspace.CurrentCamera;local best,dist;local threshold=Input.TouchEnabled and 24 or 15
+ local camera=workspace.CurrentCamera;local best,dist;local threshold=Input.TouchEnabled and 32 or 15
  for _,u in self.O.Units:GetChildren()do if Selection.available(u,self.O.Player.UserId)then
-  local p=u:GetPivot().Position;local s,visible=camera:WorldToScreenPoint(p)
+  -- viewport space: tap and mouse points include the top-bar inset, WorldToScreenPoint does not (a 58px miss)
+  local p=u:GetPivot().Position;local s,visible=camera:WorldToViewportPoint(p)
   local d=(Vector2.new(s.X,s.Y)-point).Magnitude
-  if visible and d<threshold and(not dist or d<dist)and(typeof(hit)~="Vector3"or(p-hit).Magnitude<12)then
-   local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude;ray.FilterDescendantsInstances=self.O.Player.Character and{self.O.Player.Character}or{}
+  -- touch: a finger covers the unit and the wall behind it, so the tap only needs to land near the unit on screen
+  -- and buildings may not hide it (the tapped wall point can be far from the unit's feet)
+  if visible and d<threshold and(not dist or d<dist)and(Input.TouchEnabled or typeof(hit)~="Vector3"or(p-hit).Magnitude<12)then
+   local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude
+   local skip={};if self.O.Player.Character then table.insert(skip,self.O.Player.Character)end
+   if Input.TouchEnabled and workspace:FindFirstChild("RTSBuildings")then table.insert(skip,workspace.RTSBuildings)end
+   ray.FilterDescendantsInstances=skip
    local h=workspace:Raycast(camera.CFrame.Position,p-camera.CFrame.Position,ray)
-   if h and h.Instance:IsDescendantOf(u)then best,dist=u,d end
+   -- unit parts may not be queryable: a clear ray, or one stopping at the unit's feet, also counts as visible
+   if not h or h.Instance:IsDescendantOf(u)or(h.Position-p).Magnitude<4 then best,dist=u,d end
   end
  end end
  return best or original
