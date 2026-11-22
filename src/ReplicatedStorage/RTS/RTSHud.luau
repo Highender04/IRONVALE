@@ -337,6 +337,19 @@ function Hud:phoneLayout(phone,state,phoneScale,width)
   r.Top.Size=UDim2.fromOffset(math.min(240,width-24),40)
   phoneScale.Scale=math.clamp(self.Options.Gui.AbsoluteSize.Y/560,.6,1)
  end
+ -- order buttons: icons for the five core orders (the rest stay words under "+")
+ self.CommandIcons=self.CommandIcons or{}
+ for name,kind in {Move="Flag",Attack="Sword",Formation="Army"}do local btn=r.Commands:FindFirstChild(name)
+  if btn then local icon=self.CommandIcons[name]or UI.icon(btn,kind,24);icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.5);icon.Visible=phone;self.CommandIcons[name]=icon;if phone then btn.Text=""end end
+ end
+ local stop=r.Commands:FindFirstChild("Stop")
+ if stop then
+  self.CommandIcons.Stop=self.CommandIcons.Stop or glyphIcon(stop,function(_,bar)bar(.22,.22,.56,.56)end)
+  self.CommandIcons.Stop.Visible=phone;if phone then stop.Text=""end
+ end
+ if phone and self.MoreButton then self.MoreButton.Text=self.More and"−"or"+";self.MoreButton.TextSize=22 end
+ -- messages sit under the tutorial strip on phones instead of on top of it
+ if phone then r.Message.Position=UDim2.new(.5,0,0,126);r.Message.Size=UDim2.fromOffset(math.min(360,width-24),36);r.Message.TextSize=13 end
  -- selection card: name, health bar and buttons only; role and vitals text stay on bigger screens
  self.Role.Visible=not phone;self.Vitals.Visible=not phone
  if phone and r.Details.Visible then r.Details.Text=state.Details and"‹"or"i";r.Details.Font=Enum.Font.BuilderSansBold;r.Details.TextSize=20 end
