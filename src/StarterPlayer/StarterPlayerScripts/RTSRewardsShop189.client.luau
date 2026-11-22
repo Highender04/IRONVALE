@@ -135,6 +135,7 @@ end
 txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(622,74),Size=UDim2.new(1,-648,0,36),ZIndex=22})
 local grid=UI.make("ScrollingFrame",sPanel,{Position=UDim2.fromOffset(26,124),Size=UDim2.new(1,-52,1,-150),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})
 UI.make("UIGridLayout",grid,{CellSize=UDim2.fromOffset(276,300),CellPadding=UDim2.fromOffset(14,14),SortOrder=Enum.SortOrder.LayoutOrder})
+local sTitle;for _,x in sPanel:GetChildren()do if x:IsA("TextLabel")and x.Text=="Skin Shop"then sTitle=x end end
 local lockerCount=txt(sPanel,"",13,{Font=Theme.Strong,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-26,1,-6),Size=UDim2.fromOffset(300,18),ZIndex=22,Visible=false})
 local previewKinds={Units={"Unit_Knight_1","Unit_Swordsman_1"},Buildings={"Building_Barracks_1","Building_House_1","Building_Watchtower_1"}}
 local function previewSource(target)
@@ -233,7 +234,7 @@ local function drawShop()
  for id,b in pairs(tabs)do UI.selected(b,id==tab)end
  local customizing=tab=="Customize"
  grid.Visible=not customizing;locker.Visible=customizing
- if customizing then lockerCount.Visible=false;for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end;drawCustomize();return end
+ if customizing then lockerCount.Visible=false;if sTitle then sTitle.Text="Skin Shop"end;for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end;drawCustomize();return end
  for _,x in grid:GetChildren()do if x:IsA("Frame")or x:IsA("TextLabel")then x:Destroy()end end
  -- My Locker: every owned skin across all categories, grouped, with Equip on each card
  local inLocker=tab=="Locker" -- ("locker" is the Customize list)
@@ -246,6 +247,7 @@ local function drawShop()
   lockerCount.Text=string.format("You own %d of %d skins",mine,total)
  end
  lockerCount.Visible=inLocker
+ if sTitle then sTitle.Text=inLocker and"Skin Locker"or"Skin Shop"end
  local order=0
  for _,skin in ipairs(Cos.Skins)do if(inLocker and own(skin))or skin.Target==tab then
   order+=1
