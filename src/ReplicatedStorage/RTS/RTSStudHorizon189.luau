@@ -38,7 +38,12 @@ function S.apply(root)
     local ok,made=pcall(Vox.part,p,{Cells=10,MinCell=4,MaxCell=28,Studs=false,Shadows=false,Parent=p.Parent})
     if ok and #made>0 then p.Transparency=1 end
    elseif p:IsA("Part")then
-    p.Material=Enum.Material.SmoothPlastic;p.Reflectance=0
+    -- green land and hills keep a grass texture (flat plastic read as glowing lime beyond the map edge),
+    -- a touch darker so the playable field stays the brightest ground
+    -- (the near countryside keeps its biome material: grass, sand, snow or ground)
+    local c=p.Color;local green=c.G>c.R*1.12 and c.G>c.B*1.12
+    if not near[p.Name]then p.Material=green and Enum.Material.Grass or Enum.Material.SmoothPlastic end;p.Reflectance=0
+    if green then p.Color=Color3.new(c.R*.86,c.G*.86,c.B*.86)end
     if near[p.Name]and not p:FindFirstChild("Studs189")then
      if false then local t=Instance.new("Texture");t.Name="Studs189";t.Face=Enum.NormalId.Top;t.Texture=STUD;t.StudsPerTileU=16;t.StudsPerTileV=16;t.Parent=p end
     end
