@@ -395,8 +395,9 @@ function Home:renderParty()
  Visual.glass(hero,{Color=T.Selected,Transparency=.2,Radius=18})
  local leaderId=party and party.LeaderUserId or self.O.Player.UserId
  local portrait=Visual.avatar(hero,leaderId,78);portrait.Position=UDim2.fromOffset(22,24)
- text(hero,"Title",party and(party.LeaderDisplayName.."'s banner")or"Bring your allies",25,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(120,20),Size=UDim2.new(1,-142,0,40)})
- text(hero,"Subtitle",party and((party.MemberCount or 1).."/"..(party.MaxMembers or 3).." commanders · "..(lobby.MyPartyLeader and"You lead this party"or"The leader chooses the queue"))or"Invite friends, then choose a team battle together.",13,{Position=UDim2.fromOffset(120,66),Size=UDim2.new(1,-142,0,57),TextColor3=T.Muted})
+ -- gold glass header: dark text
+ text(hero,"Title",party and(party.LeaderDisplayName.."'s banner")or"Bring your allies",25,{TextColor3=T.Ink,Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(120,20),Size=UDim2.new(1,-142,0,40)})
+ text(hero,"Subtitle",party and((party.MemberCount or 1).."/"..(party.MaxMembers or 3).." commanders · "..(lobby.MyPartyLeader and"You lead this party"or"The leader chooses the queue"))or"Invite friends, then choose a team battle together.",13,{TextColor3=T.Ink,Position=UDim2.fromOffset(120,66),Size=UDim2.new(1,-142,0,57),TextColor3=T.Muted})
  if not party then
   local create=button(self.Content,"CreateParty","Create your party",function()self.O.Party("Create")end,true);create.Size=UDim2.new(1,-6,0,48);create.LayoutOrder=self:nextOrder();enable(create,not locked)
  else
