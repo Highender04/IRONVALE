@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Artist-made models only. Cosmetic adapters; no combat, economy or movement decisions.
 local Art={}
 local C,V,A=CFrame.new,Vector3.new,CFrame.Angles
@@ -154,7 +155,7 @@ local function accessory(parent,source,name,height,target,offset)
  return m
 end
 local function garment(m,kind,team)
- local color=team==2 and Color3.fromRGB(157,64,56)or Color3.fromRGB(53,97,147)
+ local color=TC.pick(team,Color3.fromRGB(53,97,147),Color3.fromRGB(157,64,56))
  if kind=="Wizard"then color=Color3.fromRGB(62,67,108)
  elseif kind=="Bandit"or kind=="Thief"then color=Color3.fromRGB(64,76,61)
  elseif kind=="Surgeon"then color=Color3.fromRGB(219,209,180)end
@@ -164,7 +165,7 @@ local function garment(m,kind,team)
   if p.Name=="ArmGuard.L"or p.Name=="ArmGuard.R"or p.Name=="ShoulderPad.L"or p.Name=="ShoulderPad.R"or p.Name=="ShoulderPads"or p.Name=="Guard"or p.Name=="Belt"then
    if p:IsA("MeshPart")then p.TextureID=""end
    local surface=p:FindFirstChildWhichIsA("SurfaceAppearance");if surface then surface:Destroy()end
-   p.Color=team==2 and Color3.fromRGB(157,64,56)or Color3.fromRGB(53,97,147)
+   p.Color=TC.pick(team,Color3.fromRGB(53,97,147),Color3.fromRGB(157,64,56))
   end
   if kind=="Crossbowman"and p.Name=="Cloak"then p.Transparency=1;p:SetAttribute("RTS_ArtistOpacity93",1)end
  end end
@@ -246,7 +247,7 @@ unit0=function(model,kind,team)
    elseif not sourceKey:find("boat-row",1,true)and(n:match("_mesh1$")or n:match("_mesh2$"))then
     j.Name="Artist98_Sail_"..n;local p=j.Part1
     local skin=p:FindFirstChildWhichIsA("SurfaceAppearance")
-    if skin then skin.Color=team==2 and Color3.fromRGB(186,117,103)or Color3.fromRGB(129,158,184);p.Color=Color3.new(1,1,1)end
+    if skin then skin.Color=TC.pick(team,Color3.fromRGB(129,158,184),Color3.fromRGB(186,117,103));p.Color=Color3.new(1,1,1)end
    end
   end end
   require(script.Parent.RTSShipLivery107).apply(actor,kind,team)
@@ -298,7 +299,7 @@ unit0=function(model,kind,team)
   if armored[kind]or kind=="Crossbowman"then
    local chest=bone(actor,{"Torso","Chest"})
    local pads=accessory(model,lib.ShoulderPads,"ArtistPauldron93",role.Mounted and .36 or .45,chest,C(0,.23,0))
-   if pads then for _,p in pads:GetDescendants()do if p:IsA("BasePart")then p.Color=kind=="Commander"and Color3.fromRGB(163,133,70)or team==2 and Color3.fromRGB(153,59,51)or Color3.fromRGB(51,97,149)end end end
+   if pads then for _,p in pads:GetDescendants()do if p:IsA("BasePart")then p.Color=kind=="Commander"and Color3.fromRGB(163,133,70)or TC.pick(team,Color3.fromRGB(51,97,149),Color3.fromRGB(153,59,51))end end end
   end
   local weapon,height=weaponFor(kind,role)
   if builtIn then weapon=nil end
@@ -308,7 +309,7 @@ unit0=function(model,kind,team)
   end
   if role.Shield then
    local shield=accessory(model,lib.Shield,"ArtistShield93",role.Shield=="Tower"and 2.3 or 1.5,left,C(0,0,-.18)*A(0,math.pi/2,0))
-   if shield then for _,p in shield:GetDescendants()do if p:IsA("BasePart")then p.Color=team==2 and Color3.fromRGB(150,64,53)or Color3.fromRGB(48,85,129)end end end
+   if shield then for _,p in shield:GetDescendants()do if p:IsA("BasePart")then p.Color=TC.pick(team,Color3.fromRGB(48,85,129),Color3.fromRGB(150,64,53))end end end
   end
  end
  if not actor then marker:Destroy();return false end

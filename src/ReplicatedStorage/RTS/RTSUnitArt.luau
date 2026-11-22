@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Authored miniature unit silhouettes. Used only for public visual blueprints and portraits.
 local Art={}
 Art.Version=81
@@ -440,7 +441,7 @@ function Art.rebuild(model,kind,teamId)
  local root=part(model,"HumanoidRootPart",hitSize,origin,P.Dark);root.Transparency=1;root.Anchored=true;root.CanQuery=true
  model.PrimaryPart=root
  local marker=Instance.new("Folder");marker.Name="ArtRig28";marker.Parent=model
- local team=teamId==2 and Color3.fromRGB(158,62,50)or Color3.fromRGB(60,94,138)
+ local team=TC.pick(teamId,Color3.fromRGB(60,94,138),Color3.fromRGB(158,62,50))
  if role.Beast then hound(model,root,team)
  elseif role.Siege then siege(model,root,kind=="Ballista"and"Catapult"or kind,team)
  else

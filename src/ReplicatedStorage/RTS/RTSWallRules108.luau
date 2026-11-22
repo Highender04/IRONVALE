@@ -10,7 +10,7 @@ function W.key(a,b)
  return tostring(math.min(a,b))..":"..tostring(math.max(a,b))
 end
 function W.friendly(model,team)
- return model and(team==1 or team==2)and model:GetAttribute("RTS_TeamId")==team and W.isWall(model:GetAttribute("RTS_BuildingType"))
+ return model and typeof(team)=="number"and team>=1 and team<=6 and model:GetAttribute("RTS_TeamId")==team and W.isWall(model:GetAttribute("RTS_BuildingType"))
 end
 function W.vegetation(part,map)
  if not map or not part:IsDescendantOf(map)then return false end

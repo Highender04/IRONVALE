@@ -83,13 +83,15 @@ function MatchService:canPlay(player)
 end
 
 function MatchService:mapOptions(mode)
-	local authoredMode = Modes.battlefield(mode)
-	local definition = self.Options.Constants.Match.Modes[authoredMode]
+	local layouts = {}
+	for _, layout in Modes.mapModes(mode) do layouts[layout] = true end
+	local definition = self.Options.Constants.Match.Modes[Modes.battlefield(mode) or ""]
 	local folder = ServerStorage:FindFirstChild("RTSMaps")
 	local result = {}
 	if not definition or not folder then return result end
 	for _, map in ipairs(folder:GetChildren()) do
-		if (map:IsA("Model") or map:IsA("Folder")) and map:GetAttribute("RTS_GameMode") == authoredMode
+		local authoredMode = map:GetAttribute("RTS_GameMode")
+		if (map:IsA("Model") or map:IsA("Folder")) and layouts[authoredMode] and self.Options.Constants.Match.Modes[authoredMode]
 			and map:GetAttribute("RTS_LaunchReady") == true and (map:GetAttribute("RTS_AuditErrorCount") or 0) == 0 then
 			local castles, spawns, farms, bridges, water = {}, {}, 0, 0, 0
 			for _, object in ipairs(map:GetDescendants()) do
@@ -115,9 +117,26 @@ end
 
 function MatchService:seatTeams()
  if Modes.isSolo(self.Mode)then return #self.Participants==1 end
- local seats=Rules.seat(self.Participants,self.QueueGroup,Rules.teamSize(self.Options.Constants,self.Mode))
+ local seats=Rules.seat(self.Participants,self.QueueGroup,Rules.teamSize(self.Options.Constants,self.Mode),self:freeForAllSeats(self.Mode))
  if not seats then return false end
  self.Participants=seats;return true
+end
+
+-- Seat count for free-for-all seating, nil for team modes.
+function MatchService:freeForAllSeats(mode)
+ return Modes.isFreeForAll(mode)and Modes.requiredHumans(self.Options.Constants,mode)or nil
+end
+
+-- A player leaving a live match: last on their team ends it for the other team; in free-for-all
+-- (or with teammates left) they are eliminated and the castle check decides the winner.
+function MatchService:concede(player,reason,departedPlayer)
+ local team=player:GetAttribute("RTS_TeamId")
+ if not Modes.isFreeForAll(self.Mode)and self:teamParticipants(player)==1 then
+  self:finish(team==1 and 2 or 1,reason,departedPlayer)
+  return true
+ end
+ if self.Options.Eliminate then self.Options.Eliminate(player)end
+ return false
 end
 
 function MatchService:teamParticipants(player)
@@ -134,7 +153,7 @@ function MatchService:snapshot(player)
 	local roster, counts = {}, {}
  local teams=self.Options.Constants.Match.Modes[Modes.battlefield(self.Mode)].Teams
  local rematches=0
- local _,queuedTeams=Rules.seat(self.Participants,self.QueueGroup,Rules.teamSize(self.Options.Constants,self.Mode))
+ local _,queuedTeams=Rules.seat(self.Participants,self.QueueGroup,Rules.teamSize(self.Options.Constants,self.Mode),self:freeForAllSeats(self.Mode))
  if typeof(queuedTeams)~="table"then queuedTeams={}end
  local live=self.Phase=="Playing"or self.Phase=="Results"
 	for index, p in ipairs(self.Participants) do
@@ -259,7 +278,7 @@ function MatchService:request(player, action, value)
 		end
   local candidates=table.clone(self.Participants);local groups=table.clone(self.QueueGroup)
   for _,member in ipairs(group)do table.insert(candidates,member);groups[member.UserId]=party and party.Id or tostring(member.UserId)end
-  local seats,seating=Rules.seat(candidates,groups,teamSize)
+  local seats,seating=Rules.seat(candidates,groups,teamSize,self:freeForAllSeats(mode))
   if not seats then self:notice(player,seating);return end
 		local maps = self:mapOptions(mode)
 		if #maps == 0 then self:notice(player,"This mode needs a finished map."); return end
@@ -283,16 +302,14 @@ function MatchService:request(player, action, value)
 		for _, map in ipairs(self.Maps) do if map.Name == value then self.Votes[player.UserId] = value; self:publish(); if Modes.isSolo(self.Mode)then self:beginPreparation(value)end; return end end
 	elseif action == "Leave" then
 		if self.Phase == "Playing" and self:isParticipant(player) then
-			local team = player:GetAttribute("RTS_TeamId")
-			if self:teamParticipants(player) == 1 then self:finish(team == 1 and 2 or 1, player.DisplayName .. " surrendered.") end
+			if self:concede(player, player.DisplayName .. " surrendered.") then self:remove(player, false); return end
+			self:remove(player, false, true)
+			return
 		end
 		self:remove(player, false)
 	elseif action == "Surrender" then
 		if self:canPlay(player) then
-			local team = player:GetAttribute("RTS_TeamId")
-			if self:teamParticipants(player) == 1 then
-				self:finish(team == 1 and 2 or 1, player.DisplayName .. " surrendered.")
-			else self:remove(player, false) end
+			if not self:concede(player, player.DisplayName .. " surrendered.") then self:remove(player, false, true) end
 		end
 	elseif action == "Rematch" then
 		if self.Phase ~= "Results" or not self:isParticipant(player) then return end
@@ -317,18 +334,15 @@ function MatchService:request(player, action, value)
 	end
 end
 
-function MatchService:remove(player, disconnected)
+function MatchService:remove(player, disconnected, conceded)
  if not self:isParticipant(player)then self.RateTimes[player.UserId]=nil;return end
  local interrupted=self.Phase=="Voting"or self.Phase=="Countdown"
  if interrupted then
   self.PreparationSerial+=1;self.Prepared,self.Counting,self.ClientReady=false,false,{}
   self.Options.RTS:SetAttribute("RTS_BattlePrepared",false)
  end
-	if self.Phase == "Playing" and self:isParticipant(player) then
-		local team = player:GetAttribute("RTS_TeamId")
-		if self:teamParticipants(player) == 1 then
-			self:finish(team == 1 and 2 or 1, player.DisplayName .. (disconnected and " disconnected." or " surrendered."), disconnected and player or nil)
-		elseif self.Options.Eliminate then self.Options.Eliminate(player) end
+	if self.Phase == "Playing" and self:isParticipant(player) and not conceded then
+		self:concede(player, player.DisplayName .. (disconnected and " disconnected." or " surrendered."), disconnected and player or nil)
 	end
 	local index = table.find(self.Participants, player)
 	if index then table.remove(self.Participants, index) end

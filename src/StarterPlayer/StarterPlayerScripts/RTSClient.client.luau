@@ -41,6 +41,8 @@ V9.Covenants=require(RTS:WaitForChild("RTSCovenantRules"))
 function V9.covenantId()return V9.PerkStatus and V9.PerkStatus.Chosen and V9.PerkStatus.Chosen[1]end
 function V9.recruitQuote(kind)
  local q=V9.Covenants.unit(Constants,V9.covenantId(),kind);local d=Constants.Units[kind]
+ local swift=RTS:GetAttribute("RTS_TrainTimeMultiplier") -- Swiftplay: server trains at this rate
+ if q and swift and(q.TrainTime or 0)>0 then q.TrainTime=math.max(1,math.floor(q.TrainTime*swift*10+.5)/10)end
  if q and d then
   q=require(RTS.RTSResearchRules78).preview(Constants,function(id)return V9.Secrets and V9.Secrets["RTS_Upgrade_"..id]==true end,kind,q)
  end
@@ -1064,7 +1066,7 @@ local function refreshTopBar()
 	goldLabel.Text = V9.Mobile and tostring(math.floor(gold)) or string.format("%d  +%.0f/min", math.floor(gold), (goldIncome or 0)*60/math.max(1,incomeInterval))
 	buildCapLabel.Text = (V9.Mobile and "" or "Build ") .. formatNumber(capacity.Build.Current) .. "/" .. formatNumber(capacity.Build.Cap)
 	housingLabel.Text = formatNumber(capacity.Units.Current) .. "/" .. formatNumber(capacity.Units.Cap) .. (V9.Mobile and "" or " troops")
-	playerInfoLabel.Text = string.format("%s • P%d • Team %d", gameMode, playerSlot, teamId)
+	playerInfoLabel.Text = string.format("%s • P%d • Team %d", require(RTS.RTSMatchModes86).label(gameMode), playerSlot, teamId)
 end
 refreshTopBar()
 

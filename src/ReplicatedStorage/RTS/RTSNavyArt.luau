@@ -1,3 +1,4 @@
+local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay free-for-all)
 -- Timber hulls and restrained iron fittings use the established Ironvale materials.
 local A={};local V,C,R=Vector3.new,CFrame.new,CFrame.Angles
 local timber=Color3.fromRGB(136,105,68);local oak=Color3.fromRGB(70,55,41);local iron=Color3.fromRGB(77,87,91);local linen=Color3.fromRGB(217,207,171)
@@ -10,7 +11,7 @@ end
 function A.unit(kind,team,d)
  local m=Instance.new("Model");m.Name=kind
  local b,l=d.NavalBeam,d.NavalLength;local ocean=d.NavalClass=="Ocean"
- local teamColor=team==2 and Color3.fromRGB(169,65,55)or Color3.fromRGB(63,108,172)
+ local teamColor=TC.pick(team,Color3.fromRGB(63,108,172),Color3.fromRGB(169,65,55))
  local function p(n,s,cf,col,mat,shape)return part(m,n,s,cf,col,mat,shape)end
  local root=p("HumanoidRootPart",V(b,.7,l),C(),oak);root.Transparency=1;m.PrimaryPart=root
  local hum=Instance.new("Humanoid");hum.RequiresNeck=false;hum.BreakJointsOnDeath=false;hum.Parent=m

@@ -63,15 +63,15 @@ local function isMapContainer(object)
 end
 
 local function requiredSlotsForMode(mode)
-	return REQUIRED_SLOTS[tostring(mode or "1v1")] or 2
+	return REQUIRED_SLOTS[tostring(MatchModes.mapMode(mode) or mode or "1v1")] or 2
 end
 
 local function modeMatches(templateMode, requestedMode)
 	templateMode = tostring(templateMode or "1v1")
 	requestedMode = tostring(requestedMode or "1v1")
 
-	if MatchModes.isSolo(requestedMode)then
-		return templateMode == MatchModes.battlefield(requestedMode)
+	if MatchModes.isSolo(requestedMode) or MatchModes.isSwift(requestedMode) then
+		return table.find(MatchModes.mapModes(requestedMode), templateMode) ~= nil
 	end
 
 	if requestedMode == "1v1"

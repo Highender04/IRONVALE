@@ -86,6 +86,7 @@ end
 -- The lobby and Join share eligibility results. Voting still validates its live catalog.
 function Service:formatEntry(mode)
  local format=Modes.battlefield(mode)
+ if not format then return {Maps=0,Available=false}end
  local entry=self.FormatEntries[format]
  if entry and os.clock()<entry.Expires then return entry.Value end
  local count=#self.Match:mapOptions(format)
@@ -96,6 +97,7 @@ end
 function Service:formats()
  local result={}
  for _,format in Modes.Formats do result[format]=self:formatEntry(format)end
+ for _,mode in Modes.SwiftFormats do result[mode]=self:formatEntry(mode)end
  return result
 end
 function Service:snapshot(p)
@@ -126,6 +128,7 @@ function Service:join(p,value)
  local group,party=Registry:group(p)
  if party and party.LeaderUserId~=p.UserId then return {Ok=false,Message="Your party leader starts the queue."}end
  if Modes.isSolo(mode)and #group~=1 then return {Ok=false,Message="Singleplayer is one player with bots. Leave your party, or choose Multiplayer."}end
+ if Modes.isFreeForAll(mode)and #group~=1 then return {Ok=false,Message="Free-for-all is solo only. Leave your party, or choose 1v1 or 2v2."}end
  if #group>size then return {Ok=false,Message="This mode cannot fit your whole party."}end
  local current=self.Tickets[self.PlayerTicket[p.UserId]]
  if current and current.Mode==mode and not self.Travel[p] then
@@ -154,8 +157,8 @@ function Service:join(p,value)
  end
  self.Tickets[t.Id]=t
  for _,member in group do self.PlayerTicket[member.UserId]=t.Id;member:SetAttribute("RTS_Queued",true);FirstMatch.queue(member,t.Guided,t.Mode)end
- self:notifyTicket(t,Modes.isSolo(mode)and("Preparing "..Modes.label(mode).." with bots.")or("Searching across lobbies for "..mode..". Your party stays together."))
- return {Ok=true,Message=Modes.isSolo(mode)and("Preparing "..Modes.label(mode))or("Queued for "..mode)}
+ self:notifyTicket(t,Modes.isSolo(mode)and("Preparing "..Modes.label(mode).." with bots.")or("Searching across lobbies for "..Modes.label(mode)..". Your party stays together."))
+ return {Ok=true,Message=Modes.isSolo(mode)and("Preparing "..Modes.label(mode))or("Queued for "..Modes.label(mode))}
 end
 function Service:clear(t,message)
  if self.Tickets[t.Id]~=t then return end
@@ -401,7 +404,7 @@ function Service:tick()
     elseif room.Status=="Ready"then
      for _,uid in t.Users do local p=Players:GetPlayerByUserId(uid);if p and not self.Travel[p]then task.spawn(function()self:travelPlayer(p,room)end)end end
     end
-   else self:notifyTicket(t,t.Status=="Claimed"and"Confirming your match…"or"Searching across lobbies for "..t.Mode..". Your party stays together.")end
+   else self:notifyTicket(t,t.Status=="Claimed"and"Confirming your match…"or"Searching across lobbies for "..Modes.label(t.Mode)..". Your party stays together.")end
   end
  end
  local activeModes={};for _,t in self.Tickets do if t.Status=="Waiting"then activeModes[t.Mode]=true end end
