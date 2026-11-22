@@ -26,6 +26,10 @@ Titles.Catalogue = {
 	{Id = "S1Warlord", Name = "Warlord", Rarity = "Epic", Medal = "S1Warlord"},
 	{Id = "S1BoneCollector", Name = "Bone Collector", Rarity = "Epic", Medal = "S1BoneCollector"},
 	{Id = "S1CryptLord", Name = "Lord of the Crypt", Rarity = "Legendary", Medal = "S1CryptLord"},
+	-- pass 192: War Chest prizes
+	{Id = "ChestTreasureHunter", Name = "Treasure Hunter", Rarity = "Rare", Medal = "ChestTreasureHunter"},
+	{Id = "ChestFortune", Name = "Fortune's Favourite", Rarity = "Epic", Medal = "ChestFortune"},
+	{Id = "ChestDragonHoard", Name = "Keeper of the Hoard", Rarity = "Legendary", Medal = "ChestDragonHoard"},
 }
 
 local byId = {}

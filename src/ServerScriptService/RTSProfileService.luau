@@ -533,7 +533,12 @@ function ProfileService:cosmeticAction(p,action,value)
  local skin=typeof(value)=="string"and Cosmetics.ById[value]or typeof(value)=="table"and Cosmetics.ById[value.Id]
  local function skinNames(list)local t={};for _,id in ipairs(list or{})do t[#t+1]=Cosmetics.ById[id]and Cosmetics.ById[id].Name or id end;return table.concat(t,", ")end
  local message=action=="ClaimDaily"and("Day "..res.Slot.." reward claimed: +"..res.Gold.." Royal Gold"..(res.Skin and(" and the "..Cosmetics.ById[res.Skin].Name.." skin!")or".")..((res.SeasonXP or 0)>0 and(" +"..res.SeasonXP.." Season XP")or""))
-  or action=="ClaimSeason"and(function()local t={};if res.Gold>0 then t[#t+1]="+"..res.Gold.." Royal Gold"..(#res.Chests>0 and(" (war chest: "..table.concat(res.Chests,", ")..")")or"")end;if #res.Skins>0 then t[#t+1]=skinNames(res.Skins)end;if #res.Crests>0 then t[#t+1]=skinNames(res.Crests).." crest"end;for _,id in ipairs(res.Titles)do local ti=Titles.get(id);t[#t+1]="the title '"..(ti and ti.Name or id).."'"end;if res.Boost>0 then t[#t+1]="Double Season XP for "..res.Boost.." matches"end;return "Season rewards: "..table.concat(t,", ").."!"end)()
+  or action=="ClaimSeason"and(function()local full=res;local t={};local prize={};local chestBoost=0
+   for _,c in ipairs(full.Chests)do t[#t+1]="War Chest: "..c.Name..(c.Kind=="Title"and" title"or c.Kind=="Crest"and" crest"or c.Kind=="Skin"and" skin"or"");prize[c.Id]=true;if c.Kind=="Boost"then chestBoost+=tonumber(c.Id)or 0 end end
+   -- chest prizes are also in the lists below; name each one once (a shadow copy, the real result is untouched)
+   local function rest(ids)local out={};for _,id in ipairs(ids)do if not prize[id]then out[#out+1]=id end end;return out end
+   local res={Gold=full.Gold,Skins=rest(full.Skins),Crests=rest(full.Crests),Titles=rest(full.Titles),Boost=full.Boost-chestBoost}
+   if res.Gold>0 then t[#t+1]="+"..res.Gold.." Royal Gold"end;if #res.Skins>0 then t[#t+1]=skinNames(res.Skins)end;if #res.Crests>0 then t[#t+1]=skinNames(res.Crests).." crest"end;for _,id in ipairs(res.Titles)do local ti=Titles.get(id);t[#t+1]="the title '"..(ti and ti.Name or id).."'"end;if res.Boost>0 then t[#t+1]="Double Season XP for "..res.Boost.." matches"end;return "Season rewards: "..table.concat(t,", ").."!"end)()
   or action=="BuySkin"and((skin and skin.Name or"Skin").." unlocked. Equip it from the Shop.")
   or action=="EquipSkinType"and((skin and skin.Name or"Skin").." "..tostring(value.Kind).." selected. It shows in your next match.")
   or((skin and skin.Name or"Skin").." equipped. It shows in your next match.")

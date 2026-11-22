@@ -25,6 +25,11 @@ C.Skins={
  {Id="RavenSigil",Target="Crest",Crest={Rim={70,70,84},Rim2={24,24,30},Gem={150,100,220}},Accent={50,44,66},Name="Raven Sigil",Rarity="Epic",Price=0,Season="S1",SeasonTier=23,Blurb="Season 1 crest. Black iron feathers around an amethyst."},
  {Id="GoldRim",Target="Crest",Crest={Rim={250,210,100},Rim2={170,120,30},Gem={200,40,40}},Accent={150,110,40},Name="Royal Gold Rim",Rarity="Epic",Price=0,Season="S1",SeasonTier=27,Blurb="Season 1 crest. Royal gold with a ruby."},
  {Id="GraveCrown",Target="Crest",Crest={Rim={176,230,212},Rim2={40,72,66},Gem={90,240,200}},Accent={40,80,72},Name="Grave Crown",Rarity="Legendary",Price=0,Season="S1",SeasonTier=30,Blurb="Season 1 final crest. Pale bone and ghostfire."},
+ -- pass 192: War Chest prizes only (never sold)
+ {Id="LuckyClover",Target="Crest",Crest={Rim={90,190,110},Rim2={30,96,52},Gem={250,230,120}},Accent={40,96,52},Name="Lucky Clover",Rarity="Rare",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Four green leaves and a gold coin."},
+ {Id="StormRim",Target="Crest",Crest={Rim={140,170,230},Rim2={40,52,96},Gem={250,250,140}},Accent={40,52,96},Name="Storm Rim",Rarity="Epic",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Thunderclouds around a spark of lightning."},
+ {Id="DragonEye",Target="Crest",Crest={Rim={200,50,40},Rim2={70,14,14},Gem={255,170,40}},Accent={96,20,20},Name="Dragon's Eye",Rarity="Epic",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Red scales around a burning amber eye."},
+ {Id="TreasureCrown",Target="Crest",Crest={Rim={255,220,110},Rim2={150,90,20},Gem={80,230,255}},Accent={150,100,30},Name="Treasure Crown",Rarity="Legendary",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Heaped gold set with a diamond."},
  -- pass 190: walking / battle effects (owned through Robux game passes, see RTSStore190)
  {Id="NoEffect",Default=true,Target="Effect",Name="No Effect",Rarity="Common",Price=0,Accent={60,52,42},Blurb="No trail."},
  {Id="EmberTrail",Target="Effect",Robux="EmberTrail",Name="Ember Trail",Rarity="Rare",Price=0,Accent={150,60,24},Blurb="Glowing embers follow you."},
@@ -115,6 +120,7 @@ function C.buy(state,progression,id)
  if not skin then return false,"Unknown skin."end
  if state.Owned[id]then return false,"You already own this skin."end
  if skin.Robux then return false,"Get this effect in the Robux store."end
+ if skin.Chest then return false,"War Chest prize: open War Chests in the Season Pass for a chance at it."end
  if skin.Season then return false,"Season reward: reach tier "..(skin.SeasonTier or"?").." of the Season Pass to unlock it."end
  local gold=progression.Gold or 0
  if gold<skin.Price then return false,"You need "..(skin.Price-gold).." more Royal Gold. Finish matches and claim daily rewards."end
