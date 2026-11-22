@@ -53,7 +53,7 @@ local function act(action,value,after)
   else say("Connection interrupted. Please try again.")end
  end)
 end
-local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,284),BackgroundTransparency=1})
+local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,358),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
 local function phoneHome()local vs=gui.AbsoluteSize;return game:GetService("UserInputService").TouchEnabled and vs.Y<440 end
 local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
@@ -420,24 +420,6 @@ local Store=require(RTS:WaitForChild("RTSStore190"))
 local MPS=game:GetService("MarketplaceService")
 local storeBtn=btn(side,"");storeBtn.Position=UDim2.fromOffset(0,222);storeBtn.Size=UDim2.new(1,0,0,62)
 txt(storeBtn,"Royal Store",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(120,200,120),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
--- phones: the four cards become a row of icon buttons under the profile card
-do
- local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222}}
- for _,c in cards do local i=UI.icon(c[1],c[2],30);i.AnchorPoint=Vector2.new(.5,.5);i.Position=UDim2.fromScale(.5,.5);i.Visible=false;c[4]=i end
- local function layoutSide()
-  if gui.AbsoluteSize.X<1 then return end
-  local phone=phoneHome()
-  side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,10)
-  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,284);fitSide()
-  for i,c in cards do
-   c[1].Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(0,c[3]);c[1].Size=phone and UDim2.fromOffset(48,48)or UDim2.new(1,0,0,62)
-   for _,t in c[1]:GetChildren()do if t:IsA("TextLabel")then t.Visible=not phone end end
-   c[4].Visible=phone
-  end
-  for _,d in {dot,seasonDot}do d.Position=phone and UDim2.new(1,-7,0,7)or UDim2.new(1,-22,.5,0);d.Size=UDim2.fromOffset(phone and 12 or 16,phone and 12 or 16)end
- end
- layoutSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutSide)
-end
 txt(storeBtn,"Effects · Double Vote · Tiers",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
 for b,kind in {[dailyBtn]="Gold",[shopBtn]="Ward",[seasonBtn]="Star",[storeBtn]="Gem"}do
  local ic=UI.icon(b,kind,44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=b.ZIndex+1
@@ -492,12 +474,71 @@ local function drawStore()
   place(b,cd)
  end
 end
-storeBtn.Activated:Connect(function()rShade.Visible=true;dShade.Visible=false;sShade.Visible=false;pShade.Visible=false;drawStore()end)
+local fShade,fPanel -- invite modal, created below; declared here so the store handler closes it
+storeBtn.Activated:Connect(function()fShade.Visible=false;rShade.Visible=true;dShade.Visible=false;sShade.Visible=false;pShade.Visible=false;drawStore()end)
 player.AttributeChanged:Connect(function(a)
  if a:match("^RTS_Pass_")and rShade.Visible then drawStore()end
  if a=="RTS_LastStorePurchase190"then local msg=player:GetAttribute(a);if msg then say("Thank you! "..msg,true)end end
 end)
 MPS.PromptGamePassPurchaseFinished:Connect(function(p,id,bought)if p==player and bought then say("Purchase complete. Thank you for supporting IRONVALE!",true)end end)
+-- Friend referrals: invite prompt + progress. Rewards are granted only by the server (RTSReferralService).
+local Referral=require(RTS:WaitForChild("RTSReferral190"))
+local SocialService=game:GetService("SocialService")
+local inviteBtn=btn(side,"");inviteBtn.Position=UDim2.fromOffset(0,296);inviteBtn.Size=UDim2.new(1,0,0,62)
+txt(inviteBtn,"Invite Friends",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(150,200,255),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
+local inviteSub=txt(inviteBtn,"+"..Referral.RecruitGold.." gold per friend",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
+-- phones: the home cards become a row of icon buttons under the profile card
+do
+ local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222},{inviteBtn,"Army",296}}
+ for _,c in cards do local i=UI.icon(c[1],c[2],30);i.AnchorPoint=Vector2.new(.5,.5);i.Position=UDim2.fromScale(.5,.5);i.Visible=false;c[4]=i end
+ local function layoutSide()
+  if gui.AbsoluteSize.X<1 then return end
+  local phone=phoneHome()
+  side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,10)
+  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,358);fitSide()
+  for i,c in cards do
+   c[1].Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(0,c[3]);c[1].Size=phone and UDim2.fromOffset(48,48)or UDim2.new(1,0,0,62)
+   for _,t in c[1]:GetChildren()do if t:IsA("TextLabel")then t.Visible=not phone end end
+   c[4].Visible=phone
+  end
+  for _,d in {dot,seasonDot}do d.Position=phone and UDim2.new(1,-7,0,7)or UDim2.new(1,-22,.5,0);d.Size=UDim2.fromOffset(phone and 12 or 16,phone and 12 or 16)end
+ end
+ layoutSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutSide)
+end
+fShade,fPanel=modal("InviteFriends",640,500,"Invite Friends")
+local fIntro=txt(fPanel,"",13,{TextColor3=C.Muted,Position=UDim2.fromOffset(26,68),Size=UDim2.new(1,-52,0,54),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=22})
+local fCount=txt(fPanel,"",24,{Font=Theme.Heading,TextColor3=C.Gold,Position=UDim2.fromOffset(26,124),Size=UDim2.new(1,-52,0,30),ZIndex=22})
+local fList=UI.make("Frame",fPanel,{Position=UDim2.fromOffset(26,164),Size=UDim2.new(1,-52,0,236),BackgroundTransparency=1,ZIndex=22})
+UI.make("UIListLayout",fList,{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder})
+local fInvite=btn(fPanel,"Invite friends",true,function()
+ local ok,can=pcall(function()return SocialService:CanSendGameInviteAsync(player)end)
+ if ok and can then pcall(function()SocialService:PromptGameInvite(player)end)
+ else say("Invites aren't available on this device or account. Share the game link instead.")end
+end)
+fInvite.AnchorPoint=Vector2.new(.5,1);fInvite.Position=UDim2.new(.5,0,1,-22);fInvite.Size=UDim2.fromOffset(260,46);fInvite.ZIndex=23
+local function drawInvite()
+ for _,x in fList:GetChildren()do if x:IsA("Frame")then x:Destroy()end end
+ local r=profile and profile.Referral
+ local recruits=r and r.Recruits or 0
+ fIntro.Text="Invite friends with the button below. When a friend joins from your invite they get "..Referral.InviteeGold.." Royal Gold, and when they finish their first match (3+ minutes) you get "..Referral.RecruitGold.." Royal Gold."
+  ..(r and r.ReferredBy and"\nYou joined from a friend's invite."or"")
+ fCount.Text="Friends recruited: "..recruits..(recruits>=Referral.MaxRewardedRecruits and"  (reward cap reached)"or"")
+ local rows={{Text="Every friend (up to "..Referral.MaxRewardedRecruits..")",Reward="+"..Referral.RecruitGold.." Royal Gold",Done=recruits>0}}
+ for _,m in ipairs(Referral.Milestones)do
+  local reward=m.Crest and"Recruiter's Laurel crest"or m.Title and"Title: Banner Recruiter"or("+"..(m.Gold or 0).." Royal Gold bonus")
+  rows[#rows+1]={Text=m.Count.." friends",Reward=reward,Done=recruits>=m.Count,Crest=m.Crest}
+ end
+ for i,row in ipairs(rows)do
+  local f=UI.make("Frame",fList,{LayoutOrder=i,Size=UDim2.new(1,0,0,50),BackgroundColor3=row.Done and C.Selected or C.Raised,ZIndex=22});UI.panel(f,true)
+  if row.Crest and Cos.ById[row.Crest]then local holder=UI.make("Frame",f,{Position=UDim2.fromOffset(6,3),Size=UDim2.fromOffset(44,44),BackgroundTransparency=1,ZIndex=23});crestArt(holder,Cos.ById[row.Crest].Crest,40)end
+  txt(f,row.Text,15,{Font=Theme.Strong,Position=UDim2.fromOffset(58,6),Size=UDim2.new(.5,-58,1,-12),ZIndex=23})
+  txt(f,(row.Done and"✓ "or"")..row.Reward,14,{TextColor3=row.Done and C.Gold or C.Text,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(.5,0,0,6),Size=UDim2.new(.5,-14,1,-12),ZIndex=23})
+ end
+end
+inviteBtn.Activated:Connect(function()fShade.Visible=true;dShade.Visible=false;sShade.Visible=false;pShade.Visible=false;rShade.Visible=false;drawInvite()end)
+player.AttributeChanged:Connect(function(a)
+ if a=="RTS_ReferralNotice190"then local msg=player:GetAttribute(a);if msg then say((msg:gsub("|[^|]*$","")),true)end end
+end)
 local function applyPortraitCrest()
  local c=cos();if not c then return end
  local def=Cos.ById[c.Equipped.Crest or"PlainCrest"];if not def or not def.Crest then return end
@@ -524,10 +565,13 @@ redraw=function()
  if st then seasonDot.Visible=st.Claimable>0;seasonSub.Text=st.Claimable>0 and(st.Claimable.." reward"..(st.Claimable==1 and""or"s").." to claim!")or("Tier "..st.Tier.." / "..st.Tiers)end
  if pShade.Visible then drawSeason()end
  if rShade.Visible then drawStore()end
+ local ref=profile and profile.Referral
+ if ref then inviteSub.Text=ref.Recruits>0 and(ref.Recruits.." friend"..(ref.Recruits==1 and""or"s").." recruited")or("+"..Referral.RecruitGold.." gold per friend")end
+ if fShade.Visible then drawInvite()end
 end
-dailyBtn.Activated:Connect(function()if cos()then dShade.Visible=true;sShade.Visible=false;drawDaily()end end)
-shopBtn.Activated:Connect(function()if cos()then sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end)
-seasonBtn.Activated:Connect(function()if profile and profile.Season then pShade.Visible=true;dShade.Visible=false;sShade.Visible=false;drawSeason()end end)
+dailyBtn.Activated:Connect(function()if cos()then fShade.Visible=false;dShade.Visible=true;sShade.Visible=false;drawDaily()end end)
+shopBtn.Activated:Connect(function()if cos()then fShade.Visible=false;sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end)
+seasonBtn.Activated:Connect(function()if profile and profile.Season then fShade.Visible=false;pShade.Visible=true;dShade.Visible=false;sShade.Visible=false;drawSeason()end end)
 Changed.OnClientEvent:Connect(function(p)if typeof(p)=="table"and p.Cosmetics then profile=p;redraw()end end)
 task.spawn(function()
  for _=1,20 do

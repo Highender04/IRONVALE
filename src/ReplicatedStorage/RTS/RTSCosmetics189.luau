@@ -24,6 +24,7 @@ C.Skins={
  {Id="EmberCrown",Target="Crest",Crest={Rim={240,140,50},Rim2={150,40,20},Gem={255,200,90}},Accent={130,50,24},Name="Ember Crown",Rarity="Rare",Price=0,Season="S1",SeasonTier=18,Blurb="Season 1 crest. Forge-hot iron with a sunstone."},
  {Id="RavenSigil",Target="Crest",Crest={Rim={70,70,84},Rim2={24,24,30},Gem={150,100,220}},Accent={50,44,66},Name="Raven Sigil",Rarity="Epic",Price=0,Season="S1",SeasonTier=23,Blurb="Season 1 crest. Black iron feathers around an amethyst."},
  {Id="GoldRim",Target="Crest",Crest={Rim={250,210,100},Rim2={170,120,30},Gem={200,40,40}},Accent={150,110,40},Name="Royal Gold Rim",Rarity="Epic",Price=0,Season="S1",SeasonTier=27,Blurb="Season 1 crest. Royal gold with a ruby."},
+ {Id="RecruiterLaurel",Target="Crest",Crest={Rim={232,200,120},Rim2={70,120,60},Gem={120,200,255}},Accent={70,96,60},Name="Recruiter's Laurel",Rarity="Epic",Price=0,Referral=3,Blurb="Friend referral reward: invite 3 friends who finish their first match."},
  {Id="GraveCrown",Target="Crest",Crest={Rim={176,230,212},Rim2={40,72,66},Gem={90,240,200}},Accent={40,80,72},Name="Grave Crown",Rarity="Legendary",Price=0,Season="S1",SeasonTier=30,Blurb="Season 1 final crest. Pale bone and ghostfire."},
  -- pass 192: War Chest prizes only (never sold)
  {Id="LuckyClover",Target="Crest",Crest={Rim={90,190,110},Rim2={30,96,52},Gem={250,230,120}},Accent={40,96,52},Name="Lucky Clover",Rarity="Rare",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Four green leaves and a gold coin."},
@@ -121,6 +122,7 @@ function C.buy(state,progression,id)
  if state.Owned[id]then return false,"You already own this skin."end
  if skin.Robux then return false,"Get this effect in the Robux store."end
  if skin.Chest then return false,"War Chest prize: open War Chests in the Season Pass for a chance at it."end
+ if skin.Referral then return false,"Referral reward: invite "..skin.Referral.." friends who finish their first match."end
  if skin.Season then return false,"Season reward: reach tier "..(skin.SeasonTier or"?").." of the Season Pass to unlock it."end
  local gold=progression.Gold or 0
  if gold<skin.Price then return false,"You need "..(skin.Price-gold).." more Royal Gold. Finish matches and claim daily rewards."end

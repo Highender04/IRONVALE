@@ -30,6 +30,7 @@ Titles.Catalogue = {
 	{Id = "ChestTreasureHunter", Name = "Treasure Hunter", Rarity = "Rare", Medal = "ChestTreasureHunter"},
 	{Id = "ChestFortune", Name = "Fortune's Favourite", Rarity = "Epic", Medal = "ChestFortune"},
 	{Id = "ChestDragonHoard", Name = "Keeper of the Hoard", Rarity = "Legendary", Medal = "ChestDragonHoard"},
+	{Id = "Recruiter190", Name = "Banner Recruiter", Rarity = "Epic", Medal = "Recruiter190"},
 }
 
 local byId = {}

@@ -12,6 +12,7 @@ local Progression=require(game.ReplicatedStorage.RTS.RTSProgressionRules87)
 local Appearance=require(game.ReplicatedStorage.RTS.RTSProfileAppearance88)
 local Cosmetics=require(game.ReplicatedStorage.RTS.RTSCosmetics189)
 local Season=require(game.ReplicatedStorage.RTS.RTSSeason189)
+local Referral=require(game.ReplicatedStorage.RTS.RTSReferral190)
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
@@ -22,7 +23,7 @@ local function copy(value)
 	local result={};for k,v in pairs(value) do result[k]=copy(v) end;return result
 end
 local function defaults()
-	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil)}
+	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil),Referral=Referral.normalize(nil)}
 end
 local function normalize(raw)
 	local d=defaults()
@@ -44,6 +45,7 @@ local function normalize(raw)
  d.Appearance=Appearance.normalize(typeof(raw)=="table"and raw.Appearance)
  d.Cosmetics=Cosmetics.normalize(typeof(raw)=="table"and raw.Cosmetics)
  d.Season=Season.normalize(typeof(raw)=="table"and raw.Season)
+ d.Referral=Referral.normalize(typeof(raw)=="table"and raw.Referral) -- friend referrals (RTSReferralService)
  d.Receipts={} -- pass 190: processed Robux purchase ids (last 60)
  if typeof(raw)=="table"and typeof(raw.Receipts)=="table"then for i=math.max(1,#raw.Receipts-59),#raw.Receipts do if typeof(raw.Receipts[i])=="string"then table.insert(d.Receipts,raw.Receipts[i])end end end
 	for _,key in ipairs({"MusicVolume","SfxVolume"}) do local v=d.Settings[key];d.Settings[key]=typeof(v)=="number" and v==v and math.clamp(v,0,1) or DEFAULT_SETTINGS[key] end
@@ -89,6 +91,7 @@ function ProfileService.new(options)
 	self.Action=remote(events,"ProfileAction","RemoteFunction")
 	self.Get.OnServerInvoke=function(p) return self:snapshot(p) end
 	self.Action.OnServerInvoke=function(p,action,value) return self:request(p,action,value) end
+ self.Referral=require(script.Parent.RTSReferralService).new(self)
 	Players.PlayerAdded:Connect(function(p) self:bindTitle(p);task.spawn(function() self:load(p) end) end)
 	Players.PlayerRemoving:Connect(function(p)
 		local profile=self.Profiles[p.UserId]
@@ -125,7 +128,7 @@ function ProfileService:snapshot(p)
  local orders=Challenges.snapshot(d.Challenges,self.Now(),d.Progression)
  local banners={}
 	for _,b in ipairs(BANNERS) do table.insert(banners,{Name=b.Name,RequiredXP=b.XP,Unlocked=d.XP>=b.XP}) end
-	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now())}
+	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now()),Referral=Referral.snapshot(d.Referral or Referral.normalize(nil))}
 end
 
 function ProfileService:publish(p)
@@ -192,6 +195,7 @@ function ProfileService:load(p)
 		warn("[RTS PROFILE] "..p.Name.." uses temporary progress: "..tostring(profile.LastError or "session lock"))
 	end
 	self:publish(p)
+ if succeeded and self.Referral and not profile.Closing then task.spawn(self.Referral.onReady,self.Referral,p)end
 	if profile.Closing then
   if profile.Loaded then self:save(p,true)else profile.Released=true end
  end
@@ -300,6 +304,7 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
   profile.LastProgressionReward={Round=roundKey,Gold=gold,Medals=medals,At=self.Now()}
   d.Season=d.Season or Season.normalize(nil)
   local sxp,boosted=Season.matchXPBoosted(d.Season,won,MatchModes.isSolo(mode));profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
+  if self.Referral then self.Referral:matchQualified(p)end
  else d.Progression.Stats.CurrentStreak=0;profile.LastProgressionReward={Round=roundKey,Gold=0,Medals={},At=self.Now(),Reason="Finish an active match lasting at least three minutes. Leaving or surrendering grants no Royal Gold."}end
  d.Matches+=1;if won then d.Wins+=1 else d.Losses+=1 end
 	d.XP+=MatchModes.isSolo(mode)and (won and 25 or 10) or (won and 75 or 35)
