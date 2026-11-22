@@ -1775,9 +1775,14 @@ C.MapBuilder = {
 
 -- Difficulty changes decisions and preparation time; unit stats and income stay identical.
 C.SingleplayerAI.Difficulties = {
- Easy = { ThinkInterval = 1.2, AssaultDelay = 360, AttackSize = 6, StartingUnits = {} },
- Normal = { ThinkInterval = 0.6, AssaultDelay = 240, AttackSize = 6, StartingUnits = {} },
- Hard = { ThinkInterval = 0.35, AssaultDelay = 180, AttackSize = 4, StartingUnits = {} },
+ -- pass 192: waves grow by WaveGrowth troops; RetreatAt = share of a wave's strength left before it regroups;
+ -- RaidAfter = seconds before fast troops start raiding enemy farms (nil: never).
+ -- pass 193: CentreRush = King escorts the first Builder to claim the central farm; TechBeforeAttack = researches
+ -- finished before the first wave (TechWaitCap = seconds after which it attacks anyway); StrengthMargin = how much
+ -- stronger than the enemy army it has seen the bot must be before it launches.
+ Easy = { ThinkInterval = 1.2, AssaultDelay = 360, AttackSize = 6, WaveGrowth = 1, RetreatAt = 0.25, CentreRush = true, TechBeforeAttack = 0, StrengthMargin = 1.0, StartingUnits = {} },
+ Normal = { ThinkInterval = 0.6, AssaultDelay = 240, AttackSize = 10, WaveGrowth = 2, RetreatAt = 0.4, RaidAfter = 300, CentreRush = true, TechBeforeAttack = 2, TechWaitCap = 600, StrengthMargin = 1.25, StartingUnits = {} },
+ Hard = { ThinkInterval = 0.35, AssaultDelay = 180, AttackSize = 12, WaveGrowth = 3, RetreatAt = 0.45, RaidAfter = 180, CentreRush = true, TechBeforeAttack = 3, TechWaitCap = 540, StrengthMargin = 1.4, StartingUnits = {} },
 }
 C.SingleplayerAI.PlanTimes={EarlyUntil=240,MidUntil=720}
 C.SingleplayerAI.Mid.Farms=4
