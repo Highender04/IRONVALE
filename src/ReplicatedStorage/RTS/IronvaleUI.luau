@@ -110,7 +110,8 @@ function UI.selected(x,selected)
  x:SetAttribute("IronSelected",selected==true)
  x.BackgroundColor3=selected and UI.C.Selected or UI.C.Raised
  x.BackgroundTransparency=selected and Theme.PrimaryTransparency or Theme.CardTransparency
- if x:IsA("TextButton")then x.TextColor3=selected and UI.C.Accent or UI.C.Muted end
+ -- selected tabs are gold: dark text on them (gold-on-gold failed contrast)
+ if x:IsA("TextButton")then x.TextColor3=selected and UI.C.Ink or UI.C.Muted end
  UI.stroke(x,selected and UI.C.Accent or UI.C.Edge,.12)
 end
 function UI.input(x)
