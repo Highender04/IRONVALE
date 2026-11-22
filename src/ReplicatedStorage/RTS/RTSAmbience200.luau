@@ -22,13 +22,14 @@ A.FlushSound=9113443901 -- bird flying away
 
 local SPARK="rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE="rbxasset://textures/particles/smoke_main.dds"
--- one camera-following emitter per biome; rates are per second at High quality
+-- one camera-following emitter per biome; rates are per second at High quality.
+-- Sizes are tuned for the RTS camera (60-90 studs up): smaller sprites vanish at that height.
 A.Air={
- Default={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.28,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
- Pine={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.28,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
+ Default={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.4,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
+ Pine={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.4,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
  Coast={Texture=SPARK,Color=rgb(240,240,225),Rate=6,Size=.16,Life=7,Speed=.5,Drift=V3(1.2,.05,.4),Light=.4,Fade=.45},
  Snow={Texture=SPARK,Color=rgb(255,255,255),Rate=70,Size=.55,Life=9,Speed=3,Drift=V3(1.4,-2.2,.5),Light=0,Fade=.15,Fall=true},
- Ash={Texture=SPARK,Color=rgb(255,120,40),Rate=22,Size=.22,Life=5,Speed=2,Drift=V3(.5,1.6,.2),Light=1,Fade=.1,Rise=true},
+ Ash={Texture=SPARK,Color=rgb(255,120,40),Rate=30,Size=.6,Life=6,Speed=3,Drift=V3(.5,1.6,.2),Light=1,Fade=.1,Rise=true},
  Desert={Texture=SMOKE,Color=rgb(214,190,150),Rate=4,Size=4,Life=8,Speed=1,Drift=V3(2.2,.1,.6),Light=0,Fade=.82},
 }
 A.Dust={Default=rgb(150,136,104),Pine=rgb(150,136,104),Coast=rgb(205,190,150),Snow=rgb(240,244,250),Ash=rgb(96,92,92),Desert=rgb(214,190,150)}
