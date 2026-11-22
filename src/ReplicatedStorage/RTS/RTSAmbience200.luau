@@ -27,7 +27,7 @@ A.Air={
  Default={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.28,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
  Pine={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.28,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
  Coast={Texture=SPARK,Color=rgb(240,240,225),Rate=6,Size=.16,Life=7,Speed=.5,Drift=V3(1.2,.05,.4),Light=.4,Fade=.45},
- Snow={Texture=SPARK,Color=rgb(255,255,255),Rate=55,Size=.3,Life=9,Speed=3,Drift=V3(1.4,-2.2,.5),Light=0,Fade=.15,Fall=true},
+ Snow={Texture=SPARK,Color=rgb(255,255,255),Rate=70,Size=.55,Life=9,Speed=3,Drift=V3(1.4,-2.2,.5),Light=0,Fade=.15,Fall=true},
  Ash={Texture=SPARK,Color=rgb(255,120,40),Rate=22,Size=.22,Life=5,Speed=2,Drift=V3(.5,1.6,.2),Light=1,Fade=.1,Rise=true},
  Desert={Texture=SMOKE,Color=rgb(214,190,150),Rate=4,Size=4,Life=8,Speed=1,Drift=V3(2.2,.1,.6),Light=0,Fade=.82},
 }
