@@ -18,6 +18,7 @@ local skip={IronvaleAdministration89=true,Freecam=true,TouchGui=true,BubbleChat=
 local seen=setmetatable({},{__mode="k"})
 local function fix(x)
  -- size-aware: the all-caps heading font only on large text (UI.readableFont); stable, so no set/reset loop
+ if not x.TextScaled and x.TextSize<11 then x.TextSize=11 end -- 11px floor: smaller is unreadable on phones
  local to=UI.readableFont(map[x.Font]or x.Font,x.TextSize)
  if to~=x.Font then x.Font=to end
 end
