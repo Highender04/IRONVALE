@@ -99,7 +99,8 @@ function View:pickTroop(original,hit)
    if Input.TouchEnabled and workspace:FindFirstChild("RTSBuildings")then table.insert(skip,workspace.RTSBuildings)end
    ray.FilterDescendantsInstances=skip
    local h=workspace:Raycast(camera.CFrame.Position,p-camera.CFrame.Position,ray)
-   if h and h.Instance:IsDescendantOf(u)then best,dist=u,d end
+   -- unit parts may not be queryable: a clear ray, or one stopping at the unit's feet, also counts as visible
+   if not h or h.Instance:IsDescendantOf(u)or(h.Position-p).Magnitude<4 then best,dist=u,d end
   end
  end end
  return best or original
