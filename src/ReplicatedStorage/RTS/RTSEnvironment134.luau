@@ -16,6 +16,8 @@ E.Profiles={
  Ash=palette(16.4,rgb(72,64,62),rgb(129,118,112),rgb(213,198,184),rgb(128,110,100),.38,2.0,rgb(102,119,123)),
  Desert=palette(16.0,rgb(81,75,69),rgb(146,134,117),rgb(235,225,206),rgb(150,132,110),.30,1.5,rgb(126,146,147)),
 }
+-- Snow reflects most light: a weaker sun and lower exposure keep its texture and blue shadows.
+E.Profiles.Snow.Brightness=2.1;E.Profiles.Snow.Exposure=-.15
 -- Low-saturation unlit water avoids large-part specular/LOD tile bands.
 -- This is a cosmetic palette transform, never a liquid/gameplay classification.
 function E.waterColor(c)
@@ -40,7 +42,7 @@ end
 local function color(value,fallback)return typeof(value)=="Color3"and value or fallback end
 function E.settings(scene,lobby)
  local key=E.profileKey(scene);local p=E.Profiles[key]
- local v={Key=key,Time=p.Time,Brightness=3,Ambient=p.Ambient,Outdoor=p.Outdoor,Density=p.Density}
+ local v={Key=key,Time=p.Time,Brightness=p.Brightness or 3,Ambient=p.Ambient,Outdoor=p.Outdoor,Density=p.Density}
  if lobby and scene then
   v.Time=numeric(scene:GetAttribute(authored[1]),v.Time,0,24)
   v.Brightness=numeric(scene:GetAttribute(authored[2]),v.Brightness,.1,5)
@@ -93,7 +95,7 @@ function E:update(scene,lobby,force)
  self:transition(Lighting,{ClockTime=citadel and math.min(18,v.Time+.49)or v.Time,Brightness=v.Brightness,
   Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=rgb(120,85,40),
   ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=1,EnvironmentSpecularScale=.35,
-  ExposureCompensation=citadel and .14 or .1},first or reduced)
+  ExposureCompensation=citadel and .14 or(p.Exposure or .1)},first or reduced)
  local a=self:effect("Atmosphere","Atmosphere",{"Density","Offset","Color","Decay","Haze","Glare"})
  self:transition(a,{Density=v.Density,Offset=.12,Color=p.Color:Lerp(rgb(214,200,170),.45),Decay=p.Decay,Haze=p.Haze,Glare=.35},first or reduced)
  local grade=self:effect("ColorCorrectionEffect","IronvaleGrade",{"Enabled","Brightness","Contrast","Saturation","TintColor"})
