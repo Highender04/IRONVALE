@@ -88,7 +88,8 @@ function View:pickTroop(original,hit)
  local point=self.O.ScreenPoint();if not point then return original end
  local camera=workspace.CurrentCamera;local best,dist;local threshold=Input.TouchEnabled and 32 or 15
  for _,u in self.O.Units:GetChildren()do if Selection.available(u,self.O.Player.UserId)then
-  local p=u:GetPivot().Position;local s,visible=camera:WorldToScreenPoint(p)
+  -- viewport space: tap and mouse points include the top-bar inset, WorldToScreenPoint does not (a 58px miss)
+  local p=u:GetPivot().Position;local s,visible=camera:WorldToViewportPoint(p)
   local d=(Vector2.new(s.X,s.Y)-point).Magnitude
   -- touch: a finger covers the unit and the wall behind it, so the tap only needs to land near the unit on screen
   -- and buildings may not hide it (the tapped wall point can be far from the unit's feet)
