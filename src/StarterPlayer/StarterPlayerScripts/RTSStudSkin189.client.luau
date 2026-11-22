@@ -16,11 +16,15 @@ local map={
 }
 local skip={IronvaleAdministration89=true,Freecam=true,TouchGui=true,BubbleChat=true}
 local seen=setmetatable({},{__mode="k"})
+local function dark(c)return .2126*c.R+.7152*c.G+.0722*c.B<.25 end
+assert(dark(Theme.C.Ink)and dark(Color3.fromRGB(48,52,45))and not dark(Theme.C.Muted)and not dark(Theme.C.DarkGold))
 local function fix(x)
  -- size-aware: the all-caps heading font only on large text (UI.readableFont); stable, so no set/reset loop
  if not x.TextScaled and x.TextSize<11 then x.TextSize=11 end -- 11px floor: smaller is unreadable on phones
  local to=UI.readableFont(map[x.Font]or x.Font,x.TextSize)
  if to~=x.Font then x.Font=to end
+ -- near-black text sits on gold/dark fills and reads as mud: light text with a dark outline instead
+ if not x:IsA("TextBox")and dark(x.TextColor3)then x.TextColor3=Theme.C.Bright;x.TextStrokeColor3=Theme.C.Ink;x.TextStrokeTransparency=0 end
 end
 local function watch(x)
  local screen=x:FindFirstAncestorWhichIsA("ScreenGui")
@@ -29,7 +33,7 @@ local function watch(x)
  if not(x:IsA("TextLabel")or x:IsA("TextButton")or x:IsA("TextBox"))then return end
  seen[x]=true;fix(x)
  x:GetPropertyChangedSignal("Font"):Connect(function()fix(x)end)
- if not x:IsA("TextBox")then x:GetPropertyChangedSignal("TextSize"):Connect(function()fix(x)end)end
+ if not x:IsA("TextBox")then x:GetPropertyChangedSignal("TextSize"):Connect(function()fix(x)end);x:GetPropertyChangedSignal("TextColor3"):Connect(function()fix(x)end)end
 end
 local function gui(g)
  if not g:IsA("LayerCollector")or skip[g.Name]then return end
