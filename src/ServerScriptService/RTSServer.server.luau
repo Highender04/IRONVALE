@@ -5201,6 +5201,13 @@ function AI.createBrain(botSlot)
 		local castle = AI.aiCastle()
 		local castlePos = castle and getObjectPosition(castle)
 		if not castlePos then return nil end
+		-- pass 193: the opening farm is the contested central plot (the King escorts the Builder there)
+		local claim = aiBrain.CentreClaim
+		if claim and not claim.Done then
+			claim.Tries = (claim.Tries or 0) + 1
+			if claim.Spot.Parent and V9.FarmOccupancy[claim.Spot] ~= true and claim.Tries <= 8 then return claim.Spot end
+			claim.Done = true
+		end
 
 		local candidates = {}
 		for _, spot in ipairs(farmSpots:GetChildren()) do
@@ -5483,10 +5490,18 @@ function AI.createBrain(botSlot)
 			if cf then if AI.aiCanPayBuilding("House") then AI.aiCreateBuilding("House", cf, builder) end;return end
 		end
 
+		-- pass 193: research is part of the attack plan, so a Blacksmith follows the first producers while tech is missing
+		local level193=Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"]
+		local needTech=aiBrain.AttackWave==0 and (level193.TechBeforeAttack or 0)>AI.techDone()
+		local roomShort=needTech and AI.aiCountBuilding("Blacksmith")<1
+			and currentBuildWeight(aiController)+(Constants.Buildings.Blacksmith.BuildWeight or 0)>buildCapacityCap(aiController)+0.001
+		if needTech and AI.aiCompletedBuilding("Blacksmith")>0 then return end -- the forge stands: leave the gold to research
 		local ordered = {
    -- Affordable counter production takes priority over long-payback economic support.
 			{"Barracks", plan.Barracks or 0},
 			{"ArcheryRange", plan.ArcheryRanges or 0},
+			{"BuildHut", roomShort and AI.aiCountBuilding("BuildHut")+1 or 0}, -- make room for the Blacksmith
+			{"Blacksmith", needTech and 1 or 0},
    {"Chapel",(plan.Farms or 0)>=3 and 1 or 0},
    {"WizardTower",(plan.Farms or 0)>=3 and 1 or 0},
 			{"Stable", plan.Stables or 0},
@@ -5516,6 +5531,8 @@ function AI.createBrain(botSlot)
 					AI.aiCreateBuilding(buildingType, cf, builder)
 					return
 				end
+			elseif buildingType == "Blacksmith" and needTech and AI.aiCountBuilding("Blacksmith") < 1 then
+				return -- pass 193: save for the Blacksmith instead of buying cheaper buildings further down the list
 			end
 		end
 
@@ -5711,6 +5728,10 @@ function AI.createBrain(botSlot)
 		if #combat >= (Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
 
 		if #AI.aiUnits("Builder") < 2 then return "Builder" end
+		do -- pass 193: with the core army built and tech missing, bank gold for research instead of more troops
+			local level=Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"]
+			if aiBrain.AttackWave==0 and require(RTS.RTSBotTactics).saveForTech(AI.techDone(),level.TechBeforeAttack,#combat,math.ceil((level.AttackSize or 6)*.6),ensurePlayerState(aiController).Gold,250)then return nil end
+		end
 		-- pass 190: the AI used to spend every coin on Swordsmen and never afford the production buildings
 		-- in its own plan (one unit type all game). Once a small guard exists, save for the next planned building.
 		do
@@ -6407,6 +6428,46 @@ function AI.aiDevelopment()
   for _,u in list do local p=getObjectPosition(u);if p then sum+=p;n+=1 end end
   return n>0 and sum/n or nil
  end
+ -- pass 193: research finished so far (the first wave waits for TechBeforeAttack of these)
+ function AI.techDone()
+  local n=0
+  for _,id in Constants.UpgradeOrder do if V9.hasUpgrade(aiController,id)then n+=1 end end
+  return n
+ end
+ -- Strength of every enemy fighter the bot has seen and that is still alive (no peeking through fog).
+ function AI.enemySeenStrength()
+  aiBrain.Seen=aiBrain.Seen or setmetatable({},{__mode="k"})
+  for _,e in AI.aiEnemyUnits()do local d=Constants.Units[e:GetAttribute("RTS_UnitType")]
+   if d and(d.AttackDamage or 0)>0 and not d.CanBuild and AI.canSee(e)then aiBrain.Seen[e]=true end
+  end
+  local list={}
+  for e in aiBrain.Seen do if e.Parent and(tonumber(e:GetAttribute("RTS_Health"))or 0)>0 then list[#list+1]=e else aiBrain.Seen[e]=nil end end
+  return Tactics.strength(facts(list))
+ end
+ -- Where the King stands guard in the opening: the claimed central farm, until the first wave leaves
+ -- or the enemy took the plot.
+ function AI.kingPost()
+  local claim=aiBrain.CentreClaim
+  if not claim or aiBrain.AttackWave>0 or aiBrain.Wave or not claim.Spot.Parent then return nil end
+  if V9.FarmOccupancy[claim.Spot]==true then
+   local ours=false
+   for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(aiController,b)and b:GetAttribute("RTS_BuildingType")=="Farm"and distanceXZ(b:GetPivot().Position,claim.Spot.Position)<8 then ours=true;break end end
+   if not ours then aiBrain.CentreClaim=nil;return nil end
+  elseif claim.Done then return nil end
+  return claim.Spot.Position
+ end
+ function AI.kingOpening()
+  local king=AI.aiKing();local post=AI.kingPost()
+  if not post or not king or not king.Parent or king:GetAttribute("RTS_Busy")==true then return end
+  local hp=(tonumber(king:GetAttribute("RTS_Health"))or 0)/math.max(1,tonumber(king:GetAttribute("RTS_MaxHealth"))or 1)
+  if hp<=(Constants.SingleplayerAI.KingRetreatHealth or .38)then return end -- aiCommandArmy brings a hurt King home
+  local p=getObjectPosition(king)
+  if p and distanceXZ(p,post)>14 and os.clock()>=(aiBrain.CentreClaim.NextOrder or 0)then
+   aiBrain.CentreClaim.NextOrder=os.clock()+4
+   local token=nextToken(king);king:SetAttribute("RTS_AIObjective","CentreClaim")
+   task.spawn(function()AI.forceMoveStage(king,post,token,10,"Centre claim")end)
+  end
+ end
  function AI.rallyPoint()
   local own=AI.aiCastle();local enemy=AI.humanCastle()
   local a=own and getObjectPosition(own);local b=enemy and getObjectPosition(enemy)
@@ -6530,6 +6591,9 @@ function AI.aiDevelopment()
   end end
   local size=Tactics.waveSize(level,aiBrain.AttackWave,Constants.SingleplayerAI.MaxArmySize)
   if elapsed<level.AssaultDelay or os.clock()<(aiBrain.RegroupUntil or 0)or not Tactics.readyToLaunch(atRally,#free,size)then return end
+  -- pass 193: the first wave waits for its research; every wave needs an army that outclasses what we have seen
+  if aiBrain.AttackWave==0 and not Tactics.techReady(AI.techDone(),level.TechBeforeAttack,elapsed,level.TechWaitCap)then return end
+  if not Tactics.armyReady(Tactics.strength(facts(free)),AI.enemySeenStrength(),level.StrengthMargin,#free,size,Constants.SingleplayerAI.MaxArmySize)then return end
   local staging=AI.stagingPoint()
   local siege=false
   for _,u in free do local d=Constants.Units[u:GetAttribute("RTS_UnitType")];if d and d.CombatClass=="Siege"then siege=true end end
@@ -6538,7 +6602,7 @@ function AI.aiDevelopment()
   local route={};for i=1,math.min(3,#plots)do route[i]=plots[i].Position end
   aiBrain.Wave={Units={},Start=Tactics.strength(facts(free)),Stage=(staging and not sweep)and"March"or"Assault",Staging=staging,At=os.clock(),Plots=sweep and route or nil,PlotIndex=1}
   for _,u in free do aiBrain.Wave.Units[u]=true;if sweep then send(u,route[1],true,"Sweep")elseif staging then send(u,staging,true,"March")else AI.runCastleAssault(u)end end
-  print(string.format("[RTS AI] Wave %d launched with %d troops -> %s.",aiBrain.AttackWave+1,#free,sweep and"enemy farms"or"enemy Castle"))
+  print(string.format("[RTS AI] Wave %d launched with %d troops -> %s (research done: %d).",aiBrain.AttackWave+1,#free,sweep and"enemy farms"or"enemy Castle",AI.techDone()))
  end
 
  function AI.aiCommandArmy()
@@ -6586,6 +6650,7 @@ function AI.aiDevelopment()
 				if count > 0 then
 					kingTarget = center / count
 				end
+				kingTarget = AI.kingPost() or kingTarget -- pass 193: guard the central farm until the first wave
 			end
 
 			if kingTarget then
@@ -6698,7 +6763,21 @@ function AI.aiDevelopment()
 
 		slotPlayers[aiSlot] = aiController
 		AI.configureAICastle(aiSlot, aiTeamId)
-  aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil
+  aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil;aiBrain.Seen=nil;aiBrain.CentreClaim=nil
+  if Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].CentreRush and farmSpots and aiCastleObject then
+   local plots={}
+   local own=getObjectPosition(aiCastleObject);local enemyCastle=AI.humanCastle();local foe=enemyCastle and getObjectPosition(enemyCastle)
+   for _,spot in farmSpots:GetChildren()do if spot:IsA("BasePart")then
+    -- tagged central plots, or (untagged maps) any plot about as far from both Castles
+    local middle=spot:GetAttribute("RTS_CentralContested")==true or spot:GetAttribute("RTS_FarmPlanRole153")=="central"
+    if not middle and foe and spot:GetAttribute("RTS_HomePlayerSlot")==nil then
+     middle=math.abs(distanceXZ(spot.Position,own)-distanceXZ(spot.Position,foe))<=distanceXZ(own,foe)*.15
+    end
+    if middle then plots[#plots+1]={Position=spot.Position,Spot=spot,Taken=V9.FarmOccupancy[spot]==true}end
+   end end
+   local pick=require(RTS.RTSBotTactics).centrePlot(plots,getObjectPosition(aiCastleObject))
+   if pick then aiBrain.CentreClaim={Spot=pick.Spot};print("[RTS AI] Opening: the King escorts a Builder to claim the central farm.")end
+  end
 
 		if not AI.hasOwnedUnitType(aiController.UserId, "King") then
 			local king = createUnit(aiController, "King", AI.spawnCFForSlot(aiSlot, 0))
@@ -6774,6 +6853,7 @@ function AI.aiDevelopment()
 
     if now-(aiBrain.LastDevelopment or 0)>=8 then aiBrain.LastDevelopment=now;AI.aiDevelopment()end
 				AI.aiMovementWatchdog()
+				AI.kingOpening()
 				AI.aiRetreatWorkersFromThreats()
 				AI.aiRepairDamagedBuilding()
 				AI.aiHealArmy()

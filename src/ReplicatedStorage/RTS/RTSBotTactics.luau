@@ -35,6 +35,26 @@ function T.strength(list)
  return total
 end
 
+-- Pass 193: launch only with the tech done (or the wait capped) and an army that outclasses what we have seen.
+function T.techReady(done,need,elapsed,cap)
+ return done>=(need or 0)or(cap~=nil and elapsed>=cap)
+end
+function T.armyReady(ours,enemySeen,margin,count,minCount,maxArmy)
+ if count>=math.max(1,(maxArmy or 28)-2)then return true end -- capped: waiting longer adds nothing
+ return count>=minCount and ours>=enemySeen*(margin or 1)
+end
+-- While tech is missing and the core army exists, hold gold for research instead of more troops.
+function T.saveForTech(done,need,count,minCount,gold,bank)
+ return done<(need or 0)and count>=minCount and gold<(bank or 250)
+end
+-- Opening: the central farm plot closest to our Castle that nobody holds yet.
+function T.centrePlot(plots,from)
+ local best,bestD
+ for _,p in plots do if not p.Taken then local d=(Vector3.new(p.Position.X,0,p.Position.Z)-Vector3.new(from.X,0,from.Z)).Magnitude
+  if not bestD or d<bestD then best,bestD=p,d end end end
+ return best
+end
+
 -- Self-check, run from the Studio command bar: require(game.ReplicatedStorage.RTS.RTSBotTactics).test()
 function T.test()
  local L={AttackSize=6,WaveGrowth=2}
@@ -44,6 +64,11 @@ function T.test()
  assert(T.shouldRetreat(100,30,40,.4)and not T.shouldRetreat(100,30,20,.4)and not T.shouldRetreat(100,50,90,.4)and not T.shouldRetreat(100,10,90,nil))
  assert(T.strength({{Health=100,Damage=0},{Health=50,Damage=20}})==200)
  assert(T.hitCastle(true,3)and T.hitCastle(false,12)and not T.hitCastle(false,7))
- return "RTSBotTactics: 6/6 checks passed"
+ assert(T.techReady(2,2,0,600)and not T.techReady(1,2,100,600)and T.techReady(0,2,600,600)and T.techReady(0,0,0,nil)and not T.techReady(0,1,9999,nil))
+ assert(T.armyReady(300,200,1.25,10,10,28)and not T.armyReady(240,200,1.25,10,10,28)and not T.armyReady(999,0,1.25,9,10,28)and T.armyReady(1,999,1.25,26,10,28))
+ assert(T.saveForTech(1,2,10,10,100,250)and not T.saveForTech(2,2,10,10,100,250)and not T.saveForTech(1,2,9,10,100,250)and not T.saveForTech(1,2,10,10,300,250))
+ local plots={{Position=Vector3.new(10,0,0),Taken=true},{Position=Vector3.new(50,0,0)},{Position=Vector3.new(-80,0,0)}}
+ assert(T.centrePlot(plots,Vector3.zero)==plots[2]and T.centrePlot({},Vector3.zero)==nil)
+ return "RTSBotTactics: 10/10 checks passed"
 end
 return T
