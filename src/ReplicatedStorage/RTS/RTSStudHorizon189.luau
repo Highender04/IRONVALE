@@ -7,6 +7,12 @@ local Art=script.Parent:WaitForChild("StudArt189")
 local V3=Vector3.new
 local STUD="rbxassetid://127926056423174"
 local near={["Surrounding terrain"]=true,["Continuing land"]=true,["Outer countryside"]=true,["West coastal land"]=true,["East coastal land"]=true,["Unbroken countryside underlay"]=true}
+-- green land and hills get a grass texture (flat plastic read as glowing lime beyond the map edge),
+-- a touch darker so the playable field stays the brightest ground
+local function grassy(p)
+ local c=p.Color;if not(c.G>c.R*1.12 and c.G>c.B*1.12)then return false end
+ p.Material=Enum.Material.Grass;p.Color=Color3.new(c.R*.86,c.G*.86,c.B*.86);return true
+end
 local function tree(model)
  local parts={}
  for _,p in model:GetDescendants()do if p:IsA("BasePart")and p.Transparency<1 then parts[#parts+1]=p end end
@@ -36,14 +42,11 @@ function S.apply(root)
   elseif p:IsA("BasePart")and p.Transparency<.95 and not(p:FindFirstAncestorWhichIsA("Model")and(p:FindFirstAncestorWhichIsA("Model").Name:find("Pine")or p:FindFirstAncestorWhichIsA("Model").Name:find("ree")))then
    if p:IsA("MeshPart")or p:IsA("PartOperation")or p:IsA("WedgePart")then
     local ok,made=pcall(Vox.part,p,{Cells=10,MinCell=4,MaxCell=28,Studs=false,Shadows=false,Parent=p.Parent})
-    if ok and #made>0 then p.Transparency=1 end
+    if ok and #made>0 then p.Transparency=1;for _,m in made do if m:IsA("BasePart")then grassy(m)end end end
    elseif p:IsA("Part")then
-    -- green land and hills keep a grass texture (flat plastic read as glowing lime beyond the map edge),
-    -- a touch darker so the playable field stays the brightest ground
-    -- (the near countryside keeps its biome material: grass, sand, snow or ground)
-    local c=p.Color;local green=c.G>c.R*1.12 and c.G>c.B*1.12
-    if not near[p.Name]then p.Material=green and Enum.Material.Grass or Enum.Material.SmoothPlastic end;p.Reflectance=0
-    if green then p.Color=Color3.new(c.R*.86,c.G*.86,c.B*.86)end
+    -- the near countryside keeps its biome material (grass, sand, snow or ground)
+    local material=p.Material;p.Reflectance=0
+    if not grassy(p)then p.Material=near[p.Name]and material or Enum.Material.SmoothPlastic end
     if near[p.Name]and not p:FindFirstChild("Studs189")then
      if false then local t=Instance.new("Texture");t.Name="Studs189";t.Face=Enum.NormalId.Top;t.Texture=STUD;t.StudsPerTileU=16;t.StudsPerTileV=16;t.Parent=p end
     end
