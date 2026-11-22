@@ -6,7 +6,7 @@ local D={};D.__index=D
 local Names={Rally="Rally",Cinder="Cinder",Mending="Mending",Lightning="Lightning",HealingAura="Healing",BattleCry="Battle Cry",Meteor="Meteor",FrostNova="Frost"}
 local function now()return workspace:GetServerTimeNow()end
 local function label(p,name,value,size,position,dim)
- return UI.make("TextLabel",p,{Name=name,Text=value,TextSize=size,Font=Enum.Font.GothamMedium,TextColor3=UI.C.Text,Position=position,Size=dim,BackgroundTransparency=1,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=p.ZIndex+5})
+ return UI.make("TextLabel",p,{Name=name,Text=value,TextSize=size,Font=Enum.Font.BuilderSansBold,TextColor3=UI.C.Text,Position=position,Size=dim,BackgroundTransparency=1,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=p.ZIndex+5})
 end
 function D.layout(size,count,mobile,block)
  local w,h=math.max(320,size.X),math.max(320,size.Y)
@@ -31,7 +31,7 @@ function D.new(view)
  local self=setmetatable({View=view,O=view.O,Cards={},Groups={},Consumed=setmetatable({},{__mode="k"})},D)
  self.Frame=UI.make("ScrollingFrame",self.O.Gui,{Name="ReadySpells120",Position=UDim2.new(0,14,.5,-39),Size=UDim2.fromOffset(76,78),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=false,ClipsDescendants=true,ZIndex=122})
  self.Grid=UI.make("UIGridLayout",self.Frame,{CellSize=UDim2.fromOffset(72,78),CellPadding=UDim2.fromOffset(8,8),SortOrder=Enum.SortOrder.LayoutOrder})
- self.Hint=UI.make("TextLabel",self.O.Gui,{Name="ReadySpellHint120",Size=UDim2.fromOffset(220,58),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,TextColor3=UI.C.Text,Font=Enum.Font.Gotham,TextSize=12,TextWrapped=true,Visible=false,ZIndex=625});UI.panel(self.Hint)
+ self.Hint=UI.make("TextLabel",self.O.Gui,{Name="ReadySpellHint120",Size=UDim2.fromOffset(220,58),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,TextColor3=UI.C.Text,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextWrapped=true,Visible=false,ZIndex=625});UI.panel(self.Hint)
  return self
 end
 function D:consume(b,stamp)

@@ -3,7 +3,7 @@ local Preview={}
 local RTS=game.ReplicatedStorage:WaitForChild("RTS")
 local function status(parent,text)
  local l=Instance.new("TextLabel");l.Name="PreviewStatus";l.Size=UDim2.fromScale(1,1);l.BackgroundTransparency=1
- l.Text=text;l.TextColor3=Color3.fromRGB(175,187,183);l.Font=Enum.Font.Gotham;l.TextSize=12;l.Parent=parent;return l
+ l.Text=text;l.TextColor3=Color3.fromRGB(175,187,183);l.Font=Enum.Font.BuilderSansMedium;l.TextSize=12;l.Parent=parent;return l
 end
 function Preview.mount(parent,name)
  local view=Instance.new("ViewportFrame");view.Name="MapPreview";view.BackgroundColor3=Color3.fromRGB(24,34,38);view.BorderSizePixel=0
@@ -44,7 +44,7 @@ function Preview.mount(parent,name)
   view.Destroying:Once(function()connection:Disconnect()end)
   loading:Destroy()
   do
-   local badge=Instance.new("TextLabel");badge.Name="NavalMapBadge";badge.Text=template:GetAttribute("RTS_NavalEnabled")and"RIVER FLEETS"or"LAND ONLY";badge.Font=Enum.Font.GothamMedium;badge.TextSize=10;badge.TextColor3=Color3.fromRGB(218,206,168);badge.BackgroundColor3=Color3.fromRGB(28,43,48);badge.BackgroundTransparency=.12;badge.BorderSizePixel=0;badge.Size=UDim2.fromOffset(102,22);badge.Position=UDim2.fromOffset(5,5);badge.Parent=view
+   local badge=Instance.new("TextLabel");badge.Name="NavalMapBadge";badge.Text=template:GetAttribute("RTS_NavalEnabled")and"RIVER FLEETS"or"LAND ONLY";badge.Font=Enum.Font.BuilderSansBold;badge.TextSize=10;badge.TextColor3=Color3.fromRGB(218,206,168);badge.BackgroundColor3=Color3.fromRGB(28,43,48);badge.BackgroundTransparency=.12;badge.BorderSizePixel=0;badge.Size=UDim2.fromOffset(102,22);badge.Position=UDim2.fromOffset(5,5);badge.Parent=view
   end
   view:SetAttribute("Ready",true);view:SetAttribute("PartCount",template:GetAttribute("RTS_PreviewPartCount"))
  end)

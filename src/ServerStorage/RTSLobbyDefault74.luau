@@ -16,7 +16,7 @@ function World.build()
  local spawn=Instance.new("SpawnLocation");spawn.Name="CourtyardSpawn";spawn.Size=Vector3.new(8,.2,8);spawn.CFrame=CFrame.new(0,.1,-1200);spawn.Transparency=1;spawn.CanCollide=false;spawn.Anchored=true;spawn.Neutral=true;spawn.Duration=0;spawn.Parent=root
  local function sign(anchor,title,detail)
   local board=Instance.new("BillboardGui");board.Name="Standard";board.Size=UDim2.fromScale(20,5);board.StudsOffset=Vector3.new(0,8,0);board.MaxDistance=100;board.AlwaysOnTop=false;board.Parent=anchor
-  local text=Instance.new("TextLabel");text.Size=UDim2.fromScale(1,1);text.BackgroundColor3=Color3.fromRGB(30,40,45);text.BackgroundTransparency=.1;text.TextColor3=gold;text.Font=Enum.Font.GothamBold;text.TextScaled=true;text.Text=title.."\n"..detail;text.TextWrapped=true;text.Parent=board
+  local text=Instance.new("TextLabel");text.Size=UDim2.fromScale(1,1);text.BackgroundColor3=Color3.fromRGB(30,40,45);text.BackgroundTransparency=.1;text.TextColor3=gold;text.Font=Enum.Font.FredokaOne;text.TextScaled=true;text.Text=title.."\n"..detail;text.TextWrapped=true;text.Parent=board
  end
  for _,center in {Vector3.new(-42,0,-42),Vector3.new(42,0,-42),Vector3.new(42,0,42),Vector3.new(-42,0,42)} do
   for _,dx in {-8,8}do

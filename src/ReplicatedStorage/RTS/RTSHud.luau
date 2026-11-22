@@ -14,7 +14,7 @@ local function style(o)
  if o:IsA("TextButton")then UI.button(o)end
 end
 local function button(parent,name,text,callback)
- local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.fromOffset(64,34),BackgroundColor3=P.Raised,BorderSizePixel=0,TextColor3=P.Text,TextSize=12,Font=Enum.Font.GothamMedium,ZIndex=20})
+ local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.fromOffset(64,34),BackgroundColor3=P.Raised,BorderSizePixel=0,TextColor3=P.Text,TextSize=12,Font=Enum.Font.BuilderSansBold,ZIndex=20})
  UI.button(b);b.Activated:Connect(callback);return b
 end
 function Hud.new(options)
@@ -49,7 +49,7 @@ function Hud.new(options)
  UI.surface(self.MatchInfo,false,.32,10);self.MatchInfo.BackgroundColor3=P.Ink
  self.Icons=require(script.Parent.RTSModelIcons).new(game.ReplicatedStorage.RTS)
  for i,kind in {"Gold","Army","House"}do
-  local icon=UI.icon(r.Top,kind,20);icon.Name="Resource_"..kind;icon.Position=UDim2.new(({0,.47,.73})[i],i==1 and 12 or 0,0,12)
+  local icon=UI.icon(r.Top,kind,30);icon.Name="Resource_"..kind;icon.Position=UDim2.new(({0,.47,.73})[i],i==1 and 10 or 0,0,7)
  end
  
  make("Frame",r.Dock,{Name="IronvaleAccent",Size=UDim2.new(1,0,0,1),BackgroundColor3=P.Accent,BackgroundTransparency=.72,BorderSizePixel=0,ZIndex=25})
@@ -75,7 +75,7 @@ function Hud.new(options)
  make("UIPadding",menu,{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)})
  make("UIListLayout",menu,{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder})
  local settings=button(menu,"Settings","Settings",function()menu.Visible=false;options.Settings()end);settings.LayoutOrder=22;settings.Size=UDim2.new(1,0,0,44);settings.ZIndex=141
- local header=make("TextLabel",menu,{Name="MatchHeading",Text="Match controls",Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,TextColor3=P.Muted,Font=Enum.Font.GothamMedium,TextSize=11,LayoutOrder=0,ZIndex=141})
+ local header=make("TextLabel",menu,{Name="MatchHeading",Text="Match controls",Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,TextColor3=P.Muted,Font=Enum.Font.BuilderSansBold,TextSize=11,LayoutOrder=0,ZIndex=141})
  for index,def in {{"SelectArmy","Select army","Army"},{"SelectBuilder","Find idle Builder","Builder"},{"SelectCastle","Select castle","Castle"},{"Guide","Opening guide","Guide"}}do
   local b=button(menu,def[1],def[2],function()
    menu.Visible=false
@@ -91,7 +91,7 @@ function Hud.new(options)
  end
  self.MoreButton=button(r.Commands,"More","More",function()self.More=not self.More;self.Dirty=true end)
  self.MoreButton.LayoutOrder=5
- self.ActionHint=make("TextLabel",r.Action,{Name="ActionHint",Size=UDim2.fromScale(1,1),Text="",TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,BackgroundTransparency=1,TextColor3=P.Muted,TextSize=13,Font=Enum.Font.Gotham})
+ self.ActionHint=make("TextLabel",r.Action,{Name="ActionHint",Size=UDim2.fromScale(1,1),Text="",TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,BackgroundTransparency=1,TextColor3=P.Muted,TextSize=13,Font=Enum.Font.BuilderSansMedium})
  self.QuickActions=make("ScrollingFrame",r.Action,{Name="BuildingActions",Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-16),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,Visible=false})
  self.QuickGrid=make("UIGridLayout",self.QuickActions,{CellPadding=UDim2.fromOffset(6,6),CellSize=UDim2.new(.5,-3,0,44),SortOrder=Enum.SortOrder.LayoutOrder})
  self.QuickButtons={}
@@ -286,9 +286,9 @@ function Hud:update()
  self.QuickButtons.Sell.Visible=demolish
  local resourceWidth=math.min(mobile and 340 or 460,width-24)
  r.Top.Size=UDim2.fromOffset(resourceWidth,44);r.Top.Position=UDim2.fromOffset(12,short and 8 or 56)
- r.Gold.Size=UDim2.new(.47,-38,1,0);r.Gold.Position=UDim2.fromOffset(38,0);r.Gold.TextSize=14;r.Gold.Font=UI.Strong;r.Gold.TextColor3=P.Gold
- r.Housing.Size=UDim2.new(.26,-26,1,0);r.Housing.Position=UDim2.new(.47,26,0,0);r.Housing.TextSize=13;r.Housing.Font=UI.Body;r.Housing.TextColor3=P.Text
- r.Capacity.Visible=true;r.Capacity.Position=UDim2.new(.73,26,0,0);r.Capacity.Size=UDim2.new(.27,-34,1,0);r.Capacity.TextSize=12;r.Capacity.Font=UI.Body;r.Capacity.TextColor3=P.Muted;r.PlayerInfo.Visible=false
+ r.Gold.Size=UDim2.new(.47,-46,1,0);r.Gold.Position=UDim2.fromOffset(46,0);r.Gold.TextSize=14;r.Gold.Font=UI.Strong;r.Gold.TextColor3=P.Gold
+ r.Housing.Size=UDim2.new(.26,-34,1,0);r.Housing.Position=UDim2.new(.47,34,0,0);r.Housing.TextSize=13;r.Housing.Font=UI.Body;r.Housing.TextColor3=P.Text
+ r.Capacity.Visible=true;r.Capacity.Position=UDim2.new(.73,34,0,0);r.Capacity.Size=UDim2.new(.27,-42,1,0);r.Capacity.TextSize=12;r.Capacity.Font=UI.Body;r.Capacity.TextColor3=P.Muted;r.PlayerInfo.Visible=false
  self.Nav.Position=UDim2.new(1,-12,0,short and 8 or(width<600 and 104 or 56))
  local navHeight=44
  self.Nav.Size=UDim2.fromOffset(166,navHeight)

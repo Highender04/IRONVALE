@@ -11,14 +11,14 @@ function View.new(o)
  local p=make("Frame",sh,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(520,470),BackgroundColor3=ink,BorderSizePixel=0,ZIndex=651});self.Panel=p;UI.modal(sh,p);UI.skin(p)
  sh.BackgroundTransparency=.46
  -- Material edge is provided by the shared glass surface.
- self.Title=make("TextLabel",p,{Position=UDim2.fromOffset(18,10),Size=UDim2.new(1,-100,0,38),BackgroundTransparency=1,Font=Enum.Font.Garamond,TextSize=26,TextColor3=gold,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=653})
- local close=make("TextButton",p,{Text="Close",Position=UDim2.new(1,-76,0,8),Size=UDim2.fromOffset(62,44),BackgroundTransparency=1,TextColor3=text,Font=Enum.Font.Gotham,TextSize=13,ZIndex=653})
+ self.Title=make("TextLabel",p,{Position=UDim2.fromOffset(18,10),Size=UDim2.new(1,-100,0,38),BackgroundTransparency=1,Font=Enum.Font.LuckiestGuy,TextSize=26,TextColor3=gold,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=653})
+ local close=make("TextButton",p,{Text="Close",Position=UDim2.new(1,-76,0,8),Size=UDim2.fromOffset(62,44),BackgroundTransparency=1,TextColor3=text,Font=Enum.Font.BuilderSansMedium,TextSize=13,ZIndex=653})
  close.Activated:Connect(function()sh.Visible=false end)
  game:GetService("UserInputService").InputBegan:Connect(function(input)if sh.Visible and input.KeyCode==Enum.KeyCode.Escape then sh.Visible=false end end)
  self.TabButtons={}
  local tabs=make("Frame",p,{Position=UDim2.fromOffset(16,54),Size=UDim2.new(1,-32,0,44),BackgroundTransparency=1,ZIndex=652})
  for i,name in ipairs({"Overview","Research","Economy","Spells"})do
-  local b=make("TextButton",tabs,{Name=name,Text=name,Position=UDim2.new((i-1)/4,0,0,0),Size=UDim2.new(.25,-4,1,0),BackgroundColor3=UI.C.Raised,TextColor3=text,Font=Enum.Font.GothamMedium,TextSize=12,BorderSizePixel=0,ZIndex=653})
+  local b=make("TextButton",tabs,{Name=name,Text=name,Position=UDim2.new((i-1)/4,0,0,0),Size=UDim2.new(.25,-4,1,0),BackgroundColor3=UI.C.Raised,TextColor3=text,Font=Enum.Font.BuilderSansBold,TextSize=12,BorderSizePixel=0,ZIndex=653})
   self.TabButtons[name]=b
   b.Activated:Connect(function()if name=="Spells"and self.O.SpellsOpen then self.Shade.Visible=false;self.O.SpellsOpen(self.Building);return end;self.Tab=name;self.Signature=nil;self:refresh()end)
  end
@@ -30,7 +30,7 @@ function View.new(o)
 end
 function View:row(label,detail,callback,height,spellId,disabled)
  if disabled and callback then detail=(detail or"").."\nUnavailable: "..tostring(disabled==true and"need more gold or an available building"or disabled)end
- local b=make(callback and"TextButton"or"TextLabel",self.List,{Text="<b>"..label.."</b>\n<font color=\"#AFB8BB\" size=\"12\">"..(detail or"").."</font>",RichText=true,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,Font=Enum.Font.Gotham,TextSize=13,TextColor3=text,BackgroundColor3=UI.C.Raised,BorderSizePixel=0,Size=UDim2.new(1,-5,0,height or 72),ZIndex=653})
+ local b=make(callback and"TextButton"or"TextLabel",self.List,{Text="<b>"..label.."</b>\n<font color=\"#AFB8BB\" size=\"12\">"..(detail or"").."</font>",RichText=true,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,Font=Enum.Font.BuilderSansMedium,TextSize=13,TextColor3=text,BackgroundColor3=UI.C.Raised,BorderSizePixel=0,Size=UDim2.new(1,-5,0,height or 72),ZIndex=653})
  make("UIPadding",b,{PaddingLeft=UDim.new(0,spellId and 70 or 12),PaddingRight=UDim.new(0,12)})
  if spellId and self.O.Tooltip then self.O.Tooltip(b,function()return label.."\n"..(detail or"")end)end
  if spellId then local icon,shade=require(script.Parent.RTSSpellIcons).mount(b,spellId,46);icon.Position=UDim2.new(0,-60,.5,0);b:SetAttribute("SpellId",spellId);b.Active=not disabled;b.TextColor3=disabled and UI.C.Muted or text;shade.Size=UDim2.fromScale(1,disabled and 1 or 0)end

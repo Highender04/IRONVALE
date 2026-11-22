@@ -30,7 +30,7 @@ function View.new(o)
      local label=Instance.new("BillboardGui");label.Name="BeastHuntMark";label.Adornee=target.PrimaryPart
      label.Size=UDim2.fromOffset(54,16);label.StudsOffset=Vector3.new(0,4.2,0);label.MaxDistance=160;label.AlwaysOnTop=false
      local text=Instance.new("TextLabel");text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1;text.Text="HUNT"
-     text.TextColor3=outline.OutlineColor;text.Font=Enum.Font.GothamBold;text.TextSize=11;text.TextStrokeTransparency=.4;text.Parent=label
+     text.TextColor3=outline.OutlineColor;text.Font=Enum.Font.FredokaOne;text.TextSize=11;text.TextStrokeTransparency=.4;text.Parent=label
      label.Parent=target;self.Label=label
     end
    end

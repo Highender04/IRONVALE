@@ -12,7 +12,7 @@ function M.make(id)
   local circle=Instance.new("Part");circle.Name="Interaction radius ·14stud";circle.Shape=Enum.PartType.Cylinder;circle.Size=V(.08,28,28);circle.CFrame=CFrame.new(0,.08,0)*CFrame.Angles(0,0,math.pi/2);circle.Anchored=true;circle.CanCollide=false;circle.CanTouch=false;circle.CanQuery=false;circle.Transparency=.9;circle.Color=color;circle.Material=Enum.Material.Neon;circle:SetAttribute("RTS_LobbyHelper74",true);circle.Parent=m
  end
  local gui=Instance.new("BillboardGui");gui.Name="Editor label";gui.Size=UDim2.fromOffset(170,40);gui.StudsOffset=V(0,3,0);gui.AlwaysOnTop=true;gui.MaxDistance=150;gui:SetAttribute("RTS_LobbyHelper74",true);gui.Parent=p
- local label=Instance.new("TextLabel");label.Size=UDim2.fromScale(1,1);label.BackgroundColor3=Color3.fromRGB(25,31,30);label.BackgroundTransparency=.2;label.TextColor3=color;label.Font=Enum.Font.GothamMedium;label.TextSize=12;label.Text=d.Name.."\n"..(d.Action and"Interact within14studs"or d.Camera and"Arrow = camera direction"or"Arrow = arrival direction");label.Parent=gui
+ local label=Instance.new("TextLabel");label.Size=UDim2.fromScale(1,1);label.BackgroundColor3=Color3.fromRGB(25,31,30);label.BackgroundTransparency=.2;label.TextColor3=color;label.Font=Enum.Font.BuilderSansBold;label.TextSize=12;label.Text=d.Name.."\n"..(d.Action and"Interact within14studs"or d.Camera and"Arrow = camera direction"or"Arrow = arrival direction");label.Parent=gui
  m.PrimaryPart=p;m.WorldPivot=CFrame.identity;return m
 end
 return M

@@ -53,7 +53,7 @@ local function styleAction(button, enabled, tint)
 end
 local function make(c,p,t)local x=Instance.new(c);if c=="TextButton"and t.Name and t.Name:sub(1,6)=="Focus_"then x:SetAttribute("IronHitOnly",true)end;for k,v in t do x[k]=v end;x.Parent=p;return x end
 local function label(p,t,size,pos,dim,color)
- return make("TextLabel",p,{Text=t,Font=Enum.Font.Gotham,TextSize=size,Position=pos,Size=dim,TextColor3=color or UI.C.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,BackgroundTransparency=1,ZIndex=p.ZIndex+1})
+ return make("TextLabel",p,{Text=t,Font=Enum.Font.BuilderSansMedium,TextSize=size,Position=pos,Size=dim,TextColor3=color or UI.C.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,BackgroundTransparency=1,ZIndex=p.ZIndex+1})
 end
 function Tree.new(parent,o)
  local self=setmetatable({O=o,Nodes={},Links={},Branch="Army"},Tree)
@@ -61,7 +61,7 @@ function Tree.new(parent,o)
  self.Tabs=make("ScrollingFrame",root,{Name="Disciplines",Size=UDim2.new(1,0,0,48),CanvasSize=UDim2.fromOffset(#Layout.Groups*136,0),ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=3,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=653})
  self.Tabs.Position=UDim2.fromOffset(38,0);self.Tabs.Size=UDim2.new(1,-76,0,48)
  for _,side in {-1,1}do
-  local arrow=make("TextButton",root,{Name=side<0 and"PreviousDisciplines"or"NextDisciplines",Text=side<0 and"‹"or"›",Position=side<0 and UDim2.new()or UDim2.new(1,-32,0,0),Size=UDim2.fromOffset(32,42),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.GothamMedium,TextSize=24,BorderSizePixel=0,ZIndex=655});UI.button(arrow)
+  local arrow=make("TextButton",root,{Name=side<0 and"PreviousDisciplines"or"NextDisciplines",Text=side<0 and"‹"or"›",Position=side<0 and UDim2.new()or UDim2.new(1,-32,0,0),Size=UDim2.fromOffset(32,42),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.BuilderSansBold,TextSize=24,BorderSizePixel=0,ZIndex=655});UI.button(arrow)
   arrow.Activated:Connect(function()local maximum=math.max(0,self.Tabs.CanvasSize.X.Offset-self.Tabs.AbsoluteSize.X);self.Tabs.CanvasPosition=Vector2.new(math.clamp(self.Tabs.CanvasPosition.X+side*408,0,maximum),0)end)
  end
  self.TabButtons={}
@@ -75,10 +75,10 @@ function Tree.new(parent,o)
   self.TabButtons[id]=b
   b.Activated:Connect(function()self.Branch=id;self.Selected=nil;self.Confirm=nil;self.DetailOpen=false;self:layout();self:focusBranch();self:update()end)
  end
- self.Home=make("TextButton",root,{Name="BuildingResearch",Text="At this building",Position=UDim2.fromOffset(0,54),Size=UDim2.fromOffset(132,32),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.GothamMedium,TextSize=11,BorderSizePixel=0,ZIndex=654});UI.button(self.Home)
+ self.Home=make("TextButton",root,{Name="BuildingResearch",Text="At this building",Position=UDim2.fromOffset(0,54),Size=UDim2.fromOffset(132,32),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.BuilderSansBold,TextSize=11,BorderSizePixel=0,ZIndex=654});UI.button(self.Home)
  self.Home.Activated:Connect(function()self:openBuilding(self.Building);self:update()end)
  self.Hint=label(root,"",11,UDim2.fromOffset(142,54),UDim2.new(1,-330,0,32),UI.C.Muted)
- self.Search=make("TextBox",root,{Name="FindResearch",PlaceholderText="Search this branch…",Text="",ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=12,TextColor3=UI.C.Text,PlaceholderColor3=UI.C.Muted,Position=UDim2.new(1,-180,0,54),Size=UDim2.fromOffset(180,32),BackgroundColor3=UI.C.Ink,BorderSizePixel=0,ZIndex=654})
+ self.Search=make("TextBox",root,{Name="FindResearch",PlaceholderText="Search this branch…",Text="",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=UI.C.Text,PlaceholderColor3=UI.C.Muted,Position=UDim2.new(1,-180,0,54),Size=UDim2.fromOffset(180,32),BackgroundColor3=UI.C.Ink,BorderSizePixel=0,ZIndex=654})
  make("UIPadding",self.Search,{PaddingLeft=UDim.new(0,9),PaddingRight=UDim.new(0,9)});UI.input(self.Search)
  self.Search:GetPropertyChangedSignal("Text"):Connect(function()self:layout();self:update()end)
  self.Scroll=make("ScrollingFrame",root,{Name="PrerequisiteCanvas",Position=UDim2.fromOffset(0,94),Size=UDim2.new(1,-310,1,-94),CanvasSize=UDim2.fromOffset(440,720),ScrollingDirection=Enum.ScrollingDirection.XY,ScrollBarThickness=5,BackgroundColor3=UI.C.Ink,BorderSizePixel=0,ZIndex=653})
@@ -110,7 +110,7 @@ function Tree.new(parent,o)
   end
  end
  self.DetailPanel=make("Frame",root,{Name="ResearchDossier",Position=UDim2.new(1,-298,0,94),Size=UDim2.new(0,298,1,-94),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,ZIndex=654});UI.panel(self.DetailPanel);self.DetailPanel.BackgroundColor3=Dossier;self.DetailPanel.BackgroundTransparency=.06
- self.Back=make("TextButton",self.DetailPanel,{Text="‹ Return to tree",Size=UDim2.new(1,0,0,40),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.GothamMedium,TextSize=12,BorderSizePixel=0,ZIndex=655});UI.button(self.Back)
+ self.Back=make("TextButton",self.DetailPanel,{Text="‹ Return to tree",Size=UDim2.new(1,0,0,40),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.BuilderSansBold,TextSize=12,BorderSizePixel=0,ZIndex=655});UI.button(self.Back)
  self.Back.Activated:Connect(function()self.DetailOpen=false;self.Confirm=nil;self:update()end)
  self.Dossier=make("ScrollingFrame",self.DetailPanel,{Position=UDim2.fromOffset(12,12),Size=UDim2.new(1,-24,1,-74),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,ZIndex=655})
  self.ResearchDossier=ResearchDossier.new(self.Dossier)
@@ -120,7 +120,7 @@ function Tree.new(parent,o)
    Art.clear(self.ResearchDossier.Art)
   end
  end)
- self.Action=make("TextButton",self.DetailPanel,{Position=UDim2.new(0,10,1,-56),Size=UDim2.new(1,-20,0,46),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.GothamMedium,TextSize=12,TextWrapped=true,Text="",BorderSizePixel=0,ZIndex=656});UI.button(self.Action,true)
+ self.Action=make("TextButton",self.DetailPanel,{Position=UDim2.new(0,10,1,-56),Size=UDim2.new(1,-20,0,46),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.BuilderSansBold,TextSize=12,TextWrapped=true,Text="",BorderSizePixel=0,ZIndex=656});UI.button(self.Action,true)
  self.Action.Activated:Connect(function()
   local state=self:state(self.Selected);local r=o.C.Upgrades[self.Selected]
   if state=="Available"then
@@ -176,13 +176,13 @@ function Tree:layout()
   draw("TextLabel","ResearchLane",{Text=title and title.Name or lane.Branch,
    Position=UDim2.fromOffset(24+(lane.Column-1)*gapX,8),Size=UDim2.fromOffset(lane.Width*gapX-22,24),
    BackgroundTransparency=1,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=UI.C.Gold,
-   Font=Enum.Font.GothamMedium,TextSize=13,ZIndex=655})
+   Font=Enum.Font.BuilderSansBold,TextSize=13,ZIndex=655})
  end
  for rank=0,plan.Depth do
   if rank>2 then break end
   draw("TextLabel","ResearchTier",{Text=Layout.Tiers[rank+1],Position=UDim2.fromOffset(8,top+rank*gapY-31),
    Size=UDim2.fromOffset(width-16,23),BackgroundColor3=Canvas:Lerp(UI.C.Raised,.6),BorderSizePixel=0,
-   TextXAlignment=Enum.TextXAlignment.Left,TextColor3=UI.C.Text,Font=Enum.Font.GothamMedium,TextSize=12,ZIndex=654})
+   TextXAlignment=Enum.TextXAlignment.Left,TextColor3=UI.C.Text,Font=Enum.Font.BuilderSansBold,TextSize=12,ZIndex=654})
  end
  local visible={}
  for _,id in C.UpgradeOrder do
@@ -234,7 +234,7 @@ function Tree:layout()
     line(target,exit,target,entry,need)
    end
    draw("TextLabel","PrerequisiteArrow",{Text="▼",Position=UDim2.fromOffset(target-6,y-12),Size=UDim2.fromOffset(14,12),
-    BackgroundTransparency=1,TextColor3=UI.C.Gold,Font=Enum.Font.Gotham,TextSize=9,ZIndex=656})
+    BackgroundTransparency=1,TextColor3=UI.C.Gold,Font=Enum.Font.BuilderSansMedium,TextSize=9,ZIndex=656})
   end
  end
  self.Scroll.CanvasSize=UDim2.fromOffset(width,top+plan.Depth*gapY+tileH+25)

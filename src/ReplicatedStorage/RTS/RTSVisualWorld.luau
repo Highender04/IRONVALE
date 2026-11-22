@@ -297,15 +297,15 @@ function Visual:create(data)
 	local health=Instance.new("BillboardGui");health.Name="Health";health.Size=data.Kind=="Unit"and UDim2.fromOffset(38,5)or UDim2.fromOffset(144,51);local bounds,size=m:GetBoundingBox();local head=m:FindFirstChild("Head",true);local height=data.Kind=="Unit"and(head and head.Position.Y-root.Position.Y+1.55 or math.max(4,bounds.Position.Y+size.Y/2-root.Position.Y+.8))or math.max(3,bounds.Position.Y+size.Y/2-root.Position.Y+1.4);if data.Type=="King"then height=math.max(height,bounds.Position.Y+size.Y/2-root.Position.Y+.65)end;health.StudsOffset=Vector3.new(0,height,0);health.AlwaysOnTop=true;health.MaxDistance=data.Kind=="Unit"and 180 or 0;health.Parent=root
 	local bg=Instance.new("Frame");bg.Size=UDim2.new(1,0,0,5);bg.Position=UDim2.new(0,0,1,-5);bg.BorderSizePixel=0;bg.BackgroundColor3=Color3.fromRGB(35,32,28);bg.Parent=health
 	local fill=Instance.new("Frame");fill.BorderSizePixel=0;fill.BackgroundColor3=Color3.fromRGB(87,184,116);fill.Parent=bg
-	local text=Instance.new("TextLabel");text.BackgroundTransparency=1;text.Size=UDim2.new(1,0,0,15);text.Font=Enum.Font.GothamMedium;text.TextSize=10;text.TextColor3=Color3.new(1,1,1);text.TextStrokeTransparency=0.6;text.Visible=data.Kind~="Unit";text.Parent=health
+	local text=Instance.new("TextLabel");text.BackgroundTransparency=1;text.Size=UDim2.new(1,0,0,15);text.Font=Enum.Font.BuilderSansBold;text.TextSize=10;text.TextColor3=Color3.new(1,1,1);text.TextStrokeTransparency=0.6;text.Visible=data.Kind~="Unit";text.Parent=health
  if data.Kind~="Unit"then
   text.Name="CurrentHealth";text.Position=UDim2.fromOffset(0,22)
-  text.Size=UDim2.new(1,0,0,20);text.TextSize=16;text.Font=Enum.Font.GothamBold;text.TextStrokeTransparency=.65
+  text.Size=UDim2.new(1,0,0,20);text.TextSize=16;text.Font=Enum.Font.FredokaOne;text.TextStrokeTransparency=.65
   text.BackgroundColor3=Color3.fromRGB(18,25,28);text.BackgroundTransparency=.08
   local detail=Instance.new("TextLabel");detail.Name="HealthDetail"
   detail.AnchorPoint=Vector2.new(.5,0);detail.Position=UDim2.fromScale(.5,0)
   detail.BackgroundColor3=text.BackgroundColor3;detail.BackgroundTransparency=.15
-  detail.Size=UDim2.new(1,0,0,19);detail.Font=Enum.Font.GothamBold;detail.TextSize=14
+  detail.Size=UDim2.new(1,0,0,19);detail.Font=Enum.Font.FredokaOne;detail.TextSize=14
   detail.TextStrokeTransparency=.65;detail.Visible=false;detail.Parent=health
   record.HealthDetail=detail
   health.StudsOffset=Vector3.new(0,1,0)

@@ -178,7 +178,7 @@ local function ensureFarmPlotLabel(spot)
 	text.BorderSizePixel = 0
 	text.Text = "FARM FIELD"
 	text.TextColor3 = Color3.fromRGB(245, 220, 155)
-	text.Font = Enum.Font.GothamBold
+	text.Font = Enum.Font.FredokaOne
 	text.TextSize = 10
 	text.Parent = gui
 	local corner = Instance.new("UICorner")
@@ -1348,7 +1348,7 @@ local function addConstructionLabel(building)
 	text.BackgroundTransparency = 0.1
 	text.BorderSizePixel = 0
 	text.TextColor3 = Color3.fromRGB(245, 220, 150)
-	text.Font = Enum.Font.GothamBold
+	text.Font = Enum.Font.FredokaOne
 	text.TextSize = 12
 	text.Text = "CONSTRUCTION 0%"
 	text.Parent = gui
@@ -2302,7 +2302,7 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
 		-- Keep simulation authoritative on the server for a competitive RTS.
 		pcall(function() root:SetNetworkOwner(nil) end)
 		local gui = Instance.new("BillboardGui"); gui.Name = "RTS_UnitLabel"; gui.Size = UDim2.fromOffset(120,22); gui.StudsOffset = Vector3.new(0, (unitType == "BatteringRam" or unitType == "Catapult" or unitType == "Trebuchet") and 5 or 4, 0); gui.AlwaysOnTop = true; gui.Parent = root
-		local text = Instance.new("TextLabel"); text.Size = UDim2.fromScale(1,1); text.BackgroundTransparency = 1; text.Text = def.DisplayName or unitType; text.TextColor3 = Color3.new(1,1,1); text.TextStrokeTransparency = 0.25; text.Font = Enum.Font.GothamBold; text.TextSize = 11; text.Parent = gui
+		local text = Instance.new("TextLabel"); text.Size = UDim2.fromScale(1,1); text.BackgroundTransparency = 1; text.Text = def.DisplayName or unitType; text.TextColor3 = Color3.new(1,1,1); text.TextStrokeTransparency = 0.25; text.Font = Enum.Font.FredokaOne; text.TextSize = 11; text.Parent = gui
 	end
 	if unitType=="BeastTamer"and V9.Beasts then V9.Beasts:attach(player,model)end
  if def.MovementLayer and V9.Expansion then V9.Expansion:attach(model,def,producer)end

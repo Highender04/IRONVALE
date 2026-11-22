@@ -3,7 +3,7 @@ local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local player=Players.LocalPlayer;local began=os.clock()
 local gui=Instance.new("ScreenGui");gui.Name="RTSLoadStatus";gui.ResetOnSpawn=false;gui.DisplayOrder=90;gui.Parent=player:WaitForChild("PlayerGui")
-local label=Instance.new("TextLabel");label.AnchorPoint=Vector2.new(.5,1);label.Position=UDim2.new(.5,0,1,-24);label.Size=UDim2.new(.85,0,0,38);label.BackgroundColor3=Color3.fromRGB(30,40,47);label.BackgroundTransparency=.12;label.TextColor3=Color3.fromRGB(231,213,166);label.Font=Enum.Font.GothamMedium;label.TextSize=14;label.TextWrapped=true;label.Text="Entering the courtyard…";label.Parent=gui
+local label=Instance.new("TextLabel");label.AnchorPoint=Vector2.new(.5,1);label.Position=UDim2.new(.5,0,1,-24);label.Size=UDim2.new(.85,0,0,38);label.BackgroundColor3=Color3.fromRGB(30,40,47);label.BackgroundTransparency=.12;label.TextColor3=Color3.fromRGB(231,213,166);label.Font=Enum.Font.BuilderSansBold;label.TextSize=14;label.TextWrapped=true;label.Text="Entering the courtyard…";label.Parent=gui
 Instance.new("UICorner",label).CornerRadius=UDim.new(0,6)
 local RTS=game.ReplicatedStorage:WaitForChild("RTS");local events=RTS:WaitForChild("Events")
 local UI=require(RTS:WaitForChild("IronvaleUI"));UI.panel(label);label.TextColor3=UI.C.Bright;label.Font=UI.Strong;label.TextSize=12

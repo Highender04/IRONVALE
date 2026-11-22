@@ -47,7 +47,7 @@ end
 local function sectionText(parent,text,pos,width,large)
  local p=make("Part",parent,{Name="Label",Size=V(large and 6 or 3.5,.08,width),CFrame=C.new(pos)*CFrame.Angles(0,math.pi/2,0),Anchored=true,CanCollide=false,CanTouch=false,CanQuery=false,Locked=true,Color=Color3.fromRGB(29,37,39)})
  local gui=make("SurfaceGui",p,{Face=Enum.NormalId.Top,SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud,PixelsPerStud=24,LightInfluence=0})
- make("TextLabel",gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=text,TextColor3=large and Color3.fromRGB(225,195,127)or Color3.fromRGB(232,236,230),Font=Enum.Font.GothamMedium,TextSize=large and 48 or 30,TextWrapped=true})
+ make("TextLabel",gui,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=text,TextColor3=large and Color3.fromRGB(225,195,127)or Color3.fromRGB(232,236,230),Font=Enum.Font.BuilderSansBold,TextSize=large and 48 or 30,TextWrapped=true})
  return p
 end
 local function slice(source,a,b)
@@ -318,12 +318,12 @@ function G.new(plugin)
  local root=make("Frame",widget,{Size=UDim2.fromScale(1,1),BackgroundColor3=bg,BorderSizePixel=0})
  local pad=10
  local function label(text,y,h)
-  return make("TextLabel",root,{Position=UDim2.new(0,pad,0,y),Size=UDim2.new(1,-pad*2,0,h),BackgroundTransparency=1,Text=text,TextColor3=ink,Font=Enum.Font.Gotham,TextSize=13,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left})
+  return make("TextLabel",root,{Position=UDim2.new(0,pad,0,y),Size=UDim2.new(1,-pad*2,0,h),BackgroundTransparency=1,Text=text,TextColor3=ink,Font=Enum.Font.BuilderSansMedium,TextSize=13,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left})
  end
  local heading=label("MODEL GALLERY",12,22);heading.TextColor3=gold
  local hint=label("Only the current category is loaded.\nClick any name to inspect that model. F frames it.",39,44)
  local function button(parent,text,pos,size,fn)
-  local b=make("TextButton",parent,{Position=pos,Size=size,BackgroundColor3=panel,BorderSizePixel=0,Text=text,TextColor3=ink,Font=Enum.Font.GothamMedium,TextSize=13,AutoButtonColor=true})
+  local b=make("TextButton",parent,{Position=pos,Size=size,BackgroundColor3=panel,BorderSizePixel=0,Text=text,TextColor3=ink,Font=Enum.Font.BuilderSansBold,TextSize=13,AutoButtonColor=true})
   make("UICorner",b,{CornerRadius=UDim.new(0,5)})
   return b
  end
@@ -331,7 +331,7 @@ function G.new(plugin)
  local overview=button(root,"Overview",UDim2.new(.65,0,0,91),UDim2.new(.35,-pad,0,34))
  local back=button(root,"Return to map",UDim2.new(0,pad,0,132),UDim2.new(.65,-pad*1.5,0,30))
  local teamButton=button(root,"Blue team",UDim2.new(.65,0,0,132),UDim2.new(.35,-pad,0,30))
- local search=make("TextBox",root,{Name="Search",Position=UDim2.new(0,pad,0,172),Size=UDim2.new(1,-pad*2,0,34),BackgroundColor3=panel,TextColor3=ink,PlaceholderColor3=Color3.fromRGB(160,174,169),PlaceholderText="Search models…",Text="",ClearTextOnFocus=false,Font=Enum.Font.Gotham,TextSize=14,BorderSizePixel=0})
+ local search=make("TextBox",root,{Name="Search",Position=UDim2.new(0,pad,0,172),Size=UDim2.new(1,-pad*2,0,34),BackgroundColor3=panel,TextColor3=ink,PlaceholderColor3=Color3.fromRGB(160,174,169),PlaceholderText="Search models…",Text="",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=14,BorderSizePixel=0})
  make("UICorner",search,{CornerRadius=UDim.new(0,5)})
  local categories=make("Frame",root,{Position=UDim2.new(0,pad,0,215),Size=UDim2.new(1,-pad*2,0,30),BackgroundTransparency=1})
  local status=label("Open the gallery to build the displays.",254,36)
@@ -358,7 +358,7 @@ function G.new(plugin)
     found+=1
     if section~=e.Section then
      section=e.Section
-     make("TextLabel",list,{LayoutOrder=found*2,Size=UDim2.new(1,-7,0,25),BackgroundTransparency=1,Text=section,TextColor3=gold,TextXAlignment=Enum.TextXAlignment.Left,TextSize=12,Font=Enum.Font.GothamMedium})
+     make("TextLabel",list,{LayoutOrder=found*2,Size=UDim2.new(1,-7,0,25),BackgroundTransparency=1,Text=section,TextColor3=gold,TextXAlignment=Enum.TextXAlignment.Left,TextSize=12,Font=Enum.Font.BuilderSansBold})
     end
     local text=e.Name..(e.Kind=="Building"and(" · L"..e.Level)or"")
     if e.Error then text="! "..text end

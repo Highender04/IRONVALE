@@ -18,7 +18,7 @@ function UI.text(parent,name,value,size,props)
 end
 function UI.stroke(x,color,alpha)
  local st=x:FindFirstChild("IronEdge")or UI.make("UIStroke",x,{Name="IronEdge",ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
- st.Color=color or UI.C.Edge;st.Transparency=alpha or .3;st.Thickness=Theme.Stud and 2 or 1;return st
+ st.Color=color or UI.C.Edge;st.Transparency=alpha or .3;st.Thickness=2;return st
 end
 -- Material children are decorators, never layout-participating Frames or input blockers.
 function UI.surface(x,raised,transparency,radius)
@@ -27,8 +27,8 @@ function UI.surface(x,raised,transparency,radius)
  x.BackgroundTransparency=transparency or(raised and Theme.CardTransparency or Theme.PanelTransparency)
  local corner=x:FindFirstChildOfClass("UICorner")or UI.make("UICorner",x,{Name="IronCorner"})
  corner.CornerRadius=UDim.new(0,radius or Theme.PanelRadius)
- for _,c in x:GetChildren()do if c:IsA("UIStroke")then c.Color=UI.C.Edge;c.Transparency=.45;c.Thickness=Theme.Stud and 2 or 1 end end
- if Theme.Stud then UI.stroke(x,UI.C.Edge,.12)else UI.stroke(x,UI.C.Highlight,.88)end
+ for _,c in x:GetChildren()do if c:IsA("UIStroke")then c.Color=UI.C.Edge;c.Transparency=.45;c.Thickness=2 end end
+ UI.stroke(x,UI.C.Edge,.12)
  local finish=x:FindFirstChild("IronFinish")or UI.make("UIGradient",x,{Name="IronFinish"})
  finish.Rotation=90
  if Theme.Stud then
@@ -36,8 +36,9 @@ function UI.surface(x,raised,transparency,radius)
   finish.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,255,255)),ColorSequenceKeypoint.new(.06,Color3.fromRGB(255,255,255)),ColorSequenceKeypoint.new(.1,Color3.fromRGB(228,230,236)),ColorSequenceKeypoint.new(.86,Color3.fromRGB(214,216,224)),ColorSequenceKeypoint.new(1,Color3.fromRGB(160,164,178))})
   finish.Transparency=NumberSequence.new(0)
  else
-  finish.Color=ColorSequence.new(Color3.fromRGB(255,255,255),Color3.fromRGB(238,237,225))
-  finish.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.42,.015),NumberSequenceKeypoint.new(1,.035)})
+  -- bevel: lit top lip, flat face, shaded foot (reads as a carved plate, not a flat web card)
+  finish.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,255,255)),ColorSequenceKeypoint.new(.05,Color3.fromRGB(255,255,255)),ColorSequenceKeypoint.new(.09,Color3.fromRGB(214,210,200)),ColorSequenceKeypoint.new(.82,Color3.fromRGB(196,192,182)),ColorSequenceKeypoint.new(1,Color3.fromRGB(130,124,116))})
+  finish.Transparency=NumberSequence.new(0)
  end
  return x
 end
@@ -58,6 +59,8 @@ function UI.rule(parent,y,width)
  UI.make("Frame",line,{Name="Seal",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(5,5),Rotation=45,BackgroundColor3=UI.C.Gold,BorderSizePixel=0})
  return line
 end
+-- the display fonts have no glyphs for these symbols
+local glyphs={["×"]=true,["‹"]=true,["›"]=true,["✓"]=true,["★"]=true,["☆"]=true}
 local dangerNames={Sell=true,Disband=true,Demolish=true,SurrenderButton=true}
 function UI.button(x,primary)
  if not x:IsA("GuiButton")then return x end
@@ -69,10 +72,10 @@ function UI.button(x,primary)
  if not hit then
   UI.surface(x,true,main and Theme.PrimaryTransparency or Theme.CardTransparency,Theme.ButtonRadius)
   x.BackgroundColor3=danger and UI.C.DangerSurface or(main or x:GetAttribute("IronSelected"))and UI.C.Selected or UI.C.Raised
-  UI.stroke(x,(main or x:GetAttribute("IronSelected"))and UI.C.Accent or UI.C.Edge,(main or x:GetAttribute("IronSelected"))and .28 or .45)
+  UI.stroke(x,(main or x:GetAttribute("IronSelected"))and UI.C.Accent or UI.C.Edge,(main or x:GetAttribute("IronSelected"))and .1 or .12)
   if not x.Active then x.BackgroundTransparency=.48 end
  end
- if x:IsA("TextButton")then x.Font=UI.Strong;x.TextColor3=danger and UI.C.Red or UI.C.Text;x.TextSize=(x.Text=="×"or x.Text=="‹"or x.Text=="›")and math.clamp(x.TextSize,16,24)or math.max(12,math.min(x.TextSize,16))end
+ if x:IsA("TextButton")then x.Font=glyphs[x.Text]and Enum.Font.BuilderSansBold or UI.Strong;x.TextColor3=danger and UI.C.Red or UI.C.Text;x.TextStrokeColor3=UI.C.Edge;x.TextStrokeTransparency=hit and 1 or .55;x.TextSize=(x.Text=="×"or x.Text=="‹"or x.Text=="›")and math.clamp(x.TextSize,16,24)or math.max(12,math.min(x.TextSize,16))end
  if x:GetAttribute("IronButton")then return x end
  x:SetAttribute("IronButton",true)
  local hovered,pressed=false,false
@@ -89,7 +92,7 @@ function UI.button(x,primary)
   local t=Tween:Create(x,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=down and .03 or on and .10 or base})
   tweens[#tweens+1]=t;t:Play()
   if st then
-   local et=Tween:Create(st,TweenInfo.new(duration),{Color=(on or down or selected or mainNow)and UI.C.Accent or UI.C.Edge,Transparency=not x.Active and .94 or(down and .18 or on and .5 or(selected or mainNow)and .28 or .45)})
+   local et=Tween:Create(st,TweenInfo.new(duration),{Color=(on or down or selected or mainNow)and UI.C.Accent or UI.C.Edge,Transparency=not x.Active and .6 or(down and .05 or on and .1 or .12)})
    tweens[#tweens+1]=et;et:Play()
   end
  end
@@ -108,7 +111,7 @@ function UI.selected(x,selected)
  x.BackgroundColor3=selected and UI.C.Selected or UI.C.Raised
  x.BackgroundTransparency=selected and Theme.PrimaryTransparency or Theme.CardTransparency
  if x:IsA("TextButton")then x.TextColor3=selected and UI.C.Accent or UI.C.Muted end
- UI.stroke(x,selected and UI.C.Accent or UI.C.Highlight,selected and .28 or .45)
+ UI.stroke(x,selected and UI.C.Accent or UI.C.Edge,.12)
 end
 function UI.input(x)
  UI.surface(x,false,.18,Theme.InputRadius);x.BackgroundColor3=UI.C.Ink
@@ -121,7 +124,13 @@ function UI.action(parent,name,text,fn,primary)
  local b=UI.make("TextButton",parent,{Name=name,Text=text,Size=UDim2.new(1,0,0,44),TextSize=14,TextWrapped=true})
  UI.button(b,primary);if fn then b.Activated:Connect(fn)end;return b
 end
+local iconIndex={};for i,k in Theme.IconOrder or{}do iconIndex[k]=i end
 function UI.icon(parent,kind,size)
+ local cell=iconIndex[(Theme.IconAlias or{})[kind]or kind]or iconIndex.Star
+ if Theme.IconSheet and Theme.IconSheet~=""and cell then
+  local n=Theme.IconCell
+  return UI.make("ImageLabel",parent,{Name="Sigil",Size=UDim2.fromOffset(size or 24,size or 24),BackgroundTransparency=1,Image=Theme.IconSheet,ImageRectSize=Vector2.new(n,n),ImageRectOffset=Vector2.new((cell-1)%8*n,(cell-1)//8*n),ScaleType=Enum.ScaleType.Fit})
+ end
  local f=UI.make("Frame",parent,{Name="Sigil",Size=UDim2.fromOffset(size or 24,size or 24),BackgroundTransparency=1})
  local function bar(x,y,w,h,rot)
   return UI.make("Frame",f,{Position=UDim2.fromScale(x,y),Size=UDim2.fromScale(w,h),Rotation=rot or 0,BackgroundColor3=UI.C.Gold,BorderSizePixel=0})
@@ -139,6 +148,7 @@ function UI.skin(root)
   elseif x:IsA("TextBox")then UI.input(x)
   elseif x:IsA("TextLabel")then
    if x.Font~=UI.Heading then x.Font=x.TextSize>=22 and UI.Heading or UI.Body end;if x.TextColor3.R>.65 and x.TextColor3.G>.65 and x.TextColor3.B>.65 then x.TextColor3=UI.C.Text end
+   if x.Font==UI.Heading then x.TextStrokeColor3=UI.C.Edge;x.TextStrokeTransparency=.35 end
   elseif x:IsA("ScrollingFrame")then x.ScrollBarImageColor3=UI.C.Accent;x.ScrollBarThickness=4 end
  end
  for _,x in root:GetDescendants()do apply(x)end
@@ -207,7 +217,7 @@ function UI.enabled(button,enabled,label)
   if caption then caption.TextTransparency=enabled and 0 or .38;button.TextTransparency=1;button.TextStrokeTransparency=1
   else button.TextTransparency=enabled and 0 or .38 end
  end
- local edge=button:FindFirstChild("IronEdge");if edge then edge.Transparency=enabled and(button:GetAttribute("IronSelected")and .55 or .88)or .94 end
+ local edge=button:FindFirstChild("IronEdge");if edge then edge.Transparency=enabled and .12 or .6 end
  if button:GetAttribute("IronButton")and button.Name~="Slider"then button.BackgroundTransparency=not enabled and .48 or(button:GetAttribute("IronPrimary")or button:GetAttribute("IronSelected"))and Theme.PrimaryTransparency or Theme.CardTransparency end
 end
 -- RemoteFunction waits are bounded on the client; late responses cannot redraw an old page.

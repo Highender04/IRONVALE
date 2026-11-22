@@ -382,7 +382,7 @@ function ProfileService:decorateTitle(p)
   board.MaxDistance=70;board.Parent=head
   local label=Instance.new("TextLabel")
   label.Name="Title";label.Size=UDim2.fromScale(1,1);label.BackgroundTransparency=1
-  label.RichText=true;label.Font=Enum.Font.GothamMedium;label.TextSize=14
+  label.RichText=true;label.Font=Enum.Font.BuilderSansBold;label.TextSize=14
   label.TextColor3=Color3.fromRGB(245,242,231);label.TextStrokeTransparency=.35
   label.TextTruncate=Enum.TextTruncate.AtEnd;label.Parent=board
  end

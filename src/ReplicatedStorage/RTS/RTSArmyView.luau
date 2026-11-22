@@ -6,7 +6,7 @@ local function make(class,parent,props)local o=Instance.new(class);for k,v in pr
 function View.new(o)
  local self=setmetatable({O=o,Buttons={},Filter="All"},View)
  local function button(parent,name,text,fn)
-  local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.new(1,0,0,44),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Text,Font=Enum.Font.GothamMedium,TextSize=12,TextWrapped=true,BorderSizePixel=0})
+  local b=make("TextButton",parent,{Name=name,Text=text,Size=UDim2.new(1,0,0,44),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Text,Font=Enum.Font.BuilderSansBold,TextSize=12,TextWrapped=true,BorderSizePixel=0})
   make("UICorner",b,{CornerRadius=UDim.new(0,5)});UI.button(b);b.Activated:Connect(fn);return b
  end
  local function command(kind,units,target)o.Command:FireServer(kind,units or o.Selected(),nil,target)end

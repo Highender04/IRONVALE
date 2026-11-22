@@ -21,7 +21,7 @@ function M.new(a)
  ordered(button(panel,"CheckLobby74","Check spawns and interaction positions",function()a.Run("Check lobby",function()
   local result=E.validate(a.Working());x.Audit.Text=(result.Ready and"Positions are valid."or table.concat(result.Errors,"\n")).."\n"..table.concat(result.Warnings,"\n");return result.Ready and"Positions are valid. Activation also checks walking routes."or"Fix the issues listed in Lobby setup before activation."
  end)end,38))
- x.Audit=ordered(make("TextLabel",panel,{Name="LobbyDiagnostics",Text="Draft saving never requires these checks.",Font=Enum.Font.Gotham,TextSize=12,TextColor3=P.Muted,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y}))
+ x.Audit=ordered(make("TextLabel",panel,{Name="LobbyDiagnostics",Text="Draft saving never requires these checks.",Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=P.Muted,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y}))
  caption(panel,"LOBBY LIGHTING & AMBIENCE",24)
  local clock=entry(panel,"Time of day ·0–24","16");local bright=entry(panel,"Brightness ·0.1–5","2");local fog=entry(panel,"Atmosphere ·0–0.65","0.22")
  local sound=entry(panel,"Optional ambience audio asset ID","");local volume=entry(panel,"Ambience volume ·0–0.6","0.15")

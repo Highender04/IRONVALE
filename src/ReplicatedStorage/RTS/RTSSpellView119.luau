@@ -7,10 +7,10 @@ local Run=game:GetService("RunService")
 local ReadyDock120=require(script.Parent.RTSReadySpells120)
 local function make(c,p,t)local x=Instance.new(c);for k,v in t do x[k]=v end;x.Parent=p;return x end
 local function text(p,name,value,size,pos,dim)
- return make("TextLabel",p,{Name=name,Text=value,TextSize=size,Position=pos,Size=dim,Font=Enum.Font.Gotham,TextColor3=UI.C.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,BackgroundTransparency=1,ZIndex=p.ZIndex+1})
+ return make("TextLabel",p,{Name=name,Text=value,TextSize=size,Position=pos,Size=dim,Font=Enum.Font.BuilderSansMedium,TextColor3=UI.C.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,BackgroundTransparency=1,ZIndex=p.ZIndex+1})
 end
 local function button(p,name,value,pos,dim,fn)
- local b=make("TextButton",p,{Name=name,Text=value,TextSize=13,Position=pos,Size=dim,Font=Enum.Font.GothamMedium,TextColor3=UI.C.Text,BackgroundColor3=UI.C.Raised,BorderSizePixel=0,ZIndex=p:IsA("GuiObject")and p.ZIndex+2 or 120});UI.button(b);b.Activated:Connect(fn);return b
+ local b=make("TextButton",p,{Name=name,Text=value,TextSize=13,Position=pos,Size=dim,Font=Enum.Font.BuilderSansBold,TextColor3=UI.C.Text,BackgroundColor3=UI.C.Raised,BorderSizePixel=0,ZIndex=p:IsA("GuiObject")and p.ZIndex+2 or 120});UI.button(b);b.Activated:Connect(fn);return b
 end
 local function now()return workspace:GetServerTimeNow()end
 function V.new(o)
@@ -18,7 +18,7 @@ function V.new(o)
  self.Launch=button(o.Gui,"Spellbook119","Spells",UDim2.new(1,-142,0,140),UDim2.fromOffset(130,44),function()self:open()end);self.Launch.ZIndex=120;self.Launch.Visible=false
  local shade=make("Frame",o.Gui,{Name="Spellbook119",Size=UDim2.fromScale(1,1),Visible=false,Active=true,BackgroundColor3=UI.C.Ink,BackgroundTransparency=.4,ZIndex=670});self.Shade=shade
  local panel=make("Frame",shade,{Name="Book",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(660,590),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,ZIndex=671});self.Panel=panel;UI.modal(shade,panel);UI.skin(panel)
- self.Title=text(panel,"Title","Spellbook",25,UDim2.fromOffset(18,10),UDim2.new(1,-110,0,34));self.Title.Font=Enum.Font.Garamond
+ self.Title=text(panel,"Title","Spellbook",25,UDim2.fromOffset(18,10),UDim2.new(1,-110,0,34));self.Title.Font=Enum.Font.LuckiestGuy
  button(panel,"Close","Close",UDim2.new(1,-84,0,8),UDim2.fromOffset(70,40),function()shade.Visible=false end)
  self.Maker=button(panel,"ChooseMaker","",UDim2.fromOffset(16,52),UDim2.new(1,-32,0,42),function()self:cycleMaker()end)
  self.List=make("ScrollingFrame",panel,{Name="Spells",Position=UDim2.fromOffset(16,104),Size=UDim2.new(1,-32,1,-285),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4,ZIndex=672})
@@ -27,7 +27,7 @@ function V.new(o)
   if meta then
    local b=button(self.List,id,"",UDim2.new(),UDim2.fromOffset(295,92),function()self.Selected=id;self.DiscardArmed=nil;self:refresh()end);b.LayoutOrder=i
    local icon=Icons.mount(b,id,48);icon.Position=UDim2.new(0,10,.5,0)
-   local title=text(b,"Name",d.Name,13,UDim2.fromOffset(68,9),UDim2.new(1,-78,0,22));title.Font=Enum.Font.GothamMedium
+   local title=text(b,"Name",d.Name,13,UDim2.fromOffset(68,9),UDim2.new(1,-78,0,22));title.Font=Enum.Font.BuilderSansBold
    text(b,"Role",meta.Role,11,UDim2.fromOffset(68,33),UDim2.new(1,-78,0,18)).TextColor3=meta.Color
    local state=text(b,"State",d.Cost.."G",11,UDim2.fromOffset(68,56),UDim2.new(1,-78,0,23));self.Cards[id]={Button=b,State=state}
   end
