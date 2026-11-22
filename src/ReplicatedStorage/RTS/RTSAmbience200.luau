@@ -71,8 +71,12 @@ function A:scanTrees()
     local cf,size=d:GetBoundingBox()
     local base=CFrame.new(cf.Position-V3(0,size.Y/2,0))
     local parts={}
-    for _,p in d:GetDescendants()do if p:IsA("BasePart")and p.Transparency<1 then parts[#parts+1]={Part=p,Offset=base:ToObjectSpace(p.CFrame)}end end
-    if #parts>0 and #parts<=6 then -- shortcut: skip many-part trees (cost), upgrade if a map uses voxel-built trees
+    local owned=false -- RTSStudAmbient189 already sways StudSway189 parts; moving them too makes both fight (jitter + drift)
+    for _,p in d:GetDescendants()do
+     if p:IsA("BasePart")and p:GetAttribute("StudSway189")then owned=true end
+     if p:IsA("BasePart")and p.Transparency<1 then parts[#parts+1]={Part=p,Offset=base:ToObjectSpace(p.CFrame)}end
+    end
+    if not owned and #parts>0 and #parts<=6 then -- shortcut: skip many-part trees (cost), upgrade if a map uses voxel-built trees
      self.Trees[#self.Trees+1]={Base=base,Parts=parts,Phase=(base.Position.X*.13+base.Position.Z*.07)%6.28,Height=size.Y,Perch=math.random()<.35}
     end
    end
