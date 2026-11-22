@@ -84,6 +84,7 @@ function Tree.new(parent,o)
  self.Scroll=make("ScrollingFrame",root,{Name="PrerequisiteCanvas",Position=UDim2.fromOffset(0,94),Size=UDim2.new(1,-310,1,-94),CanvasSize=UDim2.fromOffset(440,720),ScrollingDirection=Enum.ScrollingDirection.XY,ScrollBarThickness=5,BackgroundColor3=UI.C.Ink,BorderSizePixel=0,ZIndex=653})
  self.Scroll.ClipsDescendants=true;UI.surface(self.Scroll,false,.24,12);self.Scroll.BackgroundColor3=Canvas;self.Scroll.BackgroundTransparency=.06
  self.Scroll.ScrollBarImageColor3=Color3.fromRGB(126,170,179)
+ self.DragScroll=require(script.Parent.RTSResearchDragScroll).new(self.Scroll)
  local choices=choiceGroups(o.C)
  for _,id in o.C.UpgradeOrder do local r=o.C.Upgrades[id];
   if r then
@@ -106,7 +107,8 @@ function Tree.new(parent,o)
    local progress=make("Frame",track,{Size=UDim2.fromScale(0,1),BackgroundColor3=UI.C.Gold,BorderSizePixel=0,ZIndex=658})
    self.Nodes[id]={Button=b,Badge=badge,Title=title,Status=status,Chip=chip,Progress=progress,Choice=choice,Stroke=UI.stroke(b)}
    if o.Tooltip then o.Tooltip(b,function()local state,reason=self:state(id);return r.DisplayName.." · "..state.."\n"..r.GoldCost.." gold · "..Rules.timeLabel(r.ResearchTime).."\n"..ResearchDossier.quick(r,id).."\n"..reason end)end
-   b.Activated:Connect(function()self.Selected=id;self.DetailOpen=true;self.Confirm=nil;self:update()end)
+   self.DragScroll:bind(b)
+   b.Activated:Connect(function()if self.DragScroll:blocksClick()then return end;self.Selected=id;self.DetailOpen=true;self.Confirm=nil;self:update()end)
   end
  end
  self.DetailPanel=make("Frame",root,{Name="ResearchDossier",Position=UDim2.new(1,-298,0,94),Size=UDim2.new(0,298,1,-94),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,ZIndex=654});UI.panel(self.DetailPanel);self.DetailPanel.BackgroundColor3=Dossier;self.DetailPanel.BackgroundTransparency=.06
@@ -116,6 +118,7 @@ function Tree.new(parent,o)
  self.ResearchDossier=ResearchDossier.new(self.Dossier)
  root:GetPropertyChangedSignal("Visible"):Connect(function()
   if not root.Visible then
+   self.DragScroll:finish()
    for _,node in self.Nodes do Art.clear(node.Badge) end
    Art.clear(self.ResearchDossier.Art)
   end

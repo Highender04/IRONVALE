@@ -1969,6 +1969,8 @@ C.Version="10.2.132"
 require(script.Parent.RTSTacticalResearchDefinitions142).apply(C)
 require(script.Parent.RTSFocusDefinitions145).apply(C)
 
+require(script.Parent.RTSTransportDefinitions).apply(C)
+
 -- Roster balance 169. Keep the Workshop block last so owner overrides still apply.
 C.Units.Knight.GoldCost=35
 C.Units.LightCavalry.GoldCost=45

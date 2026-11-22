@@ -9,6 +9,7 @@ local function part(m,n,size,cf,col,material,shape)
  require(script.Parent.RTSMaterials).apply(p,"Building");p:SetAttribute("RTS_ExpansionRest",cf);p.Parent=m;return p
 end
 function A.unit(kind,team,d)
+ if kind=="SiegeFerry"then return require(script.Parent.RTSSiegeFerryArt).unit(team,d)end
  local m=Instance.new("Model");m.Name=kind
  local b,l=d.NavalBeam,d.NavalLength;local ocean=d.NavalClass=="Ocean"
  local teamColor=TC.pick(team,Color3.fromRGB(63,108,172),Color3.fromRGB(169,65,55))

@@ -924,13 +924,14 @@ function V9.refreshQueueFooter()
 	local training = building:GetAttribute("RTS_TrainingType")
 	local progress = tonumber(building:GetAttribute("RTS_TrainingProgress"))
 	local unitDef=training and Constants.Units[training]
- local name=unitDef and(unitDef.DisplayName or training)or training
+ local name=require(RTS.RTSTransportRules).displayName(Constants,training,building)
  local left=training and(name.." "..math.floor((progress or 0)*100).."%")or"Idle"
  if building:GetAttribute("RTS_ProductionStatus")=="Exit blocked"then left="Exit blocked · recruit ready"end
  V9.QueueLabel.Text=left.." · "..math.max(0,count-(training and 1 or 0)).." waiting"
  local queueKey=building:GetAttribute("RTS_QueueTypes")or"[]"
- if V9.QueuePreviewKey~=queueKey then
-  V9.QueuePreviewKey=queueKey
+ local producerQueueKey=tostring(building:GetAttribute("RTS_BuildingType"))..":"..queueKey
+ if V9.QueuePreviewKey~=producerQueueKey then
+  V9.QueuePreviewKey=producerQueueKey
   for _,x in V9.QueuePreview:GetChildren()do if x:IsA("GuiObject")then x:Destroy()end end
   local ok,list=pcall(game.HttpService.JSONDecode,game.HttpService,queueKey)
   local grouped={};if ok and typeof(list)=="table"then for _,kind in list do grouped[#grouped+1]=kind end end
@@ -940,11 +941,11 @@ function V9.refreshQueueFooter()
   end
   for index,entry in entries do
    local def=Constants.Units[entry.Kind];local chip=Instance.new("TextLabel");chip.Name="Queued_"..index
-   chip.Text=(index==1 and"▶ "or"")..(def and def.DisplayName or entry.Kind)..(entry.Count>1 and(" ×"..entry.Count)or"")
+   chip.Text=(index==1 and"▶ "or"")..(require(RTS.RTSTransportRules).displayName(Constants,entry.Kind,building))..(entry.Count>1 and(" ×"..entry.Count)or"")
    chip.Font=Enum.Font.BuilderSansBold;chip.TextSize=11;chip.TextColor3=V9.Theme90.Accent;chip.BackgroundColor3=V9.Theme90.Raised;chip.BackgroundTransparency=.18;chip.BorderSizePixel=0
    chip.Size=UDim2.fromOffset(110,UserInputService.TouchEnabled and 34 or 22);chip.LayoutOrder=index;chip.ZIndex=104;chip.Parent=V9.QueuePreview
    V9.UI38.surface(chip,true,.18,8)
-   V9.attachTooltip(chip,function()return (def and def.DisplayName or entry.Kind).." ×"..entry.Count.."\nRecruitment stays sequential. Use Cancel to manage the queue; blocked exits wait safely."end)
+   V9.attachTooltip(chip,function()return (require(RTS.RTSTransportRules).displayName(Constants,entry.Kind,building)).." ×"..entry.Count.."\nRecruitment stays sequential. Use Cancel to manage the queue; blocked exits wait safely."end)
   end
  end
 	V9.CancelQueueButton.Active = count > 0
@@ -1382,7 +1383,7 @@ local function updateSelectionText()
    end
   end
   local def=firstType and Constants.Units[firstType]
-  local title=#selectedUnits==1 and(def and def.DisplayName or firstType or"Unit")or(string.format("%d %s",#selectedUnits,mixed and"troops"or(def and def.DisplayName or"troops")))
+  local title=#selectedUnits==1 and(require(RTS.RTSTransportRules).displayName(Constants,firstType,selectedUnits[1])or"Unit")or(string.format("%d %s",#selectedUnits,mixed and"troops"or(def and def.DisplayName or"troops")))
   local hp=totalMax>0 and math.floor(totalHP/totalMax*100+.5)or 0
   local line=string.format("HP %d%%",hp)
   if wounded>0 then line..="  ·  "..wounded.." wounded"end
@@ -1900,7 +1901,7 @@ local function showFloatingTrainMenu(building,list)
 			local beats190=require(RTS.RTSCounters190).beats(def)
 			button.Text = string.format(
 				"%s\n%dG%s",
-				def.DisplayName or unitType,
+				require(RTS.RTSTransportRules).displayName(Constants,unitType,building),
 				quote.GoldCost,
 				locked and ("\nLOCKED: " .. tostring(def.RequiresBuilding)) or (beats190 and ("\n"..beats190) or "")
 			)
@@ -1920,7 +1921,7 @@ local function showFloatingTrainMenu(building,list)
     local quote=V9.recruitQuote(unitType)
 				return string.format(
 					"%s\n%d Gold • %ss • %d Housing\nHP %d • Damage %g • Range %s\n%s\n%s%s",
-					def.DisplayName or unitType,
+					require(RTS.RTSTransportRules).displayName(Constants,unitType,building),
 					quote.GoldCost,
 					quote.TrainTime,
 					def.Housing or 0,
@@ -2453,7 +2454,7 @@ local function issueRightClickCommand(capturedTargetPart, capturedHitPos)
 		end
 
 		if object and isFriendly(object) and object:GetAttribute("RTS_ObjectType") == "Unit" then
-   if object:GetAttribute("RTS_UnitType")=="Ferry"then
+   if require(RTS.RTSTransportRules).isTransport(Constants,object)then
     local ids={};for _,unit in selectedUnits do ids[#ids+1]=unit:GetAttribute("RTS_NetworkId")end
     Events.ExpansionAction:FireServer("Board",object:GetAttribute("RTS_NetworkId"),ids)
     createOrderMarker(hitPos,Color3.fromRGB(218,185,109));return
@@ -2526,7 +2527,7 @@ function V9.refreshContextPanel()
    end
 			if V9.LastContextBuilding~=unit or V9.LastContextSignature~=signature then
 				V9.clearContextPanel();V9.LastContextBuilding=unit;V9.LastContextSignature=signature
-				V9.contextLabel((def.DisplayName or kind):upper(),24,1).Font=Enum.Font.FredokaOne
+				V9.contextLabel(require(RTS.RTSTransportRules).displayName(Constants,kind,unit):upper(),24,1).Font=Enum.Font.FredokaOne
 				V9.contextLabel((def.Role or "").."\n"..(def.Tooltip or ""),0,2)
 				local counter=V9.contextLabel(def.CounterHint or "",0,3);counter.TextXAlignment=Enum.TextXAlignment.Left
 				V9.LiveUnitLabel=V9.contextLabel(string.format("HP %d / %d • Base damage %d • Base range %s",math.ceil(unit:GetAttribute("RTS_Health") or 0),unit:GetAttribute("RTS_MaxHealth") or def.MaxHealth,def.AttackDamage or 0,tostring(def.AttackRange)),0,4)
