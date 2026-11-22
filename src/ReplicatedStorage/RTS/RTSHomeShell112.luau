@@ -157,7 +157,7 @@ function Shell:layout()
     card.Button.Size=UDim2.new(1,-guidedWidth-inset,1,0)
     card.Title.Position=UDim2.fromOffset(row and 8 or x,row and 19 or 10)
     card.Title.Size=UDim2.new(1,-guidedWidth-(row and 18 or x+18),0,34)
-    card.Title.TextSize=row and 17 or guidedWidth==104 and 24 or 29
+    card.Title.TextSize=row and math.min(17,math.floor((width-guidedWidth-18)/7.5))or guidedWidth==104 and 24 or 29 -- "Singleplayer" must fit one line
     card.Description.Size=UDim2.new(1,-guidedWidth-x-18,0,20)
     card.Guided.Position=UDim2.new(1,-guidedWidth-inset,.5,-22)
     card.Guided.Size=UDim2.fromOffset(guidedWidth,44)
@@ -165,6 +165,7 @@ function Shell:layout()
   end
  end
  self.Banner.Position=UDim2.fromOffset(0,bannerY);self.Banner.Size=UDim2.fromOffset(heroWidth,short and 50 or 62)
+ self.Banner.Visible=not iconLinks -- phones: the playstyle is one tap away on the crown link
  self.BannerLabel.Position=UDim2.fromOffset(16,short and 5 or 10);self.BannerLabel.Size=UDim2.new(1,-120,0,16)
  self.BannerName.Position=UDim2.fromOffset(16,short and 22 or 29);self.BannerName.Size=UDim2.new(1,-120,0,23);self.BannerName.TextSize=short and 12 or 15
  self.BannerAction.Position=UDim2.new(1,-100,0,short and 15 or 21);self.BannerAction.Size=UDim2.fromOffset(84,24)
