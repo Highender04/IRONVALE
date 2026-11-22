@@ -111,6 +111,11 @@ local function drawDaily()
   t.Mark.Visible=done
   t.Frame.BackgroundColor3=current and C.Selected or C.Raised
   UI.stroke(t.Frame,current and C.Gold or C.Edge,current and 0 or .12).Thickness=current and 3 or 2
+  -- today's tile is gold: dark text on it (gold-on-gold was unreadable)
+  for _,l in t.Frame:GetChildren()do if l:IsA("TextLabel")and l~=t.Mark then
+   if l:GetAttribute("BaseColor")==nil then l:SetAttribute("BaseColor",l.TextColor3)end
+   l.TextColor3=current and C.Ink or l:GetAttribute("BaseColor")
+  end end
  end
  dInfo.Text=d.Available and((d.Broken and"Your streak reset: log in every day to reach the Day 7 bonus. "or("Streak: "..d.Streak.." day"..(d.Streak==1 and""or"s")..". "))..("Today's reward is ready!"))
   or("Claimed today. Next reward in "..fmt(resetIn())..". Streak: "..d.Streak.." days.")
@@ -420,7 +425,7 @@ local Store=require(RTS:WaitForChild("RTSStore190"))
 local MPS=game:GetService("MarketplaceService")
 local storeBtn=btn(side,"");storeBtn.Position=UDim2.fromOffset(0,222);storeBtn.Size=UDim2.new(1,0,0,62)
 txt(storeBtn,"Royal Store",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(120,200,120),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
-txt(storeBtn,"Effects · Double Vote · Tiers",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
+txt(storeBtn,"Effects & tiers",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
 for b,kind in {[dailyBtn]="Gold",[shopBtn]="Ward",[seasonBtn]="Star",[storeBtn]="Gem"}do
  local ic=UI.icon(b,kind,44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=b.ZIndex+1
  for _,c in b:GetChildren()do if c:IsA("TextLabel")then c.Position+=UDim2.fromOffset(44,0);c.Size-=UDim2.fromOffset(44,0)end end
@@ -487,6 +492,10 @@ local SocialService=game:GetService("SocialService")
 local inviteBtn=btn(side,"");inviteBtn.Position=UDim2.fromOffset(0,296);inviteBtn.Size=UDim2.new(1,0,0,62)
 txt(inviteBtn,"Invite Friends",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(150,200,255),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
 local inviteSub=txt(inviteBtn,"+"..Referral.RecruitGold.." gold per friend",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
+do -- same icon treatment as the other home cards
+ local ic=UI.icon(inviteBtn,"Flag",44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=inviteBtn.ZIndex+1
+ for _,c in inviteBtn:GetChildren()do if c:IsA("TextLabel")then c.Position+=UDim2.fromOffset(44,0);c.Size-=UDim2.fromOffset(44,0)end end
+end
 -- phones: the home cards become a row of icon buttons under the profile card
 do
  local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222},{inviteBtn,"Army",296}}

@@ -83,7 +83,7 @@ function Shell.new(h)
  end
  self.Banner=panel(self.Hero,"SwornPlaystyle");self.Banner.BackgroundTransparency=.16
  studs(self.Banner,.7,Color3.fromRGB(170,186,230))
- self.BannerLabel=label(self.Banner,"Eyebrow","YOUR PLAYSTYLE",10,{TextColor3=C.Muted,Font=Theme.Strong})
+ self.BannerLabel=label(self.Banner,"Eyebrow","YOUR PLAYSTYLE",11,{TextColor3=C.Muted,Font=Theme.Strong})
  self.BannerName=label(self.Banner,"Covenant","",15,{Font=Theme.Strong,TextColor3=C.Gold})
  self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
@@ -104,14 +104,14 @@ function Shell:layout()
  h.Nav.Visible=false;h.Utilities.Visible=false;h.Rule.Visible=false
  h.Wordmark.Visible=not self.Logo;h.Wordmark.Position=UDim2.fromOffset(margin,15);
  if self.Logo then local lw=w<360 and 150 or w<500 and 190 or 250;self.Logo.Position=UDim2.fromOffset(margin,14);self.Logo.Size=UDim2.fromOffset(lw,math.floor(lw/Theme.LogoAspect+.5))end;h:fitWordmark(w<360 and 24 or w<500 and 26 or 32,w<360 and 120 or w<500 and 160 or 208)
- h.Subtitle.Visible=true;h.Subtitle.Position=UDim2.fromOffset(margin+1,self.Logo and(18+math.floor((w<360 and 150 or w<500 and 190 or 250)/Theme.LogoAspect+.5))or 54);h.Subtitle.Size=UDim2.fromOffset(180,16);h.Subtitle.TextSize=9
+ h.Subtitle.Visible=true;h.Subtitle.Position=UDim2.fromOffset(margin+1,self.Logo and(18+math.floor((w<360 and 150 or w<500 and 190 or 250)/Theme.LogoAspect+.5))or 54);h.Subtitle.Size=UDim2.fromOffset(180,16);h.Subtitle.TextSize=11
  self.Brand.Position=UDim2.fromOffset(margin,12);self.Brand.Size=UDim2.fromOffset(w<500 and 160 or 220,62)
  local accountWidth=(w<600 or short)and 154 or 230
  self.Profile.Position=UDim2.new(1,-margin-accountWidth,0,13);self.Profile.Size=UDim2.fromOffset(accountWidth,58)
  h.NavButtons.Profile.Position=UDim2.fromOffset(0,0);h.NavButtons.Profile.Size=UDim2.fromScale(1,1);h.NavButtons.Profile.BackgroundTransparency=1
  h.PlayerName.ZIndex=22;h.PlayerMeta.ZIndex=22;self.Avatar.ZIndex=22;h.PlayerName.TextTransparency=0;h.PlayerMeta.TextTransparency=0
  h.PlayerName.Visible=true;h.PlayerName.Position=UDim2.fromOffset(60,8);h.PlayerName.Size=UDim2.new(1,-68,0,21);h.PlayerName.TextXAlignment=Enum.TextXAlignment.Left;h.PlayerName.TextSize=12;h.PlayerName.TextTruncate=Enum.TextTruncate.AtEnd;h.PlayerName.TextWrapped=false
- h.PlayerMeta.Visible=true;h.PlayerMeta.Position=UDim2.fromOffset(60,31);h.PlayerMeta.Size=UDim2.new(1,-68,0,19);h.PlayerMeta.TextSize=10;h.PlayerMeta.TextWrapped=false;h.PlayerMeta.TextTruncate=Enum.TextTruncate.AtEnd;h.PlayerMeta.TextXAlignment=Enum.TextXAlignment.Left
+ h.PlayerMeta.Visible=true;h.PlayerMeta.Position=UDim2.fromOffset(60,31);h.PlayerMeta.Size=UDim2.new(1,-68,0,19);h.PlayerMeta.TextSize=11;h.PlayerMeta.TextWrapped=false;h.PlayerMeta.TextTruncate=Enum.TextTruncate.AtEnd;h.PlayerMeta.TextXAlignment=Enum.TextXAlignment.Left
  local linkX=stacked and margin or margin+(short and 210 or 284)
  self.Links.Position=UDim2.fromOffset(linkX,stacked and 77 or 24);self.Links.Size=UDim2.fromOffset(stacked and w-2*margin or math.max(100,w-linkX-accountWidth-margin-20),44)
  -- phones: icon links (the words did not fit beside the profile card)

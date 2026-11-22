@@ -5,6 +5,7 @@ local Run=game:GetService("RunService")
 local player=Players.LocalPlayer
 local pg=player:WaitForChild("PlayerGui")
 local RTS=game.ReplicatedStorage:WaitForChild("RTS")
+require(RTS:WaitForChild("IronvaleUI")).keepReadable(pg) -- small text never uses the all-caps display font
 local C=require(RTS:WaitForChild("Constants"))
 local MatchModes=require(RTS:WaitForChild("RTSMatchModes86"))
 local UI=require(RTS:WaitForChild("IronvaleUI"));local P=UI.C

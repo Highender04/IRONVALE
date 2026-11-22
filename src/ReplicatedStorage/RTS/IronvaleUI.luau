@@ -231,4 +231,28 @@ function UI.request(remote,timeout,...)
  if not ok then return nil,"Connection interrupted. Please try again."end
  return result
 end
+-- Readability: the display fonts are for headings. Luckiest Guy is all-caps and blurs below 16px,
+-- so smaller text switches to Fredoka One; anything under 12px uses the plain bold body font.
+local display={[Enum.Font.LuckiestGuy]=true,[Enum.Font.FredokaOne]=true}
+function UI.readableFont(font,size)
+ if font==Enum.Font.LuckiestGuy and size<16 then font=Enum.Font.FredokaOne end
+ if display[font]and size<12 then font=Enum.Font.BuilderSansBold end
+ return font
+end
+function UI.keepReadable(root)
+ local function fix(x)
+  if x.TextScaled then return end
+  local font=UI.readableFont(x.Font,x.TextSize)
+  if font~=x.Font then x.Font=font end
+ end
+ local function watch(x)
+  if not(x:IsA("TextLabel")or x:IsA("TextButton"))then return end
+  fix(x);x:GetPropertyChangedSignal("Font"):Connect(function()fix(x)end);x:GetPropertyChangedSignal("TextSize"):Connect(function()fix(x)end)
+ end
+ for _,x in root:GetDescendants()do watch(x)end
+ root.DescendantAdded:Connect(watch)
+end
+-- self-check
+assert(UI.readableFont(Enum.Font.LuckiestGuy,12)==Enum.Font.FredokaOne and UI.readableFont(Enum.Font.LuckiestGuy,10)==Enum.Font.BuilderSansBold and UI.readableFont(Enum.Font.LuckiestGuy,20)==Enum.Font.LuckiestGuy)
+
 return UI
