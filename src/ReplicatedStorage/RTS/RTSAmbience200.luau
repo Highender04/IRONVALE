@@ -24,8 +24,8 @@ local SPARK="rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE="rbxasset://textures/particles/smoke_main.dds"
 -- one camera-following emitter per biome; rates are per second at High quality
 A.Air={
- Default={Texture=SPARK,Color=rgb(255,236,170),Rate=10,Size=.18,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
- Pine={Texture=SPARK,Color=rgb(255,236,170),Rate=10,Size=.18,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
+ Default={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.28,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
+ Pine={Texture=SPARK,Color=rgb(255,236,170),Rate=16,Size=.28,Life=7,Speed=.4,Drift=V3(.6,.08,.2),Light=.6,Fade=.35},
  Coast={Texture=SPARK,Color=rgb(240,240,225),Rate=6,Size=.16,Life=7,Speed=.5,Drift=V3(1.2,.05,.4),Light=.4,Fade=.45},
  Snow={Texture=SPARK,Color=rgb(255,255,255),Rate=55,Size=.3,Life=9,Speed=3,Drift=V3(1.4,-2.2,.5),Light=0,Fade=.15,Fall=true},
  Ash={Texture=SPARK,Color=rgb(255,120,40),Rate=22,Size=.22,Life=5,Speed=2,Drift=V3(.5,1.6,.2),Light=1,Fade=.1,Rise=true},
@@ -54,26 +54,39 @@ function A.new()
  return self
 end
 
--- Called whenever a new local map copy appears.
-function A:bind(map)
- self.Map=map;table.clear(self.Trees)
- if not map then self:setBed(nil);return end
- self.Key=Environment.profileKey(map)
+local function isTree(m)
+ local n=string.lower(m.Name)
+ return n:find("tree")or n:find("pine")or n:find("oak")or n:find("birch")or n:find("bush")
+end
+-- Trees are collected per outermost tree model (stud art sits inside the original tree model).
+function A:scanTrees()
+ for _,tree in self.Trees do for _,p in tree.Parts do if p.Part.Parent then p.Part.CFrame=tree.Base*p.Offset end end end
+ table.clear(self.Trees)
+ local map=self.Map;if not map or not map.Parent then return end
  for _,d in map:GetDescendants()do
-  if d:IsA("Model")then
-   local n=string.lower(d.Name)
-   if n:find("tree")or n:find("pine")or n:find("oak")or n:find("birch")or n:find("bush")then
+  if d:IsA("Model")and isTree(d)and not(d.Parent:IsA("Model")and isTree(d.Parent))then
+   do
     -- sway the visible pieces around the base of the model's bounds
     local cf,size=d:GetBoundingBox()
     local base=CFrame.new(cf.Position-V3(0,size.Y/2,0))
     local parts={}
     for _,p in d:GetDescendants()do if p:IsA("BasePart")and p.Transparency<1 then parts[#parts+1]={Part=p,Offset=base:ToObjectSpace(p.CFrame)}end end
     if #parts>0 and #parts<=6 then -- shortcut: skip many-part trees (cost), upgrade if a map uses voxel-built trees
-     self.Trees[#self.Trees+1]={Base=base,Parts=parts,Phase=(base.Position.X*.13+base.Position.Z*.07)%6.28,Height=size.Y,Perch=math.random()<.2}
+     self.Trees[#self.Trees+1]={Base=base,Parts=parts,Phase=(base.Position.X*.13+base.Position.Z*.07)%6.28,Height=size.Y,Perch=math.random()<.35}
     end
    end
   end
  end
+ self.Root:SetAttribute("Trees",#self.Trees)
+end
+-- Called whenever a new local map copy appears.
+function A:bind(map)
+ self.Map=map
+ if not map then self:scanTrees();self:setBed(nil);return end
+ self.Key=Environment.profileKey(map)
+ self:scanTrees()
+ -- the stud-art pass swaps tree visuals in shortly after the map loads
+ for _,delay in {3,10}do task.delay(delay,function()if self.Map==map then self:scanTrees()end end)end
  local air=A.Air[self.Key]or A.Air.Default
  local fx=self.AirFx
  fx.Texture=air.Texture;fx.Color=ColorSequence.new(air.Color);fx.LightEmission=air.Light;fx.LightInfluence=1-air.Light
@@ -186,7 +199,7 @@ function A:step(dt,playing)
   for _,tree in self.Trees do
    if tree.Perch and self.Time-(tree.Flushed or -1e9)>75 and(tree.Base.Position-f).Magnitude<150 then
     for _,pos in near do
-     if(pos-tree.Base.Position).Magnitude<11 then tree.Flushed=self.Time;self:flush(tree,camera);break end
+     if(pos-tree.Base.Position).Magnitude<14 then tree.Flushed=self.Time;self:flush(tree,camera);self.Root:SetAttribute("Flushes",(self.Root:GetAttribute("Flushes")or 0)+1);break end
     end
    end
   end
