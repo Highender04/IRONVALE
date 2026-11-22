@@ -535,7 +535,7 @@ local function medalIcon(parent,def,size,earned)
   local icon=UI.icon(f,def.Icon,size*.62);icon.Position=UDim2.fromScale(.19,.16)
   for _,x in icon:GetDescendants()do if x:IsA("Frame")and x.BackgroundColor3==UI.C.Gold then x.BackgroundColor3=color;x.BackgroundTransparency=earned and 0 or .5;x.ZIndex=14 end end
  end
- text(f,"Tier",def.Tier,9,{Position=UDim2.fromScale(.2,.78),Size=UDim2.fromScale(.6,.18),TextXAlignment=Enum.TextXAlignment.Center,TextColor3=color,ZIndex=15})
+ text(f,"Tier",def.Tier,9,{TextScaled=true,Font=Enum.Font.BuilderSansBold,Position=UDim2.fromScale(.2,.76),Size=UDim2.fromScale(.6,.2),TextXAlignment=Enum.TextXAlignment.Center,TextColor3=color,ZIndex=15})
  return f
 end
 
