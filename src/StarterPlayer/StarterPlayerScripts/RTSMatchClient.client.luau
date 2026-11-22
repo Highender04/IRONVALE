@@ -503,7 +503,7 @@ RunService.Heartbeat:Connect(function(dt)
   if slim then
    tutorial.Size=UDim2.fromOffset(math.min(300,viewport.X-24),60)
    guide.Text=string.format("%d/%d  ",n,nextStep.Total or 8)..guide.Text
-   if showMe.Text=="Show me"then showMe.Text="›"end;showMe.Font=Enum.Font.BuilderSansBold
+   showMe.Text="›";showMe.Font=Enum.Font.BuilderSansBold
   else showMe.Font=UI.Strong end
   guideIcon.Size=UDim2.fromOffset(slim and 36 or 52,slim and 36 or 52);guideIcon.Position=UDim2.fromOffset(slim and 8 or 10,12)
   for _,pip in guidePips do pip.Visible=not slim end;guideHeader.Visible=not slim
