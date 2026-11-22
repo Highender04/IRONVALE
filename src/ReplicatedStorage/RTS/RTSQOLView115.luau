@@ -86,12 +86,13 @@ function View:beginTarget(purpose,objects)
 end
 function View:pickTroop(original,hit)
  local point=self.O.ScreenPoint();if not point then return original end
- local camera=workspace.CurrentCamera;local best,dist;local threshold=Input.TouchEnabled and 24 or 15
+ local camera=workspace.CurrentCamera;local best,dist;local threshold=Input.TouchEnabled and 32 or 15
  for _,u in self.O.Units:GetChildren()do if Selection.available(u,self.O.Player.UserId)then
   local p=u:GetPivot().Position;local s,visible=camera:WorldToScreenPoint(p)
   local d=(Vector2.new(s.X,s.Y)-point).Magnitude
-  -- touch: a finger covers the unit and the wall behind it, so buildings may not hide a unit next to them
-  if visible and d<threshold and(not dist or d<dist)and(typeof(hit)~="Vector3"or(p-hit).Magnitude<(Input.TouchEnabled and 20 or 12))then
+  -- touch: a finger covers the unit and the wall behind it, so the tap only needs to land near the unit on screen
+  -- and buildings may not hide it (the tapped wall point can be far from the unit's feet)
+  if visible and d<threshold and(not dist or d<dist)and(Input.TouchEnabled or typeof(hit)~="Vector3"or(p-hit).Magnitude<12)then
    local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude
    local skip={};if self.O.Player.Character then table.insert(skip,self.O.Player.Character)end
    if Input.TouchEnabled and workspace:FindFirstChild("RTSBuildings")then table.insert(skip,workspace.RTSBuildings)end
