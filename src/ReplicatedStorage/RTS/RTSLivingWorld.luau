@@ -10,6 +10,7 @@ local shields={KiteShield=true,TowerShield=true,RoundShield=true,KnightShield=tr
 function Life.new(constants)
  local self=setmetatable({Constants=constants,Time=0,WorkTimer=0,WorkSites={},Water={},WaterTimer=0},Life)
  self.Art=require(script.Parent.RTSArtStyle)
+ self.Ambience=require(script.Parent.RTSAmbience200).new() -- wind, sound bed, air particles, birds, dust
  self.MapAdded=workspace.ChildAdded:Connect(function(child)if child.Name=="RTSMap"then self:bindMap(child)end end)
  self:bindMap(workspace:FindFirstChild("RTSMap"))
  Players.LocalPlayer:GetAttributeChangedSignal("RTS_Quality"):Connect(function()
@@ -22,6 +23,7 @@ function Life:bindMap(map)
  if self.Fishing107 then self.Fishing107:destroy();self.Fishing107=nil end
  if self.MapConnection then self.MapConnection:Disconnect();self.MapConnection=nil end
  self.Water={}
+ if self.Ambience then self.Ambience:bind(map)end
  if not map then return end
  self.Fishing107=require(script.Parent.RTSFishingView107).bind(map)
  Materials.quality(map,Players.LocalPlayer:GetAttribute("RTS_Quality")or"Balanced")
@@ -114,6 +116,7 @@ function Life:attach(r)
 end
 function Life:beginFrame(objects,dt)
  self.Time+=dt;self.WorkTimer+=dt;self.WaterTimer+=dt
+ self.Ambience:step(dt,Players.LocalPlayer:GetAttribute("RTS_MatchPhase")=="Playing")
  if self.WaterTimer>=.1 then
   self.WaterTimer=0
   if self.Fishing107 then self.Fishing107:render()end
