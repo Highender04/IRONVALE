@@ -38,7 +38,7 @@ function F:record(x)
  local r=self.Records[x];if r then return r end
  local kind=x:GetAttribute("RTS_UnitType")or x:GetAttribute("RTS_BuildingType")
  local keys={kind};local def=self.O.C.Units[kind]
- if def and def.MovementLayer=="Sea"then keys[#keys+1]="@Sea";if(def.AttackDamage or 0)>0 then keys[#keys+1]="@ArmedSea"end end
+ if def and def.MovementLayer=="Sea"and not def.NoResearchUpgrades then keys[#keys+1]="@Sea";if(def.AttackDamage or 0)>0 then keys[#keys+1]="@ArmedSea"end end
  r={Ids={},At={},Counts={},TravelAt={},Travel=0,Position=self.O.Point(x),SampleAt=self.O.Now()}
  for _,key in keys do for _,id in self.O.C.FocusIndex145[key]or{}do r.Ids[#r.Ids+1]=id end end
  self.Records[x]=r;return r
