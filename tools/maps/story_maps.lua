@@ -17,6 +17,8 @@ for _,d in src.Static:GetChildren() do if d:GetAttribute("RTS_MapObjectType")=="
 T.castle=src.Static.Castle_P1 T.spawn=src.Markers.PlayerSpawn_P1
 for _,f in src.FarmSpots:GetChildren() do local r=f:GetAttribute("RTS_FarmPlanRole153") T[r]=T[r] or f end
 for _,k in {"grass","border","castle","spawn","home","expansion","central"} do assert(T[k],"missing template "..k) end
+-- river water as the hand-made Willowmere Reach builds it (6 deep, blocks ground units, no ground tile above it)
+do local w=SS.RTSMaps:FindFirstChild("Willowmere Reach") for _,t in w and w.TerrainTiles:GetChildren() or {} do if t:GetAttribute("RTS_MapObjectType")=="Water" then T.water=t break end end end
 local TEAM={Color3.fromRGB(73,126,213),Color3.fromRGB(202,66,59)}
 -- Art kits: the pieces of the approved hand-made maps, by name (all variants kept for variety).
 local KIT={}
@@ -58,6 +60,7 @@ function Ctx:zone(x,z,r) self.Zones[#self.Zones+1]={x,z,r} end
 function Ctx:lane(pts,w) self.Lanes[#self.Lanes+1]={pts,w} end
 function Ctx:free(x,z,r)
  if math.abs(x)>self.HX+24 or math.abs(z)>self.HZ+24 then return false end
+ if self:wet(x,z,r) then return false end
  for _,c in self.Zones do if (x-c[1])^2+(z-c[2])^2<(c[3]+r)^2 then return false end end
  for _,l in self.Lanes do local p=l[1] for i=1,#p-1 do if seg(x,z,p[i][1],p[i][2],p[i+1][1],p[i+1][2])<l[2]+r then return false end end end
  return true
@@ -129,12 +132,10 @@ do -- self-check: ends stay put and a mirrored route bends the mirrored way
  assert(a[1][1]==-100 and a[#a][1]==0 and #a==#b and math.abs(a[5][1]+b[5][1])<1e-9 and math.abs(a[5][2]+b[5][2])<1e-9)
 end
 function Ctx:road(pts,w,id)
+ if self.Skirmish then return end -- pass 206: open battlefields like the Volcano map; the lanes still place the passes
  for i=1,#pts-1 do
   local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2]
-  -- a winding road stops at a farm plot's edge and carries on past it, like a track running into a field
-  local onFarm=false
-  if self.Skirmish then for _,f in self.Farms:GetChildren() do if seg(f.Position.X,f.Position.Z,ax,az,bx,bz)<math.max(f.Size.X,f.Size.Z)*.75+w then onFarm=true break end end end
-  if not onFarm then self:patch(id or "Road",(ax+bx)/2,(az+bz)/2,w,math.sqrt((bx-ax)^2+(bz-az)^2)+w,math.deg(math.atan2(bx-ax,bz-az))) end
+  self:patch(id or "Road",(ax+bx)/2,(az+bz)/2,w,math.sqrt((bx-ax)^2+(bz-az)^2)+w,math.deg(math.atan2(bx-ax,bz-az)))
  end
 end
 -- buildable high ground: plateau with a ramp on the side facing (fx,fz)
@@ -185,9 +186,8 @@ function Ctx:wallPiece(ids,x,z,rot,size,tint)
  self:zone(x,z,size*.5)
  return m
 end
-function Ctx:wall(pts,o)
- o=o or {}
- local ids=o.Ids or {"Mountain"}
+-- a barrier line: optional meander, then its gaps (where lanes cross, plus o.Gaps {x,z,w}) as arc positions
+function Ctx:path(pts,o)
  if o.Wobble then -- a natural ridge meanders; the bend is odd around the middle, so a centred or mirrored ridge stays fair
   local L=0 for i=1,#pts-1 do L+=math.sqrt((pts[i+1][1]-pts[i][1])^2+(pts[i+1][2]-pts[i][2])^2) end
   local out,s={},0
@@ -216,16 +216,22 @@ function Ctx:wall(pts,o)
    local d=math.sqrt((sg[1]+dx*t-g[1])^2+(sg[2]+dz*t-g[2])^2) if not best or d<best then best,bs=d,sg[6]+t*sg[5] end end
   gaps[#gaps+1]={S=bs,W=g[3] or 14}
  end
- self.WallGaps=self.WallGaps or {}
- -- walk the line edge to edge: every piece is scaled to the same footprint (kit pieces range 19-60 studs), and a
- -- piece that would reach into a pass is skipped to the far side of it, so each pass is exactly its set width
- local width=o.Width or 26 local overlap=o.Overlap or 10
- local cursor,placed,lastGapEnd=0,0,0 -- the end pieces stay plain so the ridge meets the map edge without slits
  local function pointAt(s0)
   for _,sg in segs do if s0>=sg[6]-1e-6 and s0<=sg[6]+sg[5]+1e-6 then local t=(s0-sg[6])/sg[5]
    return sg[1]+(sg[3]-sg[1])*t,sg[2]+(sg[4]-sg[2])*t,math.deg(math.atan2(sg[3]-sg[1],sg[4]-sg[2])) end end
  end
  table.sort(gaps,function(x,y)return x.S<y.S end)
+ return segs,total,gaps,pointAt
+end
+function Ctx:wall(pts,o)
+ o=o or {}
+ local ids=o.Ids or {"Mountain"}
+ local segs,total,gaps,pointAt=self:path(pts,o)
+ self.WallGaps=self.WallGaps or {}
+ -- walk the line edge to edge: every piece is scaled to the same footprint (kit pieces range 19-60 studs), and a
+ -- piece that would reach into a pass is skipped to the far side of it, so each pass is exactly its set width
+ local width=o.Width or 26 local overlap=o.Overlap or 10
+ local cursor,placed,lastGapEnd=0,0,0 -- the end pieces stay plain so the ridge meets the map edge without slits
  while cursor<total do
   local nextGap
   for _,g in gaps do if g.S+g.W/2>cursor then nextGap=g break end end
@@ -271,6 +277,87 @@ function Ctx:wall(pts,o)
 end
 do -- self-check: the crossing of x=0 (z -10..10) and z=0 (x -10..10) is halfway along the first segment
  local t=crossS(0,-10,0,10,-10,0,10,0) assert(t and math.abs(t-.5)<1e-9 and crossS(0,-10,0,-5,-10,0,10,0)==nil)
+end
+-- pass 206: water. Shapes are a river (meandering line, half width o.Half, fords at o.Gaps) or a lake (ellipse,
+-- fords as causeway segments). :carve() then lays the ground as strips that leave the water open, as on Willowmere.
+function Ctx:wet(x,z,m)
+ for _,w in self.Water or {} do
+  if w.Kind=="River" then
+   local best,bs=math.huge,0
+   for _,sg in w.Segs do local dx,dz=sg[3]-sg[1],sg[4]-sg[2] local t=math.clamp(((x-sg[1])*dx+(z-sg[2])*dz)/(dx*dx+dz*dz),0,1)
+    local d=math.sqrt((sg[1]+dx*t-x)^2+(sg[2]+dz*t-z)^2) if d<best then best,bs=d,sg[6]+t*sg[5] end end
+   if best<w.HW+m then local ford=false for _,g in w.Fords do if math.abs(bs-g.S)<g.W/2-m then ford=true break end end if not ford then return true end end
+  else
+   if ((x-w.X)/(w.RX+m))^2+((z-w.Z)/(w.RZ+m))^2<1 then local ford=false
+    for _,f in w.Fords do if seg(x,z,f[1],f[2],f[3],f[4])<f[5]/2-m then ford=true break end end
+    if not ford then return true end end
+  end
+ end
+ return false
+end
+function Ctx:river(pts,o)
+ local segs,total,gaps,pointAt=self:path(pts,o)
+ self.Water=self.Water or {} self.Water[#self.Water+1]={Kind="River",Segs=segs,HW=o.Half or 10,Fords=gaps}
+ self.PassPts=self.PassPts or {} for _,g in gaps do local x,z=pointAt(g.S) self.PassPts[#self.PassPts+1]={x,z,g.W} end
+ self.Banks=self.Banks or {} self.Banks[#self.Banks+1]={pointAt,total,gaps,o.Half or 10}
+end
+function Ctx:lake(x,z,rx,rz,fords)
+ self.Water=self.Water or {} self.Water[#self.Water+1]={Kind="Lake",X=x,Z=z,RX=rx,RZ=rz,Fords=fords or {}}
+ self.PassPts=self.PassPts or {} for _,f in fords or {} do self.PassPts[#self.PassPts+1]={(f[1]+f[3])/2,(f[2]+f[4])/2,f[5]} end
+end
+function Ctx:carve()
+ assert(T.water,"Willowmere Reach river template missing")
+ local tile=self.Tiles["Playable ground"] local st=4
+ local function strip(t,x0,x1,z,y) local p=t:Clone() p.Size=Vector3.new(x1-x0,6,st) p.CFrame=CFrame.new((x0+x1)/2,y,z) p.Parent=self.Tiles end
+ for z=-self.HZ+st/2,self.HZ,st do
+  local runStart,runWet=-self.HX,self:wet(-self.HX+st/2,z,0)
+  for x=-self.HX+st,self.HX,st do
+   local w=x<self.HX and self:wet(x+st/2,z,0)
+   if x>=self.HX or w~=runWet then
+    if runWet then strip(T.water,runStart,x,z,T.water.Position.Y) else strip(tile,runStart,x,z,-3) end
+    runStart,runWet=x,w
+   end
+  end
+ end
+ tile:Destroy()
+ -- lake shores: reeds and pebbles round the rim, clear of the causeways
+ for _,w in self.Water or {} do if w.Kind=="Lake" then
+  for a=0,math.pi*2,math.pi/14 do local x,z=w.X+math.cos(a)*(w.RX+5),w.Z+math.sin(a)*(w.RZ+5) local onFord=false
+   for _,f in w.Fords do if seg(x,z,f[1],f[2],f[3],f[4])<f[5]/2+6 then onFord=true break end end
+   if not onFord and self.Rng:NextNumber()<.7 then self:put(({"Reed bed","Reed bed","Pebbled rock bank"})[self.Rng:NextInteger(1,3)],x,z,{Scale=self.Rng:NextNumber(.8,1.2),Fit=.3}) end
+  end
+ end end
+ -- banks: reeds and pebbles along rivers (never in a ford), so the water reads as a real stream
+ for _,b in self.Banks or {} do local pointAt,total,gaps,hw=b[1],b[2],b[3],b[4]
+  for s0=6,total,12 do local near=false for _,g in gaps do if math.abs(s0-g.S)<g.W/2+6 then near=true break end end
+   if not near and self.Rng:NextNumber()<.6 then local x,z,rot=pointAt(s0) local r=math.rad(rot+90) local side=self.Rng:NextNumber()<.5 and 1 or -1 local d=side*(hw+5)
+    self:put(({"Reed bed","Reed bed","Pebbled rock bank"})[self.Rng:NextInteger(1,3)],x+math.sin(r)*d,z+math.cos(r)*d,{Scale=self.Rng:NextNumber(.8,1.2),Fit=.3}) end
+  end
+ end
+end
+do -- self-check: a lake with a causeway is wet beside the causeway and dry on it
+ local c=setmetatable({},Ctx) c:lake(0,0,30,40,{{-35,0,35,0,10}})
+ assert(c:wet(0,20,0) and not c:wet(0,0,0) and not c:wet(50,0,0))
+end
+-- pass 206: farms as on the Volcano map: three plots round the castle, one forward plot, contested plots in the
+-- middle. The spread is seeded per castle, so every map is different, and mirrored so both sides get the same.
+function Ctx:farmRing(slot,bx,bz,s,key)
+ local r=Random.new(self.Seed*13+key) local flip=r:NextNumber()<.5 and -1 or 1
+ local spots={}
+ for _,a in {r:NextNumber(65,100),r:NextNumber(115,145),r:NextNumber(215,250)} do spots[#spots+1]={"home",math.rad(a*flip),r:NextNumber(38,46)} end
+ spots[#spots+1]={"expansion",math.rad(r:NextNumber(-40,40)),r:NextNumber(70,90)}
+ local function clear(x,z) -- off the water, out of the castle, and off the line a ridge will take
+  if self:wet(x,z,10) or (x-bx)^2+(z-bz)^2<38^2 then return false end
+  for _,w in self.WallPlan or {} do local p=w.Pts for i=1,#p-1 do if seg(x,z,p[i][1],p[i][2],p[i+1][1],p[i+1][2])<(w.Wobble or 0)+34 then return false end end end
+  return true
+ end
+ for _,sp in spots do local a,d=sp[2],sp[3]
+  for _=1,10 do -- nudge toward the front (home plots) or back toward the castle (forward plot) until the spot is clear
+   local x=math.clamp(bx+math.cos(a)*d*s,-self.HX+26,self.HX-26) local z=math.clamp(bz+math.sin(a)*d*s,-self.HZ+24,self.HZ-24)
+   if clear(x,z) then self:farm(sp[1],slot,x,z) break end
+   if sp[1]=="home" then a*=.85 else d-=4 a+=(a>=0 and .15 or -.15) end
+  end
+ end
 end
 function Ctx:castle(slot,team,x,z)
  local c=T.castle:Clone() c.Name="Castle_P"..slot
@@ -335,11 +422,12 @@ end
 -- o.Ledges: high-ground plateaus {x,z,faceX,faceZ}; o.Groves: {x,z,r,count}; o.Central: {x,z} contested farm.
 local function duel(c,o)
  local function each(list,fn) for _,p in list do fn(p,1) fn(p,-1) end end
- c:castle(1,1,-132,0) c:castle(2,2,132,0)
+ c:castle(1,1,-132,0) c:castle(2,2,132,0) c.WallPlan=o.Walls
  for _,s in {1,-1} do
   local slot=s==1 and 1 or 2
+  if c.Skirmish then c:farmRing(slot,-132*s,0,s,1) else
   for _,p in {{-152,-36},{-118,-50},{-146,46},{-110,34}} do c:farm("home",slot,p[1]*s,p[2]*s) end
-  for _,p in o.Natural or {{-76,-54},{-82,56}} do c:farm("expansion",slot,p[1]*s,p[2]*s) end
+  for _,p in o.Natural or {{-76,-54},{-82,56}} do c:farm("expansion",slot,p[1]*s,p[2]*s) end end
  end
  local cx,cz=o.Central[1],o.Central[2] c:farm("central",0,cx,cz) c:farm("central",0,-cx,-cz)
  -- roads (lanes keep scenery off them)
@@ -497,14 +585,13 @@ end
 local function teams(c,o)
  local n=o.PerSide local HX,HZ=c.HX,c.HZ local cx=HX-48
  local zs=n==2 and {-HZ*.5,HZ*.5} or {-HZ*.64,0,HZ*.64}
- for i,z in zs do c:castle(i,1,-cx,z) c:castle(n+i,2,cx,-z) end
+ for i,z in zs do c:castle(i,1,-cx,z) c:castle(n+i,2,cx,-z) end c.WallPlan=o.Walls
  -- contested farms first, so the roads can see them; the centre point mirrors onto itself, so place it once
  for _,p in o.Central do c:farm("central",0,p[1],p[2]) if p[1]~=0 or p[2]~=0 then c:farm("central",0,-p[1],-p[2]) end end
  for _,s in {1,-1} do
   for i,z in zs do
    local slot=s==1 and i or n+i local bx,bz=-cx*s,z*s
-   for _,f in {{26,-34},{-14,-40},{28,32},{-16,38}} do c:farm("home",slot,bx+f[1]*s,bz+f[2]) end
-   for _,f in {{74,-26},{70,28}} do c:farm("expansion",slot,bx+f[1]*s,bz+f[2]) end
+   c:farmRing(slot,bx,bz,s,i)
    -- pass 205: roads draw together toward the middle (bz*.35) so the armies meet on shared ground at the passes,
    -- instead of each castle having its own corridor to the fort opposite
    local pts={{bx+30*s,bz},{bx*.55,bz*.8},{bx*.2,bz*.55},{0,bz*.35}} if c.Skirmish then pts=c:curvy(pts,i) end c:lane(pts,7) c:road(pts,8,o.Road)
@@ -533,17 +620,18 @@ end
 local function skirmish(id,name,W,D,biome,seed,ground) local c=new(id,name,W,D,biome,seed,ground) c.Skirmish=true return c end
 -- pass 204: skirmish maps rebuilt around chokepoints. Each one has continuous cliff walls between the bases; the only
 -- ways through are the passes where its roads cross (and a few extra flank gaps), so armies meet at defendable points.
-B.S1=function() -- 1v1: a cliff runs down the middle; three passes (north, centre, south), towers watch the centre
+B.S1=function() -- 1v1: a ridge with a lake in its middle: a narrow causeway over the water plus a pass at each end
  local c=skirmish("S1","Amberleaf Hollow",360,256,"AutumnWoods",701,"Pine Highlands")
+ c:lake(0,0,38,60,{{-46,0,46,0,12}}) c:carve()
  duel(c,{Rock={"Rock ridge","Mountain","Rock ridge"},Trees={"Cherry tree","Pine tree","Cherry tree","Dead tree"},
-  Spine={},Central={-34,30},
+  Spine={},Central={-50,-36},
   Routes={{{-104,0},{-72,-22},{-36,-8},{0,0}},{{-104,0},{-84,-50},{-40,-76},{0,-78}},{{-104,0},{-84,50},{-40,76},{0,78}}},
-  Walls={{Pts={{0,-128},{0,128}},Ids={"Mountain"},Wobble=14,Gap=24}},
-  Ledges={{-60,-24,-40,0}},
-  Landmarks={{Id="Ruined tower",-22,-24,Rot=0,Scale=1.1,Mirror=true},{Id="Cottage",-120,-96,Rot=20,Mirror=true},{Id="HayStack",-96,-110,Mirror=true}},
+  Walls={{Pts={{0,-128},{0,128}},Ids={"Mountain"},Wobble=14,Gap=24,Gaps={{0,0,100}}}},
+  Ledges={{-70,-30,-50,-6}},
+  Landmarks={{Id="Ruined tower",-52,14,Rot=0,Scale=1.1,Mirror=true},{Id="Cottage",-120,-96,Rot=20,Mirror=true},{Id="HayStack",-96,-110,Mirror=true}},
   Groves={{-150,-100,18,12},{-120,104,18,12},{-60,30,10,6},{-170,10,12,7}},
   Props={"Fallen log","Tree stump","Boulder","Shrub patch","Wildflowers","Rock cluster","HayStack"}})
- return c:finish("1v1","A cliff splits the orchards. Three passes cross it: two outer roads and a guarded centre pass between two ruined towers.","Forest")
+ return c:finish("1v1","A ridge splits the orchards around a still lake. Cross by the narrow causeway between the ruined towers, or take a pass at either end.","Forest")
 end
 B.S2=function() -- 1v1: two staggered cliff walls make a zig-zag valley; every crossing is a narrow pass
  local c=skirmish("S2","Frostfang Pass",360,256,"WinterMarch",702,"Snowy Valley")
@@ -566,14 +654,15 @@ B.S3=function() -- 2v2: a ridge splits the moor; each castle's road gets its own
   Props={"Boulder","Tree stump","Fallen log","Rock cluster","Reed bed","Shrub patch"}})
  return c:finish("2v2","A long ridge splits the moor. Each castle's road has its own pass, and two narrow flank passes hide under ruined towers.","Highlands")
 end
-B.S4=function() -- 2v2: two walls with staggered passes box in the mill valley
+B.S4=function() -- 2v2: the mill river winds down the middle; two fords in the centre and two at the far ends
  local c=skirmish("S4","Millbrook Downs",448,352,"Greenlands",704,"Pine Highlands")
- teams(c,{PerSide=2,Central={{0,-60},{0,60}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
-  Walls={{Pts={{-56,-176},{-56,176}},Ids={"Mountain"},Wobble=10,Gap=24,Gaps={{-56,140,20}}},{Pts={{56,176},{56,-176}},Ids={"Mountain"},Wobble=10,Gap=24,Gaps={{56,-140,20}}}},
-  Landmarks={{Id="Watermill",0,0,Rot=90},{Id="Abbey ruins",0,-138},{Id="Cottage",0,138,Rot=180}},
+ c:river({{0,-190},{0,190}},{Wobble=22,Half=11,Gaps={{0,-31,22},{0,31,22},{0,-140,18},{0,140,18}}}) c:carve()
+ local mx=0 while c:wet(mx,-84,16) do mx+=2 end c:put("Watermill",mx+6,-84,{Rot=90,Force=true,Zone=true}) -- on the east bank
+ teams(c,{PerSide=2,Central={{-46,-80},{46,-10}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
+  Landmarks={{Id="Abbey ruins",-64,-156},{Id="Cottage",64,156,Rot=180}},
   Ledges={{-130,-140,-130,-110}},Groves={{-190,-150,20,16},{-190,150,20,16},{-30,-100,10,6},{-30,100,10,6},{-140,0,12,8}},
   Props={"Wildflowers","Wildflowers","Shrub patch","Boulder","HayStack","Broken cart","Fallen log","Rock cluster"}})
- return c:finish("2v2","Two cliff walls box in the mill valley. Hold the passes into the valley, or slip through the narrow flank gap by the abbey or the cottage.","Grassland")
+ return c:finish("2v2","The mill river winds through the downs. Two fords cross it in the middle and two more by the abbey and the cottage: hold them or lose the river.","Grassland")
 end
 B.S5=function() -- 3v3: a central ridge with a pass per castle road and two flank passes
  local c=skirmish("S5","Kingsreach Plains",560,448,"Greenlands",705,"Pine Highlands")
