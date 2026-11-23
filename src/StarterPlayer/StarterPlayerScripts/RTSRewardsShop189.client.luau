@@ -164,6 +164,8 @@ local function crestArt(parent,crest,size)
  UI.make("UIGradient",gem,{Rotation=90,Transparency=NumberSequence.new(0),Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(170,170,170))})
  return f
 end
+-- units face -Z (their LookVector); the preview camera sits at -Z, so a small turn shows the front three-quarter view
+local UNIT_YAW=20
 local function preview(card,skin)
  if skin.Target=="Crest"then
   local bg=UI.make("Frame",card,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,0,140),BackgroundColor3=rgb(skin.Accent or{60,52,42}),BorderSizePixel=0,ZIndex=23});corner(bg,6)
@@ -209,7 +211,7 @@ local function preview(card,skin)
     local u=t:Clone()
     for _,d in u:GetDescendants()do if d:IsA("LuaSourceContainer")or d:IsA("Humanoid")or d:IsA("BillboardGui")or d:IsA("ParticleEmitter")then d:Destroy()end end
     u:SetAttribute("RTS_UnitType",kind);u.Parent=m
-    u:PivotTo(CFrame.new((i-2.5)*3.4,0,(i%2)*1.2)*CFrame.Angles(0,math.rad(200),0))
+    u:PivotTo(CFrame.new((i-2.5)*3.4,0,(i%2)*1.2)*CFrame.Angles(0,math.rad(UNIT_YAW),0))
     View.apply(u,skin.Id,false)
    end
   end
@@ -218,7 +220,7 @@ local function preview(card,skin)
   m=src:Clone()
   for _,d in m:GetDescendants()do if d:IsA("LuaSourceContainer")or d:IsA("Humanoid")or d:IsA("BillboardGui")or d:IsA("ParticleEmitter")then d:Destroy()end end
   m.Parent=wm
-  m:PivotTo(CFrame.Angles(0,math.rad(200),0))
+  m:PivotTo(CFrame.Angles(0,math.rad(skin.Target=="Buildings"and 200 or UNIT_YAW),0))
   View.apply(m,skin.Id,false)
  end
  local cf,size=m:GetBoundingBox()
@@ -301,7 +303,7 @@ local function typePreview(vp,target,kind,skin)
   m=t:Clone()
   for _,d in m:GetDescendants()do if d:IsA("LuaSourceContainer")or d:IsA("Humanoid")or d:IsA("BillboardGui")or d:IsA("ParticleEmitter")then d:Destroy()end end
   m:SetAttribute("RTS_UnitType",kind);m.Parent=wm
-  m:PivotTo(CFrame.Angles(0,math.rad(200),0))
+  m:PivotTo(CFrame.Angles(0,math.rad(UNIT_YAW),0))
   if not skin.Default then View.apply(m,skin.Id,false)end
  end
  local cf,size=m:GetBoundingBox()

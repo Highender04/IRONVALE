@@ -170,7 +170,10 @@ function Ctx:finish(mode,desc,profile)
  map:SetAttribute("RTS_Width",W) map:SetAttribute("RTS_Depth",D) map:SetAttribute("RTS_PlayableSizeStuds",math.min(W,D)-12)
  map:SetAttribute("RTS_Biome",self.Biome) map:SetAttribute("RTS_LandscapeProfile158",profile)
  map:SetAttribute("RTS_MapContentVersion",math.floor(DateTime.now().UnixTimestampMillis))
- map:SetAttribute("RTS_StoryOnly",true) map:SetAttribute("RTS_StoryChapter",self.Id) map:SetAttribute("RTS_LaunchReady",false)
+ if self.Skirmish then -- pass 202: skirmish maps join matchmaking and map votes
+  map:SetAttribute("RTS_StoryOnly",nil) map:SetAttribute("RTS_StoryChapter",nil) map:SetAttribute("RTS_LaunchReady",true)
+  map:SetAttribute("RTS_MapAuthorName62","IRONVALE") map:SetAttribute("RTS_MapAuthorId62",nil)
+ else map:SetAttribute("RTS_StoryOnly",true) map:SetAttribute("RTS_StoryChapter",self.Id) map:SetAttribute("RTS_LaunchReady",false) end
  map.Parent=SS.RTSMaps
  local t={} for k,v in self.Count do t[#t+1]=k.."x"..v end table.sort(t)
  return self.Name..": "..#self.Farms:GetChildren().." farms, cleared "..(self.Cleared or 0).." | "..table.concat(t,", ")
@@ -334,9 +337,102 @@ B.C4=function() -- Brothers in Arms (2v2): allied keeps linked by a rear road, c
  return c:finish("2v2","Two allied keeps on each side of a cherry vale. Wooded hills split three lanes that meet at a ruined keep.","Forest")
 end
 
+-- ===== team composition (2v2 / 3v3), point-symmetric =====
+-- Castles line each short side; every castle gets four home plots and two expansions; each castle's road runs to
+-- the centre and a rear road links a team's castles. Rock spines split the lanes so every player owns a front.
+-- o.PerSide (2|3), o.Central {{x,z}} (mirrored), o.Rock, o.Trees, o.Props, o.Landmarks, o.Groves, o.Ledges
+local function teams(c,o)
+ local n=o.PerSide local HX,HZ=c.HX,c.HZ local cx=HX-48
+ local zs=n==2 and {-HZ*.5,HZ*.5} or {-HZ*.64,0,HZ*.64}
+ for i,z in zs do c:castle(i,1,-cx,z) c:castle(n+i,2,cx,-z) end
+ for _,s in {1,-1} do
+  for i,z in zs do
+   local slot=s==1 and i or n+i local bx,bz=-cx*s,z*s
+   for _,f in {{26,-34},{-14,-40},{28,32},{-16,38}} do c:farm("home",slot,bx+f[1]*s,bz+f[2]) end
+   for _,f in {{74,-26},{70,28}} do c:farm("expansion",slot,bx+f[1]*s,bz+f[2]) end
+   local pts={{bx+30*s,bz},{bx*.55,bz*.85},{bx*.2,bz*.55},{0,bz*.3}} c:lane(pts,7) c:road(pts,8,o.Road)
+  end
+  local rear={} for _,z in zs do rear[#rear+1]={(-cx-24)*s,z*s} end c:lane(rear,6) c:road(rear,7,o.Road)
+ end
+ for _,p in o.Central do c:farm("central",0,p[1],p[2]) c:farm("central",0,-p[1],-p[2]) end
+ for _,l in o.Landmarks or {} do
+  if l.Mirror then for _,s in {1,-1} do c:put(l.Id,l[1]*s,l[2]*s,{Rot=(l.Rot or 0)+(s==1 and 0 or 180),Scale=l.Scale,Force=true,Zone=true}) end
+  else c:put(l.Id,l[1],l[2],{Rot=l.Rot or 0,Scale=l.Scale,Force=true,Zone=true}) end
+ end
+ for _,s in {1,-1} do
+  for k=1,n-1 do local zm=(zs[k]+zs[k+1])/2
+   c:chain({{(-cx+64)*s,zm*s},{-60*s,zm*.75*s},{-26*s,zm*.5*s}},o.Rock,18,1,1.5,.55)
+  end
+  for _,l in o.Ledges or {} do c:ledge(l[1]*s,l[2]*s,l[3]*s,l[4]*s) end
+  for _,g in o.Groves do c:grove(g[1]*s,g[2]*s,g[3],g[4],o.Trees,.9,1.4) end
+  for x=-HX+16,-8,8 do for _,e in {-1,1} do if c.Rng:NextNumber()<.75 then c:put(o.EdgeTree or o.Trees[1],(x+c.Rng:NextNumber(-3,3))*s,e*(HZ-12+c.Rng:NextNumber(-5,5))*s,{Scale=c.Rng:NextNumber(1,1.5),Fit=.5}) end end end
+  for _,p in {{-HX+20,-HZ+20},{-HX+20,HZ-20}} do c:put(o.Rock[1],p[1]*s,p[2]*s,{Scale=1.4,Fit=.4}) end
+  for i=1,o.PropCount or 30 do c:put(o.Props[c.Rng:NextInteger(1,#o.Props)],c.Rng:NextNumber(-HX+14,-8)*s,c.Rng:NextNumber(-HZ+14,HZ-14)*s,{Scale=c.Rng:NextNumber(.8,1.3),Fit=.7}) end
+ end
+ c.Fill={N=o.FillCount or 50,Ids={o.Trees[1],o.Trees[1],o.Trees[#o.Trees],o.Rock[1],o.Rock[#o.Rock],table.unpack(o.Props)}}
+end
+local function skirmish(id,name,W,D,biome,seed,ground) local c=new(id,name,W,D,biome,seed,ground) c.Skirmish=true return c end
+-- pass 202: skirmish maps (two per mode), all point-symmetric for fairness
+B.S1=function() -- 1v1: autumn woods with three short lanes around two ruined watchtowers
+ local c=skirmish("S1","Amberleaf Hollow",360,256,"AutumnWoods",701,"Pine Highlands")
+ duel(c,{Rock={"Rock ridge","Mountain","Rock ridge"},Trees={"Cherry tree","Pine tree","Cherry tree","Dead tree"},SpineMin=1,SpineMax=1.4,
+  Spine={{-40,-120},{-30,-84},{-14,-56}},Central={-28,0},
+  Routes={{{-104,0},{-70,0},{-28,0},{0,0}},{{-104,0},{-84,-48},{-46,-90},{0,-96}},{{-104,0},{-84,48},{-46,90},{0,96}}},
+  Ledges={{-60,62,-70,30}},
+  Landmarks={{Id="Ruined tower",0,40,Rot=0,Scale=1.1},{Id="Ruined tower",0,-40,Rot=180,Scale=1.1},{Id="Cottage",-120,-96,Rot=20,Mirror=true},{Id="HayStack",-96,-110,Mirror=true}},
+  Groves={{-150,-100,18,12},{-120,104,18,12},{-50,-30,12,7},{-170,10,12,7}},
+  Props={"Fallen log","Tree stump","Boulder","Shrub patch","Wildflowers","Rock cluster","HayStack"}})
+ return c:finish("1v1","Autumn woods cut by three short lanes. Two ruined watchtowers guard the middle; the side roads curl through the orchards.","Forest")
+end
+B.S2=function() -- 1v1: a frozen pass with a narrow middle and two high shelves
+ local c=skirmish("S2","Frostfang Pass",360,256,"WinterMarch",702,"Snowy Valley")
+ duel(c,{Rock={"Twin peaks","Alpine needle","Serrated ridge"},Trees={"Pine tree","Pine tree","Dead tree"},SpineMin=1,SpineMax=1.5,
+  Spine={{-20,-124},{-14,-90},{-8,-40}},Central={-20,60},
+  Routes={{{-104,0},{-60,-4},{-24,-10},{0,-12}},{{-104,0},{-86,50},{-40,84},{0,80}}},
+  Ledges={{-60,-80,-50,-40},{-110,90,-90,60}},
+  Landmarks={{Id="Bonfire",0,0},{Id="Ruined tower",-150,-104,Mirror=true},{Id="Camp",-60,110,Mirror=true}},
+  Groves={{-150,-100,18,12},{-120,100,16,10},{-40,30,12,7}},
+  Props={"Boulder","Rock cluster","Fern patch","Boulder","Fallen log"}})
+ return c:finish("1v1","A frozen pass. A narrow middle road meets at a bonfire; high snow shelves overlook both routes.","Snow")
+end
+B.S3=function() -- 2v2: raven marsh with lanes around a graveyard
+ local c=skirmish("S3","Ravenmoor",448,352,"RavenMarsh",703,"Pine Highlands")
+ teams(c,{PerSide=2,Central={{-30,-40},{30,40}},Rock={"Rock ridge","Mountain","Granite tors"},Trees={"Dead tree","Pine tree","Dead tree"},
+  Landmarks={{Id="Old graveyard",0,0,Rot=0},{Id="Ruined tower",0,-120},{Id="Ruined tower",0,120,Rot=180},{Id="Broken wall",-90,0,Rot=90,Mirror=true}},
+  Ledges={{-110,140,-110,110}},Groves={{-190,-150,20,16},{-190,150,20,16},{-80,-90,14,10},{-80,90,14,10}},
+  Props={"Boulder","Tree stump","Fallen log","Rock cluster","Reed bed","Shrub patch"}})
+ return c:finish("2v2","A misty moor of dead trees. Four lanes meet at an old graveyard; ruined towers watch the outer roads.","Highlands")
+end
+B.S4=function() -- 2v2: green downs with a river-mill centre
+ local c=skirmish("S4","Millbrook Downs",448,352,"Greenlands",704,"Pine Highlands")
+ teams(c,{PerSide=2,Central={{-24,-46},{24,46}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
+  Landmarks={{Id="Watermill",0,0,Rot=90},{Id="Abbey ruins",0,-130},{Id="Cottage",0,130,Rot=180},{Id="Village well",-80,-20,Mirror=true}},
+  Ledges={{-110,-140,-110,-110}},Groves={{-190,-150,20,16},{-190,150,20,16},{-70,-100,14,10},{-70,100,14,10},{-140,0,12,8}},
+  Props={"Wildflowers","Wildflowers","Shrub patch","Boulder","HayStack","Broken cart","Fallen log","Rock cluster"}})
+ return c:finish("2v2","Rolling green downs around a river mill. Hold the mill farms in the middle or raid along the abbey and cottage roads.","Grassland")
+end
+B.S5=function() -- 3v3: wide royal plains with three fronts
+ local c=skirmish("S5","Kingsreach Plains",560,448,"Greenlands",705,"Pine Highlands")
+ teams(c,{PerSide=3,Central={{-30,-90},{30,0},{-30,90}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
+  Landmarks={{Id="RuinedKeep",0,0},{Id="Abbey ruins",0,-180},{Id="Old graveyard",0,180,Rot=180},{Id="Watermill",-120,-200,Mirror=true}},
+  Ledges={{-140,-90,-140,-60},{-140,90,-140,60}},Groves={{-240,-190,22,18},{-240,190,22,18},{-90,-140,16,12},{-90,140,16,12},{-160,0,14,9}},
+  Props={"Wildflowers","Shrub patch","Boulder","HayStack","Broken cart","Fallen log","Rock cluster","Tree stump"},FillCount=70,PropCount=40})
+ return c:finish("3v3","Wide royal plains. Three fronts meet around a ruined keep; each team's rear road lets the middle castle reinforce either flank.","Grassland")
+end
+B.S6=function() -- 3v3: ash steppes with basalt ridges and a lava-rimmed centre
+ local c=skirmish("S6","Ashen Steppes",560,448,"Ashlands",706,"Volcano 1v1 By lightburt")
+ teams(c,{PerSide=3,Central={{-30,-90},{30,0},{-30,90}},Rock={"Highland massif","Basalt organ cliff","Serrated ridge"},Trees={"Dead tree"},Road="Cobble",
+  Landmarks={{Id="Weathered obelisk",0,0,Scale=1.2},{Id="Mineral crystals",0,-170},{Id="Mineral crystals",0,170},{Id="Weathered obelisk",-150,-200,Mirror=true}},
+  Ledges={{-140,-90,-140,-60},{-140,90,-140,60}},Groves={{-240,-190,18,10},{-240,190,18,10},{-90,-140,14,8},{-90,140,14,8}},
+  Props={"Pebbled rock bank","Granite tors","Boulder","Lava-bank rocks","Mineral crystals"},FillCount=60,PropCount=40})
+ for i=1,12 do local a=i/12*math.pi*2 c:put("Lava-bank rocks",math.cos(a)*44,math.sin(a)*44,{Scale=c.Rng:NextNumber(1,1.4),Fit=.5}) end
+ return c:finish("3v3","Black ash steppes split by basalt ridges. Three fronts meet at an obelisk ringed by glowing lava banks.","Volcanic")
+end
+
 function M.build(id) return B[id]() end
 function M.validate(id)
- local names={C1="Story: The Border Farms",C2="Story: Snowbound Watch",C3="Story: The Orc Vanguard",C4="Story: Brothers in Arms",C5="Story: Fire Mountain",C6="Story: The Iron Crown"}
+ local names={C1="Story: The Border Farms",C2="Story: Snowbound Watch",C3="Story: The Orc Vanguard",C4="Story: Brothers in Arms",C5="Story: Fire Mountain",C6="Story: The Iron Crown",
+  S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
  local map=SS.RTSMaps:FindFirstChild(names[id]) if not map then return id.." missing" end
  local ok,errs=require(game.ServerScriptService.RTSMapValidation).check(map,map:GetAttribute("RTS_GameMode"),require(game.ReplicatedStorage.RTS.Constants))
  local d={} for _,e in errs do d[e]=(d[e] or 0)+1 end local t={} for e,c in pairs(d) do t[#t+1]=e.." x"..c end

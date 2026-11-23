@@ -40,6 +40,19 @@ C.Skins={
  {Id="RoyalSparkle",Target="Effect",Robux="RoyalSparkle",Name="Royal Sparkle",Rarity="Epic",Price=0,Accent={160,120,40},Blurb="Gold sparkles and a royal trail."},
  {Id="ShadowWisps",Target="Effect",Robux="ShadowWisps",Name="Shadow Wisps",Rarity="Epic",Price=0,Accent={80,50,120},Blurb="Violet wisps curl around you."},
 }
+-- pass 202: themed packs that dress every unit type (models built by tools/skins/unit_packs.lua)
+C.PackKinds={"King","Swordsman","Spearman","Bowman","Builder","Shieldman","Halberdier","Crossbowman","Longbowman",
+ "Knight","LightCavalry","MountedArcher","Scout","Repairman","Surgeon","Commander"}
+for _,p in ipairs({
+ {"PirateCrew","Pirate Crew","Epic",380,{36,32,40},"Every unit sails under the black flag: tricorn hats with a skull badge, an eyepatch and a red sash. Yo ho!"},
+ {"PumpkinPatch","Pumpkin Patch","Legendary",450,{120,60,20},"Every unit gets a glowing carved pumpkin for a head and a midnight-purple cape. Spooky season, all season."},
+ {"PartyAnimals","Party Animals","Epic",320,{150,60,120},"Every unit brings the party: striped party hats with a pom-pom and a dapper bow tie."},
+ {"VikingRaiders","Viking Raiders","Epic",360,{96,78,60},"Every unit raids in style: horned helmets, a big ginger beard and a fur cape."},
+ {"ArcaneOrder","Arcane Order","Legendary",480,{44,40,120},"Every unit joins the mages: tall star-spangled wizard hats and capes trimmed with glowing runes."},
+})do
+ local models={};for _,k in ipairs(C.PackKinds)do models[k]=p[1]..k end
+ table.insert(C.Skins,{Id=p[1],Models=models,Accent=p[5],Target="Units",Name=p[2],Rarity=p[3],Price=p[4],Pack=true,Blurb=p[6]})
+end
 C.ById={};for _,s in ipairs(C.Skins)do C.ById[s.Id]=s end
 C.Defaults={Units="DefaultUnits",Buildings="DefaultBuildings",Crest="PlainCrest",Effect="NoEffect"}
 -- Skin selector: the unit and building types any model skin re-models, in display order.
