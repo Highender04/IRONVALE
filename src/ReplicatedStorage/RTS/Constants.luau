@@ -1409,8 +1409,9 @@ C.Controls = {
 
 	QueueModifier = "LeftShift",
 
-	DoubleClickWindow = 0.30,
-	DoubleClickVisibleOnly = true,
+	DoubleClickWindow = 0.40,
+	-- false: double-click selects every owned unit/building of that type; Ctrl+double-click limits it to the screen.
+	DoubleClickVisibleOnly = false,
 
 	DragThresholdPixels = 8,
 }

@@ -1408,7 +1408,8 @@ local function updateSelectionText()
   local q=tonumber(selectedBuilding:GetAttribute("RTS_QueueCount"))or 0
   if q>0 then line..="  ·  Queue "..q end
    if kind=="Gatehouse"and selectedBuilding:GetAttribute("RTS_UnderConstruction")~=true then line..="  ·  "..(selectedBuilding:GetAttribute("RTS_GateStatus")or"Closed")end
-  selectionLabel.Text=displayBuildingName(kind,selectedBuilding).."\n"..line
+  local count=0;for _,b in V9.BuildingGroup do if b.Parent then count+=1 end end
+  selectionLabel.Text=(count>1 and(count.." × ")or"")..displayBuildingName(kind,selectedBuilding).."\n"..line
  else
   selectionFrame.Visible=false;selectionLabel.Text=""
  end
@@ -1423,6 +1424,12 @@ function V9.isWallNode(o)
  local kind=o:GetAttribute("RTS_BuildingType")
  return (kind=="WallTower"or kind=="Gatehouse")and o:GetAttribute("RTS_UnderConstruction")~=true
 end
+-- Same-type buildings picked by double-click. selectedBuilding stays the primary one the panels use.
+V9.BuildingGroup={}
+function V9.clearBuildingGroup()
+ for _,b in V9.BuildingGroup do if b~=selectedBuilding and b.Parent then setHighlight(b,false)end end
+ V9.BuildingGroup={}
+end
 local function clearSelections()
  V9.clearWallPair()
  if V9.BuilderRepairRing then V9.BuilderRepairRing:Destroy();V9.BuilderRepairRing=nil end
@@ -1431,6 +1438,7 @@ local function clearSelections()
 	selectedUnits = {}
 	if selectedBuilding and selectedBuilding.Parent then setHighlight(selectedBuilding, false) end
 	selectedBuilding = nil
+	V9.clearBuildingGroup()
 	updateSelectionText()
  if V9.FarmGuideOutline149 then V9.FarmGuideOutline149.Adornee=nil end
 end
@@ -1440,6 +1448,7 @@ local function setUnitSelection(list, additive)
  local limit=Constants.Selection.MaxUnitsPerOrder
 	if not additive then clearSelections() end
 	if selectedBuilding then setHighlight(selectedBuilding, false); selectedBuilding = nil end
+	V9.clearBuildingGroup()
 	local existing = {}
 	for _, u in ipairs(selectedUnits) do existing[u] = true end
 	for _, u in ipairs(list) do
@@ -1513,6 +1522,26 @@ function V9.selectSameTypeEverywhere(unitType)
 		if unit:GetAttribute("RTS_UnitType") == unitType then table.insert(list, unit) end
 	end
 	setUnitSelection(list, false)
+end
+
+-- Double-click a building: select every owned building of that type (built ones; the clicked one stays primary).
+function V9.selectSameBuildings(building,onScreenOnly)
+ selectBuilding(building)
+ if selectedBuilding~=building or not isOwned(building)then return end
+ local kind=building:GetAttribute("RTS_BuildingType")
+ local group={building}
+ for _,b in buildingsFolder:GetChildren()do
+  if b~=building and isOwned(b)and b:GetAttribute("RTS_BuildingType")==kind and b:GetAttribute("RTS_UnderConstruction")~=true then
+   local keep=true
+   if onScreenOnly then
+    local p=objectPosition(b);keep=false
+    if p then local screen,visible=camera:WorldToViewportPoint(p);keep=visible and screen.Z>0 end
+   end
+   if keep then group[#group+1]=b;setHighlight(b,true)end
+  end
+ end
+ V9.BuildingGroup=group
+ updateSelectionText()
 end
 
 -- =========================================================
@@ -1940,7 +1969,12 @@ local function showFloatingTrainMenu(building,list)
 				if buildingNow and buildingNow.Parent and isOwned(buildingNow) then
 					local allowed,message=require(RTS.RTSArmyRules).allowed(Constants,V9.UnitCounts or{},unitType)
      local ready,reason=V9.recruitmentState(unitType)
-     if allowed and ready then CommandRequested:FireServer("RecruitBatch",{buildingNow},nil,{Kind=unitType,Count=V9.isShiftDown()and 5 or 1})else showMessage("INFO",message or reason)end
+     -- With a double-clicked group, the server spreads recruits over the least busy building.
+     local producers={buildingNow}
+     if buildingNow==selectedBuilding and table.find(V9.BuildingGroup,buildingNow)then
+      for _,b in V9.BuildingGroup do if b~=buildingNow and b.Parent and isOwned(b)and #producers<Constants.Selection.MaxUnitsPerOrder then producers[#producers+1]=b end end
+     end
+     if allowed and ready then CommandRequested:FireServer("RecruitBatch",producers,nil,{Kind=unitType,Count=V9.isShiftDown()and 5 or 1})else showMessage("INFO",message or reason)end
 				end
 			end)
 		end
@@ -2362,18 +2396,32 @@ local function clickSelect()
 		local unitType = object:GetAttribute("RTS_UnitType")
   local toggle=shift or(V9.Mobile and V9.TouchToggle101)
 		local now = os.clock()
-		if not toggle and unitType == lastClickedUnitType and now - lastClickAt <= ((Constants.Controls and Constants.Controls.DoubleClickWindow) or 0.30) then
-			if V9.isControlDown() then
-				V9.selectSameTypeEverywhere(unitType)
-			else
+		if not toggle and unitType == lastClickedUnitType and now - lastClickAt <= ((Constants.Controls and Constants.Controls.DoubleClickWindow) or 0.40) then
+			-- Ctrl flips the default scope (Constants.Controls.DoubleClickVisibleOnly).
+			if V9.isControlDown() ~= (Constants.Controls.DoubleClickVisibleOnly == true) then
 				selectSameTypeOnScreen(unitType)
+			else
+				V9.selectSameTypeEverywhere(unitType)
 			end
+			if #selectedUnits > 1 then showMessage("INFO", "Selected "..#selectedUnits.." × "..tostring((Constants.Units[unitType] or {}).DisplayName or unitType)..".") end
   elseif toggle then
    setUnitSelection(V9.SelectionTools101.toggle(Constants,selectedUnits,object,player.UserId),false)
   else setUnitSelection({object},false)end
   if toggle then lastClickedUnitType,lastClickAt=nil,0 else lastClickedUnitType,lastClickAt=unitType,now end
+  V9.LastClickedBuilding=nil
 	elseif object:GetAttribute("RTS_ObjectType") == "Building" and isFriendly(object) then
-		selectBuilding(object)
+  local kind=object:GetAttribute("RTS_BuildingType")
+  local now=os.clock()
+  local last=V9.LastClickedBuilding
+  if not shift and last and last.Kind==kind and now-last.At<=((Constants.Controls and Constants.Controls.DoubleClickWindow) or 0.40) then
+   V9.selectSameBuildings(object,V9.isControlDown()~=(Constants.Controls.DoubleClickVisibleOnly==true))
+   if #V9.BuildingGroup>1 then showMessage("INFO","Selected "..#V9.BuildingGroup.." × "..displayBuildingName(kind,object)..". Recruits are spread over all of them.")end
+   V9.LastClickedBuilding=nil
+  else
+   selectBuilding(object)
+   V9.LastClickedBuilding={Kind=kind,At=now}
+  end
+  lastClickedUnitType=nil
 	else
 		if not shift then clearSelections() end
 	end
@@ -3387,7 +3435,7 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
  if V9.WallLinkTarget and not V9.WallLinkTarget.Parent then V9.clearWallPair();V9.LastContextSignature=nil end
- if selectedBuilding and not selectedBuilding.Parent then V9.clearWallPair();selectedBuilding = nil;selectionChanged=true end
+ if selectedBuilding and not selectedBuilding.Parent then V9.clearWallPair();selectedBuilding = nil;V9.clearBuildingGroup();selectionChanged=true end
  if selectionChanged then refreshActionPanels()end
 	updateAttackRangeIndicator()
 
@@ -3610,7 +3658,7 @@ UserInputService.TouchTapInWorld:Connect(function(position,processed)
  if V9.BattleFeedback and V9.BattleFeedback:tap(position,processed)then return end
  if processed or not rtsUIIsActive()or V9.WorldInput139.at(player,position)then return end
  V9.TouchPoint=position
- -- pass 190: double-tap a troop to select every unit of that type on screen
+ -- pass 190: double-tap a troop to select every unit of that type (screen-only when DoubleClickVisibleOnly)
  local now=os.clock();local last=V9.LastTap190
  V9.LastTap190={At=now,Pos=position}
  if not buildMode and not V9.CommandMode and last and now-last.At<.38 and(position-last.Pos).Magnitude<48 and selectedUnits[1]and selectedUnits[1].Parent then
@@ -3619,10 +3667,10 @@ UserInputService.TouchTapInWorld:Connect(function(position,processed)
   for _,u in ipairs(allOwnedUnits())do
    if u:GetAttribute("RTS_UnitType")==kind then
     local pos=u:GetPivot().Position;local sp,on=cam:WorldToViewportPoint(pos)
-    if on and sp.Z>0 then list[#list+1]=u end
+    if Constants.Controls.DoubleClickVisibleOnly~=true or(on and sp.Z>0)then list[#list+1]=u end
    end
   end
-  if #list>0 then setUnitSelection(list,false);refreshActionPanels();showMessage("INFO","Selected "..#list.." "..tostring((Constants.Units[kind]or{}).DisplayName or kind)..(#list==1 and""or"s").." on screen.")end
+  if #list>0 then setUnitSelection(list,false);refreshActionPanels();showMessage("INFO","Selected "..#list.." "..tostring((Constants.Units[kind]or{}).DisplayName or kind)..(#list==1 and""or"s")..(Constants.Controls.DoubleClickVisibleOnly==true and" on screen."or"."))end
   V9.LastTap190=nil
   return
  end
