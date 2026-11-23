@@ -512,6 +512,8 @@ V9.RangeRules=require(RTS.RTSRangeRules)
 function V9.moveSpeedMultiplierForUnit(unit)
  local multiplier=V9.Kings:modifier(unit,"MoveSpeed")
  if unit:GetAttribute("RTS_Wounded")==true then multiplier*=Constants.Wounded.MoveSpeedMultiplier or .85 end
+ -- Set by RTSLighthouse on friendly ships near a completed Lighthouse.
+ if unit:GetAttribute("RTS_LighthouseBoost")==true and Constants.Buildings.Lighthouse then multiplier*=Constants.Buildings.Lighthouse.ShipSpeedMultiplier end
  if V9.Development then local owner=V9.ownerPlayerForObject(unit);local def=Constants.Units[unit:GetAttribute("RTS_UnitType")];if owner and def then multiplier*=V9.Development:research(owner,def,"MoveSpeed")end end
  if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=1.12 end
  if(unit:GetAttribute("RTS_FrostUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.Spells.FrostNova.SlowMultiplier end
@@ -1262,6 +1264,18 @@ local FACTORIES = {
 	Keep = function(p, cf) return V9.createSpecialBuilding(p, "Keep", cf) end,
 	Chapel = function(p, cf) return V9.createSpecialBuilding(p, "Chapel", cf) end,
 	MarineBarracks = function(p, cf) return V9.createSpecialBuilding(p, "MarineBarracks", cf) end,
+	CoastalBattery = function(p, cf)
+		local m = V9.createSpecialBuilding(p, "CoastalBattery", cf)
+		if m and m.PrimaryPart then
+			local muzzle = Instance.new("Attachment")
+			muzzle.Name = "RTS_ProjectileMuzzle"
+			-- The cannon sits on the tower top (art height is about 1.6x the footprint height).
+			muzzle.Position = Vector3.new(0, Constants.Buildings.CoastalBattery.Size.Y * 1.45, 0)
+			muzzle.Parent = m.PrimaryPart
+		end
+		return m
+	end,
+	Lighthouse = function(p, cf) return V9.createSpecialBuilding(p, "Lighthouse", cf) end,
 	TrebuchetWorkshop = function(p, cf) return V9.createSpecialBuilding(p, "TrebuchetWorkshop", cf) end,
 	TrainingYard = function(p, cf) return V9.createSpecialBuilding(p, "TrainingYard", cf) end,
 	StableYard = function(p, cf) return V9.createSpecialBuilding(p, "StableYard", cf) end,
@@ -4855,7 +4869,7 @@ task.spawn(function()
 					buildingType == "Watchtower"
 						or buildingType == "WallTower"
 						or buildingType == "Keep"
-      or buildingType=="Outpost"or buildingType=="WizardTower"or buildingType=="SkywardTower"or buildingType=="IronboltTower"or buildingType=="SentryTower"
+      or buildingType=="Outpost"or buildingType=="WizardTower"or buildingType=="SkywardTower"or buildingType=="IronboltTower"or buildingType=="SentryTower"or buildingType=="CoastalBattery"
 				) then
 
 				local def = Constants.Buildings[buildingType]
@@ -4869,7 +4883,7 @@ task.spawn(function()
       local shotOrigin=ironbolt and projectileOrigin(b,enemy)or origin
       return shotOrigin and lineOfSight(b,enemy,shotOrigin,targetPoint(enemy,shotOrigin))
      end
-     local requireClear=ironbolt or buildingType=="Outpost"or buildingType=="SentryTower"
+     local requireClear=ironbolt or buildingType=="Outpost"or buildingType=="SentryTower"or buildingType=="CoastalBattery"
      local target=nearestEnemyUnit(b,effective.Range,requireClear and clearShot or nil,ironbolt and siegePriority or nil)
      if target and (requireClear or clearShot(target))then
       defenseLastShot[b]=now

@@ -2083,4 +2083,5 @@ C.Army.WallRepairSeconds=C.Repair.WallSeconds
 
 -- END IRONVALE BALANCE WORKSHOP 77
 require(script.Parent.RTSMarineDefinitions).apply(C)
+require(script.Parent.RTSHarborDefinitions).apply(C)
 return C

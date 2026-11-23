@@ -219,6 +219,13 @@ function S:trapVisible(p,model)
  for _,u in self.O.Units:GetChildren()do
   if alive(u)and self.O.Team(u)==self.O.State(p).TeamId and (u:GetAttribute("RTS_UnitType")=="Scout"or d.WaterTrap107 and(u:GetAttribute("RTS_UnitType")=="RiverScout"or u:GetAttribute("RTS_UnitType")=="PatrolShip"))and u:GetAttribute("RTS_Garrisoned")~=true and flat(pos(u),pos(model))<=self.O.C.Expansion.TrapDetection and self.O.Sight(u,model)then return true end
  end
+ -- A completed friendly Lighthouse reveals naval mines within its RevealsWaterTraps radius.
+ if d.WaterTrap107 then
+  for _,b in self.O.Buildings:GetChildren()do
+   local bd=self.O.C.Buildings[b:GetAttribute("RTS_BuildingType")]
+   if bd and bd.RevealsWaterTraps and alive(b)and b:GetAttribute("RTS_UnderConstruction")~=true and self.O.Team(b)==self.O.State(p).TeamId and flat(pos(b),pos(model))<=bd.RevealsWaterTraps then return true end
+  end
+ end
  return false
 end
 function S:tickTraps()
@@ -293,6 +300,7 @@ function S:tick()
  self:tickLava(dt)
  self:tickTraps()
  require(script.Parent.RTSMarineFleet).tick(self.O,os.clock())
+ require(script.Parent.RTSLighthouse).tick(self.O,os.clock())
  for _,u in self.O.Units:GetChildren()do
   local d=self.O.C.Units[u:GetAttribute("RTS_UnitType")]
   if d and d.MovementLayer=="Sea"then

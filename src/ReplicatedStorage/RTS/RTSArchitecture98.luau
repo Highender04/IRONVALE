@@ -5,6 +5,7 @@ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local sourceMap={
  House={"StudVoxel_Cottage"},
  BuildHut={"StudVoxel_BuildHut"},Barracks={"StudVoxel_Barracks"},MarineBarracks={"StudVoxel_MarineBarracks"},
+ CoastalBattery={"StudVoxel_CoastalBattery"},Lighthouse={"StudVoxel_Lighthouse"},
  ArcheryRange={"StudVoxel_ArcheryRange"},
  Market={"StudVoxel_Market"},
  Blacksmith={"StudVoxel_Blacksmith"},
@@ -33,6 +34,7 @@ local legacyMap={
  Chapel={"Temple_SecondAge_Level1","Temple_SecondAge_Level2","Temple_SecondAge_Level3"},
  Barracks={"Barracks_SecondAge_Level1","Barracks_SecondAge_Level2","Barracks_SecondAge_Level3"},
  MarineBarracks={"Barracks_SecondAge_Level1"},
+ CoastalBattery={"WatchTower_SecondAge_Level1"},Lighthouse={"RTS_Small_Watch_Tower"},
  ArcheryRange={"Archery_SecondAge_Level1","Archery_SecondAge_Level2","Archery_SecondAge_Level3"},
  Stable={"TownCenter_FirstAge_Level1","TownCenter_FirstAge_Level2"},
  Watchtower={"RTS_Small_Watch_Tower","RTS_Watch_Tower"},

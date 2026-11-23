@@ -5,7 +5,7 @@ local foot={Infantry=true,HeavyInfantry=true,ShieldInfantry=true,Spearman=true,H
 local levy={Swordsman=true,Spearman=true,Bowman=true}
 local elite={Knight=true,Shieldman=true}
 local raiders={Scout=true,Bandit=true,Thief=true}
-local defenses={Castle=true,Keep=true,WallTower=true,Watchtower=true,SentryTower=true,Outpost=true,WizardTower=true,SkywardTower=true}
+local defenses={Castle=true,Keep=true,WallTower=true,Watchtower=true,SentryTower=true,Outpost=true,WizardTower=true,SkywardTower=true,CoastalBattery=true}
 local fortifications={Castle=true,Keep=true,WallTower=true,Watchtower=true,SentryTower=true,Outpost=true,WizardTower=true,SkywardTower=true,Gatehouse=true,LinkedWall=true}
 function R.identity(subject)
  if typeof(subject)=="Instance"then return subject:GetAttribute("RTS_UnitType"),subject:GetAttribute("RTS_BuildingType"),subject:GetAttribute("RTS_OutpostGuard")==true end
