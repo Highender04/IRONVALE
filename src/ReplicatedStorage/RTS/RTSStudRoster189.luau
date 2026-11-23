@@ -32,6 +32,20 @@ local function mount(model,source,map,team,coat,prefix)
  end end
  return actor
 end
+-- Kite/tower kits: the stud shield is baked into the LForearm piece (its _TeamCloth is the face), and its calibration
+-- left it ~100° off, edge-on to the enemy. Seat the face exactly on the rig's own Shield (held by LHand).
+function Art.seatShield(model,rider,map)
+ local face,arm,shield=rider:FindFirstChild("LForearm_TeamCloth"),rider:FindFirstChild("LForearm"),model:FindFirstChild("Shield")
+ local hand=map.LHand
+ if not(face and arm and hand and shield and shield:IsA("BasePart"))then return false end
+ local move=shield.CFrame*face.CFrame:Inverse()
+ for _,p in {arm,face}do
+  for _,w in p:GetChildren()do if w:IsA("WeldConstraint")then w:Destroy()end end
+  p.CFrame=move*p.CFrame
+  local w=Instance.new("WeldConstraint");w.Part0=hand;w.Part1=p;w.Parent=p
+ end
+ return true
+end
 -- Ships and flyers keep their native rig (vessel bob, flyer root); stud art is laid over it after it is built.
 local overlayKinds={Gryphon="Artist93_Flyer",Wyvern="Artist93_Flyer",FishingBoat="Artist93_Vessel",RiverScout="Artist93_Vessel",Ferry="Artist93_Vessel",
  ArrowGalley="Artist93_Vessel",FireBarge="Artist93_Vessel",PatrolShip="Artist93_Vessel",Destroyer="Artist93_Vessel",Cruiser="Artist93_Vessel",
@@ -50,6 +64,7 @@ function Art.unit(model,kind,team)
  local rider=mount(model,source,map,team or 1)
  if not rider then return false end
  rider.Name="StudUnit189"
+ if role.Shield=="Kite"or role.Shield=="Tower"then Art.seatShield(model,rider,map)end -- round-shield kits wear team cloth there instead
  local steed
  local crews={}
  if role.Siege then -- pass189: siege machine + its crew (crew pieces are keyed without the CrewN_ prefix)

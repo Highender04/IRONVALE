@@ -55,6 +55,72 @@ function T.centrePlot(plots,from)
  return best
 end
 
+-- Pass 200: battle sense. Where each troop stands in the wave's formation.
+local roleOf={ShieldInfantry="Front",HeavyPolearm="Front",Spearman="Front",HeavyInfantry="Line",Ranged="Back",
+ RangedCavalry="Flank",Cavalry="Flank",Siege="Siege",Support="Support",Scout="Flank"}
+function T.role(def)
+ if not def then return"Line"end
+ if def.CombatClass=="Cavalry"and def.Ranged then return"Flank"end
+ return roleOf[def.CombatClass]or(def.Ranged and"Back"or"Line")
+end
+-- Formation offsets per unit, in the wave's own frame: X = right, Z = toward the enemy.
+-- Shields and polearms lead, other melee behind them, archers further back, siege at the rear, horses on the wings.
+local rowZ={Front=6,Line=2,Back=-6,Support=-9,Siege=-13}
+function T.slots(roles,spacing)
+ spacing=spacing or 3.4
+ local rows,out={},{}
+ for i,r in roles do local key=r=="Flank"and"Flank"or r;rows[key]=rows[key]or{};table.insert(rows[key],i)end
+ local width=0
+ for key,list in rows do if key~="Flank"then width=math.max(width,#list)end end
+ local half=math.max(1,width-1)*spacing/2
+ for key,list in rows do
+  if key=="Flank"then
+   for n,i in list do local side=n%2==1 and 1 or -1;local rank=math.floor((n-1)/2)
+    out[i]=Vector3.new(side*(half+5+rank*3),0,4-rank*3.5)end
+  else
+   local w=(#list-1)*spacing
+   for n,i in list do out[i]=Vector3.new(-w/2+(n-1)*spacing,0,rowZ[key]or 0)end
+  end
+ end
+ return out
+end
+-- Strength once counters are counted: each side's troops are worth more against what they counter
+-- and less against what counters them. list = {{Health,Damage,Def}}; isCounter(attackDef,targetDef).
+function T.matchup(ours,theirs,isCounter)
+ local function side(a,b)
+  local total=0
+  for _,u in a do
+   local good,bad=0,0
+   for _,e in b do if isCounter(u.Def,e.Def)then good+=1 end;if isCounter(e.Def,u.Def)then bad+=1 end end
+   local n=math.max(1,#b)
+   total+=math.max(0,u.Health or 0)*(1+math.max(0,u.Damage or 0)/20)*(1+.6*good/n)*(1-.35*bad/n)
+  end
+  return total
+ end
+ return side(ours,theirs),side(theirs,ours)
+end
+-- Fight only when ahead; hold the formation (and the defender's first volley) when it is close; leave when clearly behind.
+function T.engage(ours,theirs)
+ if theirs<=0 then return"Attack"end
+ if ours>=theirs*1.15 then return"Attack"end
+ if ours>=theirs*.7 then return"Hold"end
+ return"Retreat"
+end
+-- Ranged troops step back behind the line when melee reaches them, if there is a line to hide behind.
+function T.shouldKite(nearestMelee,hasFront,range)
+ return hasFront and nearestMelee~=nil and nearestMelee<math.max(6,(range or 0)*.25)
+end
+-- Focus fire: the enemy in reach we counter, else the most hurt one; returns the index into list.
+-- list = {{Distance,Health,MaxHealth,Countered}}
+function T.focusTarget(list,reach)
+ local best,score
+ for i,e in list do if e.Distance<=reach then
+  local s=(e.Countered and 2 or 0)+(1-(e.Health or 0)/math.max(1,e.MaxHealth or 1))*1.5-e.Distance/math.max(1,reach)*.4
+  if not score or s>score then best,score=i,s end
+ end end
+ return best
+end
+
 -- Self-check, run from the Studio command bar: require(game.ReplicatedStorage.RTS.RTSBotTactics).test()
 function T.test()
  local L={AttackSize=6,WaveGrowth=2}
@@ -69,6 +135,18 @@ function T.test()
  assert(T.saveForTech(1,2,10,10,100,250)and not T.saveForTech(2,2,10,10,100,250)and not T.saveForTech(1,2,9,10,100,250)and not T.saveForTech(1,2,10,10,300,250))
  local plots={{Position=Vector3.new(10,0,0),Taken=true},{Position=Vector3.new(50,0,0)},{Position=Vector3.new(-80,0,0)}}
  assert(T.centrePlot(plots,Vector3.zero)==plots[2]and T.centrePlot({},Vector3.zero)==nil)
- return "RTSBotTactics: 10/10 checks passed"
+ -- pass 200
+ local shield,bow,horse={CombatClass="ShieldInfantry"},{CombatClass="Ranged",Ranged=true},{CombatClass="Cavalry"}
+ assert(T.role(shield)=="Front"and T.role(bow)=="Back"and T.role(horse)=="Flank"and T.role({CombatClass="Siege",Ranged=true})=="Siege"and T.role(nil)=="Line")
+ local s=T.slots({"Back","Front","Flank","Front","Back","Flank"})
+ assert(s[2].Z>s[1].Z and s[4].Z>s[5].Z and s[3].X>0 and s[6].X<0 and s[2].X~=s[4].X)
+ local beats=function(a,b)return a==bow and b==shield end
+ local o,t=T.matchup({{Health=100,Damage=0,Def=bow}},{{Health=100,Damage=0,Def=shield}},beats)
+ assert(o>t and o==160 and t==65)
+ assert(T.engage(120,100)=="Attack"and T.engage(80,100)=="Hold"and T.engage(60,100)=="Retreat"and T.engage(1,0)=="Attack")
+ assert(T.shouldKite(4,true,30)and not T.shouldKite(4,false,30)and not T.shouldKite(12,true,30)and not T.shouldKite(nil,true,30))
+ assert(T.focusTarget({{Distance=10,Health=90,MaxHealth=100},{Distance=20,Health=20,MaxHealth=100},{Distance=50,Health=1,MaxHealth=100,Countered=true}},30)==2)
+ assert(T.focusTarget({{Distance=10,Health=90,MaxHealth=100},{Distance=25,Health=90,MaxHealth=100,Countered=true}},30)==2 and T.focusTarget({{Distance=40}},30)==nil)
+ return "RTSBotTactics: 16/16 checks passed"
 end
 return T

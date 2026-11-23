@@ -1,8 +1,9 @@
 -- One reused accent per visible replica; shared frame budget is enforced by ResearchPresentation142.
 local P={}
 local styles={
- Bleed={Color=Color3.fromRGB(167,72,75),Texture="rbxasset://textures/particles/smoke_main.dds",Rate=2,Size=.28,Speed=.45,Gravity=-4},
- Frost={Color=Color3.fromRGB(139,209,226),Texture="rbxasset://textures/particles/sparkles_main.dds",Rate=4,Size=.55,Speed=.6,Gravity=.35},
+ -- drips fall off the wound; frost glitters and drifts down like rime
+ Bleed={Color=Color3.fromRGB(176,28,34),Texture="rbxasset://textures/particles/sparkles_main.dds",Rate=8,Size=.34,Speed=.9,Gravity=-16,Light=.1},
+ Frost={Color=Color3.fromRGB(190,236,255),Texture="rbxasset://textures/particles/sparkles_main.dds",Rate=10,Size=.7,Speed=.8,Gravity=-.6,Light=.6},
  Ward={Color=Color3.fromRGB(216,195,143),Texture="rbxasset://textures/particles/sparkles_main.dds",Rate=2,Size=.59,Speed=1,Gravity=.5},
  Smoke={Color=Color3.fromRGB(145,160,168),Texture="rbxasset://textures/particles/smoke_main.dds",Rate=3,Size=.82,Speed=.72,Gravity=.8},
  Cleanse={Color=Color3.fromRGB(165,214,177),Texture="rbxasset://textures/particles/sparkles_main.dds",Rate=0,Size=.48,Speed=1.35,Gravity=1.4},
@@ -33,7 +34,7 @@ function P.render(record,quality,camera,allow)
    if record.FocusElement145~=element then
     e.Color=ColorSequence.new(style.Color);e.Texture=style.Texture;e.Speed=NumberRange.new(style.Speed*.5,style.Speed)
     e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,style.Size),NumberSequenceKeypoint.new(1,0)})
-    e.Acceleration=Vector3.new(0,style.Gravity,0);record.FocusElement145=element
+    e.Acceleration=Vector3.new(0,style.Gravity,0);e.LightEmission=style.Light or .22;record.FocusElement145=element
    end
    e.Rate=quality=="Low"and math.floor(style.Rate*.5)or style.Rate
    if style.Rate==0 and record.FocusPulseUntil147~=untilTime and now-(record.FocusLastPulse147 or-math.huge)>=.75 then

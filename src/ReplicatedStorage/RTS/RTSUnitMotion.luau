@@ -384,10 +384,14 @@ function Motion.render(r,dt,time,quality,camera,speed)
     set(s,"Neck",.17,0,0)
    end
   elseif healing then
-   set(s,"Spine",-.14,0,0);set(s,"Neck",.15,0,0)
-   set(s,"LShoulder",.70,-.12,-.15);set(s,"RShoulder",.65,.12,.15)
-   set(s,"LElbow",.75+breath*.05,0,0);set(s,"RElbow",.9-breath*.05,0,0)
-   set(s,"LWrist",-1.40,0,0);set(s,"RWrist",-1.55,0,0)
+   -- tending a wound: crouch (plantFeet bends the knees to keep the feet down), lean in,
+   -- both hands wrap a bandage in small alternating circles, head bobs as it checks the work
+   local t=now*5.2;local l,rr=math.sin(t),math.sin(t+math.pi);local lc,rc=math.cos(t),math.cos(t+math.pi)
+   set(s,"Root",0,0,0,V(0,-.6,0))
+   set(s,"Spine",-.34+math.sin(now*1.6)*.03,0,0);set(s,"Neck",.30+math.sin(now*2.6)*.05,math.sin(now*.9)*.14,0)
+   set(s,"LShoulder",.95+l*.16,-.18,-.10+lc*.08);set(s,"RShoulder",.92+rr*.16,.18,.10-rc*.08)
+   set(s,"LElbow",.80-l*.22,0,0);set(s,"RElbow",.80-rr*.22,0,0)
+   set(s,"LWrist",-.85,l*.35,0);set(s,"RWrist",-.85,rr*.35,0)
   end
   if role.Cape then
    set(s,"CapeTop",walk*.12+breath*.012,math.sin(now*1.3)*.018,0)

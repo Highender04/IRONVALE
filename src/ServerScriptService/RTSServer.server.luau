@@ -3603,6 +3603,9 @@ function V9.healUnit(player, healer, target, token)
                 healer:SetAttribute("RTS_Healing",false)
 				if not moveDuringOrder(player,healer,targetPos,token,visible and math.max(.35,(def.HealRange or 7)-.5)or 1.2) then failures+=1;if failures>=6 then break end;task.wait(0.25) else failures=0 end
 			else
+                healer:SetAttribute("RTS_Healing",true) -- drives the heal pose + hand glow on clients
+                local facing=Vector3.new(targetPos.X,healerPos.Y,targetPos.Z)-healerPos -- tend the patient, not the horizon
+                if facing.Magnitude>.1 and healer.PrimaryPart then healer.PrimaryPart.CFrame=CFrame.lookAt(healer.PrimaryPart.Position,healer.PrimaryPart.Position+facing)end
                 task.wait(0.25)
                 -- Damage, cancellation, death or movement can occur during the healing windup.
                 if tokenValid(healer,token) and healer.Parent and target.Parent
@@ -5850,6 +5853,16 @@ function AI.createBrain(botSlot)
 			counts[unitType] = (counts[unitType] or 0) + 1
 		end
 
+		-- pass 200: answer what the player fields: shields against arrow-heavy armies, crossbows against shield walls
+		if enemy.Ranged >= 3 and (counts.Shieldman or 0) < math.ceil(#combat * 0.3)
+			and AI.aiProductionBuildingFor("Shieldman") then
+			return "Shieldman"
+		end
+		if enemy.ShieldInfantry >= 3 and (counts.Crossbowman or 0) < math.ceil(#combat * 0.3)
+			and AI.aiProductionBuildingFor("Crossbowman") then
+			return "Crossbowman"
+		end
+
 		if (counts.Shieldman or 0) < math.max(1, math.floor(#combat * 0.18))
 			and AI.aiProductionBuildingFor("Shieldman") then
 			return "Shieldman"
@@ -6532,6 +6545,105 @@ function AI.aiDevelopment()
   return list
  end
  local function inWave(unit)return aiBrain.Wave and aiBrain.Wave.Units[unit]or aiBrain.Raid and aiBrain.Raid.Units[unit]end
+ -- pass 200: battle sense. A wave keeps a formation (shields in front, archers behind, horses on the wings),
+ -- sizes up every fight with counters before it commits, holds or falls back when it would lose,
+ -- and its ranged troops step back from melee and focus the enemies they counter.
+ local Counters=require(RTS.RTSCounters190)
+ local function unitDef(u)return Constants.Units[u:GetAttribute("RTS_UnitType")]end
+ local function battleFacts(list)
+  local out={}
+  for _,u in list do local d=unitDef(u);if d then out[#out+1]={Health=tonumber(u:GetAttribute("RTS_Health"))or 0,Damage=d.AttackDamage or 0,Def=d}end end
+  return out
+ end
+ -- Send every free troop to its formation slot around anchor; returns how many already stand there.
+ function AI.formationOrders(alive,anchor,facing,attack,skip)
+  local roles={};for i,u in alive do roles[i]=Tactics.role(unitDef(u))end
+  local slots=Tactics.slots(roles)
+  local right=facing:Cross(Vector3.yAxis)
+  local now,settled=os.clock(),0
+  for i,u in alive do
+   local goal=anchor+right*slots[i].X+facing*slots[i].Z
+   local p=getObjectPosition(u)
+   if p and distanceXZ(p,goal)<=7 then settled+=1
+   elseif not(skip and skip[u])and u:GetAttribute("RTS_Busy")~=true and now>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then
+    send(u,goal,attack,"Formation");u:SetAttribute("RTS_AIRetryAfter",now+2.5)
+   end
+  end
+  return settled
+ end
+ -- March the formation toward goal in steps, waiting for stragglers; true once the formation stands on goal.
+ function AI.waveAdvance(wave,alive,goal)
+  local mid=centre(alive);if not mid or not goal then return false end
+  wave.Anchor=wave.Anchor or mid
+  local to=Vector3.new(goal.X-wave.Anchor.X,0,goal.Z-wave.Anchor.Z)
+  if to.Magnitude>2 then wave.Facing=to.Unit end
+  local facing=wave.Facing or Vector3.new(0,0,-1)
+  local settled=AI.formationOrders(alive,wave.Anchor,facing,true)
+  if to.Magnitude<=2 then return true end
+  if settled>=math.ceil(#alive*.6)or os.clock()-(wave.StepAt or 0)>10 then
+   wave.Anchor+=to.Magnitude>16 and to.Unit*16 or to;wave.StepAt=os.clock()
+  end
+  return false
+ end
+ -- Enemies near the wave: decide Attack / Hold / Retreat and give the micro orders. True when it handled the tick.
+ function AI.waveBattle(wave,alive,near)
+  if #near==0 then wave.HoldSince=nil;return false end
+  local mid,foe=centre(alive),centre(near);if not mid or not foe then return false end
+  local ours,theirs=Tactics.matchup(battleFacts(alive),battleFacts(near),Counters.isCounter)
+  local call=Tactics.engage(ours,theirs)
+  local closest=math.huge
+  for _,e in near do local ep=getObjectPosition(e);if ep then for _,u in alive do local q=getObjectPosition(u);if q then closest=math.min(closest,distanceXZ(ep,q))end end end end
+  if call=="Hold"and closest<10 then call="Attack"end -- blades already crossed: turning around only feeds them free hits
+  local why="Outmatched"
+  if call=="Hold"then
+   wave.HoldSince=wave.HoldSince or os.clock()
+   if os.clock()-wave.HoldSince>30 then call,why="Retreat","Stand-off"end -- stalemate: go home and grow the next wave
+  else wave.HoldSince=nil end
+  if call=="Retreat"then
+   for _,u in alive do send(u,AI.rallyPoint(),false,"Regroup")end
+   aiBrain.Wave=nil;aiBrain.AttackWave+=1;aiBrain.RegroupUntil=os.clock()+25
+   print(string.format("[RTS AI] %s (%.0f vs %.0f with counters): pulling back to regroup.",why,ours,theirs))
+   return true
+  end
+  if wave.LastCall~=call then wave.LastCall=call;print(string.format("[RTS AI] Battle call: %s (%.0f vs %.0f with counters).",call,ours,theirs))end
+  local facing=Vector3.new(foe.X-mid.X,0,foe.Z-mid.Z);facing=facing.Magnitude>1 and facing.Unit or(wave.Facing or Vector3.new(0,0,-1))
+  wave.Facing=facing
+  wave.Anchor=call=="Hold"and(wave.Anchor or mid)or foe-facing*4
+  local hasFront=false
+  for _,u in alive do if Tactics.role(unitDef(u))=="Front"then hasFront=true;break end end
+  local handled,now={},os.clock()
+  for _,u in alive do
+   local d=unitDef(u);local p=getObjectPosition(u);local role=Tactics.role(d)
+   if d and p and d.Ranged and(role=="Back"or role=="Siege"or role=="Support")then
+    local nearest,nearestAt,list=nil,nil,{}
+    for _,e in near do local ep,ed=getObjectPosition(e),unitDef(e);if ep and ed then
+     local dist=distanceXZ(p,ep)
+     if not ed.Ranged and(not nearest or dist<nearest)then nearest,nearestAt=dist,ep end
+     list[#list+1]={Distance=dist,Health=tonumber(e:GetAttribute("RTS_Health"))or 0,MaxHealth=tonumber(e:GetAttribute("RTS_MaxHealth"))or 1,Countered=Counters.isCounter(d,ed),Unit=e}
+    end end
+    if Tactics.shouldKite(nearest,hasFront,d.AttackRange)and now>=(u:GetAttribute("RTS_AIKiteAfter")or 0)then
+     local away=Vector3.new(p.X-nearestAt.X,0,p.Z-nearestAt.Z);away=away.Magnitude>.1 and away.Unit or -facing
+     u:SetAttribute("RTS_AIKiteAfter",now+2.5)
+     send(u,p+away*9-facing*3,false,"Kite");u:SetAttribute("RTS_AIRetryAfter",now+1.6);handled[u]=true
+    elseif now>=(u:GetAttribute("RTS_AIFocusAfter")or 0)then
+     local i=Tactics.focusTarget(list,(d.AttackRange or 0)+4)
+     if i then
+      u:SetAttribute("RTS_AIFocusAfter",now+1.5);u:SetAttribute("RTS_AIObjective","Focus")
+      attackUnit(aiController,u,list[i].Unit,nextToken(u));handled[u]=true
+     end
+    else handled[u]=true end -- keep shooting the focus target
+   elseif d and p and role=="Flank"and call=="Attack"and now>=(u:GetAttribute("RTS_AIFocusAfter")or 0)then
+    -- horses ride around the line for the archers and siege
+    local best,bestD
+    for _,e in near do local ed,ep=unitDef(e),getObjectPosition(e)
+     if ed and ep and ed.Ranged then local dist=distanceXZ(p,ep);if not bestD or dist<bestD then best,bestD=e,dist end end
+    end
+    if best then u:SetAttribute("RTS_AIFocusAfter",now+2);u:SetAttribute("RTS_AIObjective","Flank");attackUnit(aiController,u,best,nextToken(u));handled[u]=true end
+   end
+  end
+  AI.formationOrders(alive,wave.Anchor,facing,true,handled)
+  return true
+ end
  function AI.runRaid(combat,elapsed,level)
   local raid=aiBrain.Raid
   if raid then
@@ -6575,8 +6687,11 @@ function AI.aiDevelopment()
    for u in wave.Units do if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then alive[#alive+1]=u else wave.Units[u]=nil end end
    if #alive==0 then aiBrain.Wave=nil;aiBrain.AttackWave+=1;return end
    local mid=centre(alive)
-   local near={}
-   for _,e in AI.aiEnemyUnits()do local p=getObjectPosition(e);if p and mid and distanceXZ(p,mid)<=60 then near[#near+1]=e end end
+   local near,fighters={},{}
+   for _,e in AI.aiEnemyUnits()do local p=getObjectPosition(e);if p and mid and distanceXZ(p,mid)<=75 and AI.canSee(e)then
+    near[#near+1]=e
+    local d=unitDef(e);if d and not d.CanBuild and d.CombatClass~="King"then fighters[#fighters+1]=e end -- shield walls count too
+   end end
    local ours=Tactics.strength(facts(alive))
    if Tactics.shouldRetreat(wave.Start,ours,Tactics.strength(facts(near)),level.RetreatAt)then
     for _,u in alive do send(u,AI.rallyPoint(),false,"Regroup")end
@@ -6584,14 +6699,17 @@ function AI.aiDevelopment()
     print(string.format("[RTS AI] Wave beaten (%d left): falling back to regroup.",#alive))
     return
    end
+   -- pass 200: an enemy army in sight is fought with formation, counters and micro, not run into
+   if AI.waveBattle(wave,alive,fighters)then return end
    if wave.Stage=="March"then
     local arrived=0
     for _,u in alive do local p=getObjectPosition(u);if p and wave.Staging and distanceXZ(p,wave.Staging)<=25 then arrived+=1 end end
-    if Tactics.marchDone(arrived,#alive,os.clock()-wave.At)then
+    -- the formation marches slower than a loose crowd: give it twice the old 30 s before forcing the assault
+    if Tactics.marchDone(arrived,#alive,(os.clock()-wave.At)/2)then
      wave.Stage="Assault";wave.At=os.clock()
      for _,u in alive do u:SetAttribute("RTS_AIRetryAfter",0)end
     else
-     for _,u in alive do if u:GetAttribute("RTS_Busy")~=true and os.clock()>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then send(u,wave.Staging,true,"March")end end
+     AI.waveAdvance(wave,alive,wave.Staging)
      return
     end
    end
@@ -6605,7 +6723,7 @@ function AI.aiDevelopment()
      wave.Clear=wave.Clear or os.clock()
      if os.clock()-wave.Clear>=6 then wave.PlotIndex+=1;wave.Clear=nil end
     else wave.Clear=nil end
-    for _,u in alive do if u:GetAttribute("RTS_Busy")~=true and os.clock()>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then send(u,goal,true,"Sweep")end end
+    AI.waveAdvance(wave,alive,goal) -- pass 200: sweep in formation too
     return
    end
    for _,u in alive do if u:GetAttribute("RTS_Busy")~=true then AI.runCastleAssault(u)end end
