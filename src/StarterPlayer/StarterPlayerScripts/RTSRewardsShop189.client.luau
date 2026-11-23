@@ -261,6 +261,7 @@ local function drawShop()
   local label,primary,fn
   if equipped then label="Equipped"
   elseif owned then label="Equip";fn=function()act("EquipSkin",skin.Id,function()drawShop()end)end
+  elseif skin.Story then label="Story reward  ·  win every chapter"
   elseif skin.Chest then label="War Chest prize"
   elseif skin.Season then label="Season Pass  ·  Tier "..(skin.SeasonTier or"?")
   else
@@ -269,7 +270,7 @@ local function drawShop()
   end
   local b=btn(card,label,primary,fn);b.Position=UDim2.new(0,12,1,-54);b.Size=UDim2.new(1,-24,0,42);b.ZIndex=24
   if equipped then UI.enabled(b,false,"Equipped")
-  elseif not owned and skin.Season then UI.enabled(b,false)
+  elseif not owned and(skin.Season or skin.Story)then UI.enabled(b,false)
   elseif not owned then UI.enabled(b,(profile.Progression and profile.Progression.Gold or 0)>=skin.Price and profile.Status=="Ready")end
  end end
 end
@@ -336,11 +337,12 @@ drawCustomize=function()
     pcall(typePreview,vp,target,kind,skin)
     if not owned then vp.ImageTransparency=.5 end
     txt(card,skin.Default and"Standard"or skin.Name,12,{Font=Theme.Strong,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,104),Size=UDim2.new(1,-8,0,18),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=26})
-    local status=on and"Selected"or owned and"Select"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or(skin.Price.." G · in shop")
+    local status=on and"Selected"or owned and"Select"or skin.Story and"Story reward"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or(skin.Price.." G · in shop")
     txt(card,status,11,{TextColor3=on and C.Gold or owned and C.Text or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,124),Size=UDim2.new(1,-8,0,18),ZIndex=26})
     card.Activated:Connect(function()
      if on then return end
      if owned then act("EquipSkinType",{Target=target,Kind=kind,Id=skin.Id})
+     elseif skin.Story then say(skin.Name.." is the story reward. Win every chapter of The Ironvale Chronicle to unlock it.")
      elseif not skin.Season then tab=target;drawShop() -- jump to the shop tab that sells it
      elseif skin.Chest then say(skin.Name.." is a War Chest prize. Open War Chests in the Season Pass for a chance at it.")
      else say(skin.Name.." is a Season Pass reward (tier "..(skin.SeasonTier or"?")..").")end

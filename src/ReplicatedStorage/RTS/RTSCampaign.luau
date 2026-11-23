@@ -4,6 +4,7 @@
 local K={}
 K.Name="The Ironvale Chronicle"
 K.FinalTitle="StoryHero" -- medal granted by the last chapter (RTSEarnedTitles / RTSProgressionRules87)
+K.RewardSkin="HeroKing" -- King skin granted once every chapter is won (RTSCosmetics189)
 -- Map: the chapter's own story-only battlefield, built in Studio by tools/maps/story_maps.lua (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
 K.Chapters={
  {Id="C1",Title="The Border Farms",Mode="Singleplayer",Difficulty="Easy",Map="Story: The Border Farms",Reward=40,
@@ -93,13 +94,18 @@ function K.complete(done,id)
  done[id]=true;return true
 end
 
+function K.allWon(done)
+ for _,c in K.Chapters do if done[c.Id]~=true then return false end end
+ return true
+end
 function K.test()
  local done=K.normalize({C1=true,Nope=true,C2="yes"})
  assert(done.C1 and not done.Nope and not done.C2)
  assert(K.unlocked(done,"C1")and K.unlocked(done,"C2")and not K.unlocked(done,"C3")and not K.unlocked(done,"X"))
  assert(K.complete(done,"C2")and not K.complete(done,"C2")and K.unlocked(done,"C3"))
  assert(#K.Chapters==6 and K.Chapters[6].Final)
+ assert(not K.allWon(done)and K.allWon({C1=true,C2=true,C3=true,C4=true,C5=true,C6=true}))
  for _,c in K.Chapters do assert(#c.Intro>=3 and #c.Outro>=2,c.Id)end
- return "RTSCampaign: 5/5 checks passed"
+ return "RTSCampaign: 6/6 checks passed"
 end
 return K

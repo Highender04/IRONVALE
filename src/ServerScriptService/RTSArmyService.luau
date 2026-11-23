@@ -139,6 +139,44 @@ function Service:repairWall(player,target,seconds)
   state.Gold-=cost;target:SetAttribute("RTS_Health",max);target:SetAttribute("RTS_WallRepairProgress",nil);target:SetAttribute("RTS_RepairStatus",nil);self.WallJobs[target]=nil
  end
 end
+-- Pass 201: a Commander's squad is one army. Members copy his stance, and idle members march to their slot in a
+-- block behind him (rows of six, facing his way) whenever they drift away, so moving him moves the army.
+Service.SlotColumns,Service.SlotSpacing,Service.SlotBehind,Service.FollowSlack=6,3.4,5,8
+function Service.slot(index)
+ local col=(index-1)%Service.SlotColumns;local row=math.floor((index-1)/Service.SlotColumns)
+ return Vector3.new((col-(Service.SlotColumns-1)/2)*Service.SlotSpacing,0,Service.SlotBehind+row*Service.SlotSpacing)
+end
+do -- self-check: first row is centred behind the leader, the seventh troop starts the second row
+ local a,b,g=Service.slot(1),Service.slot(6),Service.slot(7)
+ assert(math.abs(a.X+b.X)<1e-6 and a.Z==Service.SlotBehind and g.Z>a.Z and g.X==a.X)
+end
+function Service:lead(commanders,units)
+ if not self.O.Follow then return end
+ self.NextFollow=self.NextFollow or setmetatable({},{__mode="k"})
+ local squads={}
+ for _,u in units do local id=u:GetAttribute("RTS_CommanderId");if id and commanders[id]and alive(u)then squads[id]=squads[id]or{};table.insert(squads[id],u)end end
+ local now=os.clock()
+ for id,members in squads do
+  local commander=commanders[id]
+  if commander:GetAttribute("RTS_Garrisoned")==true then continue end
+  local stance=commander:GetAttribute("RTS_Stance")or"Defensive"
+  table.sort(members,function(a,b)return(a:GetAttribute("RTS_NetworkId")or 0)<(b:GetAttribute("RTS_NetworkId")or 0)end)
+  local pivot=commander:GetPivot();local look=Vector3.new(pivot.LookVector.X,0,pivot.LookVector.Z)
+  look=look.Magnitude>.1 and look.Unit or Vector3.new(0,0,-1)
+  local frame=CFrame.lookAt(pivot.Position,pivot.Position+look)
+  for i,u in members do
+   attr(u,"RTS_Stance",stance)
+   attr(u,"RTS_DeliberateDefense115",stance=="Hold"or nil)
+   if stance=="Hold"or u:GetAttribute("RTS_Busy")==true or u:GetAttribute("RTS_Garrisoned")==true or now<(self.NextFollow[u]or 0)then continue end
+   local o=Service.slot(i);local goal=frame:PointToWorldSpace(Vector3.new(o.X,0,o.Z))
+   local at=u:GetPivot().Position
+   if Vector3.new(at.X-goal.X,0,at.Z-goal.Z).Magnitude>Service.FollowSlack then
+    self.NextFollow[u]=now+1.5
+    self.O.Follow(u,goal)
+   end
+  end
+ end
+end
 function Service:tick()
  local units=self.O.Units:GetChildren();local buildings=self.O.Buildings:GetChildren();local guards,inspired={},{};local commanders={}
  local now=workspace:GetServerTimeNow()
@@ -188,6 +226,7 @@ function Service:tick()
   end
   attr(b,"RTS_HornGuard",self.Guarded[b]==true)
  end
+ self:lead(commanders,units)
  for _,u in units do
   if u:GetAttribute("RTS_UnitType")=="Commander"then attr(u,"RTS_SquadCount",squadCounts[u:GetAttribute("RTS_NetworkId")]or 0)end
   if alive(u)and u:GetAttribute("RTS_Garrisoned")~=true then

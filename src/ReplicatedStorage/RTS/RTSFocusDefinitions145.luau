@@ -208,10 +208,8 @@ function D.apply(C)
  -- A doctrine replaces its introductory technique only for that doctrine's own roster.
  C.Upgrades.WarArrows.Focus145.Kinds={"Crossbowman"}
  C.Upgrades.BodkinPractice.Focus145.Kinds={"Crossbowman"}
- local replacements={WarArrows={"Fletching"},BodkinPractice={"Fletching"},SkirmishDrill78={"Fletching"},VolleyLine78={"Fletching"},
- AssaultOrder78={"InfantryWeapons1"},LightTack78={"PursuitSaddles"},LancerOrder78={"PursuitSaddles"},
- WideEmbers78={"EmberLore"},FocusedEmbers78={"EmberLore"},WinterCodex145={"EmberLore"},
- FieldCarriages78={"FieldCrews"}}
+ -- pass 201: later doctrines stack on the earlier technique instead of replacing it
+ local replacements={}
  C.FocusReplacedBy146={}
  for upgrade,earlier in replacements do
   C.Upgrades[upgrade].Focus145.Replaces=earlier
@@ -222,35 +220,35 @@ function D.apply(C)
  C.Upgrades.FieldCarriages78.RequiresUpgrades={"SiegeEngineering","FieldCrews"}
  C.Upgrades.FortressAmmunition78.RequiresUpgrades={"SiegeEngineering","FieldCrews"}
  local descriptions={
- InfantryWeapons1="Sword infantry sweep two nearby ground enemies, once every six seconds. The sweep is splash damage. Reaping Blades replaces this sweep for sword infantry.",
+ InfantryWeapons1="Sword infantry sweep two nearby ground enemies, once every six seconds. The sweep is splash damage. Reaping Blades adds a second, larger sweep.",
  ReinforcedShields="Shieldmen return a thorn strike to a nearby melee attacker, at most once every four seconds. Ranged attacks and splash do not trigger retaliation.",
  DrilledVolley="Every third eligible Longbow hit can arc to two nearby visible enemies, at most once every seven seconds. It does not extend initial attack range.",
- VolleyLine78="Bowmen and Longbowmen poison a ground troop for four seconds, at most once every six seconds. Replaces their Barbed Projectiles bleed. Choose this or Frost Arrows.",
- SkirmishDrill78="Bowmen and Longbowmen chill a struck ground troop for 1.6 seconds. Replaces their Barbed Projectiles bleed. A three-second resistance window prevents permanent slowing. Choose this or Venom Arrows.",
- AssaultOrder78="Sword infantry sweep three nearby ground enemies for splash damage, once every eight seconds. Replaces Sweeping Blades. Exclusive with Thunder Pikes.",
+ VolleyLine78="Bowmen and Longbowmen poison a ground troop for four seconds, at most once every six seconds. Stacks with the Barbed Projectiles bleed. Choose this or Frost Arrows.",
+ SkirmishDrill78="Bowmen and Longbowmen chill a struck ground troop for 1.6 seconds. Stacks with the Barbed Projectiles bleed. A three-second resistance window prevents permanent slowing. Choose this or Venom Arrows.",
+ AssaultOrder78="Sword infantry sweep three nearby ground enemies for splash damage, once every eight seconds. Stacks with Sweeping Blades. Exclusive with Thunder Pikes.",
  PikeOrder78="Striking cavalry sends lightning to two nearby visible ground enemies, once every seven seconds. Cover stops the arcs. Exclusive with Reaping Blades.",
  PursuitSaddles="After eight studs of actual travel, the next cavalry melee hit delivers an extra impact and a 1.25-second chill. Eight-second cooldown; repeating orders cannot recharge it.",
- LightTack78="After eight studs of actual travel, a cavalry strike delivers an extra impact and two-second chill. Replaces Frost Charge. Eight-second cooldown. Exclusive with Storm Lances.",
- LancerOrder78="After eight studs of actual travel, a cavalry hit arcs lightning to two nearby ground troops. Replaces Frost Charge. Eight-second cooldown. Exclusive with Glacial Spurs.",
+ LightTack78="After eight studs of actual travel, a cavalry strike delivers an extra impact and two-second chill. Stacks with Frost Charge. Eight-second cooldown. Exclusive with Storm Lances.",
+ LancerOrder78="After eight studs of actual travel, a cavalry hit arcs lightning to two nearby ground troops. Stacks with Frost Charge. Eight-second cooldown. Exclusive with Glacial Spurs.",
  BardedMounts="Cavalry lance sweeps catch two adjacent ground troops, once every eight seconds. Spears and wide formations remain practical counters.",
  Counterweight="Catapult and Trebuchet impacts send a splash shockwave through three nearby ground troops and briefly chill movement, once every twelve seconds. Cover blocks the shockwave.",
  SiegeRigging="Ballista bolts can pierce two additional visible ground troops in a narrow line, once every eight seconds. Cover stops the bolt.",
  FortressAmmunition78="Catapult and Trebuchet impacts poison up to three ground troops including a valid primary troop, once every ten seconds. Buildings, ships and aircraft cannot be poisoned. Exclusive with Smoke-Shrouded Engines.",
- FieldCarriages78="Siege engines gain a rechargeable ward against direct ranged fire. Replaces Siege Wards. Smoke does not grant invisibility. Exclusive with Plague Stones.",
+ FieldCarriages78="Siege engines gain a rechargeable ward against direct ranged fire. Stacks with Siege Wards. Smoke does not grant invisibility. Exclusive with Plague Stones.",
  CropRotation="Farms heal two nearby wounded troops out of combat for 8% maximum HP, every ten seconds. Research healing requires six seconds without damage and shares an eight-second recovery limit per recipient. Farm income is unchanged.",
  SupplyDepots="Houses cleanse research poison, fire, bleed and frost from two nearby troops out of combat every eight seconds. Research recovery requires six seconds without damage.",
  MortarBonds="Fortifications retaliate against a nearby melee attacker once every five seconds. Ranged siege and splash do not trigger retaliation.",
  TowerDrill="Tower hits arc to two nearby visible enemies on the same movement layer, once every ten seconds. Existing range and targeting permissions remain unchanged.",
  KeepMuster2="The Keep heals three nearby troops out of combat for 10% maximum HP every ten seconds. Shared research recovery limits apply. Retains Fortified Muster health, architecture and production support.",
- WideEmbers78="Wizard impacts burn up to three ground troops including a valid primary troop, once every eight seconds. Replaces Living Embers. Choose Wildfire, Storm or Winter Codex.",
- FocusedEmbers78="Wizard impacts fork lightning into two nearby visible ground troops, once every eight seconds. Replaces Living Embers. Choose Storm, Wildfire or Winter Codex.",
- WinterCodex145="Wizard impacts chill up to three ground troops including a valid primary troop for two seconds, once every eight seconds. Replaces Living Embers. Choose Winter, Wildfire or Storm Codex.",
+ WideEmbers78="Wizard impacts burn up to three ground troops including a valid primary troop, once every eight seconds. Stacks with Living Embers. Choose Wildfire, Storm or Winter Codex.",
+ FocusedEmbers78="Wizard impacts fork lightning into two nearby visible ground troops, once every eight seconds. Stacks with Living Embers. Choose Storm, Wildfire or Winter Codex.",
+ WinterCodex145="Wizard impacts chill up to three ground troops including a valid primary troop for two seconds, once every eight seconds. Stacks with Living Embers. Choose Winter, Wildfire or Storm Codex.",
  Triage78="Surgeons restore 12% maximum HP to three nearby wounded allies every eight seconds. Research healing needs six seconds without damage and shares an eight-second recovery limit per recipient. Exclusive with Guardian Orderlies.",
  NavalFireControl76="Armed ships chain lightning into two nearby visible ships, once every ten seconds. Initial range is unchanged. Exclusive with Fleet Aegis.",
  }
  for id,text in descriptions do C.Upgrades[id].Description=text end
  for _,id in {"WarArrows","BodkinPractice"}do
-  C.Upgrades[id].Description..=" Replaces Barbed Projectiles for Crossbowmen."
+  C.Upgrades[id].Description..=" Stacks with Barbed Projectiles for Crossbowmen."
  end
  local wardNote=" Wards absorb at most half of one direct hit, capped by their stated maximum-HP allowance. Splash bypasses them. All research wards share at least sixteen seconds of recipient recovery."
  for _,id in C.UpgradeOrder do

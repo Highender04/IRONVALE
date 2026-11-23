@@ -9,6 +9,7 @@ local Theme=require(script.Parent.RTSInterfaceTheme90)
 local Cutscene={}
 Cutscene.ShotSeconds=5
 Cutscene.TitleSeconds=3.2
+Cutscene.GoalSeconds=2.6
 
 local player=Players.LocalPlayer
 local ROMAN={"I","II","III","IV","V","VI","VII","VIII","IX","X"}
@@ -48,7 +49,7 @@ end
 local function make(class,parent,props)local x=Instance.new(class);for k,v in props do x[k]=v end;x.Parent=parent;return x end
 local function tw(obj,t,goal,style)local x=Tween:Create(obj,TweenInfo.new(t,style or Enum.EasingStyle.Quad,Enum.EasingDirection.InOut),goal);x:Play();return x end
 
--- scene = {Number=3, Title="The Orc Vanguard", Kind="Intro"|"Outro", Shots={{Shot="Enemy",Text="..."},...}, Final=bool}
+-- scene = {Number=3, Title="The Orc Vanguard", Kind="Intro"|"Outro", Shots={{Shot="Enemy",Text="..."},...}, Final=bool, Goal=string?}
 -- enemyMemory: an enemy Castle position remembered from the intro (the Castle is gone by the outro).
 function Cutscene.play(scene,enemyMemory)
  local camera=workspace.CurrentCamera
@@ -84,9 +85,10 @@ function Cutscene.play(scene,enemyMemory)
  end
 
  local home,enemy=castles();enemy=enemy or script.Parent:GetAttribute("RTS_StoryEnemyCastle")or enemyMemory
- -- the enemy Castle is fogged on this client: mark its place with a burning beacon (smoke, flames, embers, glow)
+ -- outro only: the fallen enemy Castle burns (smoke, flames, embers, glow). Intros film the real Castle,
+ -- which the server reveals for the length of the intro, so nothing burns before the battle has started.
  local beacon
- if enemy then
+ if enemy and scene.Kind=="Outro"then
   beacon=make("Part",workspace,{Name="RTSCutsceneBeacon",Anchored=true,CanCollide=false,CanQuery=false,CanTouch=false,Transparency=1,Size=Vector3.new(16,2,16),CFrame=CFrame.new(enemy+Vector3.new(0,4,0))})
   make("Smoke",beacon,{Color=Color3.fromRGB(70,64,60),Opacity=.55,RiseVelocity=14,Size=14})
   make("Fire",beacon,{Heat=18,Size=16,Color=Color3.fromRGB(255,140,40),SecondaryColor=Color3.fromRGB(200,40,20)})
@@ -112,14 +114,22 @@ function Cutscene.play(scene,enemyMemory)
   camera.CFrame=a
   tw(fade,.45,{BackgroundTransparency=1})
   say(shot.Text or"")
-  local move=Tween:Create(camera,TweenInfo.new(Cutscene.ShotSeconds,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{CFrame=b});move:Play()
+  -- slow dolly plus a gentle push-in (narrowing field of view) so every shot breathes
+  camera.FieldOfView=52
+  local move=Tween:Create(camera,TweenInfo.new(Cutscene.ShotSeconds,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{CFrame=b,FieldOfView=44});move:Play()
   waitFor(Cutscene.ShotSeconds-.45)
   move:Cancel()
   if index<#scene.Shots and not skipped then tw(fade,.4,{BackgroundTransparency=0});waitFor(.42)end
  end
- -- out: fade, drop the bars, give the camera and HUD back
+ -- intros end on the chapter goal over black, so the player knows what to do when control returns
  typing+=1
  tw(fade,.35,{BackgroundTransparency=0});task.wait(.38)
+ if scene.Goal and not skipped then
+  sub.Text=""
+  kicker.Text="YOUR GOAL";title.Text=scene.Goal;title.TextSize=40;title.Size=UDim2.new(.8,0,0,110);title.TextWrapped=true
+  tw(kicker,.5,{TextTransparency=0});tw(title,.6,{TextTransparency=0,TextStrokeTransparency=.5});tw(rule,.6,{Size=UDim2.fromOffset(220,2)})
+  waitFor(Cutscene.GoalSeconds)
+ end
  key:Disconnect();gui:Destroy();grade:Destroy();dof:Destroy();bloom:Destroy();if beacon then beacon:Destroy()end
  camera.FieldOfView=prevFov;camera.CameraType=prevType==Enum.CameraType.Scriptable and Enum.CameraType.Custom or prevType
  if prevType==Enum.CameraType.Scriptable then camera.CFrame=prevCF end
@@ -131,6 +141,6 @@ function Cutscene.play(scene,enemyMemory)
 end
 -- Length of an unskipped scene, so the server can hold the bots during an intro.
 function Cutscene.length(shotCount)
- return Cutscene.TitleSeconds+shotCount*(Cutscene.ShotSeconds+.42)+.4
+ return Cutscene.TitleSeconds+shotCount*(Cutscene.ShotSeconds+.42)+.4+Cutscene.GoalSeconds
 end
 return Cutscene

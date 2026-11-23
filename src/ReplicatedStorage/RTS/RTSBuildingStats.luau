@@ -57,7 +57,7 @@ function S.describe(C,kind,b)
   lines[#lines+1]="Level "..(b:GetAttribute("RTS_Level")or 1)..(d.MaxLevel and(" / "..d.MaxLevel)or"")
   if b:GetAttribute("RTS_RepairStatus")then lines[#lines+1]=b:GetAttribute("RTS_RepairStatus")end
  end
- lines[#lines+1]=string.format("Repair: Builder %.1f / Repairman %.1f HP/s; max %d workers; %.0fs without damage",C.Repair.BuilderRate,C.Repair.RepairmanRate,C.Repair.MaxWorkers,C.Repair.DamageLock)
+ lines[#lines+1]=string.format("Repair: Repairman %.1f HP/s; max %d workers; %.0fs without damage",C.Repair.RepairmanRate,C.Repair.MaxWorkers,C.Repair.DamageLock)
  if kind=="LinkedWall"then lines[#lines]=string.format("Wall repair: %.0f active seconds; one worker; %.0fs without damage",C.Repair.WallSeconds,C.Repair.DamageLock)end
  return table.concat(lines,"\n")
 end

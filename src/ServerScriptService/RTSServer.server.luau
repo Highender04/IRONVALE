@@ -1479,7 +1479,33 @@ local function gateSideAvailable(gate,other,range)
  return true
 end
 
-function V9.wallPathClear(player,plan,a,b,manual)
+-- A small placed scenery prop (campfire, crates, cart, haystack, log, boulder) that a wall may clear away.
+-- Returns the prop's root, or nil for anything that matters to play, is a landmark (ruins, towers) or is large.
+local wallClutter={Bonfire=true,Camp=true,Cart=true,HayStack=true,Log=true,Stump=true,Boulder=true,RockCluster=true,BrokenWall=true,
+ FallenPillar=true,BasaltRocks=true,Cobble=true,PirateCargo75=true,Bush=true,Flowers=true,FernPatch=true,Reeds=true}
+local clutterWords={"campfire","bonfire","crate","barrel","cart","hay","log","stump","boulder","rock","sack","fence"}
+local function clutter(root)
+ if wallClutter[root:GetAttribute("RTS_EditorAsset57")or""]then return true end
+ local name=root.Name:lower()
+ for _,w in clutterWords do if name:find(w,1,true)then return true end end
+ return false
+end
+function V9.clearableProp(p)
+ if not map or not p:IsDescendantOf(map)then return nil end
+ local root,node=nil,p
+ while node and node~=map do
+  local kind=node:GetAttribute("RTS_MapObjectType")
+  if kind and kind~="Scenery"then return nil end
+  if node:GetAttribute("RTS_ObjectType")or node:GetAttribute("RTS_BuildingType")or node:GetAttribute("RTS_Cliff50")then return nil end
+  if kind=="Scenery"or node:GetAttribute("RTS_EditorAsset57")then root=node end
+  node=node.Parent
+ end
+ if not root or not clutter(root)then return nil end
+ local size=root:IsA("Model")and select(2,root:GetBoundingBox())or root.Size
+ if math.max(size.X,size.Z)>16 or size.Y>20 then return nil end
+ return root
+end
+function V9.wallPathClear(player,plan,a,b,manual,props)
  local overlap=OverlapParams.new();overlap.FilterType=Enum.RaycastFilterType.Exclude
  overlap.FilterDescendantsInstances={a,b};overlap.RespectCanCollide=true
  for _,row in plan.Rows do
@@ -1490,6 +1516,8 @@ function V9.wallPathClear(player,plan,a,b,manual)
   for _,p in workspace:GetPartBoundsInBox(cf,size,overlap)do
    if p==map:FindFirstChild("Ground")or p:GetAttribute("RTS_WalkSurface")or p:GetAttribute("RTS_BridgeWalkable")then continue end
    if V9.WallRules108.vegetation(p,map)then continue end
+   local prop=props and V9.clearableProp(p)
+   if prop then props[prop]=true;continue end -- cleared once the wall is accepted
    local model=p:FindFirstAncestorOfClass("Model")
    -- Allies can cross this wall, so their bodies must not suppress its automatic creation.
    if model and model:GetAttribute("RTS_ObjectType")=="Unit"and getTeamId(model)==getTeamId(a)then continue end
@@ -1547,8 +1575,11 @@ local function createLinkedWall(player, towerA, towerB, manual)
 	end
  local plan,reason=require(RTS.RTSWallGeometry).plan(map,towerA:GetPivot(),typeA,towerB:GetPivot(),typeB,Constants,{BaseA=towerA:GetAttribute("RTS_BuildSurfaceY"),BaseB=towerB:GetAttribute("RTS_BuildSurfaceY"),ModelA=towerA,ModelB=towerB})
  if not plan then return nil,reason end
- local clear,message=V9.wallPathClear(player,plan,towerA,towerB,manual)
+ local props={}
+ local clear,message=V9.wallPathClear(player,plan,towerA,towerB,manual,props)
  if not clear then return nil,message end
+ -- the runtime battlefield is a fresh copy each match, so the saved map keeps its props
+ if map and map:GetAttribute("RTS_RuntimeBattlefield")==true then for prop in props do if prop.Parent then prop:Destroy()end end end
 
 	local state = ensurePlayerState(player)
 	local wall = Instance.new("Model")
@@ -3299,6 +3330,8 @@ local function attackUnit(player, unit, target, token,policy)
 			local surfaceDistance = measured(unitPos)
 			local attackRange = V9.attackRangeForUnit(unit, def)
 			local stance = unit:GetAttribute("RTS_Stance") or "Defensive"
+   -- pass 201: a target the player clicked overrides Hold Position (walk up and attack); Hold still governs idle fighting
+   if stance=="Hold"and policy and policy.Manual then stance="Ordered"end
    local assigned,firingAssigned
    local windupForApproach=followingUnit and V9.ActionTiming.windup(unitType,def,attackCooldownFor(unit,def))
    local firingDistance=followingUnit and mobileFiringDistance(attackRange,windupForApproach)or attackRange
@@ -4062,7 +4095,7 @@ function V9.executeQueuedOrder(player, unit, order)
 		and typeof(order.Target) == "Instance"
 		and order.Target.Parent
 		and isEnemy(unit, order.Target) then
-		attackUnit(player, unit, order.Target, token)
+		attackUnit(player, unit, order.Target, token, {Manual=true})
 
 	elseif order.Command == "Repair"
 		and typeof(order.Target) == "Instance"
@@ -4152,6 +4185,8 @@ V9.Army=require(script.Parent.RTSArmyService).new({
  HousingAvailable=function(p)return housingCap(p)-housingUsed(p)-ensurePlayerState(p).PendingHousing end,
  HasUpgrade=function(p,id)return V9.hasUpgrade(p,id)end,
  GarrisonBuilding=function(u)return V9.GarrisonBuildingByUnit[u]end,
+ -- pass 201: an idle squad member walks back to its slot behind its Commander
+ Follow=function(u,goal)local owner=V9.ownerPlayerForObject(u);if owner then task.spawn(moveUnitAlongPath,owner,u,goal,nextToken(u),2)end end,
 })
 V9.Selling=require(script.Parent.RTSSellingService).new({C=Constants,RTS=RTS,State=ensurePlayerState,Info=sendInfo,Send=sendAllStates,Exit=V9.exitGarrison,Unload=V9.releaseGarrisonFromBuilding,Stop=nextToken})
 -- Validated orders share one dispatch path. Planning may yield; stale requests cannot issue an order.
@@ -4182,7 +4217,7 @@ function V9.issueManualOrder100(player,unit,command,destination,target,queued,an
  unit:SetAttribute("RTS_GroupSlot101",groupSlot);unit:SetAttribute("RTS_GroupSize101",groupSize)
  if command=="Move"and typeof(destination)=="Vector3"then task.defer(moveUnitAlongPath,player,unit,destination,token,nil)
  elseif command=="AttackMove"and typeof(destination)=="Vector3"then V9.attackMove(player,unit,destination,token)
- elseif command=="Attack"and typeof(target)=="Instance"and target.Parent and isEnemy(unit,target)then attackUnit(player,unit,target,token)
+ elseif command=="Attack"and typeof(target)=="Instance"and target.Parent and isEnemy(unit,target)then attackUnit(player,unit,target,token,{Manual=true})
  elseif command=="Repair"and typeof(target)=="Instance"and target.Parent then repairUnit(player,unit,target,token)
  elseif command=="Heal"and typeof(target)=="Instance"and target.Parent then V9.healUnit(player,unit,target,token)
  elseif command=="Follow"and typeof(target)=="Instance"and target.Parent then V9.followTarget(player,unit,target,token)end
@@ -5533,6 +5568,7 @@ function AI.createBrain(botSlot)
    -- Affordable counter production takes priority over long-payback economic support.
 			{"Barracks", plan.Barracks or 0},
 			{"ArcheryRange", plan.ArcheryRanges or 0},
+			{"Blacksmith", AI.aiCountBuilding("Farm")>=2 and 1 or 0}, -- pass 201: every bot arms its troops, on every difficulty
 			{"BuildHut", roomShort and AI.aiCountBuilding("BuildHut")+1 or 0}, -- make room for the Blacksmith
 			{"Blacksmith", needTech and 1 or 0},
    {"Chapel",(plan.Farms or 0)>=3 and 1 or 0},
@@ -6309,7 +6345,8 @@ function AI.aiDevelopment()
   -- Price-aware discretionary budget: keep two counters and a replacement worker funded.
   local reserve=math.max(45,(Constants.Units.Spearman.GoldCost or 20)*2+(Constants.Units.Builder.GoldCost or 10))
   local mature=AI.aiCountBuilding("Farm")>=3
-  if mature then
+  local forge=AI.aiCountBuilding("Farm")>=2 and AI.aiCompletedBuilding("Blacksmith")>0 -- pass 201: weapons and armour come early
+  if mature or forge then
    -- Each producer can work; eligibility and doctrine exclusions use the same shared rules as humans.
    local candidates={}
    local units=AI.aiUnits("All")
@@ -6326,7 +6363,8 @@ function AI.aiDevelopment()
       for _,m in r.Modifiers78 or{}do if(m.Units and table.find(m.Units,u:GetAttribute("RTS_UnitType")))or(ud and m.Group==ud.CombatClass)then relevance+=1;break end end
      end
      local focusScore=V9.FocusResearch145 and V9.FocusResearch145:aiScore(id,focusActors)
-     if tactical[id]~=false and(not focusScore or focusScore>=0)and(not r.Modifiers78 or relevance>0)then candidates[#candidates+1]={Id=id,Score=(tactical[id]or focusScore or relevance*10)-order*.01}end
+     local smithy=r.Building=="Blacksmith"and 50 or 0 -- Blacksmith upgrades lead the research list
+     if(mature or smithy>0)and tactical[id]~=false and(not focusScore or focusScore>=0)and(not r.Modifiers78 or relevance>0)then candidates[#candidates+1]={Id=id,Score=(tactical[id]or focusScore or relevance*10)+smithy-order*.01}end
     end
    end
    table.sort(candidates,function(a,b)return a.Score>b.Score end)
@@ -6335,7 +6373,7 @@ function AI.aiDevelopment()
     local r=Constants.Upgrades[entry.Id]
     for _,b in buildingsFolder:GetChildren()do
      if isOwnedByPlayer(aiController,b)and b:GetAttribute("RTS_UnderConstruction")~=true and not b:GetAttribute("RTS_Researching")and not b:GetAttribute("RTS_UpgradeFinishes")and V9.ResearchRules78.supports(r,b:GetAttribute("RTS_BuildingType"))and state.Gold>=r.GoldCost+reserve then
-      local completed=V9.beginResearch(aiController,entry.Id,b);if completed or b:GetAttribute("RTS_Researching")==entry.Id then started+=1 end;break
+      local completed=V9.beginResearch(aiController,entry.Id,b);if completed or b:GetAttribute("RTS_Researching")==entry.Id then started+=1;print("[RTS AI] Researching "..(r.DisplayName or entry.Id).." at the "..b:GetAttribute("RTS_BuildingType"))end;break
      end
     end
     if started>=2 then break end
@@ -6914,6 +6952,8 @@ function AI.aiDevelopment()
   -- story cutscenes film the enemy Castle, which fog hides from the client; its authored spot is public map layout
   if chapter and aiTeamId~=humanState.TeamId and aiCastleObject and not RTS:GetAttribute("RTS_StoryEnemyCastle")then
    RTS:SetAttribute("RTS_StoryEnemyCastle",getObjectPosition(aiCastleObject))
+   -- show the real Castle (not a placeholder) while the intro films it
+   RTS:SetAttribute("RTS_StoryRevealUntil",workspace:GetServerTimeNow()+require(RTS.RTSCutscene).length(#chapter.Intro)+8)
   end
 		aiState.PendingHousing = 0
 
@@ -7050,7 +7090,7 @@ V9.AIVisible=function(owner,target)
  return brain and brain.canSee(target)or false
 end
 function AI.stopSingleplayerAI()
- RTS:SetAttribute("RTS_StoryEnemyCastle",nil)
+ RTS:SetAttribute("RTS_StoryEnemyCastle",nil);RTS:SetAttribute("RTS_StoryRevealUntil",nil)
  for _,brain in pairs(AI.Brains)do brain.stopSingleplayerAI()end
  table.clear(AI.Brains);table.clear(V9.AIControllers);RTS:SetAttribute("RTS_BotCount",0)
 end

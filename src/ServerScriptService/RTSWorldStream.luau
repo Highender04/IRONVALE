@@ -196,6 +196,8 @@ function Stream:canSee(p,model)
 	if self.Options.TrapVisible and not self.Options.TrapVisible(p,model)then return false end
 	if team>0 and model:GetAttribute("RTS_TeamId")==team then return true end
 	if self.Options.Phase()=="Results" then return true end
+ -- story intro: the camera films the enemy Castle; its spot is public map layout, so lift the fog on it alone
+ if model:GetAttribute("RTS_BuildingType")=="Castle"and(self.Options.RTS:GetAttribute("RTS_StoryRevealUntil")or 0)>workspace:GetServerTimeNow()then return true end
 	if Territory.contains(self.Options.Map(),team,position(model))then return true end
 	local cached=self.SightCache and self.SightCache[team]and self.SightCache[team][model]
  if cached and os.clock()-cached.At<.15 then return cached.Visible end

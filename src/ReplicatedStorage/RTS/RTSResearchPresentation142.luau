@@ -228,6 +228,55 @@ local function healBurst(record, root, model, now, low, near)
  record.HealBurst:Emit(low and 4 or 8)
 end
 
+-- Burning buildings: the burn layers, scaled up, emitted from an invisible volume inside the building's bounds.
+local function scaled(sequence, factor)
+ local keys = {}
+ for _, k in sequence.Keypoints do keys[#keys + 1] = NumberSequenceKeypoint.new(k.Time, k.Value * factor, k.Envelope * factor) end
+ return NumberSequence.new(keys)
+end
+function Presentation.renderBuilding(record, quality, camera)
+ local model = record.Model
+ local burning = (model:GetAttribute("RTS_BurningUntil142") or 0) > workspace:GetServerTimeNow() and (model:GetAttribute("RTS_Health") or 1) > 0
+ local v = record.BuildingFire
+ if not burning then
+  if v and v.Lit then v.Lit = false; for _, e in v.Emitters do e.Enabled = false end; v.Light.Enabled = false end
+  return
+ end
+ local root = model.PrimaryPart
+ if not root or not camera or (camera.CFrame.Position - root.Position).Magnitude > maximumDistance then return end
+ if not v or not v.Host.Parent then
+  local cf, size = model:GetBoundingBox()
+  local host = Instance.new("Part")
+  host.Name = "BurnVolume201"; host.Anchored = true; host.CanCollide = false; host.CanQuery = false; host.CanTouch = false
+  host.Transparency = 1; host.CastShadow = false
+  host.Size = Vector3.new(math.max(2, size.X * .8), math.max(2, size.Y * .6), math.max(2, size.Z * .8))
+  host.CFrame = cf * CFrame.new(0, -size.Y * .05, 0)
+  host.Parent = model
+  local factor = math.clamp(math.max(size.X, size.Z) / 16, .9, 1.4) -- many small flames read as a burning building; big ones as a fireball
+  v = {Host = host, Emitters = {}}
+  for i, layer in Effects[1].Layers do
+   local e = emitter(layer, host, "BuildingBurn" .. i)
+   e.Size = scaled(layer.Size, factor); e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+   v.Emitters[i] = e
+  end
+  local light = Instance.new("PointLight")
+  light.Color = Effects[1].Light.Color; light.Range = math.clamp(8 * factor, 12, 24); light.Shadows = false; light.Enabled = false
+  light.Parent = host
+  v.Light = light
+  record.BuildingFire = v
+ end
+ v.Lit = true
+ local low = quality == "Low"
+ local area = math.clamp(v.Host.Size.X * v.Host.Size.Z / 30, 1, 6)
+ for i, e in v.Emitters do
+  e.Enabled = true
+  e.Rate = math.floor(Effects[1].Layers[i].Rate * area * (low and .5 or 1))
+ end
+ local t = os.clock()
+ v.Light.Enabled = not low
+ v.Light.Brightness = 2 * (.8 + .14 * math.sin(t * 9) + .06 * math.sin(t * 23))
+end
+
 function Presentation.beginFrame()
  Presentation.Used = 0
  Presentation.LightningUsed = 0

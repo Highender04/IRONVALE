@@ -16,6 +16,8 @@ C.Skins={
  {Id="Necropolis",Models={Castle="CryptCastle",House="CryptHouse",Barracks="CryptBarracks",Farm="CryptFarm",Watchtower="CryptWatchtower"},Accent={70,96,92},Target="Buildings",Name="Necropolis",Rarity="Legendary",Price=0,Season="S1",SeasonTier=30,Blurb="Season 1 final reward. New models: pale-stone crypts, bone towers and grave-fields lit by ghostfire."},
  {Id="FrostHold",Models={Castle="FrostCastle",House="FrostHouse",Barracks="FrostBarracks",Farm="FrostFarm",Watchtower="FrostWatchtower"},Accent={74,96,120},Target="Buildings",Name="Frost Hold",Rarity="Epic",Price=400,Blurb="New models: snow-capped granite halls, timber longhouses and spired towers lit by caged ice crystals."},
  {Id="SunCourt",Models={Castle="SunCastle",House="SunHouse",Barracks="SunBarracks",Farm="SunFarm",Watchtower="SunWatchtower"},Accent={160,120,50},Target="Buildings",Name="Sun Court",Rarity="Legendary",Price=500,Blurb="New models: a sandstone palace under a golden dome, minarets, colonnades and palm-shaded fields."},
+ -- pass 201: story reward, never sold. A crowned, caped King in gold for winning every chapter of the Chronicle.
+ {Id="HeroKing",Models={King="HeroKing"},Accent={150,110,40},Target="Units",Name="Hero of Ironvale",Rarity="Legendary",Price=0,Story=true,Blurb="Story reward: win every chapter of The Ironvale Chronicle. Your King wears a tall gold crown, gold pauldrons and a crimson cape."},
  -- pass 190: portrait crests (frame around your commander portrait). Rim = gradient, Gem = jewel colour
  {Id="PlainCrest",Default=true,Target="Crest",Crest={Rim={110,92,66},Rim2={70,58,42},Gem={150,130,100}},Accent={60,52,42},Name="Plain Frame",Rarity="Common",Price=0,Blurb="A simple wooden frame."},
  {Id="BronzeRim",Target="Crest",Crest={Rim={196,128,70},Rim2={120,70,36},Gem={200,80,50}},Accent={110,70,40},Name="Bronze Rim",Rarity="Common",Price=0,Season="S1",SeasonTier=4,Blurb="Season 1 crest. Hammered bronze with a garnet."},
@@ -41,7 +43,7 @@ C.Skins={
 C.ById={};for _,s in ipairs(C.Skins)do C.ById[s.Id]=s end
 C.Defaults={Units="DefaultUnits",Buildings="DefaultBuildings",Crest="PlainCrest",Effect="NoEffect"}
 -- Skin selector: the unit and building types any model skin re-models, in display order.
-C.KindOrder={Units={"Swordsman","Spearman","Bowman","Builder","Shieldman","Halberdier","Crossbowman","Longbowman","Knight","LightCavalry","MountedArcher","Scout","Repairman","Surgeon","Commander"},
+C.KindOrder={Units={"King","Swordsman","Spearman","Bowman","Builder","Shieldman","Halberdier","Crossbowman","Longbowman","Knight","LightCavalry","MountedArcher","Scout","Repairman","Surgeon","Commander"},
  Buildings={"Castle","House","Barracks","Farm","Watchtower","ArcheryRange","Stable","Blacksmith","Market","Chapel","Keep","Outpost","Well"}}
 C.Kinds={Units={},Buildings={}}
 for target,order in pairs(C.KindOrder)do
@@ -121,6 +123,7 @@ function C.buy(state,progression,id)
  if not skin then return false,"Unknown skin."end
  if state.Owned[id]then return false,"You already own this skin."end
  if skin.Robux then return false,"Get this effect in the Robux store."end
+ if skin.Story then return false,"Story reward: win every chapter of The Ironvale Chronicle."end
  if skin.Chest then return false,"War Chest prize: open War Chests in the Season Pass for a chance at it."end
  if skin.Referral then return false,"Referral reward: invite "..skin.Referral.." friends who finish their first match."end
  if skin.Season then return false,"Season reward: reach tier "..(skin.SeasonTier or"?").." of the Season Pass to unlock it."end

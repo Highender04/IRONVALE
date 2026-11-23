@@ -467,6 +467,7 @@ function Visual:render(dt)
    local speed=r.MotionDistance100/math.max(.001,elapsed);r.MotionDistance100=0
 			if r.GateVisual then GateVisual.render(r.GateVisual,elapsed,GateOpenSeconds)end
 			if not r.Motion then self.Life:render(r,quality,camera,speed)end
+   if r.Kind=="Building"or r.Kind=="Castle"then TacticalPresentation.renderBuilding(r,quality,camera)end -- pass 201: burning buildings
 			if r.Kind=="Unit"then
     local at=r.Model:GetAttribute("RTS_ActionImpactAt")or 0;local now=workspace:GetServerTimeNow()
     if at>0 and at~=r.LastSoundImpact81 and now>=at then

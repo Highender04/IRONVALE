@@ -274,7 +274,7 @@ local function storyScenes(state)
  if state.Phase=="Playing"and storyIntro~=key then
   storyIntro=key
   -- after the camera's own Playing reset (0.4 s) so the flight is not overwritten
-  task.delay(.8,function()storyEnemy=Cutscene.play({Number=chapter.Number,Title=chapter.Title,Kind="Intro",Shots=chapter.Intro});if latest then apply(latest)end end)
+  task.delay(.8,function()storyEnemy=Cutscene.play({Number=chapter.Number,Title=chapter.Title,Kind="Intro",Shots=chapter.Intro,Goal=chapter.Goal});if latest then apply(latest)end end)
  elseif state.Phase=="Results"and state.Won and storyOutro~=key then
   storyOutro=key
   task.spawn(function()

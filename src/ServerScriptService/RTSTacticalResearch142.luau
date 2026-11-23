@@ -42,8 +42,14 @@ function S:clear(target)
  self.Burns[target]=nil
  if target.Parent then target:SetAttribute("RTS_BurningUntil142",nil)end
 end
+-- pass 201: fire bolts also set enemy buildings alight
+function S:burnableBuilding(attacker,target)
+ local team=alive(target)and target:GetAttribute("RTS_ObjectType")=="Building"and self.O.Team(target)
+ return team and team>0 and team~=self.O.Team(attacker)
+end
 function S:impact(attacker,target,damage,origin,hit,ammunition)
- if ammunition==nil or self:ammunition(attacker)~=ammunition or not self:eligible(attacker,target)then return end
+ if ammunition==nil or self:ammunition(attacker)~=ammunition then return end
+ if not self:eligible(attacker,target)and not(ammunition=="WarArrows"and self:burnableBuilding(attacker,target))then return end
  if typeof(damage)~="number"or damage~=damage or damage<=0 or damage==math.huge then return end
  local c=self.O.C.TacticalResearch142;local t=self.O.Now()
  if ammunition=="WarArrows"then

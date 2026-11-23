@@ -10,9 +10,9 @@ function G.apply(C)
  C.Buildings.Farm.Description="15 / 25 gold/min before bonuses and kingdom yield. Maximum level 2."
  C.Building.QueueLimit=nil;if C.Production then C.Production.QueueLimit=nil end
  C.Repair={DamageLock=10,BuilderRate=5,RepairmanRate=8,GoldPerHP=.08,MaxWorkers=2,WallSeconds=30,Range=7,AutoRadius=28}
- C.Units.Builder.CanRepair=true;C.Units.Builder.RepairRange=7
+ C.Units.Builder.CanRepair=false -- pass 201: repairs belong to the Repairman; Builders only construct
  C.Units.Repairman.RepairPerSecond=8;C.Units.Repairman.RepairRange=7;C.Units.Repairman.AutoRepairRadius=28;C.Units.Repairman.RepairGoldPerHealth=.08
- C.Units.Builder.Tooltip="Constructs nearby assigned or idle work sites; repairs friendly buildings and walls after 10 seconds without damage. Construction26, repair7 studs."
+ C.Units.Builder.Tooltip="Builds farms, houses and every other structure. Cannot repair: train a Repairman at the Castle or a Keep for that."
  C.Garrison.Exit={SearchRadii={12,20,28,36},Directions=8,MaxSurfaceProbes=192,HeightOffset=3}
  C.Units.Repairman.Tooltip="Repairs friendly buildings after 10 seconds without damage: 8 HP/s at 0.08 gold/HP. Four Repairmen maximum. Linked walls need 30 active seconds; extra workers cannot accelerate them."
  C.Selling={Refund=.5,DamageLock=10};C.Avatar.MinWalkSpeed=10;C.Avatar.MaxWalkSpeed=28;C.Avatar.DefaultWalkSpeed=18;C.Avatar.Step=1
@@ -38,13 +38,13 @@ function G.apply(C)
   C.Upgrades[id]={DisplayName=name,GoldCost=cost,ResearchTime=time,Building="Blacksmith",RequiresUpgrades=requires,Effects=effects,Focus={Column=col,Row=row},Eligible=eligible,Description=description}
   table.insert(C.UpgradeOrder,id)
  end
- research("TemperedSteel","Tempered Steel",300,75,{"InfantryWeapons1"},{MeleeDamageMultiplier=1.18},1,4,"Melee foot infantry","Replaces +8% melee damage with +18%. Does not multiply the earlier tier.")
- research("PlateHarness","Plate Harness",460,100,{"InfantryArmor1","TemperedSteel"},{InfantryHealthMultiplier=1.2},1,5,"Foot infantry","Replaces +8% infantry health with +20%. Splash remains a practical answer to shields.")
+ research("TemperedSteel","Tempered Steel",300,75,{"InfantryWeapons1"},{MeleeDamageMultiplier=1.18},1,4,"Melee foot infantry","+18% melee damage, stacking with Infantry Weapons I (+27% total).")
+ research("PlateHarness","Plate Harness",460,100,{"InfantryArmor1","TemperedSteel"},{InfantryHealthMultiplier=1.2},1,5,"Foot infantry","+20% infantry health, stacking with Infantry Armor I (+30% total). Splash remains a practical answer to shields.")
  research("WarArrows","War Arrows",230,65,{"Fletching"},{FootRangedDamageMultiplier=1.15},2,2,"Bowmen, Crossbowmen and Longbowmen","+15% direct ranged foot damage; no added range or Wizard splash.")
  research("DrilledVolley","Drilled Volley",380,85,{"WarArrows"},{FootRangedAttackSpeed=1.12},2,3,"Ranged foot infantry","+12% foot-archer fire rate. No movement, range or splash bonus.")
  research("PursuitSaddles","Pursuit Saddles",250,65,{"HorseArmor"},{CavalryMeleeDamage=1.12},3,2,"Melee cavalry","+12% melee cavalry damage. Spears retain their cavalry bonus.")
- research("BardedMounts","Barded Mounts",430,95,{"PursuitSaddles"},{CavalryHealthMultiplier=1.22},3,3,"Mounted troops","Replaces +10% mounted health with +22%; no splash resistance.")
- research("Counterweight","Counterweight",430,95,{"SiegeEngineering"},{SiegeBuildingDamageMultiplier=1.3},4,2,"Siege against buildings","Replaces +15% building damage with +30%; no range increase.")
+ research("BardedMounts","Barded Mounts",430,95,{"PursuitSaddles"},{CavalryHealthMultiplier=1.22},3,3,"Mounted troops","+22% mounted health, stacking with Horse Armor; no splash resistance.")
+ research("Counterweight","Counterweight",430,95,{"SiegeEngineering"},{SiegeBuildingDamageMultiplier=1.3},4,2,"Siege against buildings","+30% siege damage to buildings, stacking with Siege Engineering; no range increase.")
  research("FieldCrews","Field Crews",330,85,{"Counterweight"},{SiegeSetupMultiplier=.7},4,3,"Trebuchets","30% quicker deployment and packing. Raids and minimum range still apply.")
  research("MasonTools","Mason Tools",180,55,{}, {BuildSpeed=1.15},5,1,"Builders","+15% construction speed, including automatic assistance; does not increase the worker cap.")
  research("MusterLogistics","Muster Logistics",300,75,{"MasonTools"},{ProductionSpeed=1.12},5,4,"Recruitment buildings","+12% recruitment speed. Gold, housing and unit limits still apply.")

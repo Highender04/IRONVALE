@@ -48,6 +48,7 @@ local function normalize(raw)
  d.Season=Season.normalize(typeof(raw)=="table"and raw.Season)
  d.Referral=Referral.normalize(typeof(raw)=="table"and raw.Referral) -- friend referrals (RTSReferralService)
  d.Campaign=Campaign.normalize(typeof(raw)=="table"and raw.Campaign)
+ if Campaign.allWon(d.Campaign)then d.Cosmetics.Owned[Campaign.RewardSkin]=true end -- pass 201: story King skin, also for earlier winners
  d.Receipts={} -- pass 190: processed Robux purchase ids (last 60)
  if typeof(raw)=="table"and typeof(raw.Receipts)=="table"then for i=math.max(1,#raw.Receipts-59),#raw.Receipts do if typeof(raw.Receipts[i])=="string"then table.insert(d.Receipts,raw.Receipts[i])end end end
 	for _,key in ipairs({"MusicVolume","SfxVolume"}) do local v=d.Settings[key];d.Settings[key]=typeof(v)=="number" and v==v and math.clamp(v,0,1) or DEFAULT_SETTINGS[key] end
@@ -329,10 +330,13 @@ function ProfileService:completeChapter(p,id)
  local g=d.Progression
  g.Gold=math.min(100000000,(g.Gold or 0)+chapter.Reward);g.LifetimeGold=math.min(100000000,(g.LifetimeGold or 0)+chapter.Reward)
  if chapter.Final then g.Badges=g.Badges or{};g.Badges[Campaign.FinalTitle]=g.Badges[Campaign.FinalTitle]or math.max(1,math.floor(self.Now()))end
+ local hero=Campaign.allWon(d.Campaign)and d.Cosmetics and not d.Cosmetics.Owned[Campaign.RewardSkin]
+ if hero then d.Cosmetics.Owned[Campaign.RewardSkin]=true end
  profile.Revision=(profile.Revision or 0)+1
  self:publish(p)
  if not profile.Closing then task.spawn(function()self:save(p,false)end)end
- return string.format("Chapter %d complete: %s! +%d Royal Gold%s",chapter.Number,chapter.Title,chapter.Reward,chapter.Final and" and the title 'Hero of Ironvale'. The war is won."or". The next chapter is unlocked.")
+ return string.format("Chapter %d complete: %s! +%d Royal Gold%s%s",chapter.Number,chapter.Title,chapter.Reward,chapter.Final and" and the title 'Hero of Ironvale'. The war is won."or". The next chapter is unlocked.",
+  hero and" New King skin unlocked: Hero of Ironvale. Equip it in your Skin Locker."or"")
 end
 
 function ProfileService:request(p,action,value)

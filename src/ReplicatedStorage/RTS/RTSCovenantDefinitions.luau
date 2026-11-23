@@ -19,7 +19,7 @@ D.Perks={
   AIPreference={"Bandit","Thief","Scout","Bola"}},
  RoyalEngineers={Name="Siegewright Guild",Playstyle="Forward bases and siege",Summary="Fast fieldworks and siege power",Icon="House",UnlockBuilding="Warhorn",
   Description="Builders construct 35% faster everywhere. Siege deals 25% more damage to buildings. Unlock the Warhorn and establish a protected forward Keep before advancing your engines.",
-  Tradeoff="Non-siege military takes 25% longer to recruit. Siege still needs an escort, and Builders gain no faster repairs or shorter wall-repair lockouts.",
+  Tradeoff="Non-siege military takes 25% longer to recruit. Siege still needs an escort, and Repairmen gain no faster repairs or shorter wall-repair lockouts.",
   Counterplay="Flank the engines, kill the Hornbearer and attack before the forward position is established. Normal anti-siege and tower range rules remain.",
   KingRule="Siege within the deployed King's aura reloads 15% faster. Construction and building-damage bonuses remain if the King falls.",
   Modifiers={{Effect="BuildSpeed",Group="Builder",Multiplier=1.35},{Effect="Damage",Group="Siege",Multiplier=1.25,Target="Building"},{Effect="TrainTime",Group="NonSiegeMilitary",Multiplier=1.25},{Effect="AttackSpeed",Group="Siege",Multiplier=1.15,Scope="Aura"}},

@@ -15,13 +15,9 @@ function F.new(o)
  for _,id in o.C.UpgradeOrder do local f=o.C.Upgrades[id].Focus145;local e=f and f.Effect;if e then assert(F.Supported[e.Trigger]and F.Supported[e.Trigger][e.Mode],"Missing research handler: "..id)end end
  return setmetatable({O=o,Records=setmetatable({},{__mode="k"}),Touched=setmetatable({},{__mode="k"}),Dots=setmetatable({},{__mode="k"}),Wards=setmetatable({},{__mode="k"}),WardRecovery=setmetatable({},{__mode="k"}),HealRecovery=setmetatable({},{__mode="k"}),Queue={},Index=1,Applying=false},F)
 end
+-- pass 201: techniques stack; a later doctrine adds to the earlier one instead of switching it off
 function F:enabled(p,id,source)
- if not self.O.Has(p,id)then return false end
- local ids=source and self:record(source).Ids or{}
- for _,upgrade in self.O.C.FocusReplacedBy146 and self.O.C.FocusReplacedBy146[id]or{}do
-  if self.O.Has(p,upgrade)and table.find(ids,upgrade)then return false end
- end
- return true
+ return self.O.Has(p,id)
 end
 function F:projectile(source)
  local p=self:owner(source);if not p then return end
@@ -148,6 +144,7 @@ function F:primary(target,e)
  if e.GroundOrBuilding then return building or self:groundTroop(target)end
  if e.MountedOnly then local d=self.O.C.Units[target:GetAttribute("RTS_UnitType")];return d and(d.CombatClass=="Cavalry"or d.CombatClass=="RangedCavalry")end
  if e.SameLayer then return not building end
+ if e.Mode=="Fire"and building then return true end -- pass 201: fire also burns buildings
  -- Area siege effects can originate at a building, but only affect valid troops.
  if e.Mode=="Quake"or e.Mode=="PoisonCloud"or e.Mode=="FireCloud"or e.Mode=="FrostCloud"then return true end
  return self:groundTroop(target)
@@ -256,7 +253,8 @@ function F:proc(source,target,raw,category,e)
  elseif mode=="Charge"then self:damage(target,amount,source,"Direct");self:frost(source,target,duration)
  else
   local at=self.O.Point(target);if not at then return end
-  if(mode=="FireCloud"or mode=="PoisonCloud")and self:groundTroop(target)then self:dot(source,target,amount,duration,mode=="FireCloud"and"Fire"or"Poison","Splash")
+  local burnable=mode=="FireCloud"and target:GetAttribute("RTS_ObjectType")=="Building" -- pass 201
+  if(mode=="FireCloud"or mode=="PoisonCloud")and(self:groundTroop(target)or burnable)then self:dot(source,target,amount,duration,mode=="FireCloud"and"Fire"or"Poison","Splash")
   elseif mode=="FrostCloud"then self:frost(source,target,duration)end
   local list=self:targets(source,target,e,at)
   local lightningDealtDamage=false
