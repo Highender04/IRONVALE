@@ -56,12 +56,14 @@ local function new(id,name,W,D,biome,seed,groundFrom)
  tile.Color=gc or b.Ground or b.Grass or tile.Color tile.Material=gm or b.Material or tile.Material tile.Name="Playable ground" tile.Parent=self.Tiles
  return self
 end
-function Ctx:zone(x,z,r) self.Zones[#self.Zones+1]={x,z,r} end
+-- pass 207: zones carry a class (farm, castle, pass, rock) so placement can keep extra distance from some kinds,
+-- like 0 A.D.'s random-map avoidClasses: woods hold back from farms and passes but may hug rocks.
+function Ctx:zone(x,z,r,cls) self.Zones[#self.Zones+1]={x,z,r,cls} end
 function Ctx:lane(pts,w) self.Lanes[#self.Lanes+1]={pts,w} end
-function Ctx:free(x,z,r)
+function Ctx:free(x,z,r,avoid)
  if math.abs(x)>self.HX+24 or math.abs(z)>self.HZ+24 then return false end
- if self:wet(x,z,r) then return false end
- for _,c in self.Zones do if (x-c[1])^2+(z-c[2])^2<(c[3]+r)^2 then return false end end
+ if self:wet(x,z,r+(avoid and avoid.water or 0)) then return false end
+ for _,c in self.Zones do local e=r+(avoid and c[4] and avoid[c[4]] or 0) if (x-c[1])^2+(z-c[2])^2<(c[3]+e)^2 then return false end end
  for _,l in self.Lanes do local p=l[1] for i=1,#p-1 do if seg(x,z,p[i][1],p[i][2],p[i+1][1],p[i+1][2])<l[2]+r then return false end end end
  return true
 end
@@ -98,12 +100,32 @@ function Ctx:chain(pts,ids,step,smin,smax,fit)
   end
  end
 end
-function Ctx:grove(x,z,r,count,ids,smin,smax)
- local placed,tries=0,0
- while placed<count and tries<count*10 do tries+=1
-  local a=self.Rng:NextNumber(0,math.pi*2) local d=r*math.sqrt(self.Rng:NextNumber())
-  if self:put(ids[self.Rng:NextInteger(1,#ids)],x+math.cos(a)*d,z+math.sin(a)*d,{Scale=self.Rng:NextNumber(smin or .9,smax or 1.4),Fit=.55}) then placed+=1 end
+-- pass 207: organic outlines, after 0 A.D.'s ClumpPlacer. The radius takes a random value at each of K angles
+-- (spread = 1-coherence), smoothed with its neighbours, so a wood or lake gets bays and points instead of a circle.
+-- Sym=true makes the outline point-symmetric (R(a)=R(a+pi)) for shapes centred on a fair map's middle.
+local K=24
+function Ctx:clump(x,z,r,o)
+ o=o or {} local rng=o.Rng or self.Rng local amp=1-(o.Coherence or .55)
+ local R={} for i=1,K do R[i]=(o.Sym and i>K/2) and R[i-K/2] or rng:NextNumber(-amp,amp) end
+ for _=1,o.Smooth or 2 do local n={} for i=1,K do n[i]=(R[(i-2)%K+1]+R[i]*2+R[i%K+1])/4 end R=n end
+ return {X=x,Z=z,Rad=r,R=R}
+end
+local function clumpEdge(c,a) -- outline radius at angle a (linear between the K samples)
+ local t=(a%(2*math.pi))/(2*math.pi)*K local i=math.floor(t) local f=t-i
+ return c.Rad*(1+c.R[i%K+1]*(1-f)+c.R[(i+1)%K+1]*f)
+end
+local function inClump(c,x,z,m) local dx,dz=x-c.X,z-c.Z return math.sqrt(dx*dx+dz*dz)<clumpEdge(c,math.atan2(dz,dx))+(m or 0) end
+function Ctx:grove(x,z,r,count,ids,smin,smax,avoid)
+ local c=self:clump(x,z,r) local placed,tries=0,0
+ while placed<count and tries<count*12 do tries+=1
+  local a=self.Rng:NextNumber(0,math.pi*2) local d=r*1.5*math.sqrt(self.Rng:NextNumber()) local px,pz=x+math.cos(a)*d,z+math.sin(a)*d
+  if inClump(c,px,pz) and (not avoid or self:free(px,pz,4,avoid)) and self:put(ids[self.Rng:NextInteger(1,#ids)],px,pz,{Scale=self.Rng:NextNumber(smin or .9,smax or 1.4),Fit=.55}) then placed+=1 end
  end
+ return placed
+end
+do -- self-check: a symmetric clump has the same edge on opposite sides, and its centre is inside
+ local c=setmetatable({Rng=Random.new(3)},Ctx):clump(0,0,20,{Sym=true})
+ assert(math.abs(clumpEdge(c,.3)-clumpEdge(c,.3+math.pi))<1e-9 and inClump(c,0,0) and not inClump(c,60,0))
 end
 function Ctx:patch(id,x,z,w,d,rot)
  local ok,m=pcall(A.make,id,self.Biome,{}) if not ok or not m then return end
@@ -183,7 +205,7 @@ function Ctx:wallPiece(ids,x,z,rot,size,tint)
  end end
  if tint then for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.Color=p.Color:Lerp(tint,.75) end end end
  m.Parent=self.Static self.Count[id]=(self.Count[id] or 0)+1
- self:zone(x,z,size*.5)
+ self:zone(x,z,size*.5,"rock")
  return m
 end
 -- a barrier line: optional meander, then its gaps (where lanes cross, plus o.Gaps {x,z,w}) as arc positions
@@ -260,7 +282,7 @@ function Ctx:wall(pts,o)
  end
  -- keep every pass open for later decoration, then grow clumps of wood along the ridge foot (not round blobs in the field)
  self.PassPts=self.PassPts or {}
- for _,g in gaps do local x,z=pointAt(g.S) if x then self:zone(x,z,g.W/2+8) self.PassPts[#self.PassPts+1]={x,z,g.W} end end
+ for _,g in gaps do local x,z=pointAt(g.S) if x then self:zone(x,z,g.W/2+8,"pass") self.PassPts[#self.PassPts+1]={x,z,g.W} end end
  if o.Trees then
   for s=10,total,22 do
    local near=false for _,g in gaps do if math.abs(s-g.S)<g.W/2+22 then near=true break end end
@@ -288,7 +310,8 @@ function Ctx:wet(x,z,m)
     local d=math.sqrt((sg[1]+dx*t-x)^2+(sg[2]+dz*t-z)^2) if d<best then best,bs=d,sg[6]+t*sg[5] end end
    if best<w.HW+m then local ford=false for _,g in w.Fords do if math.abs(bs-g.S)<g.W/2-m then ford=true break end end if not ford then return true end end
   else
-   if ((x-w.X)/(w.RX+m))^2+((z-w.Z)/(w.RZ+m))^2<1 then local ford=false
+   local dx,dz=(x-w.X)/w.RX,(z-w.Z)/w.RZ -- the ellipse, with a wandering shore (clump edge as a 0.7..1.3 factor)
+   if math.sqrt(dx*dx+dz*dz)<clumpEdge(w.Shore,math.atan2(dz,dx))+m/math.min(w.RX,w.RZ) then local ford=false
     for _,f in w.Fords do if seg(x,z,f[1],f[2],f[3],f[4])<f[5]/2-m then ford=true break end end
     if not ford then return true end end
   end
@@ -302,7 +325,8 @@ function Ctx:river(pts,o)
  self.Banks=self.Banks or {} self.Banks[#self.Banks+1]={pointAt,total,gaps,o.Half or 10}
 end
 function Ctx:lake(x,z,rx,rz,fords)
- self.Water=self.Water or {} self.Water[#self.Water+1]={Kind="Lake",X=x,Z=z,RX=rx,RZ=rz,Fords=fords or {}}
+ self.Water=self.Water or {} self.Water[#self.Water+1]={Kind="Lake",X=x,Z=z,RX=rx,RZ=rz,Fords=fords or {},
+  Shore=self:clump(0,0,1,{Sym=x==0 and z==0,Coherence=.6,Rng=Random.new((self.Seed or 1)*17+#self.Water)})}
  self.PassPts=self.PassPts or {} for _,f in fords or {} do self.PassPts[#self.PassPts+1]={(f[1]+f[3])/2,(f[2]+f[4])/2,f[5]} end
 end
 function Ctx:carve()
@@ -322,7 +346,7 @@ function Ctx:carve()
  tile:Destroy()
  -- lake shores: reeds and pebbles round the rim, clear of the causeways
  for _,w in self.Water or {} do if w.Kind=="Lake" then
-  for a=0,math.pi*2,math.pi/14 do local x,z=w.X+math.cos(a)*(w.RX+5),w.Z+math.sin(a)*(w.RZ+5) local onFord=false
+  for a=0,math.pi*2,math.pi/14 do local e=clumpEdge(w.Shore,a) local x,z=w.X+math.cos(a)*(w.RX*e+5),w.Z+math.sin(a)*(w.RZ*e+5) local onFord=false
    for _,f in w.Fords do if seg(x,z,f[1],f[2],f[3],f[4])<f[5]/2+6 then onFord=true break end end
    if not onFord and self.Rng:NextNumber()<.7 then self:put(({"Reed bed","Reed bed","Pebbled rock bank"})[self.Rng:NextInteger(1,3)],x,z,{Scale=self.Rng:NextNumber(.8,1.2),Fit=.3}) end
   end
@@ -365,17 +389,17 @@ function Ctx:castle(slot,team,x,z)
  c:PivotTo(CFrame.lookAt(Vector3.new(x,py,z),Vector3.new(0,py,0)))
  c:SetAttribute("RTS_PlayerSlot",slot) c:SetAttribute("RTS_TeamId",team)
  for _,d in c:GetDescendants() do if d:GetAttribute("RTS_PlayerSlot") then d:SetAttribute("RTS_PlayerSlot",slot) end if d:GetAttribute("RTS_TeamId") then d:SetAttribute("RTS_TeamId",team) end end
- c.Parent=self.Static self:zone(x,z,30)
+ c.Parent=self.Static self:zone(x,z,30,"castle")
  local inward=Vector3.new(-x,0,-z).Unit local sp=Vector3.new(x,0,z)+inward*28
  local s=T.spawn:Clone() s.Name="PlayerSpawn_P"..slot s.CFrame=CFrame.new(sp.X,T.spawn.Position.Y,sp.Z)
  s:SetAttribute("RTS_PlayerSlot",slot) s:SetAttribute("RTS_TeamId",team) s.Color=TEAM[team] s.Parent=self.Markers
- self:zone(sp.X,sp.Z,10)
+ self:zone(sp.X,sp.Z,10,"castle")
 end
 function Ctx:farm(role,slot,x,z)
  local t=T[role] local f=t:Clone() f.CFrame=CFrame.new(x,t.Position.Y,z)
  f.Name=(slot>0 and("P"..slot.."_") or "Centre_")..role.."_"..(#self.Farms:GetChildren()+1)
  f:SetAttribute("RTS_FarmPlanRole153",role) f:SetAttribute("RTS_FarmPlanSlot153",slot) f:SetAttribute("RTS_CentralContested",slot==0) f:SetAttribute("Occupied",false)
- f.Parent=self.Farms self:zone(x,z,math.max(f.Size.X,f.Size.Z)*.5+9)
+ f.Parent=self.Farms self:zone(x,z,math.max(f.Size.X,f.Size.Z)*.5+9,"farm")
 end
 -- last pass: nothing solid may touch a farm footprint (the validator's own rule)
 function Ctx:clearFarms()
@@ -395,7 +419,14 @@ end
 function Ctx:finish(mode,desc,profile)
  _G.StoryMapPasses=_G.StoryMapPasses or {} _G.StoryMapPasses[self.Name]=self.PassPts -- for checking that only the passes connect the sides
  -- density pass: the approved maps carry 150-300 pieces; fill the free ground with this map's own kit
- if self.Fill then for _,s in {1,-1} do self:grove(s*self.HX*.5,0,math.max(self.HX,self.HZ)*.75,self.Fill.N,self.Fill.Ids,.8,1.4) end end
+ if self.Fill and self.Skirmish then -- woods as clumps dropped on free ground, mirrored, held back from what players need
+  local avoid={farm=6,castle=12,pass=10,water=4} local made,tries=0,0
+  local trees={} for _,id in self.Fill.Ids do if id:find("tree") then trees[#trees+1]=id end end -- a wood is trees, not props
+  while made<self.Fill.N*2 and tries<500 do tries+=1 -- N per side, as the old two half-map groves
+   local x,z=self.Rng:NextNumber(-self.HX+12,-10),self.Rng:NextNumber(-self.HZ+12,self.HZ-12) local r=self.Rng:NextNumber(10,18)
+   if self:free(x,z,r*.4,avoid) then for _,s in {1,-1} do made+=self:grove(x*s,z*s,r,self.Rng:NextInteger(5,9),#trees>0 and trees or self.Fill.Ids,.8,1.4,avoid) end end
+  end
+ elseif self.Fill then for _,s in {1,-1} do self:grove(s*self.HX*.5,0,math.max(self.HX,self.HZ)*.75,self.Fill.N,self.Fill.Ids,.8,1.4) end end
  self:clearFarms()
  local W,D=self.W,self.D
  for _,b in {{Vector3.new(W,35,15),Vector3.new(0,10,-self.HZ+6)},{Vector3.new(W,35,15),Vector3.new(0,10,self.HZ-6)},{Vector3.new(15,35,D),Vector3.new(-self.HX+6,10,0)},{Vector3.new(15,35,D),Vector3.new(self.HX-6,10,0)}} do
@@ -690,6 +721,11 @@ function M.validate(id)
  local map=SS.RTSMaps:FindFirstChild(names[id]) if not map then return id.." missing" end
  local ok,errs=require(game.ServerScriptService.RTSMapValidation).check(map,map:GetAttribute("RTS_GameMode"),require(game.ReplicatedStorage.RTS.Constants))
  local d={} for _,e in errs do d[e]=(d[e] or 0)+1 end local t={} for e,c in pairs(d) do t[#t+1]=e.." x"..c end
+ local loose,floating=0,0
+ for _,d in map:GetDescendants() do if d:IsA("BasePart") and not d.Anchored then loose+=1 end end
+ for _,m in map.Static:GetChildren() do if m:IsA("Model") then local cf,sz=m:GetBoundingBox() if cf.Position.Y-sz.Y/2>2 then floating+=1 end end end
+ if loose>0 then ok=false t[#t+1]="unanchored parts x"..loose end
+ if floating>0 then t[#t+1]="floating models x"..floating end
  return map.Name..": valid="..tostring(ok)..(#t>0 and(" | "..table.concat(t,"; ")) or "")
 end
 _G.StoryMaps=M
