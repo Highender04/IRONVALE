@@ -374,37 +374,99 @@ local Heraldry189={
  AdmiraltyCharter76={Field=Color3.fromRGB(24,70,86),Charge=Color3.fromRGB(104,184,196)},
 }
 Home.Heraldry189=Heraldry189
+-- pass 203: shared pieces for the card pages
+local function pageWidth(self)return math.max(300,self.PagePanel.Size.X.Offset-96)end
+local function pill(parent,label,fill,ink,x,y,size)
+ size=size or 12
+ local w=TextService:GetTextSize(label,size,Enum.Font.BuilderSansBold,Vector2.new(400,40)).X+18
+ -- deep fill + light text: dark text on colour gets outlined by the readability pass and reads busy
+ local f=make("Frame",parent,{Name="Pill",Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,size+10),BackgroundColor3=fill:Lerp(Color3.fromRGB(20,16,12),.45),BorderSizePixel=0,ZIndex=parent.ZIndex+2})
+ make("UICorner",f,{CornerRadius=UDim.new(1,0)});make("UIStroke",f,{Color=fill,Thickness=1,Transparency=.2})
+ text(f,"Label",label,size,{Font=Enum.Font.BuilderSansBold,Size=UDim2.fromScale(1,1),TextXAlignment=Enum.TextXAlignment.Center,TextColor3=fill:Lerp(Color3.new(1,1,1),.55)})
+ return f,w
+end
+-- column i (1-based) of n with a fixed gap, sized by scale so it always reaches the right edge
+local function column(i,n,gap)return UDim2.new((i-1)/n,(i-1)*gap/n,0,0),UDim2.new(1/n,-gap*(n-1)/n,0,0)end
+assert(column(1,3,12).X.Offset==0 and math.abs(column(3,3,12).X.Scale-2/3)<1e-5)
+local function panel(self,name,height,color)
+ local f=make("Frame",self.Content,{Name=name,Size=UDim2.new(1,-6,0,height or 0),LayoutOrder=self:nextOrder(),BackgroundColor3=color or T.Raised,BorderSizePixel=0,ZIndex=12})
+ if not height then f.AutomaticSize=Enum.AutomaticSize.Y end
+ make("UICorner",f,{CornerRadius=UDim.new(0,14)});edge(f,T.Line,.35)
+ return f
+end
+
+-- Playstyles: a feature card for the picked playstyle (what it does, tradeoff, unlock, one action button)
+-- above a grid of compact banner tiles. No separate detail page needed.
 function Home:renderPerks()
  local C=self.O.C;local p=self.Data.Profile or{};local progress=p.Progression or{Gold=0,Playstyles={}}
  local chosen=self.O.Player:GetAttribute("RTS_LobbyPerk")or"WarDrums"
- local order={};for _,id in C.King.PerkOrder do if progress.Playstyles[id]and progress.Playstyles[id].Owned then order[#order+1]=id end end
- for _,id in C.King.PerkOrder do if not(progress.Playstyles[id]and progress.Playstyles[id].Owned)then order[#order+1]=id end end
- local width=self.PagePanel.Size.X.Offset
- local columns=width>=950 and 3 or width>=610 and 2 or 1
- local grid=make("Frame",self.Content,{Name="PlaystyleGrid88",Size=UDim2.new(1,-6,0,math.ceil(#order/columns)*256),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
- make("UIGridLayout",grid,{CellSize=UDim2.new(1/columns,-9,0,244),CellPadding=UDim2.fromOffset(12,12),SortOrder=Enum.SortOrder.LayoutOrder})
- for i,id in order do
-  local def=C.King.Perks[id];local access=progress.Playstyles[id]or{};local selected=id==chosen
-  local card=button(grid,id,"",function()self.PreviewPerk=id;self.PageScroll.PerkDetail=Vector2.zero;self.O.Navigate("PerkDetail")end,selected)
-  card.LayoutOrder=i;card.ClipsDescendants=true
-  local portraitMat=make("Frame",card,{Name="PortraitMat",Position=UDim2.fromOffset(8,7),Size=UDim2.new(1,-16,0,127),BackgroundColor3=T.Ink,BackgroundTransparency=.12,BorderSizePixel=0,ZIndex=card.ZIndex+1})
-  make("UICorner",portraitMat,{CornerRadius=UDim.new(0,9)})
-  local arms=Heraldry189[id]
-  if arms then
-   portraitMat.BackgroundColor3=arms.Field;portraitMat.BackgroundTransparency=0
-   make("UIGradient",portraitMat,{Rotation=90,Color=ColorSequence.new(arms.Charge,arms.Field),Transparency=NumberSequence.new(.35,0)})
-   local band=make("Frame",card,{Name="HeraldryBand189",Position=UDim2.new(0,8,0,134),Size=UDim2.new(1,-16,0,3),BackgroundColor3=arms.Charge,BorderSizePixel=0,ZIndex=card.ZIndex+2})
-   make("UICorner",band,{CornerRadius=UDim.new(0,2)})
-  else
-   make("UIGradient",portraitMat,{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(235,230,209),Color3.fromRGB(143,168,168)),Transparency=NumberSequence.new(.12,.82)})
-  end
-  Visual.playstylePortrait(card,id)
-  text(card,"Name",def.Name,22,{Font=T.Heading or Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(16,138),Size=UDim2.new(1,-32,0,28),TextColor3=selected and T.Ink or T.Text})
-  -- the selected card is gold: all its text goes dark
-  text(card,"Playstyle",def.Playstyle or"",13,{Position=UDim2.fromOffset(16,164),Size=UDim2.new(1,-32,0,34),TextColor3=selected and T.Ink or T.Muted})
-  local label=access.Pending and"Saving unlock…"or selected and"Selected"or access.Starter and"Starter · Owned"or access.Owned and"Owned"or((access.Cost or Progression.Prices[id]or 0).." Royal Gold")
-  text(card,"Access",label,12,{Position=UDim2.new(0,16,1,-32),Size=UDim2.new(.7,-16,0,22),TextColor3=selected and T.Ink or access.Owned and T.Accent or T.Muted})
-  text(card,"Details","Details",12,{Position=UDim2.new(.7,0,1,-32),Size=UDim2.new(.3,-16,0,22),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=selected and T.Ink or T.Text})
+ local current=C.King.Perks[self.PreviewPerk or""]and self.PreviewPerk or chosen
+ self.PreviewPerk=current
+ local perk=C.King.Perks[current];local access=progress.Playstyles[current]or{}
+ local arms=Heraldry189[current]or{Field=T.Raised,Charge=T.Gold}
+ local width=pageWidth(self);local wide=width>=700
+ -- feature card
+ local card=panel(self,"PlaystyleFeature",nil,arms.Field:Lerp(Color3.fromRGB(14,12,10),.62))
+ edge(card,arms.Charge,.1)
+ make("UIPadding",card,{PaddingBottom=UDim.new(0,18)})
+ local art=make("Frame",card,{Name="Art",Position=UDim2.fromOffset(14,14),Size=wide and UDim2.fromOffset(250,228)or UDim2.new(1,-28,0,170),BackgroundColor3=arms.Field,BorderSizePixel=0,ZIndex=13})
+ make("UICorner",art,{CornerRadius=UDim.new(0,10)})
+ make("UIGradient",art,{Rotation=90,Color=ColorSequence.new(arms.Charge,arms.Field),Transparency=NumberSequence.new(.3,0)})
+ local portrait=Visual.playstylePortrait(art,current);portrait.Size=UDim2.fromScale(1,1)
+ local info=make("Frame",card,{Name="Info",BackgroundTransparency=1,AutomaticSize=Enum.AutomaticSize.Y,ZIndex=13,
+  Position=wide and UDim2.fromOffset(284,16)or UDim2.fromOffset(18,196),Size=wide and UDim2.new(1,-302,0,0)or UDim2.new(1,-36,0,0)})
+ make("UIListLayout",info,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
+ local status=access.Pending and"Saving unlock…"or current==chosen and"IN USE"or access.Starter and"STARTER · OWNED"or access.Owned and"OWNED"or((access.Cost or Progression.Prices[current]or 0).." ROYAL GOLD")
+ local head=make("Frame",info,{Name="Head",BackgroundTransparency=1,Size=UDim2.new(1,0,0,40),LayoutOrder=1,ZIndex=13})
+ text(head,"Name",perk.Name,34,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,-170,1,0),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
+ local tag=pill(head,status,current==chosen and T.Green or access.Owned and arms.Charge or T.Gold,T.Ink,0,8,13)
+ tag.AnchorPoint=Vector2.new(1,0);tag.Position=UDim2.new(1,0,0,8)
+ text(info,"Tagline",perk.Playstyle or"",16,{Font=Enum.Font.BuilderSansBold,TextColor3=arms.Charge:Lerp(Color3.new(1,1,1),.35),Size=UDim2.new(1,0,0,20),LayoutOrder=2})
+ local function line(order,label,body,color)
+  if not body or body==""then return end
+  local row=make("Frame",info,{Name=label,BackgroundTransparency=1,AutomaticSize=Enum.AutomaticSize.Y,Size=UDim2.new(1,0,0,0),LayoutOrder=order,ZIndex=13})
+  text(row,"Label",string.upper(label),11,{Font=Enum.Font.BuilderSansBold,TextColor3=color,Size=UDim2.fromOffset(110,18)})
+  text(row,"Body",body,14,{Position=UDim2.fromOffset(112,0),Size=UDim2.new(1,-112,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200)})
+ end
+ line(3,"Strength",perk.Description,T.Green)
+ line(4,"Tradeoff",perk.Tradeoff,Color3.fromRGB(226,120,96))
+ local unit=perk.UnlockUnit and C.Units[perk.UnlockUnit];local building=perk.UnlockBuilding and C.Buildings[perk.UnlockBuilding]
+ line(5,"Unlocks",unit and unit.DisplayName or building and building.DisplayName,T.Gold)
+ line(6,"Your King",perk.KingRule,arms.Charge)
+ -- the one action
+ local locked=self:perkLocked();local busy=self.Data.Busy
+ local label,can,fn
+ if not access.Owned then
+  local cost=access.Cost or Progression.Prices[current]or 0
+  label=access.Pending and"Saving unlock…"or locked and"Leave the queue to unlock"or(progress.Gold or 0)<cost and string.format("Need %d Royal Gold (you have %d)",cost,progress.Gold or 0)or("Unlock for "..cost.." Royal Gold")
+  can=not busy and not locked and not access.Pending and(progress.Gold or 0)>=cost and p.Status=="Ready"
+  fn=function()self.O.ProfileAction("UnlockPlaystyle",current)end
+ else
+  label=self.PendingPerk and"Confirming…"or current==chosen and"✓ This is your playstyle"or locked and"Locked while queued"or("Use "..perk.Name)
+  can=not busy and not locked and current~=chosen and not self.PendingPerk
+  fn=function()if self:perkLocked()then return end;self.PendingPerk=current;self.PendingAt=os.clock();self.O.ChoosePerk(current);self.O.Refresh()end
+ end
+ local go=button(info,"PlaystyleAction",label,fn,true);go.Size=UDim2.new(1,0,0,46);go.TextSize=17;go.LayoutOrder=7;enable(go,can)
+ -- tile grid
+ self:section("All playstyles")
+ local cols=width>=900 and 4 or width>=560 and 3 or 2
+ local gap=10;local tileW=math.floor((width-gap*(cols-1))/cols);local tileH=150
+ local ids=C.King.PerkOrder
+ local grid=make("Frame",self.Content,{Name="PlaystyleTiles",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,math.ceil(#ids/cols)*(tileH+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
+ for i,id in ids do
+  local def=C.King.Perks[id];local a=progress.Playstyles[id]or{};local h=Heraldry189[id]or{Field=T.Raised,Charge=T.Gold}
+  local tile=button(grid,"Tile_"..id,"",function()self.PreviewPerk=id;self:render(self.Page,self.Data)end,false)
+  local cp,cs=column((i-1)%cols+1,cols,gap);tile.Position=cp+UDim2.fromOffset(0,math.floor((i-1)/cols)*(tileH+gap));tile.Size=cs+UDim2.fromOffset(0,tileH)
+  tile.BackgroundColor3=h.Field:Lerp(Color3.fromRGB(16,14,12),a.Owned and .35 or .6)
+  local s=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile);s.Color=id==current and T.Gold or h.Charge;s.Thickness=id==current and 3 or 1;s.Transparency=id==current and 0 or .45
+  local band=make("Frame",tile,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,88),BackgroundColor3=h.Field,BorderSizePixel=0,ZIndex=tile.ZIndex+1})
+  make("UICorner",band,{CornerRadius=UDim.new(0,8)})
+  make("UIGradient",band,{Rotation=90,Color=ColorSequence.new(h.Charge,h.Field),Transparency=NumberSequence.new(.35,0)})
+  local pv=Visual.playstylePortrait(band,id);pv.Size=UDim2.fromScale(1,1)
+  if not a.Owned then pv.ImageTransparency=.35 end
+  text(tile,"Name",def.Name,15,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,98),Size=UDim2.new(1,-20,0,20),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
+  text(tile,"State",id==chosen and"✓ In use"or a.Owned and"Owned"or((a.Cost or Progression.Prices[id]or 0).." Royal Gold"),12,
+   {Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,121),Size=UDim2.new(1,-20,0,18),TextColor3=id==chosen and T.Green or a.Owned and h.Charge:Lerp(Color3.new(1,1,1),.3)or T.Gold})
  end
 end
 function Home:renderPerkDetail()
@@ -442,98 +504,167 @@ function Home:renderPerkDetail()
   self.Primary=function()if self:perkLocked()then return end;self.PendingPerk=current;self.PendingAt=os.clock();self.O.ChoosePerk(current);self.O.Refresh()end
  end
 end
+-- Party: one war-band card with three seats (you, then allies or open seats) and the actions that fit your role;
+-- invitations, commanders in this server and other open war bands follow only when there is something to show.
 function Home:renderParty()
  local lobby=self.Data.Lobby
  if not lobby then self:row("Connecting to the courtyard","Your party and other open banners will appear here shortly.");return end
  local party=lobby.MyParty;local locked=self.Data.Busy or self.Data.Queue and self.Data.Queue.Status~="Idle"
- local hero=make("Frame",self.Content,{Name="PartyOverview88",Size=UDim2.new(1,-6,0,168),LayoutOrder=self:nextOrder(),ZIndex=12})
- Visual.glass(hero,{Color=T.Selected,Transparency=.2,Radius=18})
- local leaderId=party and party.LeaderUserId or self.O.Player.UserId
- local portrait=Visual.avatar(hero,leaderId,78);portrait.Position=UDim2.fromOffset(22,24)
- -- gold glass header: dark text
- text(hero,"Title",party and(party.LeaderDisplayName.."'s banner")or"Bring your allies",25,{TextColor3=T.Ink,Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(120,20),Size=UDim2.new(1,-142,0,40)})
- text(hero,"Subtitle",party and((party.MemberCount or 1).."/"..(party.MaxMembers or 3).." commanders · "..(lobby.MyPartyLeader and"You lead this party"or"The leader chooses the queue"))or"Invite friends, then choose a team battle together.",13,{TextColor3=T.Ink,Position=UDim2.fromOffset(120,66),Size=UDim2.new(1,-142,0,57),TextColor3=T.Muted})
- if not party then
-  local create=button(self.Content,"CreateParty","Create your party",function()self.O.Party("Create")end,true);create.Size=UDim2.new(1,-6,0,48);create.LayoutOrder=self:nextOrder();enable(create,not locked)
- else
-  self:section("Your commanders")
-  local maximum=party.MaxMembers or 3;local width=self.PagePanel.Size.X.Offset;local columns=width>=650 and maximum or 1
-  local roster=make("Frame",self.Content,{Name="PartyRoster88",Size=UDim2.new(1,-6,0,math.ceil(maximum/columns)*178),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
-  make("UIGridLayout",roster,{CellSize=UDim2.new(1/columns,-8,0,166),CellPadding=UDim2.fromOffset(10,12),SortOrder=Enum.SortOrder.LayoutOrder})
-  for i=1,maximum do local member=party.Members[i]
-   local card
-   if member then card=button(roster,"Member_"..member.UserId,"",function()self.O.ViewProfile(member.UserId)end)
-   else card=make("Frame",roster,{Name="OpenSlot_"..i,BackgroundColor3=T.Raised,ZIndex=13});Visual.glass(card,{Transparency=.5})end
-   card.LayoutOrder=i
-   if member then
-    local avatar=Visual.avatar(card,member.UserId,54);avatar.Position=UDim2.new(.5,-27,0,14)
-    local player=game.Players:GetPlayerByUserId(member.UserId)
-    text(card,"Name",Titles.name(player and player:GetAttribute(Titles.Attribute),member.DisplayName or member.Name),14,{RichText=true,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(12,81),Size=UDim2.new(1,-24,0,30),TextXAlignment=Enum.TextXAlignment.Center})
-    text(card,"Role",member.UserId==party.LeaderUserId and"PARTY LEADER"or"PARTY MEMBER",10,{Position=UDim2.fromOffset(12,116),Size=UDim2.new(1,-24,0,20),TextColor3=T.Accent,TextXAlignment=Enum.TextXAlignment.Center})
-    text(card,"Profile","View profile",11,{Position=UDim2.fromOffset(12,140),Size=UDim2.new(1,-24,0,18),TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Center})
-   else text(card,"Open","Waiting for an ally",14,{Size=UDim2.fromScale(1,1),TextColor3=T.Muted,TextXAlignment=Enum.TextXAlignment.Center})end
+ local leader=not party or lobby.MyPartyLeader
+ local width=pageWidth(self)
+ local maximum=party and party.MaxMembers or 3
+ local band=panel(self,"WarBand",nil,Color3.fromRGB(40,34,26))
+ make("UIPadding",band,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,16),PaddingBottom=UDim.new(0,18)})
+ make("UIListLayout",band,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,12)})
+ text(band,"Title",party and(party.LeaderDisplayName.."'s war band")or"Your war band",30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=1})
+ text(band,"Subtitle",party and(string.format("%d of %d seats filled · ",party.MemberCount or 1,maximum)..(lobby.MyPartyLeader and"you lead: pick the battle"or"the leader picks the battle"))
+  or"Fill your seats with friends, then fight 2v2 or 3v3 together.",14,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,18),LayoutOrder=2})
+ -- seats
+ local seats=make("Frame",band,{Name="Seats",BackgroundTransparency=1,Size=UDim2.new(1,0,0,150),LayoutOrder=3,ZIndex=13})
+ local gap=12;local seatW=math.floor((width-36-gap*(maximum-1))/maximum)
+ local members=party and party.Members or{{UserId=self.O.Player.UserId,DisplayName=self.O.Player.DisplayName}}
+ for i=1,maximum do
+  local m=members[i]
+  local seat
+  if m then
+   seat=button(seats,"Seat_"..i,"",function()self.O.ViewProfile(m.UserId)end,false)
+   local av=Visual.avatar(seat,m.UserId,64);av.Position=UDim2.new(.5,-32,0,14)
+   local player=game.Players:GetPlayerByUserId(m.UserId)
+   text(seat,"Name",Titles.name(player and player:GetAttribute(Titles.Attribute),m.DisplayName or m.Name or""),15,{RichText=true,Font=Enum.Font.BuilderSansBold,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Position=UDim2.fromOffset(8,86),Size=UDim2.new(1,-16,0,22),TextXAlignment=Enum.TextXAlignment.Center})
+   local isLead=party and m.UserId==party.LeaderUserId or not party
+   text(seat,"Role",isLead and"👑 LEADER"or"ALLY",12,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(8,112),Size=UDim2.new(1,-16,0,18),TextColor3=isLead and T.Gold or T.Muted,TextXAlignment=Enum.TextXAlignment.Center})
+  else
+   local canInvite=leader and not locked and self.O.InviteFriends~=nil
+   seat=button(seats,"OpenSeat_"..i,"",canInvite and self.O.InviteFriends or nil,false)
+   seat.BackgroundTransparency=.6
+   local s=seat:FindFirstChildWhichIsA("UIStroke")or edge(seat);s.Transparency=.2;s.Color=T.Line
+   text(seat,"Plus","+",44,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(0,22),Size=UDim2.new(1,0,0,50),TextXAlignment=Enum.TextXAlignment.Center,TextColor3=T.Gold})
+   text(seat,"Hint",canInvite and"Invite a friend"or"Open seat",14,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(8,90),Size=UDim2.new(1,-16,0,20),TextXAlignment=Enum.TextXAlignment.Center,TextColor3=T.Muted})
+   if not canInvite then enable(seat,false)end
   end
-  local actions=make("Frame",self.Content,{Name="PartyActions",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
-  local play=button(actions,"FindTeamMatch",lobby.MyPartyLeader and"Choose a team battle"or"Waiting for the party leader",function()self.Mode=(party.MemberCount or 1)>2 and"3v3"or"2v2";self.O.Navigate("Play")end,true)
-  play.Size=UDim2.new(.67,-6,1,0);enable(play,lobby.MyPartyLeader and not locked)
-  local leave=button(actions,"LeaveParty","Leave party",function()self.O.Party("Leave")end);leave.Position=UDim2.fromScale(.67,0);leave.Size=UDim2.new(.33,0,1,0);enable(leave,not locked)
+  local cp,cs=column(i,maximum,gap);seat.Position=cp;seat.Size=cs+UDim2.fromOffset(0,150)
  end
-
- self:section("Invitations")
- if #(lobby.Invites or{})==0 then self:row("No invitations waiting","New invitations appear here.")end
- for _,invite in lobby.Invites or{}do
-  local card=make("Frame",self.Content,{Name="Invite_"..invite.Id,Size=UDim2.new(1,-6,0,148),LayoutOrder=self:nextOrder(),ZIndex=12});Visual.glass(card)
-  local avatar=Visual.avatar(card,invite.From,48);avatar.Position=UDim2.fromOffset(14,14)
-  text(card,"From",invite.Name.." invited you",16,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(76,14),Size=UDim2.new(1,-92,0,28)})
-  text(card,"Expiry","Party invitation · expires after 60 seconds",12,{Position=UDim2.fromOffset(76,47),Size=UDim2.new(1,-92,0,28),TextColor3=T.Muted})
-  local accept=button(card,"Accept","Accept",function()self.O.Party("AcceptInvite",invite.Id)end,true);accept.Position=UDim2.new(0,14,1,-58);accept.Size=UDim2.new(.5,-20,0,44);enable(accept,not locked and not party)
-  local decline=button(card,"Decline","Decline",function()self.O.Party("DeclineInvite",invite.Id)end);decline.Position=UDim2.new(.5,6,1,-58);decline.Size=UDim2.new(.5,-20,0,44);enable(decline,not locked)
+ -- actions
+ local actions=make("Frame",band,{Name="Actions",BackgroundTransparency=1,Size=UDim2.new(1,0,0,48),LayoutOrder=4,ZIndex=13})
+ local function act(name,label,fn,primary,x,w,on)
+  local b=button(actions,name,label,fn,primary);b.Position=UDim2.new(x,x>0 and 6 or 0,0,0);b.Size=UDim2.new(w,x>0 and -6 or -6,1,0);b.TextSize=16;enable(b,on);return b
  end
- if self.O.InviteFriends then
-  local friends=button(self.Content,"InviteRobloxFriends","Invite Roblox friends to the experience",self.O.InviteFriends);friends.Size=UDim2.new(1,-6,0,48);friends.LayoutOrder=self:nextOrder();enable(friends,not locked)
-  self:row("Friends outside this server","Invite a friend to join this server, then invite them to your party.")
+ if not party then
+  act("CreateParty","Create war band",function()self.O.Party("Create")end,true,0,.5,not locked)
+  if self.O.InviteFriends then act("InviteRobloxFriends","Invite Roblox friends",self.O.InviteFriends,false,.5,.5,not locked)end
+ else
+  act("FindTeamMatch",lobby.MyPartyLeader and"Pick a team battle"or"Waiting for "..party.LeaderDisplayName,function()self.Mode=(party.MemberCount or 1)>2 and"3v3"or"2v2";self.O.Navigate("Play")end,true,0,.67,lobby.MyPartyLeader and not locked)
+  act("LeaveParty","Leave",function()self.O.Party("Leave")end,false,.67,.33,not locked)
  end
- if not party or lobby.MyPartyLeader then
-  self:section("Invite a commander in this server")
-  local sent={};for _,invite in lobby.SentInvites or{}do sent[invite.To]=invite end
-  local n=0
-  for _,p in lobby.Players or{}do if p.UserId~=self.O.Player.UserId then
-   n+=1;local waiting=sent[p.UserId]
-   local row=self:row(p.DisplayName,waiting and"Invitation waiting · click to withdraw"or"Send an invitation to join your party.",function()self.O.Party(waiting and"RevokeInvite"or"Invite",waiting and waiting.Id or p.UserId)end,{Height=80,Name="InviteCommander_"..p.UserId})
-   enable(row,not locked and(waiting~=nil or not party or(party.MemberCount or 0)<(party.MaxMembers or 3)))
-  end end
-  if n==0 then self:row("Your friends are not in this server yet","Invite them using the button above.")end
- else self:row("The party leader sends invitations","Ask "..party.LeaderDisplayName.." to invite your next ally.")end
- if locked then self:row("Party reservation active","Leave the matchmaking queue before changing your party.")end
- self:section("Open parties in this server")
- local others={}
- for _,p in lobby.Parties or{}do if p.Id~=lobby.MyPartyId then others[#others+1]=p end end
- if #others==0 then self:row("No open parties","You can also queue alone to find teammates.");return end
- for _,p in others do
-  local card=make("Frame",self.Content,{Name="Party_"..p.Id,Size=UDim2.new(1,-6,0,104),LayoutOrder=self:nextOrder(),ZIndex=12});Visual.glass(card)
-  local avatar=Visual.avatar(card,p.LeaderUserId,54);avatar.Position=UDim2.fromOffset(16,20)
-  text(card,"Name",p.LeaderDisplayName.."'s banner",17,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(86,18),Size=UDim2.new(1,-230,0,30)})
-  text(card,"Slots",(p.MemberCount or 0).."/"..(p.MaxMembers or 3).." commanders",12,{Position=UDim2.fromOffset(86,53),Size=UDim2.new(1,-230,0,28),TextColor3=T.Muted})
-  local join=button(card,"Join","Join",function()self.O.Party("Join",p.Id)end,true);join.Position=UDim2.new(1,-118,0,29);join.Size=UDim2.fromOffset(100,44);enable(join,not locked and(p.MemberCount or 0)<(p.MaxMembers or 3))
+ if locked then text(band,"Locked","You're in the matchmaking queue: leave it to change your war band.",13,{TextColor3=T.Gold,Size=UDim2.new(1,0,0,18),LayoutOrder=5})end
+ -- invitations (only when there are some)
+ if #(lobby.Invites or{})>0 then
+  self:section("Invitations")
+  for _,invite in lobby.Invites do
+   local c=panel(self,"Invite_"..invite.Id,84,Color3.fromRGB(54,44,26));edge(c,T.Gold,.2)
+   local av=Visual.avatar(c,invite.From,52);av.Position=UDim2.fromOffset(16,16)
+   text(c,"From",invite.Name.." wants you in their war band",16,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(82,18),Size=UDim2.new(1,-330,0,22)})
+   text(c,"Expiry","Expires in 60 seconds",12,{Position=UDim2.fromOffset(82,44),Size=UDim2.new(1,-330,0,18),TextColor3=T.Muted})
+   local acc=button(c,"Accept","Join",function()self.O.Party("AcceptInvite",invite.Id)end,true);acc.Position=UDim2.new(1,-236,0,20);acc.Size=UDim2.fromOffset(110,44);enable(acc,not locked and not party)
+   local dec=button(c,"Decline","No thanks",function()self.O.Party("DeclineInvite",invite.Id)end);dec.Position=UDim2.new(1,-118,0,20);dec.Size=UDim2.fromOffset(102,44);enable(dec,not locked)
+  end
+ end
+ -- commanders in this server
+ local others={};for _,pl in lobby.Players or{}do if pl.UserId~=self.O.Player.UserId then others[#others+1]=pl end end
+ self:section("Commanders in this server")
+ if #others==0 then
+  self:row("Nobody else is here yet","Tap an open seat above to invite Roblox friends. When they join this server, they show up here.")
+ elseif not leader then
+  self:row("Only the leader can invite","Ask "..party.LeaderDisplayName.." to invite your next ally.")
+ else
+  local sent={};for _,inv in lobby.SentInvites or{}do sent[inv.To]=inv end
+  local cols=width>=700 and 3 or 2;local cw=math.floor((width-10*(cols-1))/cols)
+  local grid=make("Frame",self.Content,{Name="Commanders",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,math.ceil(#others/cols)*78),LayoutOrder=self:nextOrder(),ZIndex=12})
+  local full=party and(party.MemberCount or 0)>=(party.MaxMembers or 3)
+  for i,pl in others do
+   local cp,cs=column((i-1)%cols+1,cols,10)
+   local c=make("Frame",grid,{Name="Commander_"..pl.UserId,Position=cp+UDim2.fromOffset(0,math.floor((i-1)/cols)*78),Size=cs+UDim2.fromOffset(0,68),BackgroundColor3=T.Raised,BorderSizePixel=0,ZIndex=13})
+   make("UICorner",c,{CornerRadius=UDim.new(0,12)});edge(c,T.Line,.4)
+   local av=Visual.avatar(c,pl.UserId,44);av.Position=UDim2.fromOffset(12,12)
+   text(c,"Name",pl.DisplayName,15,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(64,22),Size=UDim2.new(1,-170,0,22),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
+   local waiting=sent[pl.UserId]
+   local b=button(c,"Invite",waiting and"Withdraw"or"Invite",function()self.O.Party(waiting and"RevokeInvite"or"Invite",waiting and waiting.Id or pl.UserId)end,not waiting)
+   b.Position=UDim2.new(1,-100,0,14);b.Size=UDim2.fromOffset(88,40);enable(b,not locked and(waiting~=nil or not full))
+  end
+ end
+ -- other war bands
+ local open={};for _,pp in lobby.Parties or{}do if pp.Id~=lobby.MyPartyId then open[#open+1]=pp end end
+ if #open>0 then
+  self:section("Open war bands")
+  for _,pp in open do
+   local c=panel(self,"Party_"..pp.Id,76)
+   local av=Visual.avatar(c,pp.LeaderUserId,48);av.Position=UDim2.fromOffset(14,14)
+   text(c,"Name",pp.LeaderDisplayName.."'s war band",16,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(76,14),Size=UDim2.new(1,-210,0,22)})
+   text(c,"Slots",string.format("%d of %d seats filled",pp.MemberCount or 0,pp.MaxMembers or 3),12,{Position=UDim2.fromOffset(76,40),Size=UDim2.new(1,-210,0,18),TextColor3=T.Muted})
+   local j=button(c,"Join","Join",function()self.O.Party("Join",pp.Id)end,true);j.Position=UDim2.new(1,-116,0,16);j.Size=UDim2.fromOffset(100,44)
+   enable(j,not locked and not party and(pp.MemberCount or 0)<(pp.MaxMembers or 3))
+  end
+ end
+end
+-- Daily orders: a header with today's progress pips, the completion bonus and a live reset countdown;
+-- three order cards with an icon, a big progress bar and reward pills; the weekly campaign as a wide card.
+local orderIcons={{"research","Book"},{"build","House"},{"destroy","Castle"},{"building","Castle"},{"farm","Wheat"},{"train","Army"},{"recruit","Army"},
+ {"win","Trophy"},{"defeat","Sword"},{"kill","Sword"},{"spell","Magic"},{"ship","Anchor"},{"match","Flag"},{"finish","Flag"}}
+local function orderIcon(def)
+ local s=string.lower((def.Name or"").." "..(def.Description or""))
+ for _,k in orderIcons do if s:find(k[1],1,true)then return k[2]end end
+ return"Star"
+end
+function Home.untilReset(now)
+ local left=86400-(now%86400)
+ return string.format("%dh %02dm",left//3600,(left%3600)//60)
+end
+assert(Home.untilReset(0)=="24h 00m"and Home.untilReset(86400-61)=="0h 01m")
+local function rewards(parent,def,x,y)
+ for _,r in{{def.XP,"XP",Color3.fromRGB(110,170,230)},{def.Renown,"Renown",Color3.fromRGB(176,138,210)},{def.Gold,"Royal Gold",T.Gold}}do
+  if(r[1]or 0)>0 then local _,w=pill(parent,"+"..r[1].." "..r[2],r[3],T.Ink,x,y,12);x+=w+6 end
  end
 end
 function Home:renderOrders()
  local p=self.Data.Profile;local s=p and p.Challenges
  if not s then self:row("Loading orders","Your saved objectives will appear here.");return end
- self:section("Daily · "..s.PaidCount.." / 3")
- local function objective(def)
-  local row=self:row(def.Name,def.Description,nil,{Height=116,Name="Order_"..def.Id})
-  local reward=def.XP.." XP  ·  "..def.Renown.." Renown"..((def.Gold or 0)>0 and("  ·  "..def.Gold.." Royal Gold")or"")
-  text(row,"Reward",reward,12,{Position=UDim2.new(0,14,1,-38),Size=UDim2.new(.74,-16,0,23),TextColor3=T.Gold})
-  text(row,"Progress",def.Earned and "Complete" or math.floor(def.Progress).." / "..def.Goal,12,{Position=UDim2.new(.72,0,1,-38),Size=UDim2.new(.28,-14,0,23),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=def.Earned and T.Green or T.Text})
-  local track=make("Frame",row,{Position=UDim2.new(0,14,1,-10),Size=UDim2.new(1,-28,0,4),BackgroundColor3=T.Line,BorderSizePixel=0,ZIndex=13})
-  make("Frame",track,{Size=UDim2.fromScale(math.clamp(def.Progress/math.max(1,def.Goal),0,1),1),BackgroundColor3=def.Earned and T.Green or T.Gold,BorderSizePixel=0,ZIndex=14})
+ local width=pageWidth(self)
+ -- header
+ local head=panel(self,"OrdersHeader",92,Color3.fromRGB(44,36,24))
+ text(head,"Title","Today's orders",26,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(18,14),Size=UDim2.new(.5,0,0,30)})
+ for i=1,3 do
+  local on=i<=(s.PaidCount or 0)
+  local pip=make("Frame",head,{Position=UDim2.fromOffset(18+(i-1)*30,56),Size=UDim2.fromOffset(22,22),BackgroundColor3=on and T.Green or Color3.fromRGB(70,62,52),BorderSizePixel=0,ZIndex=14})
+  make("UICorner",pip,{CornerRadius=UDim.new(1,0)})
+  if on then text(pip,"Tick","✓",14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.fromScale(1,1),TextXAlignment=Enum.TextXAlignment.Center,TextColor3=T.Ink})end
  end
- for _,def in s.Daily do objective(def)end
- self:row("Daily completion bonus",s.Bonus and"Earned: +40 XP, +20 Renown and +5 Royal Gold."or"Complete all three for +40 XP, +20 Renown and +5 Royal Gold. Rewards are granted automatically.")
- self:row("Daily reset","New daily orders arrive at 00:00 UTC. Rewards are granted automatically.")
- self:section("Weekly campaign");objective(s.Weekly)
- self:row("Commander titles · "..s.Renown.." Renown","Earn titles through orders and medals, then choose one to display.",function()self.O.Navigate("Titles")end,{Name="OpenTitlesFromOrders"})
+ text(head,"Bonus",s.Bonus and"Daily bonus earned!"or"Finish all 3 for a bonus: +40 XP, +20 Renown, +5 Royal Gold",13,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(112,58),Size=UDim2.new(1,-330,0,18),TextColor3=s.Bonus and T.Green or T.Gold})
+ local clock=text(head,"Reset","New orders in "..Home.untilReset(os.time()),14,{Font=Enum.Font.BuilderSansBold,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-18,0,20),Size=UDim2.fromOffset(220,20),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=T.Muted})
+ task.spawn(function()while clock.Parent do clock.Text="New orders in "..Home.untilReset(os.time());task.wait(30)end end)
+ -- order cards
+ local function orderCard(parent,def,x,w,h,weekly) -- x: position, w: width (UDim2), h: height
+  local done=def.Earned
+  local c=make("Frame",parent,{Name="Order_"..def.Id,Position=x,Size=w+UDim2.fromOffset(0,h),BackgroundColor3=done and Color3.fromRGB(34,48,30)or T.Raised,BorderSizePixel=0,ZIndex=13})
+  make("UICorner",c,{CornerRadius=UDim.new(0,14)});edge(c,done and T.Green or weekly and T.Gold or T.Line,done and .1 or .35)
+  local ic=UI.icon(c,weekly and"Trophy"or orderIcon(def),36);ic.Position=UDim2.fromOffset(16,16);ic.ZIndex=c.ZIndex+1
+  text(c,"Name",def.Name,18,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(62,14),Size=UDim2.new(1,-78,0,24)})
+  text(c,"Description",def.Description,13,{Position=UDim2.fromOffset(62,40),Size=UDim2.new(1,-78,0,h-112),TextYAlignment=Enum.TextYAlignment.Top,TextColor3=T.Muted})
+  local frac=math.clamp((def.Progress or 0)/math.max(1,def.Goal or 1),0,1)
+  local track=make("Frame",c,{Name="Track",Position=UDim2.new(0,16,1,-66),Size=UDim2.new(1,-32,0,14),BackgroundColor3=Color3.fromRGB(28,24,20),BorderSizePixel=0,ZIndex=14})
+  make("UICorner",track,{CornerRadius=UDim.new(1,0)})
+  local fill=make("Frame",track,{Size=UDim2.fromScale(frac,1),BackgroundColor3=done and T.Green or T.Gold,BorderSizePixel=0,ZIndex=15})
+  make("UICorner",fill,{CornerRadius=UDim.new(1,0)})
+  text(c,"Progress",done and"✓ Complete"or(math.floor(def.Progress or 0).." / "..def.Goal),14,{Font=Enum.Font.BuilderSansBold,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,1,-46),Size=UDim2.fromOffset(120,20),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=done and T.Green or T.Text})
+  rewards(c,def,16,h-44)
+ end
+ local cols=width>=760 and 3 or 1
+ local gap=12;local ch=cols==3 and 176 or 160
+ local grid=make("Frame",self.Content,{Name="DailyOrders",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,math.ceil(#s.Daily/cols)*(ch+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
+ for i,def in s.Daily do local cp,cs=column((i-1)%cols+1,cols,gap);orderCard(grid,def,cp+UDim2.fromOffset(0,math.floor((i-1)/cols)*(ch+gap)),cs,ch)end
+ self:section("This week")
+ local wk=make("Frame",self.Content,{Name="Weekly",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,140),LayoutOrder=self:nextOrder(),ZIndex=12})
+ orderCard(wk,s.Weekly,UDim2.new(),UDim2.fromScale(1,0),140,true)
+ self:row("Commander titles · "..s.Renown.." Renown","Renown from orders unlocks titles you can show before your name.",function()self.O.Navigate("Titles")end,{Name="OpenTitlesFromOrders"})
 end
 
 local rarityShapes={Common="•",Uncommon="▰",Rare="◆",Epic="✦",Legendary="✦◆✦"}
