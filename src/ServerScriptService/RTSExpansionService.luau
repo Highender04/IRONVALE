@@ -309,6 +309,7 @@ function S:tick()
   end
  end
  local sites=self.O.Map():FindFirstChild("NavalSites");local claimed={};self.Fishing={}
+ local Harbor=require(script.Parent.RTSFishingHarbor);local harbors=Harbor.list(self.O)
  local boats={};for _,u in self.O.Units:GetChildren()do if alive(u)and u:GetAttribute("RTS_UnitType")=="FishingBoat"then boats[#boats+1]=u end end
  table.sort(boats,function(a,b)return tostring(a:GetAttribute("RTS_NetworkId"))<tostring(b:GetAttribute("RTS_NetworkId"))end)
  for _,u in boats do
@@ -317,9 +318,10 @@ function S:tick()
    for _,spot in sites and sites:GetChildren()or{}do if spot:GetAttribute("RTS_FishingSpot")==true and not(self.Nav:waterAt(spot.Position,0)and self.Nav:waterAt(spot.Position,0):GetAttribute("RTS_Lava63"))and not claimed[spot]and flat(pos(u),spot.Position)<=5 then chosen=spot;break end end
   end
   if chosen then
-   claimed[chosen]=u;local rate=self.O.C.Expansion.FishingPerSecond
+   local bonus=Harbor.multiplier(self.O,u,harbors)
+   claimed[chosen]=u;local rate=self.O.C.Expansion.FishingPerSecond*bonus
    self.Fishing[owner.UserId]=(self.Fishing[owner.UserId]or 0)+rate
-   u:SetAttribute("RTS_FishingIncome",rate);u:SetAttribute("RTS_FishingStatus",string.format("Gathering · %.1f gold/min",rate*60))
+   u:SetAttribute("RTS_FishingIncome",rate);u:SetAttribute("RTS_FishingStatus",string.format("Gathering · %.1f gold/min%s",rate*60,bonus>1 and" · harbor bonus"or""))
   else u:SetAttribute("RTS_FishingIncome",0);u:SetAttribute("RTS_FishingStatus",u:GetAttribute("RTS_Busy")and"Sailing"or"Move beside an unoccupied shoal")end
  end
  if t-self.LastLedger>=1 then self.LastLedger=t;for _,p in game.Players:GetPlayers()do if self.O.Playing(p)then self:ledger(p)end end end

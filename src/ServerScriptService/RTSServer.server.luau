@@ -1276,6 +1276,7 @@ local FACTORIES = {
 		return m
 	end,
 	Lighthouse = function(p, cf) return V9.createSpecialBuilding(p, "Lighthouse", cf) end,
+	FishingHarbor = function(p, cf) return V9.createSpecialBuilding(p, "FishingHarbor", cf) end,
 	TrebuchetWorkshop = function(p, cf) return V9.createSpecialBuilding(p, "TrebuchetWorkshop", cf) end,
 	TrainingYard = function(p, cf) return V9.createSpecialBuilding(p, "TrainingYard", cf) end,
 	StableYard = function(p, cf) return V9.createSpecialBuilding(p, "StableYard", cf) end,

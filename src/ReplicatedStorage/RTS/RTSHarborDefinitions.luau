@@ -19,7 +19,15 @@ function D.apply(C)
  local light=C.Buildings.Lighthouse
  light.Description=string.format("Sees %g studs far and reveals enemy naval mines within %g studs. Your ships within %g studs sail %d%% faster. No attack. One per player.",light.VisionRadius,light.RevealsWaterTraps,light.ShipSpeedRadius,math.floor((light.ShipSpeedMultiplier-1)*100+.5))
 
- for _,id in {"CoastalBattery","Lighthouse"}do
+ C.Buildings.FishingHarbor={
+  DisplayName="Fishing Harbor",Factory="FishingHarbor",GoldCost=60,BuildTime=16,BuildWeight=1.5,
+  MaxHealth=70,MaxLevel=1,Size=Vector3.new(12,6,12),VisionRadius=40,
+  FishingBonusRadius=50,FishingMultiplier=1.5,
+ }
+ local harbor=C.Buildings.FishingHarbor
+ harbor.Description=string.format("Your Fishing Skiffs gathering within %g studs earn %d%% more gold. Several harbors do not stack. Two per player.",harbor.FishingBonusRadius,math.floor((harbor.FishingMultiplier-1)*100+.5))
+
+ for _,id in {"CoastalBattery","Lighthouse","FishingHarbor"}do
   C.Features[id]=true
   C.BuildingPrices[id]=C.Buildings[id].GoldCost
   if not table.find(C.BuildMenuOrder,id)then
@@ -28,5 +36,6 @@ function D.apply(C)
  end
  C.BuildingLimits.CoastalBattery=2
  C.BuildingLimits.Lighthouse=1
+ C.BuildingLimits.FishingHarbor=2
 end
 return D
