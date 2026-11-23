@@ -40,7 +40,7 @@ end
 
 local Ctx={} Ctx.__index=Ctx
 local function new(id,name,W,D,biome,seed,groundFrom)
- local self=setmetatable({Id=id,Name=name,W=W,D=D,HX=W/2,HZ=D/2,Biome=biome,Rng=Random.new(seed),Zones={},Lanes={},Count={}},Ctx)
+ local self=setmetatable({Seed=seed,Id=id,Name=name,W=W,D=D,HX=W/2,HZ=D/2,Biome=biome,Rng=Random.new(seed),Zones={},Lanes={},Count={}},Ctx)
  local old=SS.RTSMaps:FindFirstChild(name) if old then old:Destroy() end
  local map=Instance.new("Model") map.Name=name self.Map=map
  local function folder(n) local f=Instance.new("Folder") f.Name=n f.Parent=map return f end
@@ -69,7 +69,8 @@ function Ctx:put(id,x,z,o)
  else ok,m=pcall(A.make,id,o.Biome or self.Biome,{Variant=o.Variant or self.Rng:NextInteger(1,6),Height=o.Height}) end
  if not ok or not m then warn("asset "..id..": "..tostring(m)) return nil end
  -- kits copied from hand-made maps carry their own ground slabs, which read as flat squares here
- if KIT[id] and id~="Buildable plateau" and id~="Land ramp" then for _,p in m:GetDescendants() do if p:IsA("BasePart") and p.Size.Y<8 and p.Size.Y<math.min(p.Size.X,p.Size.Z)/3 and math.min(p.Size.X,p.Size.Z)>10 then p:Destroy() end end end
+ -- (walls keep them: a Mountain piece is stacked slabs, and stripping them leaves holes in the cliff)
+ if KIT[id] and not o.KeepSlabs and id~="Buildable plateau" and id~="Land ramp" then for _,p in m:GetDescendants() do if p:IsA("BasePart") and p.Size.Y<8 and p.Size.Y<math.min(p.Size.X,p.Size.Z)/3 and math.min(p.Size.X,p.Size.Z)>10 then p:Destroy() end end end
  -- kit pivots come from their source map; pivot at the bottom centre so scaling and placing keep the base on the ground
  if KIT[id] then local cf,sz=m:GetBoundingBox() m.WorldPivot=CFrame.new(cf.Position.X,cf.Position.Y-sz.Y/2,cf.Position.Z) end
  local s=(o.Scale or 1)*(id=="Pine tree" and 1.5 or 1) if s~=1 then m:ScaleTo(s) end -- kit pines read as specks next to castles
@@ -106,10 +107,34 @@ function Ctx:patch(id,x,z,w,d,rot)
  for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.Size=Vector3.new(w,.4,d) p.CanCollide=false p.CanQuery=false end end
  m:PivotTo(CFrame.new(x,.02,z)*CFrame.Angles(0,math.rad(rot or 0),0)) m.Parent=self.Tiles
 end
+-- pass 205: roads follow the land instead of running fort to fort in straight lines. Each leg bends sideways
+-- (seeded per route key, so a point-mirrored route bends the mirrored way and the map stays fair), then
+-- corner cutting rounds the bends into a winding track. The ends stay put, so roads still meet castles and the centre.
+function Ctx:curvy(pts,key)
+ local r=Random.new(self.Seed*31+key) local out={pts[1]}
+ for i=1,#pts-1 do
+  local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2] local L=math.sqrt((bx-ax)^2+(bz-az)^2)
+  -- one broad bend per leg (several small ones read as a wobbly line, not a track worn into the land)
+  local nx,nz=(bz-az)/L,-(bx-ax)/L local off=(r:NextNumber()<.5 and -1 or 1)*r:NextNumber(.5,1)*math.min(L*.28,20)
+  out[#out+1]={(ax+bx)/2+nx*off,(az+bz)/2+nz*off}
+  out[#out+1]=pts[i+1]
+ end
+ for _=1,3 do local sm={out[1]}
+  for i=1,#out-1 do local a,b=out[i],out[i+1] sm[#sm+1]={a[1]*.75+b[1]*.25,a[2]*.75+b[2]*.25} sm[#sm+1]={a[1]*.25+b[1]*.75,a[2]*.25+b[2]*.75} end
+  sm[#sm+1]=out[#out] out=sm end
+ return out
+end
+do -- self-check: ends stay put and a mirrored route bends the mirrored way
+ local c=setmetatable({Seed=5},Ctx) local a=c:curvy({{-100,0},{-40,30},{0,0}},1) local b=c:curvy({{100,0},{40,-30},{0,0}},1)
+ assert(a[1][1]==-100 and a[#a][1]==0 and #a==#b and math.abs(a[5][1]+b[5][1])<1e-9 and math.abs(a[5][2]+b[5][2])<1e-9)
+end
 function Ctx:road(pts,w,id)
  for i=1,#pts-1 do
   local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2]
-  self:patch(id or "Road",(ax+bx)/2,(az+bz)/2,w,math.sqrt((bx-ax)^2+(bz-az)^2)+w,math.deg(math.atan2(bx-ax,bz-az)))
+  -- a winding road stops at a farm plot's edge and carries on past it, like a track running into a field
+  local onFarm=false
+  if self.Skirmish then for _,f in self.Farms:GetChildren() do if seg(f.Position.X,f.Position.Z,ax,az,bx,bz)<math.max(f.Size.X,f.Size.Z)*.75+w then onFarm=true break end end end
+  if not onFarm then self:patch(id or "Road",(ax+bx)/2,(az+bz)/2,w,math.sqrt((bx-ax)^2+(bz-az)^2)+w,math.deg(math.atan2(bx-ax,bz-az))) end
  end
 end
 -- buildable high ground: plateau with a ramp on the side facing (fx,fz)
@@ -121,6 +146,131 @@ function Ctx:ledge(x,z,fx,fz)
  if not self:put("Buildable plateau",x,z,{Rot=rot,Force=true,Zone=true}) then return end
  local rx,rz=x+dir.X*30,z+dir.Z*30
  self:put("Land ramp",rx,rz,{Rot=rot,Force=true}) self:zone(rx,rz,14)
+end
+-- pass 204: chokepoints. A continuous cliff along pts (overlapping pieces) with a gap wherever a road lane crosses it,
+-- plus any extra gaps {x,z,w}. Fights then happen at these passes instead of on an open field.
+-- o.Ids (kit pieces), o.Gap (road gap width, default 16), o.Gaps (extra {x,z,w}), o.Step (default 13), o.Half (piece half-length, default 15)
+local function crossS(ax,az,bx,bz,cx,cz,dx,dz) -- param t on segment a-b where it crosses c-d, or nil
+ local rx,rz,sx,sz=bx-ax,bz-az,dx-cx,dz-cz
+ local den=rx*sz-rz*sx if math.abs(den)<1e-6 then return nil end
+ local t=((cx-ax)*sz-(cz-az)*sx)/den local u=((cx-ax)*rz-(cz-az)*rx)/den
+ if t>=0 and t<=1 and u>=0 and u<=1 then return t end
+end
+-- one cliff piece, scaled so its footprint is `size` studs, standing on the ground, facing along the wall
+function Ctx:wallPiece(ids,x,z,rot,size,tint)
+ local id=ids[self.Rng:NextInteger(1,#ids)]
+ local src=KIT[id] if not src then warn("wall piece missing: "..id) return nil end
+ -- stay clear of farm plots: the farm pass deletes anything solid on one, which would punch a hole in the ridge
+ for _,f in self.Farms:GetChildren() do local d=math.sqrt((f.Position.X-x)^2+(f.Position.Z-z)^2)-math.max(f.Size.X,f.Size.Z)*.71-3 size=math.min(size,2*d) end
+ if size<8 then return nil end
+ -- one consistent variant: kit variants differ a lot in shape, which made pass widths random
+ -- (any roughly square variant is fine: a long one leaves slits at its tapered ends)
+ local best,ok={}, {} for _,v in src do local e=v:GetExtentsSize() local sq=math.min(e.X,e.Z)/math.max(e.X,e.Z)
+  if not best[2] or sq>best[2] then best={v,sq} end if sq>.8 then ok[#ok+1]=v end end
+ local m=(#ok>0 and ok[self.Rng:NextInteger(1,#ok)] or best[1]):Clone()
+ local shade=self.Rng:NextNumber(-.08,.08) -- weathering: neighbouring rocks are never quite the same grey
+ for _,p in m:GetDescendants() do if p:IsA("BasePart") then local h,s,v=p.Color:ToHSV() p.Color=Color3.fromHSV(h,s,math.clamp(v+shade,0,1)) end end
+ local cf,sz=m:GetBoundingBox() m.WorldPivot=CFrame.new(cf.Position.X,cf.Position.Y-sz.Y/2,cf.Position.Z)
+ m:ScaleTo(m:GetScale()*size/math.max(sz.X,sz.Z))
+ m:PivotTo(CFrame.new(x,-1,z)*CFrame.Angles(0,math.rad(rot),0))
+ -- stretch upward: at wall scale the kit rocks are only ~14 studs tall and read as rubble, not a ridge you go around
+ local k=self.WallTall or 1.35 local y0=m:GetPivot().Position.Y
+ for _,p in m:GetDescendants() do if p:IsA("BasePart") then local up=p.CFrame.UpVector
+  local stretch=math.abs(up.Y)>.7 local pos=p.Position
+  p.Size=stretch and Vector3.new(p.Size.X,p.Size.Y*k,p.Size.Z) or p.Size
+  p.CFrame=p.CFrame-pos+Vector3.new(pos.X,y0+(pos.Y-y0)*k,pos.Z)
+ end end
+ if tint then for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.Color=p.Color:Lerp(tint,.75) end end end
+ m.Parent=self.Static self.Count[id]=(self.Count[id] or 0)+1
+ self:zone(x,z,size*.5)
+ return m
+end
+function Ctx:wall(pts,o)
+ o=o or {}
+ local ids=o.Ids or {"Mountain"}
+ if o.Wobble then -- a natural ridge meanders; the bend is odd around the middle, so a centred or mirrored ridge stays fair
+  local L=0 for i=1,#pts-1 do L+=math.sqrt((pts[i+1][1]-pts[i][1])^2+(pts[i+1][2]-pts[i][2])^2) end
+  local out,s={},0
+  for i=1,#pts-1 do
+   local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2] local len=math.sqrt((bx-ax)^2+(bz-az)^2)
+   local nx,nz,n=(bz-az)/len,-(bx-ax)/len,math.max(1,math.ceil(len/12))
+   for k=0,n-(i<#pts-1 and 1 or 0) do local t=k/n local u=(s+len*t-L/2)/L*math.pi*2
+    local off=o.Wobble*(.7*math.sin(u*(o.Waves or 1.5))+.3*math.sin(u*3.5))
+    out[#out+1]={ax+(bx-ax)*t+nx*off,az+(bz-az)*t+nz*off}
+   end
+   s+=len
+  end
+  pts=out
+ end
+ local segs,total={},0
+ for i=1,#pts-1 do local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2] local L=math.sqrt((bx-ax)^2+(bz-az)^2)
+  segs[#segs+1]={ax,az,bx,bz,L,total} total+=L end
+ local gaps={}
+ for _,l in self.Lanes do local p=l[1] for j=1,#p-1 do for _,sg in segs do
+  local t=crossS(sg[1],sg[2],sg[3],sg[4],p[j][1],p[j][2],p[j+1][1],p[j+1][2])
+  if t then gaps[#gaps+1]={S=sg[6]+t*sg[5],W=o.Gap or 16} end
+ end end end
+ for _,g in o.Gaps or {} do -- project the extra gap point onto the wall
+  local best,bs=nil,0
+  for _,sg in segs do local dx,dz=sg[3]-sg[1],sg[4]-sg[2] local t=math.clamp(((g[1]-sg[1])*dx+(g[2]-sg[2])*dz)/(dx*dx+dz*dz),0,1)
+   local d=math.sqrt((sg[1]+dx*t-g[1])^2+(sg[2]+dz*t-g[2])^2) if not best or d<best then best,bs=d,sg[6]+t*sg[5] end end
+  gaps[#gaps+1]={S=bs,W=g[3] or 14}
+ end
+ self.WallGaps=self.WallGaps or {}
+ -- walk the line edge to edge: every piece is scaled to the same footprint (kit pieces range 19-60 studs), and a
+ -- piece that would reach into a pass is skipped to the far side of it, so each pass is exactly its set width
+ local width=o.Width or 26 local overlap=o.Overlap or 10
+ local cursor,placed,lastGapEnd=0,0,0 -- the end pieces stay plain so the ridge meets the map edge without slits
+ local function pointAt(s0)
+  for _,sg in segs do if s0>=sg[6]-1e-6 and s0<=sg[6]+sg[5]+1e-6 then local t=(s0-sg[6])/sg[5]
+   return sg[1]+(sg[3]-sg[1])*t,sg[2]+(sg[4]-sg[2])*t,math.deg(math.atan2(sg[3]-sg[1],sg[4]-sg[2])) end end
+ end
+ table.sort(gaps,function(x,y)return x.S<y.S end)
+ while cursor<total do
+  local nextGap
+  for _,g in gaps do if g.S+g.W/2>cursor then nextGap=g break end end
+  if nextGap and cursor+width>nextGap.S-nextGap.W/2 then
+   -- fill up to the pass edge with one narrower piece if there is room, then jump over the pass
+   local room=nextGap.S-nextGap.W/2-cursor
+   -- a full-size piece whose far edge sits on the pass edge (overlapping the previous one) closes any leftover hole
+   if room>2 then local x,z,rot=pointAt(math.max(0,nextGap.S-nextGap.W/2-width/2)) if x and self:wallPiece(ids,x,z,rot,width,o.Tint) then placed+=1 end end
+   cursor=nextGap.S+nextGap.W/2;lastGapEnd=cursor
+  else
+   local x,z,rot=pointAt(math.min(total,cursor+width/2))
+   -- away from passes, pieces vary in size and angle so the ridge rises and falls like real rock
+   local clear=cursor-lastGapEnd>width and cursor+width*2<total and(not nextGap or nextGap.S-nextGap.W/2-(cursor+width)>width)
+   -- profile: low foothills either side of a pass rising to high crags between passes, like a real mountain saddle
+   local far=math.huge for _,g in gaps do far=math.min(far,math.abs(cursor+width/2-g.S)-g.W/2) end
+   local p=math.clamp((far-width)/70,0,1)
+   local size=(width+overlap)*(clear and(.95+.55*p)*self.Rng:NextNumber(.9,1.1) or 1)
+   if x and self:wallPiece(ids,x,z,rot+(clear and self.Rng:NextNumber(-25,25) or 0),size,o.Tint) then placed+=1
+    -- a smaller shoulder rock on alternating sides makes the line read as one jagged ridge, not separate pillars
+    -- (never beside a pass: a shoulder there pinches the opening)
+    local side=(placed%2==0) and 1 or -1 local r=math.rad(rot+90)
+    if clear then self:wallPiece(ids,x+math.sin(r)*side*width*.42,z+math.cos(r)*side*width*.42,rot+self.Rng:NextNumber(-40,40),width*(.5+.3*p)*self.Rng:NextNumber(.9,1.1),o.Tint)end
+   end
+   cursor+=width
+  end
+ end
+ -- keep every pass open for later decoration, then grow clumps of wood along the ridge foot (not round blobs in the field)
+ self.PassPts=self.PassPts or {}
+ for _,g in gaps do local x,z=pointAt(g.S) if x then self:zone(x,z,g.W/2+8) self.PassPts[#self.PassPts+1]={x,z,g.W} end end
+ if o.Trees then
+  for s=10,total,22 do
+   local near=false for _,g in gaps do if math.abs(s-g.S)<g.W/2+22 then near=true break end end
+   if not near and self.Rng:NextNumber()<.55 then
+    local x,z,rot=pointAt(s) local r=math.rad(rot+90) local side=self.Rng:NextNumber()<.5 and 1 or -1 local d=side*width*self.Rng:NextNumber(1.35,1.8)
+    self:grove(x+math.sin(r)*d,z+math.cos(r)*d,12,self.Rng:NextInteger(3,5),o.Trees,.9,1.3)
+    -- scree: a few boulders tumbled off the ridge on the other side
+    local b=-side*width*self.Rng:NextNumber(1.0,1.3) self:grove(x+math.sin(r)*b,z+math.cos(r)*b,8,self.Rng:NextInteger(1,2),{"Boulder","Rock cluster"},.8,1.2)
+   end
+  end
+ end
+ for _,g in gaps do self.WallGaps[#self.WallGaps+1]=g.W end
+ return placed,#gaps
+end
+do -- self-check: the crossing of x=0 (z -10..10) and z=0 (x -10..10) is halfway along the first segment
+ local t=crossS(0,-10,0,10,-10,0,10,0) assert(t and math.abs(t-.5)<1e-9 and crossS(0,-10,0,-5,-10,0,10,0)==nil)
 end
 function Ctx:castle(slot,team,x,z)
  local c=T.castle:Clone() c.Name="Castle_P"..slot
@@ -156,6 +306,7 @@ function Ctx:clearFarms()
  end
 end
 function Ctx:finish(mode,desc,profile)
+ _G.StoryMapPasses=_G.StoryMapPasses or {} _G.StoryMapPasses[self.Name]=self.PassPts -- for checking that only the passes connect the sides
  -- density pass: the approved maps carry 150-300 pieces; fill the free ground with this map's own kit
  if self.Fill then for _,s in {1,-1} do self:grove(s*self.HX*.5,0,math.max(self.HX,self.HZ)*.75,self.Fill.N,self.Fill.Ids,.8,1.4) end end
  self:clearFarms()
@@ -192,7 +343,8 @@ local function duel(c,o)
  end
  local cx,cz=o.Central[1],o.Central[2] c:farm("central",0,cx,cz) c:farm("central",0,-cx,-cz)
  -- roads (lanes keep scenery off them)
- for _,r in o.Routes do
+ for k,r in o.Routes do
+  if c.Skirmish then r=c:curvy(r,k) end
   for _,s in {1,-1} do local pts={} for _,p in r do pts[#pts+1]={p[1]*s,p[2]*s} end c:lane(pts,7) c:road(pts,o.RoadWidth or 8,o.Road) end
  end
  -- landmarks first (they own their ground)
@@ -200,6 +352,7 @@ local function duel(c,o)
   if l.Mirror then for _,s in {1,-1} do c:put(l.Id,l[1]*s,l[2]*s,{Rot=(l.Rot or 0)+(s==1 and 0 or 180),Scale=l.Scale,Force=true,Zone=true}) end
   else c:put(l.Id,l[1],l[2],{Rot=l.Rot or 0,Scale=l.Scale,Force=true,Zone=true}) end
  end
+ for _,w in o.Walls or {} do w.Trees=w.Trees or o.Trees c:wall(w.Pts,w) end -- pass 204: chokepoint walls own their ground before the decoration
  for _,l in o.Ledges or {} do for _,s in {1,-1} do c:ledge(l[1]*s,l[2]*s,l[3]*s,l[4]*s,l.H) end end
  -- the spine: big stepped rock, the defining shape of the map
  for _,s in {1,-1} do local pts={} for _,p in o.Spine do pts[#pts+1]={p[1]*s,p[2]*s} end c:chain(pts,o.Rock,o.SpineStep or 20,o.SpineMin or 1.2,o.SpineMax or 1.9,.55) end
@@ -345,23 +498,29 @@ local function teams(c,o)
  local n=o.PerSide local HX,HZ=c.HX,c.HZ local cx=HX-48
  local zs=n==2 and {-HZ*.5,HZ*.5} or {-HZ*.64,0,HZ*.64}
  for i,z in zs do c:castle(i,1,-cx,z) c:castle(n+i,2,cx,-z) end
+ -- contested farms first, so the roads can see them; the centre point mirrors onto itself, so place it once
+ for _,p in o.Central do c:farm("central",0,p[1],p[2]) if p[1]~=0 or p[2]~=0 then c:farm("central",0,-p[1],-p[2]) end end
  for _,s in {1,-1} do
   for i,z in zs do
    local slot=s==1 and i or n+i local bx,bz=-cx*s,z*s
    for _,f in {{26,-34},{-14,-40},{28,32},{-16,38}} do c:farm("home",slot,bx+f[1]*s,bz+f[2]) end
    for _,f in {{74,-26},{70,28}} do c:farm("expansion",slot,bx+f[1]*s,bz+f[2]) end
-   local pts={{bx+30*s,bz},{bx*.55,bz*.85},{bx*.2,bz*.55},{0,bz*.3}} c:lane(pts,7) c:road(pts,8,o.Road)
+   -- pass 205: roads draw together toward the middle (bz*.35) so the armies meet on shared ground at the passes,
+   -- instead of each castle having its own corridor to the fort opposite
+   local pts={{bx+30*s,bz},{bx*.55,bz*.8},{bx*.2,bz*.55},{0,bz*.35}} if c.Skirmish then pts=c:curvy(pts,i) end c:lane(pts,7) c:road(pts,8,o.Road)
   end
-  local rear={} for _,z in zs do rear[#rear+1]={(-cx-24)*s,z*s} end c:lane(rear,6) c:road(rear,7,o.Road)
+  local rear={} for _,z in zs do rear[#rear+1]={(-cx-24)*s,z*s} end if c.Skirmish then rear=c:curvy(rear,9) end c:lane(rear,6) c:road(rear,7,o.Road)
  end
- for _,p in o.Central do c:farm("central",0,p[1],p[2]) c:farm("central",0,-p[1],-p[2]) end
  for _,l in o.Landmarks or {} do
   if l.Mirror then for _,s in {1,-1} do c:put(l.Id,l[1]*s,l[2]*s,{Rot=(l.Rot or 0)+(s==1 and 0 or 180),Scale=l.Scale,Force=true,Zone=true}) end
   else c:put(l.Id,l[1],l[2],{Rot=l.Rot or 0,Scale=l.Scale,Force=true,Zone=true}) end
  end
+ for _,w in o.Walls or {} do w.Trees=w.Trees or o.Trees c:wall(w.Pts,w) end -- pass 204
  for _,s in {1,-1} do
   for k=1,n-1 do local zm=(zs[k]+zs[k+1])/2
-   c:chain({{(-cx+64)*s,zm*s},{-60*s,zm*.75*s},{-26*s,zm*.5*s}},o.Rock,18,1,1.5,.55)
+   -- short spurs only between the home bases (long spines boxed every lane into a corridor)
+   if c.Skirmish then c:chain({{(-cx+60)*s,zm*s},{(-cx+96)*s,zm*.9*s}},o.Rock,18,1,1.5,.55)
+   else c:chain({{(-cx+64)*s,zm*s},{-60*s,zm*.75*s},{-26*s,zm*.5*s}},o.Rock,18,1,1.5,.55) end
   end
   for _,l in o.Ledges or {} do c:ledge(l[1]*s,l[2]*s,l[3]*s,l[4]*s) end
   for _,g in o.Groves do c:grove(g[1]*s,g[2]*s,g[3],g[4],o.Trees,.9,1.4) end
@@ -372,61 +531,67 @@ local function teams(c,o)
  c.Fill={N=o.FillCount or 50,Ids={o.Trees[1],o.Trees[1],o.Trees[#o.Trees],o.Rock[1],o.Rock[#o.Rock],table.unpack(o.Props)}}
 end
 local function skirmish(id,name,W,D,biome,seed,ground) local c=new(id,name,W,D,biome,seed,ground) c.Skirmish=true return c end
--- pass 202: skirmish maps (two per mode), all point-symmetric for fairness
-B.S1=function() -- 1v1: autumn woods with three short lanes around two ruined watchtowers
+-- pass 204: skirmish maps rebuilt around chokepoints. Each one has continuous cliff walls between the bases; the only
+-- ways through are the passes where its roads cross (and a few extra flank gaps), so armies meet at defendable points.
+B.S1=function() -- 1v1: a cliff runs down the middle; three passes (north, centre, south), towers watch the centre
  local c=skirmish("S1","Amberleaf Hollow",360,256,"AutumnWoods",701,"Pine Highlands")
- duel(c,{Rock={"Rock ridge","Mountain","Rock ridge"},Trees={"Cherry tree","Pine tree","Cherry tree","Dead tree"},SpineMin=1,SpineMax=1.4,
-  Spine={{-40,-120},{-30,-84},{-14,-56}},Central={-28,0},
-  Routes={{{-104,0},{-70,0},{-28,0},{0,0}},{{-104,0},{-84,-48},{-46,-90},{0,-96}},{{-104,0},{-84,48},{-46,90},{0,96}}},
-  Ledges={{-60,62,-70,30}},
-  Landmarks={{Id="Ruined tower",0,40,Rot=0,Scale=1.1},{Id="Ruined tower",0,-40,Rot=180,Scale=1.1},{Id="Cottage",-120,-96,Rot=20,Mirror=true},{Id="HayStack",-96,-110,Mirror=true}},
-  Groves={{-150,-100,18,12},{-120,104,18,12},{-50,-30,12,7},{-170,10,12,7}},
+ duel(c,{Rock={"Rock ridge","Mountain","Rock ridge"},Trees={"Cherry tree","Pine tree","Cherry tree","Dead tree"},
+  Spine={},Central={-34,30},
+  Routes={{{-104,0},{-72,-22},{-36,-8},{0,0}},{{-104,0},{-84,-50},{-40,-76},{0,-78}},{{-104,0},{-84,50},{-40,76},{0,78}}},
+  Walls={{Pts={{0,-128},{0,128}},Ids={"Mountain"},Wobble=14,Gap=24}},
+  Ledges={{-60,-24,-40,0}},
+  Landmarks={{Id="Ruined tower",-22,-24,Rot=0,Scale=1.1,Mirror=true},{Id="Cottage",-120,-96,Rot=20,Mirror=true},{Id="HayStack",-96,-110,Mirror=true}},
+  Groves={{-150,-100,18,12},{-120,104,18,12},{-60,30,10,6},{-170,10,12,7}},
   Props={"Fallen log","Tree stump","Boulder","Shrub patch","Wildflowers","Rock cluster","HayStack"}})
- return c:finish("1v1","Autumn woods cut by three short lanes. Two ruined watchtowers guard the middle; the side roads curl through the orchards.","Forest")
+ return c:finish("1v1","A cliff splits the orchards. Three passes cross it: two outer roads and a guarded centre pass between two ruined towers.","Forest")
 end
-B.S2=function() -- 1v1: a frozen pass with a narrow middle and two high shelves
+B.S2=function() -- 1v1: two staggered cliff walls make a zig-zag valley; every crossing is a narrow pass
  local c=skirmish("S2","Frostfang Pass",360,256,"WinterMarch",702,"Snowy Valley")
- duel(c,{Rock={"Twin peaks","Alpine needle","Serrated ridge"},Trees={"Pine tree","Pine tree","Dead tree"},SpineMin=1,SpineMax=1.5,
-  Spine={{-20,-124},{-14,-90},{-8,-40}},Central={-20,60},
-  Routes={{{-104,0},{-60,-4},{-24,-10},{0,-12}},{{-104,0},{-86,50},{-40,84},{0,80}}},
-  Ledges={{-60,-80,-50,-40},{-110,90,-90,60}},
-  Landmarks={{Id="Bonfire",0,0},{Id="Ruined tower",-150,-104,Mirror=true},{Id="Camp",-60,110,Mirror=true}},
-  Groves={{-150,-100,18,12},{-120,100,16,10},{-40,30,12,7}},
+ duel(c,{Rock={"Twin peaks","Alpine needle","Serrated ridge"},Trees={"Pine tree","Pine tree","Dead tree"},
+  Spine={},Central={0,64},Natural={{-98,-58},{-100,60}}, -- side farms stay clear of the x=-52 wall (farm clearing would cut it)
+  Routes={{{-104,0},{-70,-30},{-44,-48},{-10,-40},{0,-20}},{{-104,0},{-74,40},{-40,60},{0,64}}},
+  Walls={{Pts={{-52,-128},{-52,128}},Ids={"Mountain"},Wobble=12,Gap=24},{Pts={{52,128},{52,-128}},Ids={"Mountain"},Wobble=12,Gap=24}},
+  Ledges={{-110,90,-90,60}},
+  Landmarks={{Id="Bonfire",0,0},{Id="Ruined tower",-150,-104,Mirror=true},{Id="Camp",-100,110,Mirror=true}},
+  Groves={{-150,-100,18,12},{-120,100,16,10},{-20,-90,10,6}},
   Props={"Boulder","Rock cluster","Fern patch","Boulder","Fallen log"}})
- return c:finish("1v1","A frozen pass. A narrow middle road meets at a bonfire; high snow shelves overlook both routes.","Snow")
+ return c:finish("1v1","Two cliff walls split the frozen valley. Each has two narrow passes, staggered so every attack zig-zags through the bonfire valley.","Snow")
 end
-B.S3=function() -- 2v2: raven marsh with lanes around a graveyard
+B.S3=function() -- 2v2: a ridge splits the moor; each castle's road gets its own pass, plus two flank passes by the towers
  local c=skirmish("S3","Ravenmoor",448,352,"RavenMarsh",703,"Pine Highlands")
- teams(c,{PerSide=2,Central={{-30,-40},{30,40}},Rock={"Rock ridge","Mountain","Granite tors"},Trees={"Dead tree","Pine tree","Dead tree"},
-  Landmarks={{Id="Old graveyard",0,0,Rot=0},{Id="Ruined tower",0,-120},{Id="Ruined tower",0,120,Rot=180},{Id="Broken wall",-90,0,Rot=90,Mirror=true}},
+ teams(c,{PerSide=2,Central={{-44,-30},{44,30}},Rock={"Rock ridge","Mountain","Granite tors"},Trees={"Dead tree","Pine tree","Dead tree"},
+  Walls={{Pts={{0,-176},{0,176}},Ids={"Mountain"},Wobble=20,Waves=2,Gap=24,Gaps={{0,-138,20},{0,138,20}}}},
+  Landmarks={{Id="Old graveyard",-60,0,Rot=0,Mirror=true},{Id="Ruined tower",-24,-150,Mirror=true},{Id="Broken wall",-110,0,Rot=90,Mirror=true}},
   Ledges={{-110,140,-110,110}},Groves={{-190,-150,20,16},{-190,150,20,16},{-80,-90,14,10},{-80,90,14,10}},
   Props={"Boulder","Tree stump","Fallen log","Rock cluster","Reed bed","Shrub patch"}})
- return c:finish("2v2","A misty moor of dead trees. Four lanes meet at an old graveyard; ruined towers watch the outer roads.","Highlands")
+ return c:finish("2v2","A long ridge splits the moor. Each castle's road has its own pass, and two narrow flank passes hide under ruined towers.","Highlands")
 end
-B.S4=function() -- 2v2: green downs with a river-mill centre
+B.S4=function() -- 2v2: two walls with staggered passes box in the mill valley
  local c=skirmish("S4","Millbrook Downs",448,352,"Greenlands",704,"Pine Highlands")
- teams(c,{PerSide=2,Central={{-24,-46},{24,46}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
-  Landmarks={{Id="Watermill",0,0,Rot=90},{Id="Abbey ruins",0,-130},{Id="Cottage",0,130,Rot=180},{Id="Village well",-80,-20,Mirror=true}},
-  Ledges={{-110,-140,-110,-110}},Groves={{-190,-150,20,16},{-190,150,20,16},{-70,-100,14,10},{-70,100,14,10},{-140,0,12,8}},
+ teams(c,{PerSide=2,Central={{0,-60},{0,60}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
+  Walls={{Pts={{-56,-176},{-56,176}},Ids={"Mountain"},Wobble=10,Gap=24,Gaps={{-56,140,20}}},{Pts={{56,176},{56,-176}},Ids={"Mountain"},Wobble=10,Gap=24,Gaps={{56,-140,20}}}},
+  Landmarks={{Id="Watermill",0,0,Rot=90},{Id="Abbey ruins",0,-138},{Id="Cottage",0,138,Rot=180}},
+  Ledges={{-130,-140,-130,-110}},Groves={{-190,-150,20,16},{-190,150,20,16},{-30,-100,10,6},{-30,100,10,6},{-140,0,12,8}},
   Props={"Wildflowers","Wildflowers","Shrub patch","Boulder","HayStack","Broken cart","Fallen log","Rock cluster"}})
- return c:finish("2v2","Rolling green downs around a river mill. Hold the mill farms in the middle or raid along the abbey and cottage roads.","Grassland")
+ return c:finish("2v2","Two cliff walls box in the mill valley. Hold the passes into the valley, or slip through the narrow flank gap by the abbey or the cottage.","Grassland")
 end
-B.S5=function() -- 3v3: wide royal plains with three fronts
+B.S5=function() -- 3v3: a central ridge with a pass per castle road and two flank passes
  local c=skirmish("S5","Kingsreach Plains",560,448,"Greenlands",705,"Pine Highlands")
- teams(c,{PerSide=3,Central={{-30,-90},{30,0},{-30,90}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
-  Landmarks={{Id="RuinedKeep",0,0},{Id="Abbey ruins",0,-180},{Id="Old graveyard",0,180,Rot=180},{Id="Watermill",-120,-200,Mirror=true}},
-  Ledges={{-140,-90,-140,-60},{-140,90,-140,60}},Groves={{-240,-190,22,18},{-240,190,22,18},{-90,-140,16,12},{-90,140,16,12},{-160,0,14,9}},
+ teams(c,{PerSide=3,Central={{-48,-100},{48,0},{-48,100}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
+  Walls={{Pts={{0,-224},{0,224}},Ids={"Mountain"},Wobble=22,Waves=2,Gap=24,Gaps={{0,-190,20},{0,190,20}}}},
+  Landmarks={{Id="RuinedKeep",-90,0},{Id="RuinedKeep",90,0,Rot=180},{Id="Abbey ruins",-60,-190},{Id="Old graveyard",60,190,Rot=180}},
+  Ledges={{-150,-90,-150,-60},{-150,90,-150,60}},Groves={{-240,-190,22,18},{-240,190,22,18},{-100,-150,14,10},{-100,150,14,10}},
   Props={"Wildflowers","Shrub patch","Boulder","HayStack","Broken cart","Fallen log","Rock cluster","Tree stump"},FillCount=70,PropCount=40})
- return c:finish("3v3","Wide royal plains. Three fronts meet around a ruined keep; each team's rear road lets the middle castle reinforce either flank.","Grassland")
+ return c:finish("3v3","A royal ridge splits the plains. Every castle road has its own pass, two narrow flank passes sit at the far ends, and ruined keeps guard the middle.","Grassland")
 end
-B.S6=function() -- 3v3: ash steppes with basalt ridges and a lava-rimmed centre
+B.S6=function() -- 3v3: two basalt walls with staggered passes around a lava-rimmed centre
  local c=skirmish("S6","Ashen Steppes",560,448,"Ashlands",706,"Volcano 1v1 By lightburt")
- teams(c,{PerSide=3,Central={{-30,-90},{30,0},{-30,90}},Rock={"Highland massif","Basalt organ cliff","Serrated ridge"},Trees={"Dead tree"},Road="Cobble",
-  Landmarks={{Id="Weathered obelisk",0,0,Scale=1.2},{Id="Mineral crystals",0,-170},{Id="Mineral crystals",0,170},{Id="Weathered obelisk",-150,-200,Mirror=true}},
-  Ledges={{-140,-90,-140,-60},{-140,90,-140,60}},Groves={{-240,-190,18,10},{-240,190,18,10},{-90,-140,14,8},{-90,140,14,8}},
+ teams(c,{PerSide=3,Central={{0,-110},{0,0},{0,110}},Rock={"Highland massif","Basalt organ cliff","Serrated ridge"},Trees={"Dead tree"},Road="Cobble",
+  Walls={{Pts={{-80,-224},{-80,224}},Ids={"Mountain"},Wobble=18,Tint=Color3.fromRGB(52,46,44),Gap=24,Gaps={{-80,190,20}}},{Pts={{80,224},{80,-224}},Ids={"Mountain"},Wobble=18,Tint=Color3.fromRGB(52,46,44),Gap=24,Gaps={{80,-190,20}}}},
+  Landmarks={{Id="Weathered obelisk",0,56,Scale=1.2},{Id="Weathered obelisk",0,-56,Scale=1.2},{Id="Mineral crystals",0,-190},{Id="Mineral crystals",0,190}},
+  Ledges={{-150,-90,-150,-60},{-150,90,-150,60}},Groves={{-240,-190,18,10},{-240,190,18,10}},
   Props={"Pebbled rock bank","Granite tors","Boulder","Lava-bank rocks","Mineral crystals"},FillCount=60,PropCount=40})
- for i=1,12 do local a=i/12*math.pi*2 c:put("Lava-bank rocks",math.cos(a)*44,math.sin(a)*44,{Scale=c.Rng:NextNumber(1,1.4),Fit=.5}) end
- return c:finish("3v3","Black ash steppes split by basalt ridges. Three fronts meet at an obelisk ringed by glowing lava banks.","Volcanic")
+ return c:finish("3v3","Two basalt walls split the ash steppes. Their passes are staggered, so every attack crosses the lava-lit middle under the obelisks.","Volcanic")
 end
 
 function M.build(id) return B[id]() end
