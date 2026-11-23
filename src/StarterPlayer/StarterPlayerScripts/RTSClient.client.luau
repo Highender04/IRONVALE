@@ -3851,9 +3851,37 @@ V9.QOL115=require(RTS.RTSQOLView115).new({
   if Constants.Buildings[kind]and not Constants.Buildings[kind].Hidden then enterBuildMode(kind)end
  end,
 })
+-- Tiles above the dock: one per selected type with its count; clicking a tile drops that type.
+V9.SelectionStrip=require(RTS:WaitForChild("RTSSelectionStrip")).new({
+ Gui=gui,Dock=bottomBar,Icons=V9.Icons,Constants=Constants,Tooltip=V9.attachTooltip,
+ Visible=function()return rtsUIIsActive()and not buildMode end,
+ Groups=function()
+  local list,index={},{}
+  for _,u in selectedUnits do if u.Parent then
+   local kind=u:GetAttribute("RTS_UnitType")or"Unit"
+   local g=index[kind]
+   if not g then g={Kind=kind,Count=0,Team=u:GetAttribute("RTS_TeamId")};index[kind]=g;list[#list+1]=g end
+   g.Count+=1
+  end end
+  if #list==0 and selectedBuilding and selectedBuilding.Parent then
+   local n=0;for _,b in V9.BuildingGroup do if b.Parent then n+=1 end end
+   list[1]={Kind=selectedBuilding:GetAttribute("RTS_BuildingType"),Count=math.max(1,n),Building=true,Team=selectedBuilding:GetAttribute("RTS_TeamId")}
+  end
+  return list
+ end,
+ Remove=function(g)
+  if g.Building then clearSelections()
+  else
+   local keep={};for _,u in selectedUnits do if u:GetAttribute("RTS_UnitType")~=g.Kind then keep[#keep+1]=u end end
+   setUnitSelection(keep,false)
+  end
+  refreshActionPanels()
+ end,
+})
 function V9.layoutHUD()
  V9.Hud:update()
  V9.ArmyView:update(V9.Hud.More);if V9.QOL115 then V9.QOL115:update()end
+ V9.SelectionStrip:update()
 end
 refreshActionPanels()
 print("[RTS] Client KINGDOMS v9.0.1 READY • combat performance fix: cached fog/minimap + reduced UI churn")
