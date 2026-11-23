@@ -40,7 +40,7 @@ end
 
 local Ctx={} Ctx.__index=Ctx
 local function new(id,name,W,D,biome,seed,groundFrom)
- local self=setmetatable({Id=id,Name=name,W=W,D=D,HX=W/2,HZ=D/2,Biome=biome,Rng=Random.new(seed),Zones={},Lanes={},Count={}},Ctx)
+ local self=setmetatable({Seed=seed,Id=id,Name=name,W=W,D=D,HX=W/2,HZ=D/2,Biome=biome,Rng=Random.new(seed),Zones={},Lanes={},Count={}},Ctx)
  local old=SS.RTSMaps:FindFirstChild(name) if old then old:Destroy() end
  local map=Instance.new("Model") map.Name=name self.Map=map
  local function folder(n) local f=Instance.new("Folder") f.Name=n f.Parent=map return f end
@@ -107,10 +107,34 @@ function Ctx:patch(id,x,z,w,d,rot)
  for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.Size=Vector3.new(w,.4,d) p.CanCollide=false p.CanQuery=false end end
  m:PivotTo(CFrame.new(x,.02,z)*CFrame.Angles(0,math.rad(rot or 0),0)) m.Parent=self.Tiles
 end
+-- pass 205: roads follow the land instead of running fort to fort in straight lines. Each leg bends sideways
+-- (seeded per route key, so a point-mirrored route bends the mirrored way and the map stays fair), then
+-- corner cutting rounds the bends into a winding track. The ends stay put, so roads still meet castles and the centre.
+function Ctx:curvy(pts,key)
+ local r=Random.new(self.Seed*31+key) local out={pts[1]}
+ for i=1,#pts-1 do
+  local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2] local L=math.sqrt((bx-ax)^2+(bz-az)^2)
+  -- one broad bend per leg (several small ones read as a wobbly line, not a track worn into the land)
+  local nx,nz=(bz-az)/L,-(bx-ax)/L local off=(r:NextNumber()<.5 and -1 or 1)*r:NextNumber(.5,1)*math.min(L*.28,20)
+  out[#out+1]={(ax+bx)/2+nx*off,(az+bz)/2+nz*off}
+  out[#out+1]=pts[i+1]
+ end
+ for _=1,3 do local sm={out[1]}
+  for i=1,#out-1 do local a,b=out[i],out[i+1] sm[#sm+1]={a[1]*.75+b[1]*.25,a[2]*.75+b[2]*.25} sm[#sm+1]={a[1]*.25+b[1]*.75,a[2]*.25+b[2]*.75} end
+  sm[#sm+1]=out[#out] out=sm end
+ return out
+end
+do -- self-check: ends stay put and a mirrored route bends the mirrored way
+ local c=setmetatable({Seed=5},Ctx) local a=c:curvy({{-100,0},{-40,30},{0,0}},1) local b=c:curvy({{100,0},{40,-30},{0,0}},1)
+ assert(a[1][1]==-100 and a[#a][1]==0 and #a==#b and math.abs(a[5][1]+b[5][1])<1e-9 and math.abs(a[5][2]+b[5][2])<1e-9)
+end
 function Ctx:road(pts,w,id)
  for i=1,#pts-1 do
   local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2]
-  self:patch(id or "Road",(ax+bx)/2,(az+bz)/2,w,math.sqrt((bx-ax)^2+(bz-az)^2)+w,math.deg(math.atan2(bx-ax,bz-az)))
+  -- a winding road stops at a farm plot's edge and carries on past it, like a track running into a field
+  local onFarm=false
+  if self.Skirmish then for _,f in self.Farms:GetChildren() do if seg(f.Position.X,f.Position.Z,ax,az,bx,bz)<math.max(f.Size.X,f.Size.Z)*.75+w then onFarm=true break end end end
+  if not onFarm then self:patch(id or "Road",(ax+bx)/2,(az+bz)/2,w,math.sqrt((bx-ax)^2+(bz-az)^2)+w,math.deg(math.atan2(bx-ax,bz-az))) end
  end
 end
 -- buildable high ground: plateau with a ramp on the side facing (fx,fz)
@@ -136,6 +160,9 @@ end
 function Ctx:wallPiece(ids,x,z,rot,size,tint)
  local id=ids[self.Rng:NextInteger(1,#ids)]
  local src=KIT[id] if not src then warn("wall piece missing: "..id) return nil end
+ -- stay clear of farm plots: the farm pass deletes anything solid on one, which would punch a hole in the ridge
+ for _,f in self.Farms:GetChildren() do local d=math.sqrt((f.Position.X-x)^2+(f.Position.Z-z)^2)-math.max(f.Size.X,f.Size.Z)*.71-3 size=math.min(size,2*d) end
+ if size<8 then return nil end
  -- one consistent variant: kit variants differ a lot in shape, which made pass widths random
  -- (any roughly square variant is fine: a long one leaves slits at its tapered ends)
  local best,ok={}, {} for _,v in src do local e=v:GetExtentsSize() local sq=math.min(e.X,e.Z)/math.max(e.X,e.Z)
@@ -316,7 +343,8 @@ local function duel(c,o)
  end
  local cx,cz=o.Central[1],o.Central[2] c:farm("central",0,cx,cz) c:farm("central",0,-cx,-cz)
  -- roads (lanes keep scenery off them)
- for _,r in o.Routes do
+ for k,r in o.Routes do
+  if c.Skirmish then r=c:curvy(r,k) end
   for _,s in {1,-1} do local pts={} for _,p in r do pts[#pts+1]={p[1]*s,p[2]*s} end c:lane(pts,7) c:road(pts,o.RoadWidth or 8,o.Road) end
  end
  -- landmarks first (they own their ground)
@@ -470,17 +498,19 @@ local function teams(c,o)
  local n=o.PerSide local HX,HZ=c.HX,c.HZ local cx=HX-48
  local zs=n==2 and {-HZ*.5,HZ*.5} or {-HZ*.64,0,HZ*.64}
  for i,z in zs do c:castle(i,1,-cx,z) c:castle(n+i,2,cx,-z) end
+ -- contested farms first, so the roads can see them; the centre point mirrors onto itself, so place it once
+ for _,p in o.Central do c:farm("central",0,p[1],p[2]) if p[1]~=0 or p[2]~=0 then c:farm("central",0,-p[1],-p[2]) end end
  for _,s in {1,-1} do
   for i,z in zs do
    local slot=s==1 and i or n+i local bx,bz=-cx*s,z*s
    for _,f in {{26,-34},{-14,-40},{28,32},{-16,38}} do c:farm("home",slot,bx+f[1]*s,bz+f[2]) end
    for _,f in {{74,-26},{70,28}} do c:farm("expansion",slot,bx+f[1]*s,bz+f[2]) end
-   -- roads end spread along the centre line (bz*.6) so each one crosses a middle wall at its own pass
-   local pts={{bx+30*s,bz},{bx*.55,bz*.85},{bx*.2,bz*.7},{0,bz*.6}} c:lane(pts,7) c:road(pts,8,o.Road)
+   -- pass 205: roads draw together toward the middle (bz*.35) so the armies meet on shared ground at the passes,
+   -- instead of each castle having its own corridor to the fort opposite
+   local pts={{bx+30*s,bz},{bx*.55,bz*.8},{bx*.2,bz*.55},{0,bz*.35}} if c.Skirmish then pts=c:curvy(pts,i) end c:lane(pts,7) c:road(pts,8,o.Road)
   end
-  local rear={} for _,z in zs do rear[#rear+1]={(-cx-24)*s,z*s} end c:lane(rear,6) c:road(rear,7,o.Road)
+  local rear={} for _,z in zs do rear[#rear+1]={(-cx-24)*s,z*s} end if c.Skirmish then rear=c:curvy(rear,9) end c:lane(rear,6) c:road(rear,7,o.Road)
  end
- for _,p in o.Central do c:farm("central",0,p[1],p[2]) c:farm("central",0,-p[1],-p[2]) end
  for _,l in o.Landmarks or {} do
   if l.Mirror then for _,s in {1,-1} do c:put(l.Id,l[1]*s,l[2]*s,{Rot=(l.Rot or 0)+(s==1 and 0 or 180),Scale=l.Scale,Force=true,Zone=true}) end
   else c:put(l.Id,l[1],l[2],{Rot=l.Rot or 0,Scale=l.Scale,Force=true,Zone=true}) end
@@ -488,7 +518,9 @@ local function teams(c,o)
  for _,w in o.Walls or {} do w.Trees=w.Trees or o.Trees c:wall(w.Pts,w) end -- pass 204
  for _,s in {1,-1} do
   for k=1,n-1 do local zm=(zs[k]+zs[k+1])/2
-   c:chain({{(-cx+64)*s,zm*s},{-60*s,zm*.75*s},{-26*s,zm*.5*s}},o.Rock,18,1,1.5,.55)
+   -- short spurs only between the home bases (long spines boxed every lane into a corridor)
+   if c.Skirmish then c:chain({{(-cx+60)*s,zm*s},{(-cx+96)*s,zm*.9*s}},o.Rock,18,1,1.5,.55)
+   else c:chain({{(-cx+64)*s,zm*s},{-60*s,zm*.75*s},{-26*s,zm*.5*s}},o.Rock,18,1,1.5,.55) end
   end
   for _,l in o.Ledges or {} do c:ledge(l[1]*s,l[2]*s,l[3]*s,l[4]*s) end
   for _,g in o.Groves do c:grove(g[1]*s,g[2]*s,g[3],g[4],o.Trees,.9,1.4) end
@@ -505,7 +537,7 @@ B.S1=function() -- 1v1: a cliff runs down the middle; three passes (north, centr
  local c=skirmish("S1","Amberleaf Hollow",360,256,"AutumnWoods",701,"Pine Highlands")
  duel(c,{Rock={"Rock ridge","Mountain","Rock ridge"},Trees={"Cherry tree","Pine tree","Cherry tree","Dead tree"},
   Spine={},Central={-34,30},
-  Routes={{{-104,0},{-60,6},{-20,4},{0,0}},{{-104,0},{-84,-50},{-40,-76},{0,-78}},{{-104,0},{-84,50},{-40,76},{0,78}}},
+  Routes={{{-104,0},{-72,-22},{-36,-8},{0,0}},{{-104,0},{-84,-50},{-40,-76},{0,-78}},{{-104,0},{-84,50},{-40,76},{0,78}}},
   Walls={{Pts={{0,-128},{0,128}},Ids={"Mountain"},Wobble=14,Gap=24}},
   Ledges={{-60,-24,-40,0}},
   Landmarks={{Id="Ruined tower",-22,-24,Rot=0,Scale=1.1,Mirror=true},{Id="Cottage",-120,-96,Rot=20,Mirror=true},{Id="HayStack",-96,-110,Mirror=true}},
@@ -537,7 +569,7 @@ end
 B.S4=function() -- 2v2: two walls with staggered passes box in the mill valley
  local c=skirmish("S4","Millbrook Downs",448,352,"Greenlands",704,"Pine Highlands")
  teams(c,{PerSide=2,Central={{0,-60},{0,60}},Rock={"Mountain","Rock ridge","Mountain"},Trees={"Pine tree","Cherry tree","Pine tree"},
-  Walls={{Pts={{-70,-176},{-70,176}},Ids={"Mountain"},Wobble=16,Gap=24,Gaps={{-70,140,20}}},{Pts={{70,176},{70,-176}},Ids={"Mountain"},Wobble=16,Gap=24,Gaps={{70,-140,20}}}},
+  Walls={{Pts={{-56,-176},{-56,176}},Ids={"Mountain"},Wobble=10,Gap=24,Gaps={{-56,140,20}}},{Pts={{56,176},{56,-176}},Ids={"Mountain"},Wobble=10,Gap=24,Gaps={{56,-140,20}}}},
   Landmarks={{Id="Watermill",0,0,Rot=90},{Id="Abbey ruins",0,-138},{Id="Cottage",0,138,Rot=180}},
   Ledges={{-130,-140,-130,-110}},Groves={{-190,-150,20,16},{-190,150,20,16},{-30,-100,10,6},{-30,100,10,6},{-140,0,12,8}},
   Props={"Wildflowers","Wildflowers","Shrub patch","Boulder","HayStack","Broken cart","Fallen log","Rock cluster"}})
