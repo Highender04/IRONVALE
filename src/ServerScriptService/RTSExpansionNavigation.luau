@@ -283,6 +283,9 @@ function N:move(unit,destination,token,tolerance,arrival,timeout)
     last=os.clock();continue
    end
    waitingSince=nil
+   if d.MovementLayer=="Sea"and require(script.Parent.RTSHarborChain).blocks(self.O,unit,current,safe)then
+    unit:SetAttribute("RTS_NavigationState","Blocked by an enemy Harbor Chain");break
+   end
    unit:SetAttribute("RTS_NavigationState","Moving")
    unit:PivotTo(CFrame.lookAt(safe,safe+delta.Unit))
   end

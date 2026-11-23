@@ -301,6 +301,7 @@ function S:tick()
  self:tickTraps()
  require(script.Parent.RTSMarineFleet).tick(self.O,os.clock())
  require(script.Parent.RTSLighthouse).tick(self.O,os.clock())
+ require(script.Parent.RTSHarborChain).tick(self.O,os.clock(),self.Nav)
  for _,u in self.O.Units:GetChildren()do
   local d=self.O.C.Units[u:GetAttribute("RTS_UnitType")]
   if d and d.MovementLayer=="Sea"then

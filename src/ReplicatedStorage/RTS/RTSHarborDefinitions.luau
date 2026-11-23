@@ -27,7 +27,15 @@ function D.apply(C)
  local harbor=C.Buildings.FishingHarbor
  harbor.Description=string.format("Your Fishing Skiffs gathering within %g studs earn %d%% more gold. Several harbors do not stack. Two per player.",harbor.FishingBonusRadius,math.floor((harbor.FishingMultiplier-1)*100+.5))
 
- for _,id in {"CoastalBattery","Lighthouse","FishingHarbor"}do
+ C.Buildings.HarborChainPost={
+  DisplayName="Harbor Chain Post",Factory="HarborChainPost",GoldCost=35,BuildTime=12,BuildWeight=1,
+  MaxHealth=120,MaxLevel=1,Size=Vector3.new(6,8,6),VisionRadius=30,
+  ChainMaxSpan=70,ChainBlockMargin=3,
+ }
+ local post=C.Buildings.HarborChainPost
+ post.Description=string.format("Build two posts with water between them, up to %g studs apart: a chain links them automatically. Enemy ships cannot pass; your own ships can. Destroy a post to break the chain. Four posts per player.",post.ChainMaxSpan)
+
+ for _,id in {"CoastalBattery","Lighthouse","FishingHarbor","HarborChainPost"}do
   C.Features[id]=true
   C.BuildingPrices[id]=C.Buildings[id].GoldCost
   if not table.find(C.BuildMenuOrder,id)then
@@ -37,5 +45,6 @@ function D.apply(C)
  C.BuildingLimits.CoastalBattery=2
  C.BuildingLimits.Lighthouse=1
  C.BuildingLimits.FishingHarbor=2
+ C.BuildingLimits.HarborChainPost=4
 end
 return D
