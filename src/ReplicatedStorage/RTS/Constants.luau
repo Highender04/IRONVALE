@@ -2082,4 +2082,5 @@ C.Outpost.Limit=C.BuildingLimits.Outpost
 C.Army.WallRepairSeconds=C.Repair.WallSeconds
 
 -- END IRONVALE BALANCE WORKSHOP 77
+require(script.Parent.RTSMarineDefinitions).apply(C)
 return C

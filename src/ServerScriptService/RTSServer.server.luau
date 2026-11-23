@@ -523,6 +523,7 @@ function V9.attackSpeedMultiplierForUnit(unit)
  local result=V9.Kings:modifier(unit,"AttackSpeed")
  local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
  if def and def.CombatClass=="Ranged"then result*=V9.effect(V9.ownerPlayerForObject(unit),"FootRangedAttackSpeed",1)end
+ if def and def.FleetSupport and unit:GetAttribute("RTS_FleetSupport")==true then result*=def.FleetSupport.AttackSpeed end
  return result*V9.researchModifier78(V9.ownerPlayerForObject(unit),def,"AttackSpeed")
 end
 function V9.buildSpeedMultiplierForBuilder(builder)return V9.Kings:modifier(builder,"BuildSpeed")*V9.effect(V9.ownerPlayerForObject(builder),"BuildSpeed",1)end
@@ -1260,6 +1261,7 @@ local FACTORIES = {
 	Armory = function(p, cf) return V9.createSpecialBuilding(p, "Armory", cf) end,
 	Keep = function(p, cf) return V9.createSpecialBuilding(p, "Keep", cf) end,
 	Chapel = function(p, cf) return V9.createSpecialBuilding(p, "Chapel", cf) end,
+	MarineBarracks = function(p, cf) return V9.createSpecialBuilding(p, "MarineBarracks", cf) end,
 	TrebuchetWorkshop = function(p, cf) return V9.createSpecialBuilding(p, "TrebuchetWorkshop", cf) end,
 	TrainingYard = function(p, cf) return V9.createSpecialBuilding(p, "TrainingYard", cf) end,
 	StableYard = function(p, cf) return V9.createSpecialBuilding(p, "StableYard", cf) end,
@@ -2836,6 +2838,8 @@ local function attackDamage(attacker, def, target)
   if targetDef.CombatClass=="Cavalry"or targetDef.CombatClass=="RangedCavalry"then amount*=V9.researchModifier78(owner,def,"CavalryDamage")end
  end
  amount*=V9.Kings:modifier(attacker,"Damage",{Target=target})
+ -- Marines: set by RTSMarineFleet while one of their own ships is within their vision.
+ if def.FleetSupport and attacker:GetAttribute("RTS_FleetSupport")==true then amount*=def.FleetSupport.Damage end
  if def.MovementLayer=="Sea"then
   local naval=require(RTS.RTSNavalFeatures107)
   amount*=naval.shipMultiplier(def,target)*naval.admiralMultiplier(attacker,target,unitsFolder)
@@ -3077,7 +3081,7 @@ local function projectileOrigin(attacker,target)
   local kind=attacker:GetAttribute("RTS_UnitType")
   if kind=="Bowman"or kind=="Longbowman"then return root.CFrame:PointToWorldSpace(Vector3.new(-.85,.35,-1.25))
   elseif kind=="MountedArcher"then return root.CFrame:PointToWorldSpace(Vector3.new(-.85,1.55,-1.25))
-  elseif kind=="Crossbowman"then return root.CFrame:PointToWorldSpace(Vector3.new(.45,.25,-1.75))
+  elseif kind=="Crossbowman"or kind=="MarineGunner"then return root.CFrame:PointToWorldSpace(Vector3.new(.45,.25,-1.75))
   elseif kind=="BeastTamer"then return root.CFrame:PointToWorldSpace(Vector3.new(.3,1.15,-2.1))
    elseif kind=="Bola"then return root.CFrame:PointToWorldSpace(Vector3.new(.8,.4,-.7))
   elseif kind=="Ballista"then return root.CFrame:PointToWorldSpace(Vector3.new(0,.8,-3.4))

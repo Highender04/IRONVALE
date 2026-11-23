@@ -292,6 +292,7 @@ function S:tick()
  for ferry,list in self.Passengers do if not alive(ferry)then self:lost(ferry,list)end end
  self:tickLava(dt)
  self:tickTraps()
+ require(script.Parent.RTSMarineFleet).tick(self.O,os.clock())
  for _,u in self.O.Units:GetChildren()do
   local d=self.O.C.Units[u:GetAttribute("RTS_UnitType")]
   if d and d.MovementLayer=="Sea"then
