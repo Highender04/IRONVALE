@@ -42,7 +42,8 @@ function D.apply(C)
  C.Features.MarineBarracks=true
  C.BuildingPrices.MarineBarracks=hall.GoldCost
  if not table.find(C.BuildMenuOrder,"MarineBarracks")then
-  table.insert(C.BuildMenuOrder,(table.find(C.BuildMenuOrder,"Chapel")or #C.BuildMenuOrder)+1,"MarineBarracks")
+  -- Navy tab, right after the naval research facility
+  table.insert(C.BuildMenuOrder,(table.find(C.BuildMenuOrder,"NavalResearch")or #C.BuildMenuOrder)+1,"MarineBarracks")
  end
 end
 return D

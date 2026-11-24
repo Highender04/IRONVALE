@@ -1,8 +1,33 @@
 -- Client-only chain drawn from a Harbor Chain Post to RTS_ChainTo (set by RTSHarborChain).
--- Look only: links never collide, take queries or cast shadows.
+-- An active chain must read at any zoom: heavy iron links, a team-coloured boom line, red-white
+-- warning buoys along the span and a lit lantern on both linked posts (RTS_ChainLinked).
+-- Look only: nothing collides, takes queries or casts shadows.
 local A={}
-local IRON=Color3.fromRGB(58,58,64)
+local IRON=Color3.fromRGB(46,46,52)
+local Teams=require(script.Parent.RTSTeamColors)
+local function part(parent,name,size,cf,color,material,transparency)
+ local p=Instance.new("Part");p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+ p.Size=size;p.CFrame=cf;p.Color=color;p.Material=material or Enum.Material.Metal;p.Transparency=transparency or 0;p.Parent=parent
+ return p
+end
+local function teamColor(model)
+ local team=model:GetAttribute("RTS_TeamId")
+ return Teams.valid(team)and Teams.brickColor(team).Color or Color3.fromRGB(200,170,90)
+end
+-- Lantern on a linked post, so both ends of a chain show it is closed.
+local function lantern(model,on)
+ local old=model:FindFirstChild("HarborChainLantern")
+ if not on then if old then old:Destroy()end return end
+ if old then return end
+ local f=Instance.new("Folder");f.Name="HarborChainLantern"
+ local top=model:GetPivot().Position+Vector3.new(0,(model:GetExtentsSize().Y or 8)/2+1.2,0)
+ local glass=part(f,"Lamp",Vector3.new(1.4,1.6,1.4),CFrame.new(top),teamColor(model),Enum.Material.Neon,.1)
+ local light=Instance.new("PointLight");light.Color=glass.Color;light.Range=14;light.Brightness=1.4;light.Parent=glass
+ part(f,"Cap",Vector3.new(1.8,.4,1.8),CFrame.new(top+Vector3.new(0,1,0)),IRON)
+ f.Parent=model
+end
 function A.update(model)
+ lantern(model,model:GetAttribute("RTS_ChainLinked")==true)
  local to=model:GetAttribute("RTS_ChainTo")
  local folder=model:FindFirstChild("HarborChainLinks")
  if typeof(to)~="Vector3"then if folder then folder:Destroy()end return end
@@ -12,22 +37,29 @@ function A.update(model)
  local from=model:GetPivot().Position+Vector3.new(0,1.5,0)
  local target=to+Vector3.new(0,1.5,0)
  local length=(target-from).Magnitude
- local count=math.clamp(math.floor(length/1.6),2,90)
- local sag=math.min(3,length*.06)
- local previous
+ local count=math.clamp(math.floor(length/1.8),2,80)
+ local sag=math.min(2.5,length*.05)
+ local color=teamColor(model)
+ local points={}
  for i=0,count do
   local t=i/count
-  local p=from:Lerp(target,t)-Vector3.new(0,math.sin(math.pi*t)*sag,0)
-  if previous then
-   local link=Instance.new("Part");link.Name="ChainLink"
-   link.Anchored=true;link.CanCollide=false;link.CanQuery=false;link.CanTouch=false;link.CastShadow=false
-   link.Material=Enum.Material.Metal;link.Color=IRON
+  points[i]=from:Lerp(target,t)-Vector3.new(0,math.sin(math.pi*t)*sag,0)
+  if i>0 then
+   local a,b=points[i-1],points[i]
    -- Alternate flat and upright links, like a real chain.
-   link.Size=i%2==0 and Vector3.new(.45,1.1,(p-previous).Magnitude+.3)or Vector3.new(1.1,.45,(p-previous).Magnitude+.3)
-   link.CFrame=CFrame.lookAt((previous+p)/2,p)
-   link.Parent=folder
+   local size=i%2==0 and Vector3.new(.6,1.4,(b-a).Magnitude+.35)or Vector3.new(1.4,.6,(b-a).Magnitude+.35)
+   part(folder,"ChainLink",size,CFrame.lookAt((a+b)/2,b),IRON)
   end
-  previous=p
+ end
+ -- Team-coloured boom line just above the links: thin, glowing, readable when zoomed out.
+ local mid=(from+target)/2-Vector3.new(0,sag*.6,0)
+ part(folder,"BoomLine",Vector3.new(.35,.35,length),CFrame.lookAt(mid+Vector3.new(0,.9,0),target+Vector3.new(0,.9,0)),color,Enum.Material.Neon,.25)
+ -- Warning buoys about every 14 studs: red-white so the blockade reads as a barrier, not decoration.
+ local buoys=math.max(1,math.floor(length/14))
+ for k=1,buoys do
+  local p=points[math.clamp(math.floor(count*k/(buoys+1)+.5),0,count)]
+  part(folder,"Buoy",Vector3.new(1.6,1.6,1.6),CFrame.new(p),Color3.fromRGB(196,40,40),Enum.Material.SmoothPlastic)
+  part(folder,"BuoyBand",Vector3.new(1.7,.45,1.7),CFrame.new(p),Color3.fromRGB(240,236,226),Enum.Material.SmoothPlastic)
  end
  folder.Parent=model
 end

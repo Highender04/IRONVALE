@@ -100,7 +100,7 @@ function Cutscene.play(scene,enemyMemory)
  tw(top,.6,{Size=UDim2.new(1,0,.12,0)});tw(bottom,.6,{Size=UDim2.new(1,0,.16,0)})
  -- title card over black
  local outro=scene.Kind=="Outro"
- kicker.Text=outro and(scene.Final and"THE WAR IS WON"or"VICTORY")or("CHAPTER "..(ROMAN[scene.Number]or tostring(scene.Number)))
+ kicker.Text=outro and(scene.Final and"THE WAR IS WON"or"VICTORY")or scene.Kicker or("CHAPTER "..(ROMAN[scene.Number]or tostring(scene.Number)))
  title.Text=outro and(scene.Final and"Hero of Ironvale"or scene.Title)or scene.Title
  title.Size=UDim2.new(1,0,0,90);title.TextSize=60
  tw(kicker,.7,{TextTransparency=0});tw(title,1.1,{TextTransparency=0,TextStrokeTransparency=.4,TextSize=72},Enum.EasingStyle.Quart)

@@ -10,7 +10,7 @@ local WallRules=require(script.Parent.RTSWallRules108)
 local CompactDock=require(script.Parent.RTSCompactDock110)
 local Modes=require(script.Parent.RTSMatchModes86)
 local Workers=require(script.Parent.RTSWorkerRules)
-local groups={Navy={Dock=true,OceanDock=true,NavalResearch=true,SeaMine=true,CoastalBattery=true,FishingHarbor=true,HarborChainPost=true},Economy={Farm=true,House=true,BuildHut=true,Market=true,Well=true,Bank=true},Army={Aviary=true,Barracks=true,ArcheryRange=true,Stable=true,SiegeWorkshop=true,TrebuchetWorkshop=true,Blacksmith=true,Armory=true,TrainingYard=true,StableYard=true,Chapel=true,MarineBarracks=true}}
+local groups={Navy={Dock=true,OceanDock=true,NavalResearch=true,SeaMine=true,CoastalBattery=true,FishingHarbor=true,HarborChainPost=true,MarineBarracks=true},Economy={Farm=true,House=true,BuildHut=true,Market=true,Well=true,Bank=true},Army={Aviary=true,Barracks=true,ArcheryRange=true,Stable=true,SiegeWorkshop=true,TrebuchetWorkshop=true,Blacksmith=true,Armory=true,TrainingYard=true,StableYard=true,Chapel=true}}
 local function make(class,parent,props)local o=Instance.new(class);for k,v in props do o[k]=v end;o.Parent=parent;return o end
 local function style(o)
  if o:IsA("TextButton")then UI.button(o)end

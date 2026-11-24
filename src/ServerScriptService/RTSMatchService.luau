@@ -70,7 +70,7 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,ca
  for _,p in roster do p:SetAttribute("RTS_SelectedMode",mode);p:SetAttribute("RTS_LobbyReady",false)end
  if self.Guided or chapter then
   self.Ready[roster[1].UserId] = true
-  self:publish(chapter and string.format("Chapter %d · %s\n%s\nGoal: %s",chapter.Number,chapter.Title,chapter.Story,chapter.Goal)or"Starting your guided battle against Easy AI.")
+  self:publish(chapter and string.format("%s · %s\n%s\nGoal: %s",Campaign.label(chapter),chapter.Title,chapter.Story,chapter.Goal)or"Starting your guided battle against Easy AI.")
   task.defer(function()
    if(self.Guided or self.Campaign)and self.Phase == "Ready" and self.Participants[1] == roster[1] then self:startVoting() end
   end)
@@ -225,7 +225,9 @@ function MatchService:startVoting()
  if chapter and #catalog>0 then
   -- the chapter's own battlefield when it is playable, else any map of this mode
   local selected=catalog[self.Random:NextInteger(1,#catalog)]
-  for _,entry in catalog do if entry.Name==chapter.Map then selected=entry end end
+  -- the chapter's map, else its first available fallback (AltMaps)
+  local wanted={chapter.Map,table.unpack(chapter.AltMaps or{})}
+  for i=#wanted,1,-1 do for _,entry in catalog do if entry.Name==wanted[i]then selected=entry end end end
   self.Busy=false
   self.Maps,self.Phase,self.Votes={selected},"Voting",{}
   self:beginPreparation(selected.Name)
@@ -383,7 +385,7 @@ function MatchService:restartChapter(id)
  self.StartedAt,self.FinishedAt,self.RematchLoadout=0,0,false
  self.Phase="Ready";self.Ready={[player.UserId]=true}
  player:SetAttribute("RTS_SelectedMode",self.Mode)
- self:publish(string.format("Chapter %d · %s\n%s\nGoal: %s",chapter.Number,chapter.Title,chapter.Story,chapter.Goal))
+ self:publish(string.format("%s · %s\n%s\nGoal: %s",Campaign.label(chapter),chapter.Title,chapter.Story,chapter.Goal))
  task.defer(function()if self.Phase=="Ready"and self.Campaign==chapter.Id and self.Participants[1]==player then self:startVoting()end end)
  return true
 end

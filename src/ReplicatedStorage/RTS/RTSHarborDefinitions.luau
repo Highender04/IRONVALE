@@ -53,5 +53,31 @@ function D.apply(C)
  local yard=C.Buildings.OceanDock
  if yard and yard.Trains and not table.find(yard.Trains,"WorkBoat")then table.insert(yard.Trains,1,"WorkBoat")end
  if yard and yard.TrainDisplayNames then yard.TrainDisplayNames.WorkBoat="Work Boat"end
+
+ -- Fire Ship: an unarmed, fast hull packed with pitch. It explodes when it touches an enemy ship,
+ -- an enemy water structure or an enemy Harbor Chain (RTSFireShip, expansion tick). A chain it
+ -- reaches goes slack for ChainBreakSeconds, so a fleet can pass without shooting a post down first.
+ local fire=copy(C.Units.RiverScout)
+ fire.DisplayName="Fire Ship";fire.GoldCost=40;fire.TrainTime=15;fire.MaxHealth=14;fire.Housing=1
+ fire.ArtKind="RiverScout";fire.AttackDamage=0;fire.AttackRange=0;fire.CanAttackUnits=false;fire.CanAttackBuildings=false
+ fire.CanTargetSea=false;fire.CanTargetGround=false;fire.CanTargetAir=false;fire.AggroRange=0
+ fire.FireShip={TriggerRange=6,BlastRadius=12,ShipDamage=60,BuildingDamage=60,ChainBreakSeconds=30}
+ fire.Role="Fire ship";fire.Strength="Packed fleets, Harbor Chains and water structures";fire.Weakness="Any ship that sinks it before contact"
+ fire.Tooltip=string.format("Sail it into enemy ships, a Harbor Chain or water structures: it explodes on contact for %d damage to ships and %d to water structures within %d studs, and an enemy chain it reaches goes slack for %d s. It cannot attack; it burns up in the blast.",fire.FireShip.ShipDamage,fire.FireShip.BuildingDamage,fire.FireShip.BlastRadius,fire.FireShip.ChainBreakSeconds)
+ fire.CounterHint="Strong: "..fire.Strength.."\nWeakness: "..fire.Weakness
+ C.Units.FireShip=fire
+ C.UnitPrices.FireShip=fire.GoldCost
+ if C.UnitRoles then C.UnitRoles.FireShip={Role=fire.Role,StrongAgainst=fire.Strength,WeakAgainst=fire.Weakness}end
+ if C.UnitLimits and C.UnitLimits.Overrides then C.UnitLimits.Overrides.FireShip=4 end
+ if yard and yard.Trains and not table.find(yard.Trains,"FireShip")then
+  table.insert(yard.Trains,(table.find(yard.Trains,"RiverScout")or 1)+1,"FireShip")
+ end
+ if yard and yard.TrainDisplayNames then yard.TrainDisplayNames.FireShip="Fire Ship"end
+end
+function D.test(C)
+ local f=C.Units.FireShip
+ assert(f and f.FireShip and f.CanAttackUnits==false and f.MovementLayer=="Sea"and f.ArtKind=="RiverScout",'fire ship definition')
+ assert(table.find(C.Buildings.OceanDock.Trains,"FireShip")and table.find(C.Buildings.OceanDock.Trains,"WorkBoat"),'dockyard roster')
+ return "RTSHarborDefinitions: fire ship and roster ok"
 end
 return D

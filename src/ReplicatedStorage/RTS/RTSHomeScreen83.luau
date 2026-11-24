@@ -193,12 +193,13 @@ end
 -- on a progress track, and a detail card for the picked chapter with its story, goal and a Begin button.
 local ROMAN={"I","II","III","IV","V","VI","VII","VIII","IX","X"}
 local STORY_LOOK={C1={Color3.fromRGB(96,140,62),"Wheat"},C2={Color3.fromRGB(92,132,170),"Tower"},C3={Color3.fromRGB(150,62,50),"Sword"},
- C4={Color3.fromRGB(176,136,56),"Flag"},C5={Color3.fromRGB(196,94,36),"Flame"},C6={Color3.fromRGB(116,78,150),"Crown"}}
+ C4={Color3.fromRGB(176,136,56),"Flag"},C5={Color3.fromRGB(196,94,36),"Flame"},C6={Color3.fromRGB(116,78,150),"Crown"},S1={Color3.fromRGB(52,120,140),"Anchor"}}
 local PIPS={Easy=1,Normal=2,Hard=3}
 function Home:renderStory()
  local Campaign=require(script.Parent.RTSCampaign)
  local done=self.Data.Profile and self.Data.Profile.Campaign or{}
- local won=0;for _,c in Campaign.Chapters do if done[c.Id]then won+=1 end end
+ local main=#Campaign.main() -- side stories are extra; progress counts the main story
+ local won=0;for _,c in Campaign.main()do if done[c.Id]then won+=1 end end
  self:section(string.format("Story · %s",Campaign.Name))
  -- default pick: the next chapter to win, else the last one
  local pick=Campaign.ById[self.StoryPick or""]
@@ -214,10 +215,10 @@ function Home:renderStory()
  local rows=math.ceil(#Campaign.Chapters/cols)
  local board=make("Frame",self.Content,{Name="StoryBoard",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,30+rows*(tileH+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
  -- progress: "2 of 6 chapters won" with a gold bar
- text(board,"Progress",string.format("%d of %d chapters won%s",won,#Campaign.Chapters,won==#Campaign.Chapters and" · Hero of Ironvale"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.5,0,0,18)})
+ text(board,"Progress",string.format("%d of %d chapters won%s",won,main,won==main and" · Hero of Ironvale"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.5,0,0,18)})
  local track=make("Frame",board,{Name="Track",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,0,0,6),Size=UDim2.new(.5,-8,0,6),BackgroundColor3=Color3.fromRGB(40,36,30),BorderSizePixel=0,ZIndex=13})
  make("UICorner",track,{CornerRadius=UDim.new(1,0)})
- local fill=make("Frame",track,{Size=UDim2.fromScale(won/#Campaign.Chapters,1),BackgroundColor3=T.Gold,BorderSizePixel=0,ZIndex=14});make("UICorner",fill,{CornerRadius=UDim.new(1,0)})
+ local fill=make("Frame",track,{Size=UDim2.fromScale(won/main,1),BackgroundColor3=T.Gold,BorderSizePixel=0,ZIndex=14});make("UICorner",fill,{CornerRadius=UDim.new(1,0)})
  for i,c in Campaign.Chapters do
   local open=Campaign.unlocked(done,c.Id);local beaten=done[c.Id]==true;local chosen=c==pick
   local look=STORY_LOOK[c.Id]or{T.Raised,"Star"}
@@ -228,7 +229,7 @@ function Home:renderStory()
   if not open then enable(tile,false)end
   local stroke=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile)
   stroke.Color=chosen and T.Gold or(open and look[1]or T.Line);stroke.Thickness=chosen and 3 or 1;stroke.Transparency=chosen and 0 or .35
-  text(tile,"Numeral",ROMAN[i]or tostring(i),30,{Font=Enum.Font.LuckiestGuy,TextColor3=open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
+  text(tile,"Numeral",c.Side and"+"or ROMAN[i]or tostring(i),30,{Font=Enum.Font.LuckiestGuy,TextColor3=open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
   local icon=UI.icon(tile,open and look[2]or"Hourglass",30);icon.Position=UDim2.new(1,-40,0,10);icon.ZIndex=tile.ZIndex+1
   if not open and icon:IsA("ImageLabel")then icon.ImageTransparency=.6 end
   text(tile,"Name",open and c.Title or"Locked",15,{Font=Enum.Font.BuilderSansBold,TextColor3=open and T.Text or T.Muted,Position=UDim2.new(0,12,1,-58),Size=UDim2.new(1,-20,0,36),TextYAlignment=Enum.TextYAlignment.Bottom})
@@ -247,13 +248,13 @@ function Home:renderStory()
  make("UICorner",card,{CornerRadius=UDim.new(0,12)});edge(card,(STORY_LOOK[pick.Id]or{T.Line})[1],.2)
  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
- text(card,"Kicker","CHAPTER "..(ROMAN[pick.Number]or pick.Number),12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
+ text(card,"Kicker",string.upper(Campaign.label(pick)),12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
  text(card,"Title",pick.Title,30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=2})
  text(card,"Story",pick.Story,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
  text(card,"Goal","Goal · "..pick.Goal,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Text,LayoutOrder=4})
  local facts={pick.Difficulty,pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
  text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,16),TextColor3=T.Muted,LayoutOrder=5})
- local go=button(card,"BeginChapter",(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
+ local go=button(card,"BeginChapter",pick.Side and(beaten and"Replay side story"or"Begin side story")or(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=6
  if self.Data.Busy then enable(go,false)end
  self:section("Skirmish")

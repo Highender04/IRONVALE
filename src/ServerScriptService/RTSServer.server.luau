@@ -5559,6 +5559,12 @@ function AI.createBrain(botSlot)
 			return
 		end
 
+		-- a navy-first story bot builds its Dockyard first once a Farm stands (it waits for the gold)
+		if AI.navalFocus() and map:GetAttribute("RTS_NavalEnabled") and AI.aiCountBuilding("OceanDock") < 1 and AI.aiCompletedBuilding("Farm") >= 1 then
+			if AI.aiCanPayBuilding("OceanDock") then local cf = AI.aiFindBuildCF("OceanDock", builder); if cf then AI.aiCreateBuilding("OceanDock", cf, builder) end end
+			return
+		end
+
 		if AI.aiNeedHousingSoon() and AI.aiCountBuilding("House") < math.max(plan.Houses or 1, 1) then
 			local cf = AI.aiFindBuildCF("House", builder)
 			if cf then AI.aiCreateBuilding("House", cf, builder) end
@@ -5825,6 +5831,8 @@ function AI.createBrain(botSlot)
 		if #combat >= (Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
 
 		if #AI.aiUnits("Builder") < 2 then return "Builder" end
+		-- a navy-first story bot saves for its harbour (Dockyard, then water works) once it has a Farm and a few troops
+		if AI.navalSaving() and AI.aiCompletedBuilding("Farm") >= 1 and #combat >= 3 then return nil end
 		do -- pass 193: with the core army built and tech missing, bank gold for research instead of more troops
 			local level=Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"]
 			if aiBrain.AttackWave==0 and require(RTS.RTSBotTactics).saveForTech(AI.techDone(),level.TechBeforeAttack,#combat,math.ceil((level.AttackSize or 6)*.6),ensurePlayerState(aiController).Gold,250)then return nil end
@@ -6319,7 +6327,7 @@ function AI.aiExpansion()
     local builder=AI.aiChooseBuilder();local cf=builder and AI.aiFindBuildCF(trap,builder);if cf then AI.aiCreateBuilding(trap,cf,builder)end
    end
   end
-  if map:GetAttribute("RTS_NavalEnabled")and AI.aiCountBuilding("Farm")>=2 then
+  if map:GetAttribute("RTS_NavalEnabled")and AI.aiCountBuilding("Farm")>=(AI.navalFocus()and 1 or 2)then
    build("Dock");build("OceanDock")
    if(AI.aiCompletedBuilding("Dock")>0 or AI.aiCompletedBuilding("OceanDock")>0)and AI.aiCountBuilding("NavalResearch")<1 then build("NavalResearch")end
   end
@@ -6367,7 +6375,135 @@ function AI.aiExpansion()
    end
   end
  end
+ -- Navy for bots. A story chapter can ask for a navy-first bot (RTSCampaign NavalFocus).
+ function AI.navalFocus()
+  local chapter=V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  return chapter~=nil and chapter.NavalFocus==true
+ end
+ -- While true the navy-first bot banks gold for its Dockyard.
+ function AI.navalSaving()
+  return AI.navalFocus()and map:GetAttribute("RTS_NavalEnabled")==true and AI.aiCountBuilding("OceanDock")<1
+ end
+ -- Places a water structure like a player's build order (same placement, cost and capacity checks)
+ -- and hands it to the Work Boat; the construction service sails the boat to clear water in range.
+ -- free: a story chapter pre-pays it (the raiders already hold the bay).
+ function AI.aiWaterWork(kind,cf,boat,queued,free)
+  local def=Constants.Buildings[kind];local factory=FACTORIES[kind]
+  if not def or not factory or not boat or not boat.Parent or not(free or AI.aiCanPayBuilding(kind))then return false end
+  local team=ensurePlayerState(aiController).TeamId
+  local supported
+  if def.WaterPlacement or def.WaterTrap107 then supported=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
+  else supported=require(RTS.RTSPlacementGeometry130).resolve(map,kind,team,cf,def.Size)end
+  if not supported then return false end
+  cf=supported
+  if require(RTS.RTSPlacementGeometry130).noBuild(map,kind,team,cf,def.Size)then return false end
+  if V9.Expansion and not V9.Expansion:canBuild(kind,cf)then return false end
+  if not V9.Army:canBuild(aiController,cf,def.Size,kind)then return false end
+  if currentBuildWeight(aiController)+(def.BuildWeight or 0)>buildCapacityCap(aiController)+.001 then return false end
+  local clear,trees=areaIsClear(cf,def.Size,nil,kind)
+  if not clear then return false end
+  local state=ensurePlayerState(aiController);local cost=free and 0 or(def.GoldCost or 0)
+  state.Gold-=cost
+  local building=factory(aiController,cf)
+  if not building then state.Gold+=cost;return false end
+  building:SetAttribute("RTS_AIControlled",true);building:SetAttribute("RTS_BuildSurfaceY",cf.Position.Y);building:SetAttribute("RTS_PurchaseGold",cost)
+  building.Parent=buildingsFolder
+  V9.clearSiteTrees(building,kind,team,cf,def.Size,trees)
+  ensureBuildingClickTarget(building,Vector3.new(1,1,1))
+  building.Destroying:Connect(function()task.defer(sendAllStates)end)
+  constructBuilding(aiController,building,def,boat,queued==true)
+  print(string.format("[RTS AI] Water works: %s",kind))
+  return true
+ end
+ -- Level spots on a ring around a point (placement resolves the real height).
+ function AI.ring(center,radii,count)
+  local list={}
+  for _,r in radii do for i=0,count-1 do local a=i/count*math.pi*2;list[#list+1]=CFrame.new(center+Vector3.new(math.cos(a)*r,0,math.sin(a)*r))end end
+  return list
+ end
+ -- Two dry bank spots facing each other across the narrowest water near a point, within chain span.
+ -- Rivers are built from many small water tiles, so it walks out from a water point in several
+ -- directions until it reaches land on both sides and keeps the shortest crossing.
+ function AI.chainSites(near)
+  local span=(Constants.Buildings.HarborChainPost.ChainMaxSpan or 70)-4
+  local nav=V9.Expansion and V9.Expansion.Nav;if not nav then return {}end
+  local waters={}
+  for _,w in map:GetDescendants()do if w:IsA("BasePart")and w:GetAttribute("RTS_MapObjectType")=="Water"and not w:GetAttribute("RTS_Lava63")and distanceXZ(w.Position,near)<=140 then waters[#waters+1]=w end end
+  table.sort(waters,function(a,b)return distanceXZ(a.Position,near)<distanceXZ(b.Position,near)end)
+  local function bank(from,dir)for s=2,span,2 do if not nav:waterAt(from+dir*s,0)then return from+dir*(s+3)end end end
+  local crossings={}
+  for i=1,math.min(12,#waters)do
+   local c=waters[i].Position
+   for k=0,7 do
+    local angle=k/8*math.pi;local dir=Vector3.new(math.cos(angle),0,math.sin(angle))
+    local a,b=bank(c,dir),bank(c,-dir)
+    if a and b and distanceXZ(a,b)<=span then crossings[#crossings+1]={CFrame.new(a),CFrame.new(b),Span=distanceXZ(a,b)}end
+   end
+  end
+  table.sort(crossings,function(x,y)return x.Span<y.Span end)
+  return crossings -- shortest crossings first
+ end
+ -- A Work Boat builds a Fishing Harbor beside a working skiff, a Coastal Battery by the Dockyard once
+ -- enemy ships are about, and a Harbor Chain across the nearest channel. Fire Ships answer an enemy
+ -- fleet or chain. A navy-first story bot does all of it early.
+ function AI.aiNavalWorks()
+  if map:GetAttribute("RTS_NavalEnabled")~=true or AI.aiCompletedBuilding("OceanDock")<1 then return end
+  local state=ensurePlayerState(aiController);local focus=AI.navalFocus()
+  local seen,enemyChain=0,nil
+  for _,e in AI.aiEnemyUnits()do
+   local d=Constants.Units[e:GetAttribute("RTS_UnitType")]
+   if e:GetAttribute("RTS_TargetLayer")=="Sea"and d and d.CanAttackUnits and AI.canSee(e)then seen+=1 end
+  end
+  for _,c in require(script.Parent.RTSHarborChain).Active do if c.Team~=aiBrain.TeamId then enemyChain=c end end
+  if #AI.aiUnits("WorkBoat")<1 then AI.aiTrain("WorkBoat")end
+  if(seen>=2 or enemyChain)and #AI.aiUnits("FireShip")<2 then AI.aiTrain("FireShip")end
+  for _,f in AI.aiUnits("FireShip")do if f:GetAttribute("RTS_Busy")~=true and os.clock()>=(f:GetAttribute("RTS_AIRetryAfter")or 0)then
+   local goal,best
+   for _,e in AI.aiEnemyUnits()do if e:GetAttribute("RTS_TargetLayer")=="Sea"and AI.canSee(e)then
+    local d=distanceXZ(f:GetPivot().Position,e:GetPivot().Position);if not best or d<best then best,goal=d,e:GetPivot().Position end
+   end end
+   if not goal and enemyChain then goal=(enemyChain.A+enemyChain.B)/2 end
+   if goal then f:SetAttribute("RTS_AIRetryAfter",os.clock()+6);task.spawn(moveUnitAlongPath,aiController,f,goal,nextToken(f),1)end
+  end end
+  if os.clock()<(aiBrain.NextWaterWork or 0)then return end
+  local boat;for _,b in AI.aiUnits("WorkBoat")do if b:GetAttribute("RTS_Busy")~=true then boat=b;break end end
+  if not boat then return end
+  aiBrain.NextWaterWork=os.clock()+6
+  local reserve=focus and 30 or 80
+  local function afford(kind,n)return state.Gold>=Constants.Buildings[kind].GoldCost*(n or 1)+reserve end
+  if AI.aiCountBuilding("FishingHarbor")<1 and afford("FishingHarbor")then
+   for _,s in AI.aiUnits("FishingBoat")do if(s:GetAttribute("RTS_FishingIncome")or 0)>0 then
+    for _,cf in AI.ring(s:GetPivot().Position,{10,16},8)do if AI.aiWaterWork("FishingHarbor",cf,boat)then return end end
+   end end
+  end
+  local dock=AI.aiBuildings("OceanDock",true)[1]
+  if not dock or(seen==0 and not focus)then return end
+  -- the navy-first story bot's first battery and first two chain posts are pre-paid by the chapter
+  local storyBattery=focus and not aiBrain.StoryBattery
+  if AI.aiCountBuilding("CoastalBattery")<(focus and 2 or 1)and(storyBattery or afford("CoastalBattery"))then
+   for _,cf in AI.ring(dock:GetPivot().Position,{14,20},10)do
+    if AI.aiWaterWork("CoastalBattery",cf,boat,false,storyBattery)then aiBrain.StoryBattery=aiBrain.StoryBattery or focus;return end
+   end
+  end
+  local posts=AI.aiBuildings("HarborChainPost",false)
+  local storyChain=focus and(aiBrain.StoryPosts or 0)<2
+  if #posts<2 and(storyChain or afford("HarborChainPost",2-#posts))then
+   -- place what is missing at the shortest crossing that takes it (a post already standing counts)
+   for n,pair in AI.chainSites(dock:GetPivot().Position)do
+    if n>5 then break end
+    local placed=0
+    for _,site in {pair[1],pair[2]}do
+     local taken=false;for _,p in posts do if distanceXZ(p:GetPivot().Position,site.Position)<8 then taken=true end end
+     if not taken and AI.aiWaterWork("HarborChainPost",site,boat,placed>0,storyChain)then
+      placed+=1;if storyChain then aiBrain.StoryPosts=(aiBrain.StoryPosts or 0)+1 end
+     end
+    end
+    if placed>0 then return end
+   end
+  end
+ end
 function AI.aiDevelopment()
+  AI.aiNavalWorks() -- water works claim gold before new ships
   AI.aiExpansion()
   local state=ensurePlayerState(aiController)
   -- Price-aware discretionary budget: keep two counters and a replacement worker funded.
@@ -6833,7 +6969,16 @@ function AI.aiDevelopment()
   if aiBrain.Wave then return end
   local units={}
   if beat.Units then
-   for i,kind in beat.Units do local u=createUnit(aiController,kind,AI.spawnCFForSlot(aiBrain.Slot,(i-2)*4));if u then u:SetAttribute("RTS_AIControlled",true);units[#units+1]=u end end
+   for i,kind in beat.Units do
+    local d=Constants.Units[kind];local cf=AI.spawnCFForSlot(aiBrain.Slot,(i-2)*4)
+    if d and d.MovementLayer=="Sea"then -- ships launch from the bot's Dockyard, or not at all
+     local dock=AI.aiBuildings("OceanDock",true)[1]
+     local p,heading
+     if dock and V9.Expansion then p,heading=V9.Expansion:spawn(dock,kind)end
+     cf=p and(heading and CFrame.lookAt(p,p+heading)or CFrame.new(p))or nil
+    end
+    local u=cf and createUnit(aiController,kind,cf);if u then u:SetAttribute("RTS_AIControlled",true);units[#units+1]=u end
+   end
   else
    for _,u in AI.aiUnits("Combat")do if u:GetAttribute("RTS_ChapterVanguard")==true and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then units[#units+1]=u end end
   end
@@ -6845,11 +6990,19 @@ function AI.aiDevelopment()
    local a,b=own and getObjectPosition(own),foe and getObjectPosition(foe)
    local point=field and field.Position or(a and b and a:Lerp(b,.5))
    route=point and{point}or nil
+  elseif beat.Target=="Harbour"then -- the player's Dockyard or Shipyard, else their Castle
+   local goal
+   for _,b in buildingsFolder:GetChildren()do local k=b:GetAttribute("RTS_BuildingType")
+    if(k=="OceanDock"or k=="Dock")and isOwnedByPlayer(human,b)then goal=getObjectPosition(b);break end
+   end
+   local castle=AI.humanCastle()
+   goal=goal or(castle and getObjectPosition(castle))
+   route=goal and{goal}or nil
   end
   aiBrain.Wave={Units={},Start=Tactics.strength(facts(units)),Stage="Assault",At=os.clock(),Plots=route,PlotIndex=1}
   for _,u in units do aiBrain.Wave.Units[u]=true;u:SetAttribute("RTS_AIRetryAfter",0);if route then send(u,route[1],true,"Sweep")else AI.runCastleAssault(u)end end
   if beat.Launch then sendInfo(human,beat.Launch)end
-  print(string.format("[RTS AI] Story beat: %d troops -> %s.",#units,route and"the field"or"the Castle"))
+  print(string.format("[RTS AI] Story beat: %d troops -> %s.",#units,beat.Target=="Harbour"and"the harbour"or route and"the field"or"the Castle"))
  end
 
  function AI.aiCommandArmy()
@@ -7008,6 +7161,7 @@ function AI.aiDevelopment()
   V9.setSecret(aiController,"RTS_PerkLocked",true)
   -- story chapters give enemy bots a free vanguard; normal bots pay for their starting units
   local chapter=V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  if chapter and chapter.EnemyGold and aiTeamId~=humanState.TeamId then aiState.Gold+=chapter.EnemyGold end -- story head start (e.g. raiders who already hold a harbour)
   local vanguard=chapter and chapter.EnemyUnits and aiTeamId~=humanState.TeamId and chapter.EnemyUnits or nil
   local startingUnits=vanguard or Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits
   if not vanguard then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
@@ -7022,7 +7176,7 @@ function AI.aiDevelopment()
 		slotPlayers[aiSlot] = aiController
 		AI.configureAICastle(aiSlot, aiTeamId)
   aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil;aiBrain.Seen=nil;aiBrain.CentreClaim=nil
-  aiBrain.ControlAt=nil;aiBrain.BeatWarned=nil;aiBrain.BeatDone=nil
+  aiBrain.ControlAt=nil;aiBrain.BeatWarned=nil;aiBrain.BeatDone=nil;aiBrain.NextWaterWork=nil;aiBrain.StoryBattery=nil;aiBrain.StoryPosts=nil
   if Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].CentreRush and farmSpots and aiCastleObject then
    local plots={}
    local own=getObjectPosition(aiCastleObject);local enemyCastle=AI.humanCastle();local foe=enemyCastle and getObjectPosition(enemyCastle)
@@ -7731,6 +7885,8 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
 		if team > 2 then V9.warmTeamBlueprints(team) end
 	end
 	local startingGold = Constants.Economy.StartingGold * (V9.ModeRules and V9.ModeRules.StartingGoldMultiplier or 1)
+	local storyChapter = V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+	startingGold += storyChapter and storyChapter.PlayerGold or 0 -- a story chapter may fund a fleet
 	for slot, player in ipairs(participants) do
 		assert(player.Parent == Players and slotCastles[slot] and slotSpawns[slot], "Participant or map slot is missing.")
 		local state = ensurePlayerState(player)

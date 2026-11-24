@@ -2,7 +2,7 @@
 -- Enemy ships cannot cross an active chain (checked per step in RTSExpansionNavigation.move);
 -- friendly ships pass. Clients draw the chain from RTS_ChainTo (RTSHarborChainArt).
 -- Runs inside the authoritative expansion tick (no extra loop or remote).
-local H={Pairs=setmetatable({},{__mode="k"}),Active={},Next=0}
+local H={Pairs=setmetatable({},{__mode="k"}),Active={},Next=0,Slack=setmetatable({},{__mode="k"})}
 local function alive(m)return m.Parent~=nil and(m:GetAttribute("RTS_Health")or 0)>0 end
 local function flat(a,b)return Vector2.new(a.X-b.X,a.Z-b.Z).Magnitude end
 local function set(m,key,value)if m:GetAttribute(key)~=value then m:SetAttribute(key,value)end end
@@ -34,6 +34,20 @@ function H.blocks(o,unit,from,to)
  end
  return false
 end
+-- Fire Ships (RTSFireShip): is an active chain of another team within range of this point?
+function H.touching(team,at,range)
+ for _,chain in H.Active do if chain.Team~=team and H.distance(at,chain.A,chain.B)<=range then return true end end
+ return false
+end
+-- A fire ship's blast slackens every enemy chain it reaches: both posts stay unlinked for a while.
+function H.slacken(team,at,radius,seconds,clock)
+ for _,chain in H.Active do
+  if chain.Team~=team and H.distance(at,chain.A,chain.B)<=radius then
+   for _,post in chain.Posts do H.Slack[post]=clock+seconds;post:SetAttribute("RTS_ChainSlackUntil",workspace:GetServerTimeNow()+seconds)end
+  end
+ end
+ H.Next=0
+end
 function H.tick(o,clock,nav)
  if clock<H.Next then return end
  H.Next=clock+.5
@@ -62,13 +76,15 @@ function H.tick(o,clock,nav)
   end
  end
  local active={}
+ local function slack(m)return(H.Slack[m]or 0)>clock end
  for _,b in all do
   local p=byModel[b];local partner=p and H.Pairs[b];local q=partner and byModel[partner]
+  if q and(slack(b)or slack(partner))then q=nil end -- burned by a fire ship: slack until the time runs out
   -- One end of each pair publishes the far end; the west/south post is the anchor.
   local anchor=q and(p.At.X<q.At.X or p.At.X==q.At.X and p.At.Z<q.At.Z)
   set(b,"RTS_ChainLinked",q~=nil)
   set(b,"RTS_ChainTo",anchor and q.At or nil)
-  if anchor then active[#active+1]={A=p.At,B=q.At,Team=p.Team,Margin=p.Def.ChainBlockMargin or 3}end
+  if anchor then active[#active+1]={A=p.At,B=q.At,Team=p.Team,Margin=p.Def.ChainBlockMargin or 3,Posts={b,partner}}end
  end
  H.Active=active
 end
