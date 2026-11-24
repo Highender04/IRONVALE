@@ -512,8 +512,6 @@ V9.RangeRules=require(RTS.RTSRangeRules)
 function V9.moveSpeedMultiplierForUnit(unit)
  local multiplier=V9.Kings:modifier(unit,"MoveSpeed")
  if unit:GetAttribute("RTS_Wounded")==true then multiplier*=Constants.Wounded.MoveSpeedMultiplier or .85 end
- -- Set by RTSLighthouse on friendly ships near a completed Lighthouse.
- if unit:GetAttribute("RTS_LighthouseBoost")==true and Constants.Buildings.Lighthouse then multiplier*=Constants.Buildings.Lighthouse.ShipSpeedMultiplier end
  if V9.Development then local owner=V9.ownerPlayerForObject(unit);local def=Constants.Units[unit:GetAttribute("RTS_UnitType")];if owner and def then multiplier*=V9.Development:research(owner,def,"MoveSpeed")end end
  if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=1.12 end
  if(unit:GetAttribute("RTS_FrostUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.Spells.FrostNova.SlowMultiplier end
@@ -1275,7 +1273,6 @@ local FACTORIES = {
 		end
 		return m
 	end,
-	Lighthouse = function(p, cf) return V9.createSpecialBuilding(p, "Lighthouse", cf) end,
 	FishingHarbor = function(p, cf) return V9.createSpecialBuilding(p, "FishingHarbor", cf) end,
 	HarborChainPost = function(p, cf) return V9.createSpecialBuilding(p, "HarborChainPost", cf) end,
 	TrebuchetWorkshop = function(p, cf) return V9.createSpecialBuilding(p, "TrebuchetWorkshop", cf) end,
@@ -1304,7 +1301,7 @@ end
 
 local function isOwnedBuilder(player, unit)
 	return typeof(unit) == "Instance" and unit:IsA("Model") and unit:IsDescendantOf(unitsFolder)
-		and unit:GetAttribute("RTS_UnitType") == "Builder" and isOwnedByPlayer(player, unit)
+		and require(RTS.RTSWorkerRules).isWorker(unit:GetAttribute("RTS_UnitType")) and isOwnedByPlayer(player, unit)
 end
 
 local function distanceXZ(a, b)
@@ -1815,6 +1812,7 @@ function V9.tryBuild(player,buildingType,target,builder,queueBuild)
 	local state = ensurePlayerState(player)
 	if state.PlayerSlot <= 0 then return end
 	if builder and not isOwnedBuilder(player, builder)then sendInfo(player,"Choose one of your Builders or place the site without selecting one.");return end
+	if builder and not require(RTS.RTSWorkerRules).canBuild(Constants,builder:GetAttribute("RTS_UnitType"),buildingType)then sendInfo(player,def.WaterWorks and"Only a Work Boat can build water structures."or"Only a Builder can build this.");return end
  if buildingType=="House"and modeInfo.HousingLimit and housingCap(player)>=modeInfo.HousingLimit then
   sendInfo(player,"Your 3v3 housing limit is reached; another House will not add capacity.");return
  end
@@ -1842,11 +1840,11 @@ function V9.tryBuild(player,buildingType,target,builder,queueBuild)
 		end
 		if cf.UpVector.Y<.999 then return end
   local supported,supportReason
-  if def.WaterTrap107 then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
+  if def.WaterTrap107 or def.WaterPlacement then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
   else supported,supportReason=require(RTS.RTSPlacementGeometry130).resolve(map,buildingType,state.TeamId,cf,def.Size)end
   if not supported then sendInfo(player,supportReason);return end
   cf=supported
-  if not def.WaterTrap107 then support=supportReason end
+  if not(def.WaterTrap107 or def.WaterPlacement)then support=supportReason end
   -- Shared support validation already checks the real tower footprint at map edges.
   if not require(RTS.RTSPlacementGeometry130).isTower(buildingType)then
 		for _,x in ipairs({-def.Size.X/2,def.Size.X/2}) do for _,z in ipairs({-def.Size.Z/2,def.Size.Z/2}) do if not require(RTS.RTSBuildSurface).inside(map,(cf*CFrame.new(x,0,z)).Position) then return end end end
@@ -2272,7 +2270,7 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
 
 	local model
 	if def.MovementLayer then
-  model=require(RTS.RTSExpansionArt).unit(unitType,ensurePlayerState(player).TeamId)
+  model=require(RTS.RTSExpansionArt).unit(def.ArtKind or unitType,ensurePlayerState(player).TeamId)
  elseif unitType == "BatteringRam" then
 		model = createRamModel()
 	elseif unitType == "Catapult" or unitType == "Trebuchet"or unitType=="Ballista"then
@@ -2286,7 +2284,7 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
  if simulationRoot and simulationRoot:IsA("BasePart")then model.PrimaryPart=simulationRoot;simulationRoot.PivotOffset=CFrame.identity end
  model:SetAttribute("RTS_NetworkId",game:GetService("HttpService"):GenerateGUID(false))
  model.Name = unitType
- require(RTS.RTSModelFit99).unit(model,unitType,true)
+ require(RTS.RTSModelFit99).unit(model,def.ArtKind or unitType,true)
  if guardPost then model:SetAttribute("RTS_OutpostGuard",true);model:SetAttribute("RTS_OutpostId",guardPost:GetAttribute("RTS_NetworkId"));model:SetAttribute("RTS_NoOrders",true)end
  model.Parent = unitsFolder
 	local state = ensurePlayerState(player)
@@ -2753,6 +2751,16 @@ V9.FormationPlacement=require(script.Parent.RTSFormationPlacement).new({
 })
 V9.Construction=require(script.Parent.RTSConstructionService).new({
  Config=Constants.Building,Units=unitsFolder,Position=getObjectPosition,Navigation=V9.Navigation,Info=sendInfo,
+ -- Work Boats build water works from nearby water; RTSWorkerRules decides who may build what.
+ IsWorker=function(unit)return require(RTS.RTSWorkerRules).isWorker(unit:GetAttribute("RTS_UnitType"))end,
+ CanBuild=function(unit,site)return require(RTS.RTSWorkerRules).canBuild(Constants,unit:GetAttribute("RTS_UnitType"),site:GetAttribute("RTS_BuildingType"))end,
+ SeaNavigation=function()return V9.Expansion and V9.Expansion.Nav end,
+ WaterPoint=function(unit,site,def)
+  local nav=V9.Expansion and V9.Expansion.Nav;local d=Constants.Units[unit:GetAttribute("RTS_UnitType")]
+  if not nav or not d then return nil end
+  local size=def.Size or Vector3.new(8,8,8)
+  return nav:nearest("Sea",site:GetPivot().Position,Constants.Building.BuildRange+math.max(size.X,size.Z)/2,function()return true end,false,d)
+ end,
  NewToken=function(unit)
   V9.OrderQueues[unit]=nil
   return nextToken(unit)

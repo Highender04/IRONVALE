@@ -199,7 +199,9 @@ local function weaponFor(kind,role)
 end
 local unit0
 function Art.unit(model,kind,team)
- local r=unit0(model,kind,team)
+ -- Units like the Work Boat borrow another kind's rig (Constants ArtKind); the stud overlay keeps their own kind.
+ local d=require(script.Parent.Constants).Units[kind]
+ local r=unit0(model,d and d.ArtKind or kind,team)
  local stud=script.Parent:FindFirstChild("RTSStudRoster189") -- pass189: stud art over native ships and flyers
  if r and stud then local S=require(stud);if S.OverlayKinds and S.OverlayKinds[kind]then S.overlay(model,kind,team)end end
  return r

@@ -361,7 +361,7 @@ end
 
 local function getSelectedBuilder()
 	for _, u in ipairs(selectedUnits) do
-		if u.Parent and u:GetAttribute("RTS_UnitType") == "Builder" and isOwned(u) then return u end
+		if u.Parent and require(RTS.RTSWorkerRules).isWorker(u:GetAttribute("RTS_UnitType")) and isOwned(u) then return u end
 	end
 	return nil
 end
@@ -2091,7 +2091,8 @@ local function localAreaClear(cf,size,buildingType,support,supportChecked)
  overlap.FilterDescendantsInstances=ignored
  local parts = V9.Placement130.parts(buildingType,teamId,cf,size,overlap)
 	for _, p in ipairs(parts) do
-  if (Constants.Buildings[buildingType]or{}).WaterTrap107 and p:GetAttribute("RTS_MapObjectType")=="Water"then continue end
+  local placeDef=Constants.Buildings[buildingType]or{}
+  if(placeDef.WaterTrap107 or placeDef.WaterPlacement)and p:GetAttribute("RTS_MapObjectType")=="Water"then continue end
   if p==support or Surface.belowSupport(p,cf,support) or V9.ConstructionTrees.root(map,p) then continue end
 		local wall=p:FindFirstAncestorOfClass("Model")
 		if buildingType=="Gatehouse" and wall and wall:GetAttribute("RTS_BuildingType")=="LinkedWall" and isOwned(wall) then continue end
@@ -2237,7 +2238,7 @@ local function updateBuildGhost()
    cf,V9.PlacementAnchored=V9.TerrainPlacement.snapTower(map,cf,def.Size,buildMode,teamId,{buildingsFolder},player.UserId);pos=cf.Position
 		end
 		local supported,supportReason
-  if def.WaterTrap107 then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
+  if def.WaterTrap107 or def.WaterPlacement then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
   else supported,supportReason=V9.Placement130.resolve(map,buildMode,teamId,cf,def.Size)end
   if supported then cf=supported;pos=cf.Position else V9.PlacementReason=V9.PlacementReason or supportReason end
   V9.Placement130.positionPreview(buildGhost,buildMode,teamId,cf,def.Size,def.PlacementPivotHeight)
@@ -2248,7 +2249,7 @@ local function updateBuildGhost()
     V9.PlacementReason="PLACE NEAR A FRIENDLY UNIT"
  			elseif def.NavalOnly and not require(RTS.RTSExpansionDefinitions).nearWater(map,pos,buildMode=="OceanDock"and 28 or 18,buildMode)then
     V9.PlacementReason="CHOOSE A DRY SHORE BY WATER OR LAVA"
-   elseif not localAreaClear(cf,def.Size,buildMode,supportReason,not def.WaterTrap107) then
+   elseif not localAreaClear(cf,def.Size,buildMode,supportReason,not(def.WaterTrap107 or def.WaterPlacement)) then
 				V9.PlacementReason = Constants.PlacementFeedback and Constants.PlacementFeedback.Reasons.Blocked or "AREA BLOCKED"
 			else
 				placementValid = true
@@ -3724,7 +3725,7 @@ V9.Hud=require(RTS:WaitForChild("RTSHud")).new({
   local kind=b and b:GetAttribute("RTS_BuildingType")
   local list=b and productionList(b)
   return {UnitCount=#selectedUnits,FirstUnit=selectedUnits[1],Building=b,BuildingType=kind,
-   Builder=getSelectedBuilder()~=nil,BuildMode=buildMode~=nil,Details=V9.MobileDetails==true,
+   Builder=getSelectedBuilder()~=nil,WorkerKind=getSelectedBuilder()and getSelectedBuilder():GetAttribute("RTS_UnitType")or nil,BuildMode=buildMode~=nil,Details=V9.MobileDetails==true,
    Production=list~=nil and #list>0 and b:GetAttribute("RTS_UnderConstruction")~=true}
  end,
  SetDetails=function(value)
