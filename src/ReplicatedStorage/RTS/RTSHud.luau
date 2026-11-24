@@ -97,7 +97,7 @@ function Hud.new(options)
  self.QuickActions=make("ScrollingFrame",r.Action,{Name="BuildingActions",Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-16),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,Visible=false})
  self.QuickGrid=make("UIGridLayout",self.QuickActions,{CellPadding=UDim2.fromOffset(6,6),CellSize=UDim2.new(.5,-3,0,44),SortOrder=Enum.SortOrder.LayoutOrder})
  self.QuickButtons={}
- for i,id in {"Research","Spells","Invest","Garrison","Connect","Disconnect","Sell"}do
+ for i,id in {"Research","Spells","Invest","Garrison","Connect","Disconnect","Chain","Sell"}do
   local b=button(self.QuickActions,id,id,function()
    local state=options.State();local building=state.Building;if not building then return end
    if id=="Research"then options.Manage(building,"Research")
@@ -105,6 +105,9 @@ function Hud.new(options)
    elseif id=="Invest"then options.Manage(building,"Economy")
    elseif id=="Garrison"then options.Unload(building)
    elseif id=="Connect"or id=="Disconnect"then options.WallAction(id,building)
+   elseif id=="Chain"then -- Harbor Chain Post: lower or raise the chain (RTSHarborChain.toggle)
+    local events=script.Parent:FindFirstChild("Events");local remote=events and events:FindFirstChild("ExpansionAction")
+    if remote then remote:FireServer("ChainToggle",building:GetAttribute("RTS_NetworkId"))end
    elseif id=="Sell"then
     self:confirmDemolition(building)
    end
@@ -418,7 +421,7 @@ function Hud:updateBuildingActions(state)
  local node=WallRules.isNode(kind);local pair=self.Options.WallPair();local linked=pair and self.Options.WallLinked(b,pair)
  local count=node and self.Options.WallCount(b)or 0
  local occupancy=b:GetAttribute("RTS_GarrisonCount")or 0
- local visible={Research=research,Spells=kind=="SpellFactory",Invest=kind=="Market"or kind=="Bank",Garrison=C.Garrison.Buildings[kind]~=nil,Connect=node and not linked,Disconnect=node and((pair~=nil and linked)or(pair==nil and count>0)),Sell=not state.BuildMode and GameplayRules.canDemolish(C,b,self.Options.Player.UserId)}
+ local visible={Research=research,Spells=kind=="SpellFactory",Invest=kind=="Market"or kind=="Bank",Garrison=C.Garrison.Buildings[kind]~=nil,Connect=node and not linked,Disconnect=node and((pair~=nil and linked)or(pair==nil and count>0)),Chain=kind=="HarborChainPost",Sell=not state.BuildMode and GameplayRules.canDemolish(C,b,self.Options.Player.UserId)}
  for id,button in self.QuickButtons do
   button.Visible=ready and visible[id]==true
   local enabled=id~="Garrison"or occupancy>0
@@ -431,6 +434,7 @@ function Hud:updateBuildingActions(state)
  self.QuickButtons.Garrison.Text="Unload · "..occupancy
  self.QuickButtons.Connect.Text=pair and"Connect pair"or"Connect…"
  self.QuickButtons.Disconnect.Text=pair and"Disconnect pair"or(kind=="LinkedWall"and"Disconnect wall"or"Disconnect walls")
+ self.QuickButtons.Chain.Text=b:GetAttribute("RTS_ChainLowered")==true and"Raise chain"or"Lower chain"
  self.QuickButtons.Sell.Text=self:demolitionLabel(b)
 end
 return Hud

@@ -19,11 +19,12 @@ function S.new(o)
  self.Shore=require(script.Parent.RTSFerryShore58).new(o,self.Nav)
  local remote=o.Events:FindFirstChild("ExpansionAction")or Instance.new("RemoteEvent");remote.Name="ExpansionAction";remote.Parent=o.Events;self.Remote=remote
  remote.OnServerEvent:Connect(function(p,action,id,value)
-  if typeof(action)~="string"or not({Board=true,Unload=true,PreviewUnload115=true,Borrow=true,Repay=true,Ledger=true})[action]or not o.Playing(p)then return end
+  if typeof(action)~="string"or not({Board=true,Unload=true,PreviewUnload115=true,Borrow=true,Repay=true,Ledger=true,ChainToggle=true})[action]or not o.Playing(p)then return end
   local t=now();local key=p.UserId..":"..action;if t-(self.Rates[key]or 0)<.3 then return end;self.Rates[key]=t
   local target=o.Resolve(id)
   if action=="Board"then self:board(p,target,value);return end
   if action=="PreviewUnload115"then self:previewUnload115(p,target);return end
+  if action=="ChainToggle"then require(script.Parent.RTSHarborChain).toggle(o,p,target);return end
   if action=="Unload"then if value~=nil and typeof(value)~="string"and typeof(value)~="number"then return end;self:unload(p,target,value);return end
   if not alive(target)or target:GetAttribute("RTS_OwnerUserId")~=p.UserId or target:GetAttribute("RTS_BuildingType")~="Bank"or target:GetAttribute("RTS_UnderConstruction")==true then return end
   if action=="Borrow"then self:borrow(p,value)

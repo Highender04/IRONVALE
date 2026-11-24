@@ -1,6 +1,6 @@
 -- Client-only chain drawn from a Harbor Chain Post to RTS_ChainTo (set by RTSHarborChain).
--- An active chain must read at any zoom: heavy iron links, a team-coloured boom line, red-white
--- warning buoys along the span and a lit lantern on both linked posts (RTS_ChainLinked).
+-- An active chain must read at any zoom: heavy iron links, red-white warning buoys along the span
+-- and a lit lantern in team colour on both linked posts (RTS_ChainLinked). A lowered chain draws nothing.
 -- Look only: nothing collides, takes queries or casts shadows.
 local A={}
 local IRON=Color3.fromRGB(46,46,52)
@@ -39,7 +39,6 @@ function A.update(model)
  local length=(target-from).Magnitude
  local count=math.clamp(math.floor(length/1.8),2,80)
  local sag=math.min(2.5,length*.05)
- local color=teamColor(model)
  local points={}
  for i=0,count do
   local t=i/count
@@ -51,9 +50,6 @@ function A.update(model)
    part(folder,"ChainLink",size,CFrame.lookAt((a+b)/2,b),IRON)
   end
  end
- -- Team-coloured boom line just above the links: thin, glowing, readable when zoomed out.
- local mid=(from+target)/2-Vector3.new(0,sag*.6,0)
- part(folder,"BoomLine",Vector3.new(.35,.35,length),CFrame.lookAt(mid+Vector3.new(0,.9,0),target+Vector3.new(0,.9,0)),color,Enum.Material.Neon,.25)
  -- Warning buoys about every 14 studs: red-white so the blockade reads as a barrier, not decoration.
  local buoys=math.max(1,math.floor(length/14))
  for k=1,buoys do

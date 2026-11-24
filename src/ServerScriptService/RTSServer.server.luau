@@ -1193,6 +1193,7 @@ function V9.createExpansionBuilding(player,kind,cf)
  local def=Constants.Buildings[kind];local m=Instance.new("Model");m.Name=kind;setupBuildingAttributes(m,player,kind)
  local height=def.FoundationHeight76 or(def.Trap and .12 or def.NavalOnly and .65 or math.min(6,def.Size.Y-1))
  m.PrimaryPart=makePart(m,"Foundation",Vector3.new(def.Size.X,height,def.Size.Z),cf*CFrame.new(0,height/2,0),Enum.Material.Limestone,STONE,not def.Trap)
+ if kind=="SeaMine"then m.PrimaryPart.Transparency=1 end -- a mine is only its floating ball, no stone plate
  require(RTS.RTSExpansionArt).building(m,kind,cf);return m
 end
 V9.IronboltArt185=require(RTS.RTSIronboltArt185)

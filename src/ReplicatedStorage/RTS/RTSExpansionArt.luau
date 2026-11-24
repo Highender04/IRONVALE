@@ -82,20 +82,15 @@ function A.building(m,kind,cf)
  local function p(n,s,off,col,mat,shape)return part(f,n,s,cf*off,col,mat,shape)end
  local team=TC.pick(m:GetAttribute("RTS_TeamId"),Color3.fromRGB(63,108,172),Color3.fromRGB(169,65,55))
  if kind=="SeaMine"then
-  -- Contact mine: black iron sphere riding half out of the water, brass trigger horns, a riveted
-  -- band, a mooring chain and a small marker spar with the owner's pennant.
+  -- Contact mine: just the black iron sphere with its trigger horns, riding half out of the water
+  -- (no base plate, band, mooring chain or marker; the server hides the foundation).
   local mineIron,brass=Color3.fromRGB(42,44,50),Color3.fromRGB(196,154,72)
   p("MooredCharge",V(1.6,1.6,1.6),C(0,.2,0),mineIron,Enum.Material.Metal,"Ball")
-  p("MineBand",V(.18,1.68,1.68),C(0,.2,0)*R(0,0,math.pi/2),Color3.fromRGB(112,70,42),Enum.Material.Metal,"Cylinder")
   for i=0,3 do
    local a=i*math.pi/2+math.pi/4
    p("MineTriggerHorn",V(.16,.42,.16),C(math.cos(a)*.52,.78,math.sin(a)*.52)*R(math.sin(a)*.5,0,-math.cos(a)*.5),brass,Enum.Material.Metal)
   end
   p("MineTriggerHorn",V(.16,.42,.16),C(0,1.12,0),brass,Enum.Material.Metal)
-  p("MineChain",V(.14,.5,.14),C(0,-.75,0),mineIron,Enum.Material.Metal)
-  p("MarkerSpar",V(.1,1.5,.1),C(1.05,.6,0),wood,Enum.Material.Wood)
-  p("MarkerFloat",V(.4,.25,.4),C(1.05,-.05,0),Color3.fromRGB(196,64,52),Enum.Material.SmoothPlastic)
-  p("OwnerPennant",V(.5,.28,.04),C(1.32,1.2,0),team,Enum.Material.Fabric)
  elseif kind=="SnareTrap"or kind=="CaltropTrap"then
   for i=-1,1 do
    if kind=="SnareTrap"then p("RopeLoop",V(2,.08,.09),C(0,.3,i),linen,Enum.Material.Fabric)

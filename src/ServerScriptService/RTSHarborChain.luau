@@ -48,6 +48,17 @@ function H.slacken(team,at,radius,seconds,clock)
  end
  H.Next=0
 end
+-- The owner lowers or raises a chain from either post (like connecting walls between towers).
+-- A lowered chain lets every ship pass and draws nothing until it is raised again.
+function H.toggle(o,player,post)
+ if typeof(post)~="Instance"or not alive(post)or post:GetAttribute("RTS_OwnerUserId")~=player.UserId or post:GetAttribute("RTS_UnderConstruction")==true then return false end
+ local d=o.C.Buildings[post:GetAttribute("RTS_BuildingType")];if not d or not d.ChainMaxSpan then return false end
+ local lowered=post:GetAttribute("RTS_ChainLowered")~=true
+ for _,m in {post,H.Pairs[post]}do if m then m:SetAttribute("RTS_ChainLowered",lowered)end end
+ H.Next=0
+ if o.Info then o.Info(player,lowered and"Chain lowered: every ship can pass."or"Chain raised: enemy ships are blocked again.")end
+ return true
+end
 function H.tick(o,clock,nav)
  if clock<H.Next then return end
  H.Next=clock+.5
@@ -80,6 +91,7 @@ function H.tick(o,clock,nav)
  for _,b in all do
   local p=byModel[b];local partner=p and H.Pairs[b];local q=partner and byModel[partner]
   if q and(slack(b)or slack(partner))then q=nil end -- burned by a fire ship: slack until the time runs out
+  if q and(b:GetAttribute("RTS_ChainLowered")==true or partner:GetAttribute("RTS_ChainLowered")==true)then q=nil end -- lowered by its owner
   -- One end of each pair publishes the far end; the west/south post is the anchor.
   local anchor=q and(p.At.X<q.At.X or p.At.X==q.At.X and p.At.Z<q.At.Z)
   set(b,"RTS_ChainLinked",q~=nil)
