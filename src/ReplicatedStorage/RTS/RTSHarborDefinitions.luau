@@ -10,7 +10,7 @@ function D.apply(C)
   CanTargetGround=false,CanTargetAir=false,CanTargetSea=true,
  }
  local battery=C.Buildings.CoastalBattery
- battery.Description=string.format("Shore cannon that fires only at ships: %g damage every %g s at range %g. Cannot hit land or air units. Two per player. Built by a Work Boat.",battery.Damage,battery.AttackCooldown,battery.AttackRange)
+ battery.Description=string.format("Shore cannon that fires only at ships: %g damage every %g s at range %g. Cannot hit land or air units. No limit, like towers. Built by a Work Boat.",battery.Damage,battery.AttackCooldown,battery.AttackRange)
 
  C.Buildings.FishingHarbor={
   DisplayName="Fishing Harbor",Factory="FishingHarbor",GoldCost=60,BuildTime=16,BuildWeight=1.5,
@@ -37,7 +37,6 @@ function D.apply(C)
    table.insert(C.BuildMenuOrder,(table.find(C.BuildMenuOrder,"NavalResearch")or #C.BuildMenuOrder)+1,id)
   end
  end
- C.BuildingLimits.CoastalBattery=2
  C.BuildingLimits.FishingHarbor=2
  C.BuildingLimits.HarborChainPost=4
 
