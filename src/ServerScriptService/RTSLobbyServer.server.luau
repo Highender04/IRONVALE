@@ -700,9 +700,34 @@ local function disconnectPresenceSignals(player)
 	attributeConnections[player] = nil
 end
 
+-- A party that left a battle together (RTSMatchmakingService.travelGroup) arrives with its roster in
+-- TeleportData.Party. The first member to arrive recreates it; listed members join on arrival.
+local function rejoinReturningParty(player)
+	local ok, join = pcall(function() return player:GetJoinData() end)
+	local info = ok and join and join.SourcePlaceId == game.PlaceId and typeof(join.TeleportData) == "table" and join.TeleportData.Party
+	if typeof(info) ~= "table" or typeof(info.Id) ~= "string" or #info.Id > 80 or info.Id:sub(1, 6) ~= "party_"
+		or typeof(info.Members) ~= "table" or #info.Members > MAX_PARTY_SIZE or not table.find(info.Members, player.UserId)
+		or playerParty[player.UserId] then return false end
+	local party = parties[info.Id]
+	if not party then
+		party = {Id = info.Id, LeaderUserId = player.UserId, MemberUserIds = {player.UserId}, Expected = table.clone(info.Members), CreatedAt = os.clock(), UpdatedAt = os.clock()}
+		parties[info.Id] = party
+	elseif table.find(party.Expected or {}, player.UserId) and #party.MemberUserIds < MAX_PARTY_SIZE then
+		table.insert(party.MemberUserIds, player.UserId)
+		party.UpdatedAt = os.clock()
+	else
+		return false
+	end
+	if info.Leader == player.UserId then party.LeaderUserId = player.UserId end
+	playerParty[player.UserId] = info.Id
+	player:SetAttribute("RTS_LobbyReady", false)
+	return true
+end
+
 local function setupPlayer(player)
 	ensureProfileAttributes(player)
 	connectPresenceSignals(player)
+	rejoinReturningParty(player)
 
 	task.defer(function()
 		LobbyChat:FireClient(
