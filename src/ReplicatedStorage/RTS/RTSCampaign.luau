@@ -6,15 +6,26 @@ K.Name="The Ironvale Chronicle"
 K.FinalTitle="StoryHero" -- medal granted by the last chapter (RTSEarnedTitles / RTSProgressionRules87)
 K.RewardSkin="HeroKing" -- King skin granted once every chapter is won (RTSCosmetics189)
 -- Map: the chapter's own story-only battlefield, built in Studio by tools/maps/story_maps.lua (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
+-- PlayerUnits: free force for the player ({Type,Count}). Role: enemy bot plan ("Guard" holds its approach for bigger waves).
+-- Beat: one warned event At seconds after control (Warn seconds of notice): Units spawn as a raid, or the EnemyUnits
+-- vanguard charges when Units is nil; Target "Field" = the central farmland, else the player's Castle.
 K.Chapters={
  {Id="C1",Title="The Border Farms",Mode="Singleplayer",Difficulty="Easy",Map="Story: The Border Farms",Reward=40,
   Story="Raiders from the north are burning the border farms. Raise a Builder, plant your fields and drive them back.",
-  Goal="Destroy the raiders' Castle."},
+  Goal="Destroy the raiders' Castle.",
+  Beat={At=80,Warn=25,Units={"Swordsman","Swordsman","Spearman"},Target="Field",
+   Warning="Scouts report three raiders heading for the central farmland. Hold the crossing with troops, or plant a second Farm at home while they pass. Either works.",
+   Launch="The raiders are marching on the central farmland."}},
  {Id="C2",Title="Snowbound Watch",Mode="Singleplayer",Difficulty="Normal",Map="Story: Snowbound Watch",Reward=60,
-  Story="The raiders fled into the mountains. Their winter camp hides in the snow valley. Follow them before the passes close.",
-  Goal="Destroy the winter camp's Castle."},
+  Role="Guard",EnemyUnits={"Spearman","Spearman","Shieldman","Bowman","Bowman"},
+  PlayerUnits={{Type="BatteringRam",Count=1},{Type="Swordsman",Count=2},{Type="Spearman",Count=1}},
+  Story="The raiders fled into the mountains and hold the only pass to their winter camp. You march with a battering ram and a small escort.",
+  Goal="Break the guarded pass and destroy the winter camp's Castle."},
  {Id="C3",Title="The Orc Vanguard",Mode="Singleplayer",Difficulty="Normal",Map="Story: The Orc Vanguard",Reward=80,
-  EnemyUnits={"Swordsman","Swordsman","Swordsman","Bowman","Bowman"},
+  EnemyUnits={"Knight","Knight","Swordsman","Swordsman","Bowman"},PlayerUnits={{Type="Spearman",Count=2}},
+  Beat={At=120,Warn=35,
+   Warning="The orc vanguard charges your Castle in 35 seconds, with Knights in front. Spearmen beat cavalry: keep yours at home and train more.",
+   Launch="The orc vanguard is charging!"},
   Story="The raiders were scouts. An orc warband marches behind them, and its vanguard is already on the field.",
   Goal="Survive the vanguard's first push, then take their Castle."},
  {Id="C4",Title="Brothers in Arms",Mode="Singleplayer2v2",Difficulty="Normal",Map="Story: Brothers in Arms",Reward=100,
@@ -31,17 +42,16 @@ K.Chapters={
 -- Cutscenes (RTSCutscene): Intro plays as the chapter's battle opens, Outro after a win.
 -- Shots: Overview (whole field) | Enemy (their Castle) | Home (yours) | Front (between) | Ruins (their fallen Castle) | Rise (up from yours)
 local scenes={
- C1={Intro={
-   {Shot="Overview",Text="Ironvale. For a hundred years its border farms fed the kingdom in peace."},
-   {Shot="Enemy",Text="Then smoke rose in the north. Raiders built a camp on our own fields."},
-   {Shot="Home",Text="The old castle is yours now, commander. Plant the fields. Raise the levy. Drive them out."}},
+ C1={Intro={ -- two shots: the first chapter hands over control fast
+   {Shot="Enemy",Text="Smoke rises over Ironvale's border farms. Raiders have built a camp on our own fields."},
+   {Shot="Home",Text="The old castle is yours, commander. Plant the fields, raise the levy and drive them out."}},
   Outro={
    {Shot="Ruins",Text="The raiders' camp burns. The border farms are safe tonight."},
    {Shot="Rise",Text="But their tracks lead north, into the mountains. This was only the beginning."}}},
  C2={Intro={
    {Shot="Overview",Text="Snow closes the mountain passes. Somewhere in this valley, the raiders wait out the winter."},
-   {Shot="Enemy",Text="Our scouts found their camp. Warm fires, thick walls, and many more men than we thought."},
-   {Shot="Front",Text="Strike before the passes freeze shut. In spring they will come back twice as strong."}},
+   {Shot="Enemy",Text="Spears and shields hold the pass in front of their camp. Arrows do little against that wall."},
+   {Shot="Front",Text="Our ram can break their walls. Keep the escort close, crack the pass, then strike the camp."}},
   Outro={
    {Shot="Ruins",Text="The winter camp is ash. Among the ruins lie banners we have never seen: black iron and orc tusks."},
    {Shot="Rise",Text="The raiders were scouts. Something larger is marching behind them."}}},
@@ -105,7 +115,22 @@ function K.test()
  assert(K.complete(done,"C2")and not K.complete(done,"C2")and K.unlocked(done,"C3"))
  assert(#K.Chapters==6 and K.Chapters[6].Final)
  assert(not K.allWon(done)and K.allWon({C1=true,C2=true,C3=true,C4=true,C5=true,C6=true}))
- for _,c in K.Chapters do assert(#c.Intro>=3 and #c.Outro>=2,c.Id)end
+ for _,c in K.Chapters do assert(#c.Intro>=(c.Id=="C1"and 2 or 3)and #c.Outro>=2,c.Id)end
  return "RTSCampaign: 6/6 checks passed"
+end
+-- Story data refers to real units (pass the assembled Constants).
+function K.validate(C)
+ for _,c in K.Chapters do
+  for _,kind in c.EnemyUnits or{}do assert(C.Units[kind],c.Id.." enemy "..kind)end
+  for _,e in c.PlayerUnits or{}do assert(C.Units[e.Type]and e.Count>0,c.Id.." player "..tostring(e.Type))end
+  local b=c.Beat
+  if b then
+   assert(b.At>b.Warn and b.Warn>0 and typeof(b.Warning)=="string",c.Id.." beat timing")
+   assert(b.Units or c.EnemyUnits,c.Id.." beat needs units")
+   for _,kind in b.Units or{}do assert(C.Units[kind],c.Id.." beat "..kind)end
+  end
+  assert(c.Role==nil or c.Role=="Guard"or c.Role=="Raider",c.Id.." role")
+ end
+ return "RTSCampaign: story units valid"
 end
 return K

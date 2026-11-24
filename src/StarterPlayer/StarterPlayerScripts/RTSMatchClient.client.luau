@@ -254,9 +254,18 @@ readyButton.Activated:Connect(function()
  readyButton.Active=false;readyButton.Text="Awaiting confirmation…"
  local revision=latest.Revision
  task.delay(5,function()if latest and latest.Revision==revision then readyButton.Active=true;readyButton.Text=latest.Phase=="Ready"and"READY / RETRY"or"REMATCH / RETRY"end end)
-	if latest.Phase=="Ready" then action:FireServer("Ready",not latest.Ready)
-	elseif latest.Phase=="Results" then action:FireServer("Rematch") end
+	local alone=latest.RematchAvailable==false and(latest.BotCount or 0)==0 and not latest.Campaign
+	if latest.Phase=="Ready" then action:FireServer(latest.RosterIncomplete and alone and"FindAnother"or"Ready",not latest.Ready)
+	elseif latest.Phase=="Results" then action:FireServer(latest.NextCampaign and"NextChapter"or alone and"FindAnother"or"Rematch") end
 end)
+-- Results footer: who accepted the rematch, or what happens next.
+local function rematchStatus(s)
+ if s.Campaign then return s.NextCampaign and"Chapter won. The next chapter opens right here."or s.Won and"Chapter won."or"Retry starts this chapter again straight away."end
+ if s.RematchAvailable==false then return(s.BotCount or 0)>0 and"Return to the courtyard."or"Your opponent left. Find another match puts you back in the same queue."end
+ local others={}
+ for _,p in s.Participants or{}do if p.UserId~=player.UserId then others[#others+1]=p.Name..(p.Ready and" accepted"or" has not accepted yet")end end
+ return #others>0 and("Rematch: "..table.concat(others,", "))or""
+end
 leaveButton.Activated:Connect(function()
 	if latest and latest.Phase=="Results" then action:FireServer("ReturnLobby") else action:FireServer("Leave") end
 end)
@@ -366,22 +375,32 @@ function apply(state)
    break
   end
   local canRematch=state.RematchAvailable~=false
-  readyButton.Text=not canRematch and "REMATCH UNAVAILABLE" or state.Ready and "REMATCH ACCEPTED" or "PLAY AGAIN"
-  UI.enabled(readyButton,canRematch and not state.Ready)
+  local bots=(state.BotCount or 0)>0
+  if state.Campaign then
+   readyButton.Text=state.NextCampaign and"NEXT CHAPTER  ›"or state.Won and"PLAY AGAIN"or"RETRY CHAPTER"
+   UI.enabled(readyButton,true)
+  elseif not canRematch and not bots then
+   readyButton.Text="FIND ANOTHER MATCH";UI.enabled(readyButton,true)
+  else
+   readyButton.Text=not canRematch and "REMATCH UNAVAILABLE" or state.Ready and "REMATCH ACCEPTED" or(bots and"PLAY AGAIN"or"REMATCH")
+   UI.enabled(readyButton,canRematch and not state.Ready)
+  end
 		readyButton.Visible=true;leaveButton.Visible=true;cards.Visible=false
 	elseif state.Phase=="Ready" then
 		title.Text=(state.DisplayMode or state.Mode)..((state.BotCount or 0)>0 and(" / "..(state.Difficulty or"Normal"))or"")
   local bots=state.BotCount or 0
-  if bots==1 then message.Text="You vs one bot. Ready up to choose the battlefield."
+  if state.Coop then message.Text=string.format("You and your ally vs %d bots (AI). Ready up to vote on the battlefield.",bots)
+  elseif bots==1 then message.Text="You vs one bot. Ready up to choose the battlefield."
   elseif bots>1 then message.Text=string.format("%d allied bots, %d enemy bots. Ready up to choose the battlefield.",math.floor(bots/2),math.ceil(bots/2))
   else message.Text=string.format("%d / %d commanders joined. Ready up to vote.",#state.Participants,state.RequiredPlayers)end
+  local alone=state.RosterIncomplete and bots==0
   if state.RosterIncomplete then
-   message.Text="A player left. Return to the courtyard to find another match."
-   readyButton.Text="WAITING FOR PLAYERS"
+   message.Text=alone and"Your opponent left. Find another match puts you back in the same queue."or"A player left. Return to the courtyard to find another match."
+   readyButton.Text=alone and"FIND ANOTHER MATCH"or"WAITING FOR PLAYERS"
   else
    readyButton.Text=state.Ready and "NOT READY" or "READY"
   end
-  UI.enabled(readyButton,not state.RosterIncomplete)
+  UI.enabled(readyButton,not state.RosterIncomplete or alone)
 		readyButton.Visible=true;leaveButton.Visible=true;cards.Visible=false
 	elseif state.Phase=="Voting" or state.Phase=="Countdown" then
 		title.Text=state.Phase=="Voting" and ("Choose the battlefield  /  "..(state.DisplayMode or state.Mode)) or "MATCH STARTING"
@@ -496,7 +515,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local loaded=0;for _,p in latest.Participants or{}do if p.Loaded then loaded+=1 end end
   timer.Text=(latest.Phase=="Countdown"and latest.LoadingStage~="Countdown")and(latest.BattlePrepared and(loaded.."/"..#latest.Participants.." loaded")or"Preparing map")or(tostring(math.max(0,math.ceil((latest.Deadline or 0)-workspace:GetServerTimeNow()))).." seconds")
 	elseif latest.Phase=="Results"then
-  timer.Text=latest.RematchAvailable==false and "A player left. Return to the courtyard." or string.format("Ready for rematch: %d / %d",latest.RematchReadyCount or 0,#latest.Participants)
+  timer.Text=rematchStatus(latest)
  else timer.Text="" end
  if tutorial.Visible then
   local snapshot=OpeningGuide.collect(player);snapshot.KingPerks=kingGuideStatus;snapshot.Capacity=openingState101.Capacity;snapshot.Gold=openingState101.Gold

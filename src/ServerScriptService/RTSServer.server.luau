@@ -6804,6 +6804,7 @@ function AI.aiDevelopment()
    elseif u:GetAttribute("RTS_Busy")~=true and os.clock()>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then send(u,rally,false,"Rally")end
   end end
   local size=Tactics.waveSize(level,aiBrain.AttackWave,Constants.SingleplayerAI.MaxArmySize)
+  if aiBrain.Role=="Guard"then size=math.min(size+4,(Constants.SingleplayerAI.MaxArmySize or 28)-2)end
   if elapsed<level.AssaultDelay or os.clock()<(aiBrain.RegroupUntil or 0)or not Tactics.readyToLaunch(atRally,#free,size)then return end
   -- pass 193: the first wave waits for its research; every wave needs an army that outclasses what we have seen
   if aiBrain.AttackWave==0 and not Tactics.techReady(AI.techDone(),level.TechBeforeAttack,elapsed,level.TechWaitCap)then return end
@@ -6812,11 +6813,43 @@ function AI.aiDevelopment()
   local siege=false
   for _,u in free do local d=Constants.Units[u:GetAttribute("RTS_UnitType")];if d and d.CombatClass=="Siege"then siege=true end end
   local plots=AI.enemyFarmPlots()
-  local sweep=not Tactics.hitCastle(siege,#free)and #plots>0
+  local sweep=(aiBrain.Role=="Raider"or not Tactics.hitCastle(siege,#free))and #plots>0
   local route={};for i=1,math.min(3,#plots)do route[i]=plots[i].Position end
   aiBrain.Wave={Units={},Start=Tactics.strength(facts(free)),Stage=(staging and not sweep)and"March"or"Assault",Staging=staging,At=os.clock(),Plots=sweep and route or nil,PlotIndex=1}
   for _,u in free do aiBrain.Wave.Units[u]=true;if sweep then send(u,route[1],true,"Sweep")elseif staging then send(u,staging,true,"March")else AI.runCastleAssault(u)end end
   print(string.format("[RTS AI] Wave %d launched with %d troops -> %s (research done: %d).",aiBrain.AttackWave+1,#free,sweep and"enemy farms"or"enemy Castle",AI.techDone()))
+ end
+
+ -- Story beats (RTSCampaign Beat): a warned raid or charge the player can see coming. It runs as an
+ -- ordinary wave, so formation, battle calls, retreat and regroup still apply.
+ function AI.chapterBeat()
+  local chapter=V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  local beat=chapter and chapter.Beat;local human=aiBrain.HumanPlayer
+  if not beat or aiBrain.BeatDone or not human or aiBrain.TeamId==ensurePlayerState(human).TeamId then return end
+  local elapsed=os.clock()-(aiBrain.ControlAt or os.clock())
+  if not aiBrain.BeatWarned and elapsed>=beat.At-beat.Warn then aiBrain.BeatWarned=true;sendInfo(human,beat.Warning)end
+  if elapsed<beat.At then return end
+  aiBrain.BeatDone=true
+  if aiBrain.Wave then return end
+  local units={}
+  if beat.Units then
+   for i,kind in beat.Units do local u=createUnit(aiController,kind,AI.spawnCFForSlot(aiBrain.Slot,(i-2)*4));if u then u:SetAttribute("RTS_AIControlled",true);units[#units+1]=u end end
+  else
+   for _,u in AI.aiUnits("Combat")do if u:GetAttribute("RTS_ChapterVanguard")==true and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then units[#units+1]=u end end
+  end
+  if #units==0 then return end
+  local route
+  if beat.Target=="Field"then
+   local field=require(RTS.RTSOpeningGround160).field(map)
+   local own,foe=AI.aiCastle(),AI.humanCastle()
+   local a,b=own and getObjectPosition(own),foe and getObjectPosition(foe)
+   local point=field and field.Position or(a and b and a:Lerp(b,.5))
+   route=point and{point}or nil
+  end
+  aiBrain.Wave={Units={},Start=Tactics.strength(facts(units)),Stage="Assault",At=os.clock(),Plots=route,PlotIndex=1}
+  for _,u in units do aiBrain.Wave.Units[u]=true;u:SetAttribute("RTS_AIRetryAfter",0);if route then send(u,route[1],true,"Sweep")else AI.runCastleAssault(u)end end
+  if beat.Launch then sendInfo(human,beat.Launch)end
+  print(string.format("[RTS AI] Story beat: %d troops -> %s.",#units,route and"the field"or"the Castle"))
  end
 
  function AI.aiCommandArmy()
@@ -6935,8 +6968,9 @@ function AI.aiDevelopment()
 		aiBrain.TrainingBuildings = setmetatable({}, { __mode = "k" })
 	end
 
-	function AI.startSingleplayerAI(humanPlayer,forcedSlot)
+	function AI.startSingleplayerAI(humanPlayer,forcedSlot,role)
 		if singleplayerStarted then return end
+  aiBrain.Role=role -- "Guard" holds its rally point for bigger waves; "Raider" goes for Farms
 
 		local humanState = ensurePlayerState(humanPlayer)
 		local aiSlot = forcedSlot or AI.findOpponentSlotForPlayer(humanPlayer)
@@ -6988,6 +7022,7 @@ function AI.aiDevelopment()
 		slotPlayers[aiSlot] = aiController
 		AI.configureAICastle(aiSlot, aiTeamId)
   aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil;aiBrain.Seen=nil;aiBrain.CentreClaim=nil
+  aiBrain.ControlAt=nil;aiBrain.BeatWarned=nil;aiBrain.BeatDone=nil
   if Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].CentreRush and farmSpots and aiCastleObject then
    local plots={}
    local own=getObjectPosition(aiCastleObject);local enemyCastle=AI.humanCastle();local foe=enemyCastle and getObjectPosition(enemyCastle)
@@ -7014,7 +7049,7 @@ function AI.aiDevelopment()
 		-- The AI starts viable but not overloaded: two workers and a tiny defensive force.
 		for index, unitType in ipairs(startingUnits) do
 			local unit = createUnit(aiController, unitType, AI.spawnCFForSlot(aiSlot, (index - 2.5) * 4))
-			if unit then unit:SetAttribute("RTS_AIControlled", true) end
+			if unit then unit:SetAttribute("RTS_AIControlled", true);if vanguard then unit:SetAttribute("RTS_ChapterVanguard",true)end end
 		end
 
 
@@ -7057,6 +7092,7 @@ function AI.aiDevelopment()
 		task.spawn(function()
    -- story chapters open with a cutscene: bots wait it out so the player loses no time
    if chapter and chapter.Intro then task.wait(require(RTS.RTSCutscene).length(#chapter.Intro))end
+   aiBrain.ControlAt=os.clock()
 			while singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) do
 				local think = Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].ThinkInterval
 				task.wait(think)
@@ -7080,6 +7116,7 @@ function AI.aiDevelopment()
     if now-(aiBrain.LastDevelopment or 0)>=8 then aiBrain.LastDevelopment=now;AI.aiDevelopment()end
 				AI.aiMovementWatchdog()
 				AI.kingOpening()
+				AI.chapterBeat()
 				AI.aiRetreatWorkersFromThreats()
 				AI.aiRepairDamagedBuilding()
 				AI.aiHealArmy()
@@ -7122,21 +7159,30 @@ function AI.stopSingleplayerAI()
  for _,brain in pairs(AI.Brains)do brain.stopSingleplayerAI()end
  table.clear(AI.Brains);table.clear(V9.AIControllers);RTS:SetAttribute("RTS_BotCount",0)
 end
-function AI.startSingleplayerAI(humanPlayer)
+-- humans: every human of a co-op match. Enemy bots split them as targets and share a plan:
+-- the first guards its approach for bigger waves, the second raids exposed Farms.
+function AI.startSingleplayerAI(humanPlayer,humans)
  AI.stopSingleplayerAI()
+ humans=humans or{humanPlayer}
  local allies,enemies=0,0
  local humanTeam=ensurePlayerState(humanPlayer).TeamId
+ local chapter=V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
  for slot=1,requiredSlots do
   if not slotPlayers[slot]then
    assert(slotCastles[slot]and slotSpawns[slot],"Missing bot slot "..slot)
    local brain,controller=AI.createBrain(slot)
    AI.Brains[controller.UserId]=brain;V9.AIControllers[controller.UserId]=controller
-   brain.startSingleplayerAI(humanPlayer,slot)
-   if modeInfo.Teams[slot]==humanTeam then allies+=1 else enemies+=1 end
+   local enemy=modeInfo.Teams[slot]~=humanTeam
+   local role=enemy and(#humans>1 and(enemies==0 and"Guard"or"Raider")or chapter and chapter.Role)or nil
+   brain.startSingleplayerAI(enemy and humans[enemies%#humans+1]or humanPlayer,slot,role)
+   if enemy then enemies+=1 else allies+=1 end
   end
  end
  RTS:SetAttribute("RTS_BotCount",allies+enemies)
- sendInfo(humanPlayer,string.format("%s: %d allied bot%s and %d opponent%s.",modeName,allies,allies==1 and""or"s",enemies,enemies==1 and""or"s"))
+ for _,human in humans do
+  sendInfo(human,#humans>1 and string.format("%s: you and your ally against %d bots. One guards its approach, the other raids Farms.",modeName,enemies)
+   or string.format("%s: %d allied bot%s and %d opponent%s.",modeName,allies,allies==1 and""or"s",enemies,enemies==1 and""or"s"))
+ end
 end
 function AI.aiEconomyTick(elapsedSeconds)
  for _,brain in pairs(AI.Brains)do brain.aiEconomyTick(elapsedSeconds)end
@@ -7646,12 +7692,15 @@ function V9.resetRound()
 end
 
 -- Swiftplay: a small army in rows in front of the spawn, beside the King.
+-- Story chapters may hand the player a small force instead (RTSCampaign PlayerUnits).
 function V9.spawnStartingArmy(player, slot)
 	local rules = V9.ModeRules
+	local chapter = V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+	local units = chapter and chapter.PlayerUnits or rules and rules.StartingUnits
 	local spawn = slotSpawns[slot]
-	if not rules or not rules.StartingUnits or not spawn then return 0 end
+	if not units or not spawn then return 0 end
 	local spawned, index = 0, 0
-	for _, entry in ipairs(rules.StartingUnits) do
+	for _, entry in ipairs(units) do
 		for _ = 1, entry.Count or 0 do
 			local column, row = index % 5, math.floor(index / 5)
 			index += 1
@@ -7720,7 +7769,7 @@ function V9.startMatch(participants, requestedMode)
   local root=player.Character:FindFirstChild("HumanoidRootPart");if root then root.Anchored=false end
   applyAvatarWalkSpeed(player,player.Character)
  end end
-	if MatchModes.isSolo(requestedMode)then AI.startSingleplayerAI(participants[1])end
+	if MatchModes.hasBots(requestedMode)then AI.startSingleplayerAI(participants[1],MatchModes.isCoop(requestedMode)and participants or nil)end
 	sendAllStates()
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end

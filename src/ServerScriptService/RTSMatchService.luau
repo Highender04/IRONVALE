@@ -4,6 +4,8 @@ local ServerStorage = game:GetService("ServerStorage")
 local Rules=require(script.Parent.RTSMatchRules)
 local Modes=require(game.ReplicatedStorage.RTS.RTSMatchModes86)
 local FirstMatch = require(script.Parent.RTSFirstMatch149)
+local Funnel=require(script.Parent.RTSQueueFunnel)
+local Campaign=require(game.ReplicatedStorage.RTS.RTSCampaign)
 local MatchService = {}
 MatchService.__index = MatchService
 
@@ -59,6 +61,7 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,ca
  -- story mode: a known chapter, solo only; it skips the ballot like a guided match
  local chapter=Modes.isSolo(mode)and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[campaign]or nil
  self.Campaign=chapter and chapter.Id or nil
+ self.QueuedAt=arrivalTimes or{};self.EverPlayed=false
  if arrivalTimes then
   for _, player in roster do FirstMatch.arrive(player,self.Guided,self.Mode,arrivalTimes[tostring(player.UserId)]) end
  end
@@ -168,7 +171,7 @@ function MatchService:snapshot(player)
 	end
 	for uid, vote in pairs(self.Votes) do local pl=game.Players:GetPlayerByUserId(uid);counts[vote] = (counts[vote] or 0) + ((pl and pl:GetAttribute("RTS_DoubleVote190")==true) and 2 or 1) end -- pass 190 Double Vote
 	return {
-		Phase = self.Phase, Mode = self.Mode, DisplayMode=Modes.label(self.Mode), BattlefieldMode=Modes.battlefield(self.Mode), BotCount=Modes.isSolo(self.Mode)and(Modes.teamSize(self.Mode)*2-1)or 0, Difficulty = self.Difficulty, Round = self.Round, Revision = self.Revision,
+		Phase = self.Phase, Mode = self.Mode, DisplayMode=Modes.label(self.Mode), BattlefieldMode=Modes.battlefield(self.Mode), BotCount=Modes.hasBots(self.Mode)and(Modes.teamSize(self.Mode)*2-self:requiredPlayers())or 0,Coop=Modes.isCoop(self.Mode), Difficulty = self.Difficulty, Round = self.Round, Revision = self.Revision,
 		Deadline = self.Deadline, Remaining = math.max(0, math.ceil(self.Deadline - workspace:GetServerTimeNow())),
 		Participants = roster, Participant = self:isParticipant(player), Guided = self.Guided==true and self:isParticipant(player), Campaign=self.Campaign, RequiredPlayers = self:requiredPlayers(),
 		Ready = self.Ready[player.UserId] == true, CanChoosePerk=self.Phase=="Results"or(self.Phase=="Ready"and self.RematchLoadout and not self.Ready[player.UserId]), Vote = self.Votes[player.UserId], VoteCounts = counts,
@@ -179,6 +182,7 @@ function MatchService:snapshot(player)
 		Won = self.Winner ~= nil and player:GetAttribute("RTS_TeamId") == self.Winner,
 		Message = self.Message, ResultReason=self.ResultReason,RematchReadyCount=rematches,
   RematchAvailable=#self.Participants>=self:requiredPlayers(),
+  NextCampaign=self.Phase=="Results"and self.Winner~=nil and player:GetAttribute("RTS_TeamId")==self.Winner and self:nextChapter()or nil,
   RosterIncomplete=self.Phase=="Ready" and #self.Participants<self:requiredPlayers(),
   StartedAt=self.StartedAt,Duration=self.StartedAt>0 and math.max(0,math.floor((self.FinishedAt>0 and self.FinishedAt or workspace:GetServerTimeNow())-self.StartedAt))or 0,
 	}
@@ -254,7 +258,7 @@ end
 
 function MatchService:request(player, action, value)
 	if player.Parent ~= Players or typeof(action) ~= "string" or #action > 24 then return end
-	if not({Join=true,Ready=true,Vote=true,Leave=true,Surrender=true,Rematch=true,ReturnLobby=true,SkipOpeningHelp=true,ResultsSeen=true})[action]then return end
+	if not({Join=true,Ready=true,Vote=true,Leave=true,Surrender=true,Rematch=true,ReturnLobby=true,SkipOpeningHelp=true,ResultsSeen=true,NextChapter=true,FindAnother=true})[action]then return end
  local times = self.RateTimes[player.UserId] or {}; self.RateTimes[player.UserId] = times
 	local now = os.clock()
 	if now - (times[action] or -math.huge) < 0.2 then return end
@@ -334,6 +338,8 @@ function MatchService:request(player, action, value)
    return
   end
   if self.Ready[player.UserId] then return end
+  -- story: a quick retry of the same chapter, straight to its battlefield
+  if self.Campaign and #self.Participants==1 then FirstMatch.acceptRematch(player,self.Round);self:restartChapter(self.Campaign);return end
   FirstMatch.acceptRematch(player,self.Round)
   self.Ready[player.UserId]=true
   if self:allReady() then
@@ -347,7 +353,39 @@ function MatchService:request(player, action, value)
 		else self:publish("Waiting for the other players to accept the rematch.") end
 	elseif action == "ReturnLobby" then
 		if self.Phase == "Results" then self:remove(player, false) end
+	elseif action=="NextChapter"then
+	 local id=self.Phase=="Results"and self:isParticipant(player)and self.Winner~=nil and player:GetAttribute("RTS_TeamId")==self.Winner and self:nextChapter()
+	 if not id then return end
+	 if self.Options.ChapterUnlocked and not self.Options.ChapterUnlocked(player,id)then self:notice(player,"Win this chapter first.");return end
+	 self:restartChapter(id)
+	elseif action=="FindAnother"then
+	 -- the other player left or declined: back to a lobby and into the same queue
+	 if(self.Phase=="Results"or self.Phase=="Ready")and self:isParticipant(player)and not Modes.hasBots(self.Mode)and #self.Participants<self:requiredPlayers()then
+	  if self.Options.Requeue then self.Options.Requeue(player,self.Mode)end
+	  self:remove(player,false)
+	 end
 	end
+end
+
+-- Story: retry or move on inside the same server. The chapter sets mode and difficulty and skips the ballot.
+function MatchService:nextChapter()
+ local c=self.Campaign and Campaign.ById[self.Campaign]
+ local n=c and Campaign.Chapters[c.Number+1]
+ return n and n.Id or nil
+end
+function MatchService:restartChapter(id)
+ local chapter=Campaign.ById[id];local player=self.Participants[1]
+ if not chapter or not player or #self.Participants~=1 or self.Busy then return false end
+ self.Options.Reset()
+ self.Campaign,self.Mode,self.Difficulty,self.Guided=chapter.Id,chapter.Mode,chapter.Difficulty,false
+ self.Winner,self.SelectedMap,self.Deadline,self.Votes,self.Maps=nil,nil,0,{},{}
+ self.Prepared,self.Counting,self.ClientReady=false,false,{}
+ self.StartedAt,self.FinishedAt,self.RematchLoadout=0,0,false
+ self.Phase="Ready";self.Ready={[player.UserId]=true}
+ player:SetAttribute("RTS_SelectedMode",self.Mode)
+ self:publish(string.format("Chapter %d · %s\n%s\nGoal: %s",chapter.Number,chapter.Title,chapter.Story,chapter.Goal))
+ task.defer(function()if self.Phase=="Ready"and self.Campaign==chapter.Id and self.Participants[1]==player then self:startVoting()end end)
+ return true
 end
 
 function MatchService:remove(player, disconnected, conceded)
@@ -361,6 +399,7 @@ function MatchService:remove(player, disconnected, conceded)
 		self:concede(player, player.DisplayName .. (disconnected and " disconnected." or " surrendered."), disconnected and player or nil)
 	end
 	local index = table.find(self.Participants, player)
+	if index and not self.EverPlayed and(self.Phase=="Ready"or self.Phase=="Voting"or self.Phase=="Countdown")then Funnel.event(player,"LeftBeforeControl",self.Mode,self.Phase)end
 	if index then table.remove(self.Participants, index) end
 	self.Ready[player.UserId], self.Votes[player.UserId], self.RateTimes[player.UserId], self.QueueGroup[player.UserId] = nil, nil, nil, nil
 	if not disconnected and player.Parent == Players then
@@ -452,7 +491,10 @@ function MatchService:tick()
     self.Options.RTS:SetAttribute("RTS36_BattleLoadSeconds",now-self.LoadStartedAt)
     for _, player in self.Participants do
      FirstMatch.battlefield(player,self.Guided,self.Mode,now-self.LoadStartedAt,self.Round)
+     local queued=not self.EverPlayed and self.QueuedAt and self.QueuedAt[tostring(player.UserId)]
+     if queued then Funnel.event(player,"ToControlSeconds",self.Mode,nil,math.max(0,os.time()-queued))end
     end
+    self.EverPlayed=true
     self:publish("Match started. Train a Builder at your castle, then build a Farm.")
    else
     for _, player in self.Participants do FirstMatch.mark(player,"LoadingFailed","Start") end

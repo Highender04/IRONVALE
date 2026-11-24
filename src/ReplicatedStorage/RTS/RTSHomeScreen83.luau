@@ -3,6 +3,7 @@ local UI=require(script.Parent.IronvaleUI)
 local Tween=game:GetService("TweenService")
 local TextService=game:GetService("TextService")
 local Home={};Home.__index=Home
+Home.AIOfferSeconds=30 -- a solo 1v1 search offers the bot match after this wait
 local Modes=require(script.Parent.RTSMatchModes86)
 local Progression=require(script.Parent.RTSProgressionRules87)
 local Appearance=require(script.Parent.RTSProfileAppearance88)
@@ -264,6 +265,16 @@ function Home:renderPlay(solo)
   self:row(Modes.label(q.Mode),q.Message or(Modes.isSolo(q.Mode)and"Preparing your battle with bots."or"Searching for commanders across servers."))
   local joining=q.Status=="Joining"
   self.QueueTime=self:row(joining and "Sending your request…" or "Preparing…","You can browse your profile and orders while matchmaking runs.")
+  if q.Waiting and not Modes.hasBots(q.Mode)then
+   self:row("Searching now",q.Waiting<=1 and"Only you are searching right now. A match forms as soon as one more commander queues, from any lobby."
+    or q.Waiting.." commanders are searching across all lobbies, including you.")
+  end
+  -- quiet hours: after a short wait, one clear way into a bot match instead
+  local waited=os.time()-(q.Since or os.time())
+  if q.CanSwitchToAI and waited>=Home.AIOfferSeconds then
+   self:row("Play 1v1 vs AI instead","Nobody has joined yet. Start now against one Easy bot, labelled AI. This leaves the human queue; if a player is found at the same moment, you stay for that match.",
+    not d.Busy and self.O.SwitchToAI or nil,{Primary=true,Name="SwitchToAI"})
+  end
   self:row("Your playstyle is locked","Leave the queue before choosing a different playstyle.",function()self.O.Navigate("Perks")end)
   local canCancel=q.CanCancel==true
   self.CTA.Text=joining and "Joining queue…" or canCancel and "Leave queue" or "Connecting…"
@@ -287,6 +298,17 @@ function Home:renderPlay(solo)
  end
  if not solo and partyLeads and partySize>Modes.teamSize(self.Mode) then
   self.Mode=partySize==2 and "2v2" or "3v3"
+ end
+ -- quiet hours: one recommended human queue for a solo player. 1v1 Swiftplay needs only one other
+ -- commander and starts everyone with a small army, so the wait and the opening are both short.
+ if not solo and partySize<=1 and partyLeads and(profileStatus=="Ready"or profileStatus=="Guest")then
+  local swiftReady=not d.BattleFormats or d.BattleFormats.Swift1v1 and d.BattleFormats.Swift1v1.Available
+  if swiftReady then
+   self:section("Recommended")
+   self:row("Find a human opponent · 1v1 Swiftplay","Needs just one other commander from any lobby. Faster economy and a small starting army. If nobody joins soon, you can switch to a bot match.",
+    not d.Busy and function()self.O.Join("Swift1v1",false,self.Difficulty)end or nil,{Primary=true,Name="RecommendedSwift1v1"})
+   self:section("All formats")
+  end
  end
  local swift=not solo and self.Speed=="Swift"
  if swift and partyLeads and partySize>(Modes.teamSize(self.SwiftMode or"Swift1v1")or 1)then
@@ -518,7 +540,7 @@ function Home:renderParty()
  make("UIListLayout",band,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,12)})
  text(band,"Title",party and(party.LeaderDisplayName.."'s war band")or"Your war band",30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=1})
  text(band,"Subtitle",party and(string.format("%d of %d seats filled · ",party.MemberCount or 1,maximum)..(lobby.MyPartyLeader and"you lead: pick the battle"or"the leader picks the battle"))
-  or"Fill your seats with friends, then fight 2v2 or 3v3 together.",14,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,18),LayoutOrder=2})
+  or"Bring one friend for 2v2 vs AI, or fill your seats for 2v2 and 3v3 against players.",14,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,18),LayoutOrder=2})
  -- seats
  local seats=make("Frame",band,{Name="Seats",BackgroundTransparency=1,Size=UDim2.new(1,0,0,150),LayoutOrder=3,ZIndex=13})
  local gap=12;local seatW=math.floor((width-36-gap*(maximum-1))/maximum)
@@ -556,7 +578,20 @@ function Home:renderParty()
   act("FindTeamMatch",lobby.MyPartyLeader and"Pick a team battle"or"Waiting for "..party.LeaderDisplayName,function()self.Mode=(party.MemberCount or 1)>2 and"3v3"or"2v2";self.O.Navigate("Play")end,true,0,.67,lobby.MyPartyLeader and not locked)
   act("LeaveParty","Leave",function()self.O.Party("Leave")end,false,.67,.33,not locked)
  end
- if locked then text(band,"Locked","You're in the matchmaking queue: leave it to change your war band.",13,{TextColor3=T.Gold,Size=UDim2.new(1,0,0,18),LayoutOrder=5})end
+ -- two friends are enough for a team battle: both on one side against two bots
+ if party and(party.MemberCount or 1)==2 then
+  local leads=lobby.MyPartyLeader and not locked
+  local diff=self.CoopDifficulty or"Normal"
+  local coop=make("Frame",band,{Name="CoopVsAI",BackgroundTransparency=1,Size=UDim2.new(1,0,0,48),LayoutOrder=5,ZIndex=13})
+  local start=button(coop,"StartCoopVsAI",lobby.MyPartyLeader and("Start 2v2 vs AI · "..diff)or("2v2 vs AI: "..party.LeaderDisplayName.." starts"),function()self.O.Join("Coop2v2",false,self.CoopDifficulty or"Normal")end,true)
+  start.Size=UDim2.new(.55,-6,1,0);start.TextSize=16;enable(start,leads and not(self.Data.BattleFormats and not(self.Data.BattleFormats["2v2"]and self.Data.BattleFormats["2v2"].Available)))
+  for i,id in{"Easy","Normal","Hard"}do
+   local b=button(coop,"Coop"..id,id,function()self.CoopDifficulty=id;self.O.Refresh()end,id==diff)
+   b.Position=UDim2.new(.55+(i-1)*.15,0,0,0);b.Size=UDim2.new(.15,-6,1,0);b.TextSize=14;enable(b,leads)
+  end
+  text(band,"CoopHint","2v2 vs AI: you two on one team against two bots named Bot. The leader picks the difficulty. Rewards match Singleplayer.",12,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,32),LayoutOrder=6})
+ end
+ if locked then text(band,"Locked","You're in the matchmaking queue: leave it to change your war band.",13,{TextColor3=T.Gold,Size=UDim2.new(1,0,0,18),LayoutOrder=7})end
  -- invitations (only when there are some)
  if #(lobby.Invites or{})>0 then
   self:section("Invitations")
@@ -998,6 +1033,8 @@ function Home:update(force)
   local elapsed=math.max(0,os.time()-(q.Since or os.time()))
   self.Status.Text=string.format("%s · %02d:%02d",Modes.label(q.Mode),math.floor(elapsed/60),elapsed%60)
   if self.QueueTime then local label=self.QueueTime:FindFirstChild("Title");if label then label.Text=string.format("Searching · %02d:%02d",math.floor(elapsed/60),elapsed%60)end end
+  -- redraw once when the bot-match offer becomes available
+  if q.CanSwitchToAI and elapsed>=Home.AIOfferSeconds and self.AIOfferShown~=q.Since then self.AIOfferShown=q.Since;self.O.Refresh()end
  else self.Status.Text=self.Message or""end
  if self.Shell then self.Shell:update(data)end
  if self.PendingPerk and os.clock()-(self.PendingAt or 0)>6 then self.PendingPerk=nil;self:message("No confirmation received. Review your selected playstyle before retrying.");self.O.Refresh()end
