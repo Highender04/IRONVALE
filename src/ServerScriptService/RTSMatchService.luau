@@ -57,7 +57,7 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,ca
  self.RematchLoadout=false
  self.Guided=guided==true and mode=="Singleplayer" and difficulty=="Easy"
  -- story mode: a known chapter, solo only; it skips the ballot like a guided match
- local chapter=Modes.isSolo(mode)and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[campaign]or nil
+ local chapter=Modes.isSolo(mode)and(require(game.ReplicatedStorage.RTS.RTSCampaign).ById[campaign]or require(game.ReplicatedStorage.RTS.RTSSieges).ById[campaign])or nil -- pass 210: or a siege
  self.Campaign=chapter and chapter.Id or nil
  if arrivalTimes then
   for _, player in roster do FirstMatch.arrive(player,self.Guided,self.Mode,arrivalTimes[tostring(player.UserId)]) end
@@ -67,7 +67,7 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,ca
  for _,p in roster do p:SetAttribute("RTS_SelectedMode",mode);p:SetAttribute("RTS_LobbyReady",false)end
  if self.Guided or chapter then
   self.Ready[roster[1].UserId] = true
-  self:publish(chapter and string.format("Chapter %d · %s\n%s\nGoal: %s",chapter.Number,chapter.Title,chapter.Story,chapter.Goal)or"Starting your guided battle against Easy AI.")
+  self:publish(chapter and(chapter.Siege and string.format("Beat This Siege · %s\n%s",chapter.Title,chapter.Pitch)or string.format("Chapter %d · %s\n%s\nGoal: %s",chapter.Number,chapter.Title,chapter.Story,chapter.Goal))or"Starting your guided battle against Easy AI.")
   task.defer(function()
    if(self.Guided or self.Campaign)and self.Phase == "Ready" and self.Participants[1] == roster[1] then self:startVoting() end
   end)
@@ -217,7 +217,7 @@ function MatchService:startVoting()
  if self.Busy or not self:allReady()then return end
  self.Busy=true
  local catalog=self:mapOptions(self.Mode,self.Campaign~=nil)
- local chapter=self.Campaign and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[self.Campaign]
+ local chapter=self.Campaign and(require(game.ReplicatedStorage.RTS.RTSCampaign).ById[self.Campaign]or require(game.ReplicatedStorage.RTS.RTSSieges).ById[self.Campaign])
  if chapter and #catalog>0 then
   -- the chapter's own battlefield when it is playable, else any map of this mode
   local selected=catalog[self.Random:NextInteger(1,#catalog)]
@@ -343,6 +343,14 @@ function MatchService:request(player, action, value)
 			self.Phase = "Ready";self.RematchLoadout=true;self.Ready={}
    self.Prepared,self.Counting,self.ClientReady=false,false,{}
    self.StartedAt,self.FinishedAt=0,0
+   -- pass 210: a siege retries at once: same challenge, same map, no ready check
+   local siege=self.Campaign and require(game.ReplicatedStorage.RTS.RTSSieges).ById[self.Campaign]
+   if siege and #self.Participants==1 then
+    local p=self.Participants[1];self.Ready[p.UserId]=true
+    self:publish("Retrying "..siege.Title.."…")
+    task.defer(function()if self.Phase=="Ready"and self.Participants[1]==p then self:startVoting()end end)
+    return
+   end
    self:publish("Rematch accepted. Review your covenant, then ready up for a new ballot.")
 		else self:publish("Waiting for the other players to accept the rematch.") end
 	elseif action == "ReturnLobby" then

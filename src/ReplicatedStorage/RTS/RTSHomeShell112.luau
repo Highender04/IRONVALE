@@ -47,7 +47,7 @@ function Shell.new(h)
   if ok and self.Avatar.Parent then self.Avatar.Image=url end
  end)
  self.Links=make("ScrollingFrame",self.Header,{Name="Destinations",BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),ScrollBarThickness=0,ScrollingDirection=Enum.ScrollingDirection.X,ZIndex=16})
- for _,id in {"Perks","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
+ for _,id in {"Perks","Sieges","Ranks","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
  self.Hero=make("Frame",root,{Name="CampaignWelcome112",BackgroundTransparency=1,ZIndex=8})
  self.Eyebrow=label(self.Hero,"Eyebrow","",11,{TextColor3=C.Gold,Font=Theme.Strong,Visible=false})
  self.Title=label(self.Hero,"Title","Castles & Conquest",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=C.Gold,TextStrokeColor3=C.Edge,TextStrokeTransparency=.1})
@@ -81,6 +81,32 @@ function Shell.new(h)
   studs(card,primary and .35 or .6,primary and Color3.fromRGB(255,236,170) or Color3.fromRGB(170,186,230))
   self.Cards[i]={Frame=card,Button=old,Index=glyph,Title=title,Description=desc,Arrow=arrow,Guided=guided}
  end
+ -- pass 210: the lobby's third way to play, Beat This Siege
+ do
+  local card=panel(self.Hero,"SiegeCard");card.BackgroundColor3=Color3.fromRGB(70,40,30);card.BackgroundTransparency=.08
+  local open=action(card,"OpenSieges",function()h.O.Navigate("Sieges")end);open.ZIndex=15
+  local title=label(card,"Name","Beat This Siege",24,{Font=Theme.Heading,TextColor3=C.Text})
+  local desc=label(card,"Description","Hold the Last Bridge · 3 minutes · beat your friends",12,{TextColor3=C.Muted})
+  local icon=UI.icon(card,"Castle",30);icon.Name="Arrow";icon.ZIndex=card.ZIndex+2
+  studs(card,.6,Color3.fromRGB(236,170,130))
+  self.Cards[3]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
+ end
+ -- pass 210: live leaderboards beside the ways to play
+ self.Ranks=panel(root,"LobbyLeaderboards");self.Ranks.ZIndex=9;self.Ranks.BackgroundTransparency=.12
+ studs(self.Ranks,.7,Color3.fromRGB(236,210,150))
+ self.RanksTitle=label(self.Ranks,"Title","LEADERBOARDS",12,{Font=Theme.Strong,TextColor3=C.Gold})
+ self.RanksBody=make("Frame",self.Ranks,{Name="Boards",BackgroundTransparency=1,ZIndex=10})
+ make("UIListLayout",self.RanksBody,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,4)})
+ self.RanksMore=label(self.Ranks,"More","See all leaderboards ›",12,{Font=Theme.Strong,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right})
+ action(self.Ranks,"OpenRanks",function()h.O.Navigate("Ranks")end).ZIndex=14
+ task.spawn(function()
+  local remote=game.ReplicatedStorage.RTS:WaitForChild("Events"):WaitForChild("GetLeaderboards",30)
+  while self.Ranks.Parent and remote do
+   local ok,data=pcall(function()return remote:InvokeServer()end)
+   if ok and typeof(data)=="table"then self:fillRanks(data.Boards or{})end
+   task.wait(60)
+  end
+ end)
  self.Banner=panel(self.Hero,"SwornPlaystyle");self.Banner.BackgroundTransparency=.16
  studs(self.Banner,.7,Color3.fromRGB(170,186,230))
  self.BannerLabel=label(self.Banner,"Eyebrow","YOUR PLAYSTYLE",11,{TextColor3=C.Muted,Font=Theme.Strong})
@@ -95,6 +121,18 @@ function Shell.new(h)
  local field=h.Backdrop:FindFirstChild("FullBleed")
  if field then local left=field:FindFirstChild("LeftFalloff");if left then left.BackgroundColor3=C.Ink;left.UIGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.2),NumberSequenceKeypoint.new(.24,.3),NumberSequenceKeypoint.new(.42,.8),NumberSequenceKeypoint.new(.62,1),NumberSequenceKeypoint.new(1,1)})end end
  return self
+end
+function Shell:fillRanks(boards)
+ for _,c in self.RanksBody:GetChildren()do if c:IsA("GuiObject")then c:Destroy()end end
+ local me=self.H.O.Player.UserId;local order=0
+ for _,b in boards do
+  order+=1;label(self.RanksBody,"Board_"..b.Id,string.upper(b.Title),11,{Font=Theme.Strong,TextColor3=C.Muted,Size=UDim2.new(1,0,0,16),LayoutOrder=order,TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
+  if #(b.Rows or{})==0 then order+=1;label(self.RanksBody,"Empty_"..b.Id,"No scores yet. Be the first!",12,{TextColor3=C.Muted,Size=UDim2.new(1,0,0,18),LayoutOrder=order})end
+  for i=1,math.min(3,#(b.Rows or{}))do local r=b.Rows[i];order+=1
+   local row=label(self.RanksBody,"Row",string.format("%s  %s",({"🥇","🥈","🥉"})[i],r.Name or"?"),13,{Font=Theme.Strong,TextColor3=r.UserId==me and C.Gold or C.Text,Size=UDim2.new(1,0,0,20),LayoutOrder=order,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
+   label(row,"Score",tostring(r.Score),13,{Font=Theme.Strong,TextColor3=C.Gold,Size=UDim2.new(1,0,1,0),TextXAlignment=Enum.TextXAlignment.Right})
+  end
+ end
 end
 function Shell:layout()
  local h=self.H;local w,ht=h.Root.AbsoluteSize.X,h.Root.AbsoluteSize.Y;if w<1 or ht<1 then return end
@@ -116,19 +154,21 @@ function Shell:layout()
  self.Links.Position=UDim2.fromOffset(linkX,stacked and 77 or 24);self.Links.Size=UDim2.fromOffset(stacked and w-2*margin or math.max(100,w-linkX-accountWidth-margin-20),44)
  -- phones: icon links (the words did not fit beside the profile card)
  local iconLinks=short and game:GetService("UserInputService").TouchEnabled
- local linkWidth=iconLinks and 52 or stacked and math.max(70,(w-2*margin)/4)or short and 96 or 112
- for i,id in {"Perks","Party","Contracts","People"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*linkWidth,0);b.Size=UDim2.fromOffset(linkWidth-4,44);b.TextSize=w<500 and 11 or 13;b.BackgroundTransparency=1
-  local icon=b:FindFirstChild("PhoneLinkIcon")or UI.icon(b,({Perks="Crown",Party="Army",Contracts="Book",People="Flag"})[id],28)
+ local linkWidth=iconLinks and 52 or stacked and math.max(70,(w-2*margin)/6)or short and 96 or 120
+ for i,id in {"Perks","Sieges","Ranks","Party","Contracts","People"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*linkWidth,0);b.Size=UDim2.fromOffset(linkWidth-4,44);b.TextSize=w<500 and 11 or 13;b.BackgroundTransparency=1
+  local icon=b:FindFirstChild("PhoneLinkIcon")or UI.icon(b,({Perks="Crown",Sieges="Castle",Ranks="Trophy",Party="Army",Contracts="Book",People="Flag"})[id],28)
   icon.Name="PhoneLinkIcon";icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.5);icon.Visible=iconLinks;b.TextTransparency=iconLinks and 1 or 0
   if b:GetAttribute("StrokeT")==nil then b:SetAttribute("StrokeT",b.TextStrokeTransparency)end;b.TextStrokeTransparency=iconLinks and 1 or b:GetAttribute("StrokeT")
   local padding=b:FindFirstChildOfClass("UIPadding");if padding then padding.PaddingLeft=UDim.new(0,4);padding.PaddingRight=UDim.new(0,4)end
   local yes=h.Page==id or id=="Perks"and h.Page=="PerkDetail";b.TextColor3=yes and C.Gold or C.Muted
   local mark=b:FindFirstChild("FocusMark");if mark then mark.Position=UDim2.new(.5,-10,1,-3);mark.Size=UDim2.fromOffset(20,1);mark.BackgroundTransparency=yes and .1 or 1 end
  end
- self.Links.CanvasSize=UDim2.fromOffset(linkWidth*4,0)
+ self.Links.CanvasSize=UDim2.fromOffset(linkWidth*6,0)
  self.Hero.Visible=landing
  local condensed=not short and ht<740
- local bannerY=short and 190 or condensed and 324 or 386
+ local cardsTop=short and 106 or condensed and 146 or 181
+ local step=condensed and 84 or 94
+ local bannerY=short and 190 or cardsTop+#self.Cards*step+(condensed and 10 or 17) -- pass 210: below the three ways to play
  local contentBottom=bannerY+(short and 50 or 62)
  local heroWidth=math.min(440,w-2*margin);local heroTop=header+(short and 10 or math.clamp((ht-header-480)*.3+32,28,104))
  heroTop=math.max(header+10,math.min(heroTop,ht-66-contentBottom))
@@ -136,10 +176,9 @@ function Shell:layout()
  self.Eyebrow.Position=UDim2.fromOffset(0,0);self.Eyebrow.Size=UDim2.fromOffset(heroWidth,20)
  self.Title.Position=UDim2.fromOffset(-2,short and 22 or 30);self.Title.Size=UDim2.fromOffset(heroWidth+4,short and 44 or condensed and 60 or 74);self.Title.TextSize=short and 28 or w<500 and 31 or 44
  self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 14;self.Intro.Text=short and"Claim Farms and destroy the enemy Castle."or"Claim Farms. Control the passes.\nWin by destroying the enemy Castle."
- local cardsTop=short and 106 or condensed and 146 or 181
  for i,card in self.Cards do
-  local row=short;local width=row and(heroWidth-10)/2 or heroWidth
-  card.Frame.Position=UDim2.fromOffset(row and(i-1)*(width+10)or 0,cardsTop+(row and 0 or(i-1)*(condensed and 84 or 94)));card.Frame.Size=UDim2.fromOffset(width,row and 72 or condensed and 74 or 82)
+  local row=short;local width=row and(heroWidth-10*(#self.Cards-1))/#self.Cards or heroWidth
+  card.Frame.Position=UDim2.fromOffset(row and(i-1)*(width+10)or 0,cardsTop+(row and 0 or(i-1)*step));card.Frame.Size=UDim2.fromOffset(width,row and 72 or condensed and 74 or 82)
   card.Button.Position=UDim2.fromOffset(0,0);card.Button.Size=UDim2.fromScale(1,1)
   card.Index.Visible=false;card.Index.Position=UDim2.fromOffset(18,16);card.Index.Size=UDim2.fromOffset(26,20)
   local x=row and 14 or 20
@@ -174,6 +213,13 @@ function Shell:layout()
  for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 108),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 11 or 12 end
  h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(1,0);h.Explore.Position=UDim2.new(1,0,0,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
  h.Version.Visible=false;h.Version.Position=UDim2.new(.5,-100,0,12);h.Version.Size=UDim2.fromOffset(200,20);h.Version.TextXAlignment=Enum.TextXAlignment.Center
+ -- pass 210: the leaderboard panel sits right of the hero column, clear of the shop buttons on the far right
+ local rx=margin+heroWidth+28;local rw=math.min(340,w-rx-margin-230)
+ self.Ranks.Visible=landing and not short and rw>=240
+ self.Ranks.Position=UDim2.fromOffset(rx,heroTop+(condensed and 146 or 181));self.Ranks.Size=UDim2.fromOffset(math.max(rw,240),300)
+ self.RanksTitle.Position=UDim2.fromOffset(16,18);self.RanksTitle.Size=UDim2.new(1,-32,0,16)
+ self.RanksBody.Position=UDim2.fromOffset(16,40);self.RanksBody.Size=UDim2.new(1,-32,1,-74)
+ self.RanksMore.Position=UDim2.new(0,16,1,-28);self.RanksMore.Size=UDim2.new(1,-32,0,18)
  local statusY=heroTop+contentBottom+12
  h.Status.Visible=landing and not short and statusY+24<=ht-60;h.Status.Position=UDim2.fromOffset(margin,statusY);h.Status.Size=UDim2.fromOffset(heroWidth,24);h.Status.TextSize=12
  h.PagePanel.Visible=not landing;h.PageField.Visible=not landing

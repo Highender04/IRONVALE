@@ -1,12 +1,18 @@
 -- Story mode: "The Ironvale Chronicle". Each chapter is a Singleplayer battle against bots with a
 -- fixed map, difficulty and twist. Chapters unlock in order; the first win pays Royal Gold.
 -- Progress lives in profile Data.Campaign as {[chapterId]=true}.
+-- Pass 209: three acts of five chapters. Every fifth chapter is a boss battle (Difficulty="Boss"): the enemy bots
+-- play at the Boss level (Constants.SingleplayerAI.Difficulties.Boss) with the boss's own playstyle,
+-- while the player's allies stay at Hard.
 local K={}
 K.Name="The Ironvale Chronicle"
 K.FinalTitle="StoryHero" -- medal granted by the last chapter (RTSEarnedTitles / RTSProgressionRules87)
 K.RewardSkin="HeroKing" -- King skin granted once every chapter is won (RTSCosmetics189)
--- Map: the chapter's own story-only battlefield, built in Studio by tools/maps/story_maps.lua (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
+K.Acts={"Act I · The Orc War","Act II · The Raven Conspiracy","Act III · The Ashen King"}
+-- Map: the chapter's battlefield by name (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
+-- Boss: {Name,Title,Style,Covenant (playstyle id)}.
 K.Chapters={
+ -- Act I · The Orc War
  {Id="C1",Title="The Border Farms",Mode="Singleplayer",Difficulty="Easy",Map="Story: The Border Farms",Reward=40,
   Story="Raiders from the north are burning the border farms. Raise a Builder, plant your fields and drive them back.",
   Goal="Destroy the raiders' Castle."},
@@ -20,13 +26,45 @@ K.Chapters={
  {Id="C4",Title="Brothers in Arms",Mode="Singleplayer2v2",Difficulty="Normal",Map="Story: Brothers in Arms",Reward=100,
   Story="A neighbouring lord rides to your side. Together you face two warlords who have joined the orcs.",
   Goal="Fight beside your ally and destroy both enemy Castles."},
- {Id="C5",Title="Fire Mountain",Mode="Singleplayer",Difficulty="Hard",Map="Story: Fire Mountain",Reward=120,
-  Story="The warband's forge burns inside the volcano. Its smiths arm every soldier the orcs send.",
-  Goal="Cross the lava fields and destroy the forge Castle."},
- {Id="C6",Title="The Iron Crown",Mode="Singleplayer",Difficulty="Hard",Map="Story: The Iron Crown",Reward=200,
+ {Id="C5",Title="Fire Mountain",Mode="Singleplayer",Difficulty="Boss",Map="Story: Fire Mountain",Reward=160,
+  Boss={Name="Gorza Ironhand",Title="Forgemaster of the Orcs",Style="builds a fortress economy, then rolls out siege behind heavy infantry",Covenant="RoyalEngineers"},
+  Story="The warband's forge burns inside the volcano, and Gorza Ironhand runs it. Every orc blade passes through her hands.",
+  Goal="Defeat Gorza Ironhand and destroy the forge Castle."},
+ {Id="C6",Title="The Iron Crown",Mode="Singleplayer",Difficulty="Hard",Map="Story: The Iron Crown",Reward=140,
   EnemyUnits={"Swordsman","Swordsman","Swordsman","Swordsman","Spearman","Spearman","Bowman","Bowman","Bowman"},
-  Story="The orc king waits behind his walls with his royal guard. End the war here, and Ironvale is safe.",
-  Goal="Break the royal guard and destroy the orc king's Castle.",Final=true},
+  Story="The orc king waits behind his walls with his royal guard. Break him and the warbands scatter.",
+  Goal="Break the royal guard and destroy the orc king's Castle."},
+ -- Act II · The Raven Conspiracy
+ {Id="C7",Title="Ravens over the Moor",Mode="Singleplayer2v2",Difficulty="Hard",Map="Ravenmoor",Reward=150,
+  Story="The orc king's crown bore a raven seal: Duke Morvane, a lord of our own kingdom, armed the orcs. His soldiers hold the fen.",
+  Goal="With your ally, destroy both of the Duke's moorland Castles."},
+ {Id="C8",Title="Millbrook Burning",Mode="Singleplayer2v2",Difficulty="Hard",Map="Millbrook Downs",Reward=160,
+  Story="Morvane's men are burning the mill country to starve the capital. Hold the island farms and break their camps.",
+  Goal="Take the middle of the lake and destroy both enemy Castles."},
+ {Id="C9",Title="The Frozen Pass",Mode="Singleplayer",Difficulty="Hard",Map="Frostfang Pass",Reward=170,
+  Story="Morvane's courier flees through the frozen pass with orders for his last army. Catch him before the snow closes in.",
+  Goal="Fight through the pass and destroy the courier's Castle."},
+ {Id="C10",Title="The Raven Duke",Mode="Singleplayer",Difficulty="Boss",Map="Amberleaf Hollow",Reward=260,
+  Boss={Name="Duke Morvane",Title="The Raven Duke",Style="raids every unguarded field, steals the middle and hits with fast cavalry",Covenant="MarchingOrders"},
+  Story="Cornered in his own hunting grounds, the Raven Duke fights like no orc ever did: fast, cruel and everywhere at once.",
+  Goal="Defeat Duke Morvane and destroy his Castle."},
+ -- Act III · The Ashen King
+ {Id="C11",Title="Banners of Kingsreach",Mode="Singleplayer3v3",Difficulty="Hard",Map="Kingsreach Plains",Reward=180,
+  Story="Morvane's last words named his master: the Ashen King, waking in the burnt east. Rally the lords of Kingsreach to your banner.",
+  Goal="Lead two allied lords and destroy all three enemy Castles."},
+ {Id="C12",Title="The Saltwind Coast",Mode="Singleplayer2v2",Difficulty="Hard",Map="saltwind coast",Reward=190,
+  Story="Ash-sailed ships land raiders along the coast. Burn their beachheads before the Ashen King has a harbour.",
+  Goal="Destroy both coastal Castles."},
+ {Id="C13",Title="The Cinder Divide",Mode="Singleplayer3v3",Difficulty="Hard",Map="Cinder Divide",Reward=210,
+  Story="The road east crosses the Cinder Divide, where the Ashen King's marshals dig in. Every valley is a fortress.",
+  Goal="Break the marshals' line and destroy all three Castles."},
+ {Id="C14",Title="Last Light",Mode="Singleplayer",Difficulty="Hard",Map="Snowy Valley",Reward=230,
+  Story="The last free valley before the steppe. Its warden has turned to ash and sworn himself to the enemy.",
+  Goal="Take the valley and destroy the warden's Castle."},
+ {Id="C15",Title="The Ashen King",Mode="Singleplayer3v3",Difficulty="Boss",Map="Ashen Steppes",Reward=400,
+  Boss={Name="Vhar",Title="the Ashen King",Style="wizards and siege behind an elite guard, with two marshals who fight just as well",Covenant="EmberCovenant"},
+  Story="On the burnt steppe the Ashen King waits with his two marshals. Everything you built and every battle you won led here.",
+  Goal="Defeat the Ashen King and destroy all three enemy Castles.",Final=true},
 }
 -- Cutscenes (RTSCutscene): Intro plays as the chapter's battle opens, Outro after a win.
 -- Shots: Overview (whole field) | Enemy (their Castle) | Home (yours) | Front (between) | Ruins (their fallen Castle) | Rise (up from yours)
@@ -61,22 +99,86 @@ local scenes={
    {Shot="Rise",Text="A prisoner talks: every orc blade comes from one forge, deep inside the fire mountain."}}},
  C5={Intro={
    {Shot="Overview",Text="Fire Mountain. Rivers of lava, ash in the air, and the hammer of the forge never stops."},
-   {Shot="Enemy",Text="Here the orc smiths arm every soldier the warband sends. Their guards are the best they have."},
-   {Shot="Front",Text="Cross the lava fields. Silence the forge, and the war machine starves."}},
+   {Shot="Enemy",Text="Gorza Ironhand, Forgemaster of the Orcs. She fortifies, she out-builds you, then her siege engines come."},
+   {Shot="Front",Text="Do not let her grow. Take the middle, strike her fields and hit before the rams roll out."}},
   Outro={
-   {Shot="Ruins",Text="The forge falls silent. Its fires gutter and die for the first time in a hundred years."},
-   {Shot="Rise",Text="Only the orc king remains, waiting behind his walls with his royal guard. It ends there."}}},
+   {Shot="Ruins",Text="Gorza's forge falls silent. Its fires gutter and die for the first time in a hundred years."},
+   {Shot="Rise",Text="Only the orc king remains, waiting behind his walls with his royal guard."}}},
  C6={Intro={
    {Shot="Overview",Text="The last stronghold of the orc king. Every warrior he has left stands on these walls."},
    {Shot="Enemy",Text="His royal guard is already in the field: nine veterans of every war he has fought."},
+   {Shot="Front",Text="Break the guard, break the king. The warbands will not fight on without him."}},
+  Outro={
+   {Shot="Ruins",Text="The orc king's castle falls. In the ashes of his throne room lies his crown."},
+   {Shot="Front",Text="Stamped inside it is a raven: the seal of Duke Morvane, a lord of our own kingdom."},
+   {Shot="Rise",Text="The orcs were never the real enemy. They were armed, paid and sent."}}},
+ C7={Intro={
+   {Shot="Overview",Text="Ravenmoor. Mist over the fen, and the Duke's black banners on every hill."},
+   {Shot="Enemy",Text="Two of Morvane's captains hold the moor. They expect us to come one at a time."},
+   {Shot="Home",Text="Lord Aldric rides with you again. Take the fen together and the Duke loses his eyes in the west."}},
+  Outro={
+   {Shot="Ruins",Text="The moorland camps are broken. Their ravens scatter into the mist."},
+   {Shot="Rise",Text="Smoke on the southern sky: the Duke is burning the mill country to starve the capital."}}},
+ C8={Intro={
+   {Shot="Overview",Text="Millbrook. The mills that feed the capital stand on one lake, and the Duke's torches are already lit."},
+   {Shot="Front",Text="Whoever holds the island holds the farms. Take the bridges, take the middle."},
+   {Shot="Enemy",Text="Two camps guard the far shore. Break them before the harvest burns."}},
+  Outro={
+   {Shot="Ruins",Text="The mill country is saved, and the capital will eat this winter."},
+   {Shot="Rise",Text="A rider breaks for the mountains with the Duke's orders. Catch him."}}},
+ C9={Intro={
+   {Shot="Overview",Text="Frostfang Pass. One winding road through the ice, and the Duke's courier somewhere ahead."},
+   {Shot="Enemy",Text="He has reached a mountain fort and called its garrison to arms."},
+   {Shot="Front",Text="Every bend of this pass is a place to hold, or to be ambushed. Choose well."}},
+  Outro={
+   {Shot="Ruins",Text="The fort falls and the orders are ours. They name the Duke's last refuge: Amberleaf Hollow."},
+   {Shot="Rise",Text="The Raven Duke waits there, and he does not intend to lose."}}},
+ C10={Intro={
+   {Shot="Overview",Text="Amberleaf Hollow, the Duke's hunting grounds. He knows every path around the lake."},
+   {Shot="Enemy",Text="Duke Morvane, the Raven Duke. He raids every field you leave alone and strikes where you are weakest."},
+   {Shot="Home",Text="Guard your farms, hold the causeway and never leave your army idle. He will not give you a second chance."}},
+  Outro={
+   {Shot="Ruins",Text="The Raven Duke falls. With his last breath he laughs: he only ever served a greater master."},
+   {Shot="Rise",Text="In the east, the burnt steppe is stirring. The Ashen King has woken."}}},
+ C11={Intro={
+   {Shot="Overview",Text="Kingsreach, where the lords of the realm muster. Today they ride under your banner."},
+   {Shot="Enemy",Text="The Ashen King's vanguard came first: three camps at the end of three valleys."},
+   {Shot="Front",Text="Lead your two allied lords. Win the cross valleys and the lanes will follow."}},
+  Outro={
+   {Shot="Ruins",Text="The vanguard is gone and the lords of Kingsreach march with you."},
+   {Shot="Rise",Text="On the coast, ash-grey sails: the Ashen King wants a harbour."}}},
+ C12={Intro={
+   {Shot="Overview",Text="The Saltwind Coast. Raiders pour off grey ships and dig in on the beaches."},
+   {Shot="Enemy",Text="Two beachheads, growing by the hour. If they join, the coast is lost."},
+   {Shot="Home",Text="Strike both before the next fleet lands."}},
+  Outro={
+   {Shot="Ruins",Text="The beachheads burn and the grey fleet turns back to sea."},
+   {Shot="Rise",Text="Only the Cinder Divide stands between us and the Ashen King's steppe."}}},
+ C13={Intro={
+   {Shot="Overview",Text="The Cinder Divide. Black rock, red rivers, and every valley turned into a fortress."},
+   {Shot="Enemy",Text="Three of the Ashen King's marshals hold the line, each in a stronghold of their own."},
+   {Shot="Front",Text="Do not charge the walls. Starve them, flank them, and break them one by one."}},
+  Outro={
+   {Shot="Ruins",Text="The marshals' line is broken. The road east lies open."},
+   {Shot="Rise",Text="One valley remains before the steppe, and its warden has sworn himself to ash."}}},
+ C14={Intro={
+   {Shot="Overview",Text="Last Light: the final free valley before the burnt steppe."},
+   {Shot="Enemy",Text="Its warden once guarded this land for the king. Now ash runs in his veins."},
+   {Shot="Home",Text="Free the valley, and the whole kingdom stands behind you for the last battle."}},
+  Outro={
+   {Shot="Ruins",Text="The warden is free of the ash at last. He tells you what waits on the steppe."},
+   {Shot="Rise",Text="The Ashen King, his two marshals, and every soldier he has left. It ends there."}}},
+ C15={Intro={
+   {Shot="Overview",Text="The Ashen Steppes. Valleys of black ash around a crown of basalt."},
+   {Shot="Enemy",Text="Vhar, the Ashen King. Wizards, siege and an elite guard, and two marshals who fight as well as he does."},
    {Shot="Front",Text="Everything you built led here. Every farm, every soldier, every battle won."},
    {Shot="Home",Text="End the war, commander. Ironvale is watching."}},
   Outro={
-   {Shot="Ruins",Text="The orc king's castle falls. His crown lies in the ashes of his throne room."},
-   {Shot="Front",Text="The warbands scatter into the wild lands. They will not return for a generation."},
-   {Shot="Rise",Text="From the border farms to the fire mountain, they speak one name. Hero of Ironvale."}}},
+   {Shot="Ruins",Text="The Ashen King falls, and the ash blows away on the wind."},
+   {Shot="Front",Text="From the border farms to the burnt steppe, every enemy of Ironvale is broken."},
+   {Shot="Rise",Text="They speak one name across the kingdom. Hero of Ironvale."}}},
 }
-K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;K.ById[c.Id]=c;c.Intro=scenes[c.Id].Intro;c.Outro=scenes[c.Id].Outro end
+K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;c.Act=math.floor((i-1)/5)+1;K.ById[c.Id]=c;c.Intro=scenes[c.Id].Intro;c.Outro=scenes[c.Id].Outro end
 
 -- Keeps only known chapter ids (profile data is untrusted after load).
 function K.normalize(raw)
@@ -103,9 +205,14 @@ function K.test()
  assert(done.C1 and not done.Nope and not done.C2)
  assert(K.unlocked(done,"C1")and K.unlocked(done,"C2")and not K.unlocked(done,"C3")and not K.unlocked(done,"X"))
  assert(K.complete(done,"C2")and not K.complete(done,"C2")and K.unlocked(done,"C3"))
- assert(#K.Chapters==6 and K.Chapters[6].Final)
- assert(not K.allWon(done)and K.allWon({C1=true,C2=true,C3=true,C4=true,C5=true,C6=true}))
- for _,c in K.Chapters do assert(#c.Intro>=3 and #c.Outro>=2,c.Id)end
- return "RTSCampaign: 6/6 checks passed"
+ assert(#K.Chapters==15 and K.Chapters[15].Final)
+ local all={};for _,c in K.Chapters do all[c.Id]=true end
+ assert(not K.allWon(done)and K.allWon(all))
+ for i,c in K.Chapters do
+  assert(#c.Intro>=3 and #c.Outro>=2,c.Id)
+  assert((i%5==0)==(c.Boss~=nil)and(c.Boss==nil)==(c.Difficulty~="Boss"),c.Id.." boss every fifth chapter")
+  assert(c.Final==(i==#K.Chapters or nil),c.Id.." only the last chapter is final")
+ end
+ return "RTSCampaign: 7/7 checks passed"
 end
 return K

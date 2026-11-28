@@ -92,6 +92,7 @@ homePresentation=require(RTS:WaitForChild("RTSHomeScreen83")).new({
  Explore=function()player:SetAttribute("RTS_LobbyWalking",true)end,
  Join=function(mode,tutorial,level)if not tutorial then difficulty=level or difficulty end;join(mode,tutorial)end,
  StartChapter=function(id)local c=require(RTS.RTSCampaign).ById[id];if c then join(c.Mode,false,id)end end,
+ StartSiege=function(id)local s=require(RTS.RTSSieges).ById[id];if s then join(s.Mode,false,id)end end, -- pass 210: Beat This Siege
  Party=party,Setting=settings,
  InviteFriends=function()
   if busy then return end;busy=true;redraw()
