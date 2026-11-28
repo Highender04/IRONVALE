@@ -2978,33 +2978,6 @@ function V9.counterHit190(attacker,target,attackDef,targetDef)
   end
  end
 end
--- pass 209: attacking pays. Killing enemy troops and razing enemy buildings plunders gold for the attacker's owner;
--- a Castle or tower with a large army under its walls shoots weaker (RTSAssaultRules, Constants.Assault).
-local Assault=require(RTS.RTSAssaultRules)
-function V9.plunder(target,attacker)
- if not attacker or target:GetAttribute("RTS_OutpostGuard")==true then return end
- local at,tt=attacker:GetAttribute("RTS_TeamId"),target:GetAttribute("RTS_TeamId")
- if not at or not tt or at==tt then return end
- local owner=V9.ownerPlayerForObject(attacker);if not owner then return end
- local b=target:GetAttribute("RTS_BuildingType")
- local def=b and Constants.Buildings[b]or Constants.Units[target:GetAttribute("RTS_UnitType")]
- if not def or b=="Castle"then return end -- a fallen Castle ends that player's game; it pays in victory instead
- local gold=Assault.plunder(Constants.Assault,def.GoldCost,b~=nil);if gold<=0 then return end
- ensurePlayerState(owner).Gold+=gold
- if b and typeof(owner)~="table"then sendInfo(owner,string.format("Plunder! +%d gold from the enemy %s.",gold,def.DisplayName or b))end
-end
-V9.OverwhelmCache=setmetatable({},{__mode="k"})
-function V9.overwhelm(defense,range)
- local now=os.clock();local hit=V9.OverwhelmCache[defense]
- if hit and now-hit.At<1 then return hit.Mult end -- counted once a second per defense, not per arrow
- local team,pos=defense:GetAttribute("RTS_TeamId"),getObjectPosition(defense);local n=0
- if pos then for _,u in unitsFolder:GetChildren()do
-  local ut=u:GetAttribute("RTS_TeamId")
-  if ut and ut~=team and(tonumber(u:GetAttribute("RTS_Health"))or 1)>0 then local p=getObjectPosition(u);if p and distanceXZ(p,pos)<=range+6 then n+=1 end end
- end end
- local mult=Assault.overwhelm(Constants.Assault,n);V9.OverwhelmCache[defense]={At=now,Mult=mult}
- return mult
-end
 local function damageObject(target, amount, attacker, category, researchSecondary145)
 	if matchEnded then return end
 	if not target or not target.Parent or amount <= 0 then return end
@@ -3016,11 +2989,6 @@ local function damageObject(target, amount, attacker, category, researchSecondar
  category=category or(attackDef and attackDef.DamageCategory)or "Direct"
  amount*=V9.CombatRules.takenMultiplier(attackDef or {Ranged=true},targetDef,category)
  if attacker and attackDef and targetDef and attacker:GetAttribute("RTS_ObjectType")=="Unit"then pcall(V9.counterHit190,attacker,target,attackDef,targetDef)end
- if attacker and targetDef and attacker:GetAttribute("RTS_BuildingType")and(attackDef and attackDef.AttackRange or 0)>0 then
-  amount*=V9.overwhelm(attacker,attackDef.AttackRange) -- pass 209
-  local bulwark=attacker:GetAttribute("RTS_OpeningDamage") -- pass 209: Bulwark opening, first minutes only
-  if bulwark and workspace:GetServerTimeNow()<(attacker:GetAttribute("RTS_OpeningUntil")or 0)then amount*=bulwark end
- end
  local targetOwner=V9.ownerPlayerForObject(target)
  if targetOwner and target:GetAttribute("RTS_ObjectType")=="Building"and attackDef and attackDef.CombatClass=="Siege"then amount*=V9.effect(targetOwner,"DefenseSiegeTaken",1,true)end
  if V9.Army then amount*=V9.Army:damageTaken(target)*V9.Army:damageMultiplier(attacker);if category=="Direct"and not researchSecondary145 then V9.Army:bola(attacker,target)end end
@@ -3042,7 +3010,6 @@ local function damageObject(target, amount, attacker, category, researchSecondar
 
 		if before > 0 and before - amount <= 0 and target:GetAttribute("RTS_OutpostGuard")~=true then
 			V9.recordKill(attacker)
-   V9.plunder(target,attacker)
 		end
 		return
 	end
@@ -3061,7 +3028,6 @@ local function damageObject(target, amount, attacker, category, researchSecondar
 		if target:GetAttribute("RTS_ObjectType") == "Unit"and target:GetAttribute("RTS_OutpostGuard")~=true then
 			V9.recordKill(attacker)
 		end
-  V9.plunder(target,attacker)
 
 		if target:GetAttribute("RTS_BuildingType") == "Castle" then
 			castleEverDestroyed = true
@@ -7048,9 +7014,7 @@ function AI.aiDevelopment()
   local vanguard=chapter and chapter.EnemyUnits and aiTeamId~=humanState.TeamId and chapter.EnemyUnits or nil
   if chapter and chapter.Boss and chapter.Boss.Covenant and aiTeamId~=humanState.TeamId then V9.setSecret(aiController,"RTS_KingPerk_1",chapter.Boss.Covenant)end -- pass 209
   local startingUnits=vanguard or AI.level().StartingUnits
-  -- pass 209: bots pick an opening plan too; a boss uses its chapter's plan and gets its army for free
-  local plan=aiTeamId~=humanState.TeamId and chapter and chapter.Boss and chapter.Boss.Opening or({"Steady","Vanguard","Settlers"})[math.random(1,3)]
-  V9.applyOpening(aiController,aiSlot,aiState.Gold,plan)
+  -- pass 209: a boss gets its starting army for free
   if not vanguard and not AI.level().FreeStart then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
   -- story cutscenes film the enemy Castle, which fog hides from the client; its authored spot is public map layout
   if chapter and aiTeamId~=humanState.TeamId and aiCastleObject and not RTS:GetAttribute("RTS_StoryEnemyCastle")then
@@ -7712,32 +7676,6 @@ function V9.resetRound()
 	for _, player in ipairs(Players:GetPlayers()) do V9.enterLobby(player) end
 end
 
--- pass 209: the opening plan chosen before the match (RTSOpenings): how the starting gold is committed.
-function V9.applyOpening(owner,slot,startingGold,id)
- local Openings=require(RTS.RTSOpenings);local def=Openings.get(id)
- ensurePlayerState(owner).Gold=Openings.gold(id,startingGold)
- local spawn=slotSpawns[slot];local n=0
- for _,entry in def.Units or{}do for _=1,entry[2]do
-  local cf=spawn and spawn.CFrame*CFrame.new((n%5-2)*4,2.5,-11-math.floor(n/5)*4.5);n+=1
-  local unit=cf and createUnit(owner,entry[1],cf)
-  if unit and typeof(owner)=="table"then unit:SetAttribute("RTS_AIControlled",true)end
- end end
- local castle=slotCastles[slot]
- if def.Castle and castle then
-  local max=tonumber(castle:GetAttribute("RTS_MaxHealth"))or 0
-  castle:SetAttribute("RTS_MaxHealth",max*def.Castle.Health)
-  castle:SetAttribute("RTS_Health",(tonumber(castle:GetAttribute("RTS_Health"))or max)*def.Castle.Health)
-  castle:SetAttribute("RTS_OpeningDamage",def.Castle.Damage);castle:SetAttribute("RTS_OpeningUntil",workspace:GetServerTimeNow()+def.Castle.Seconds)
-  local epoch=V9.RoundEpoch
-  task.delay(def.Castle.Seconds,function() -- the fortification fades: back to the normal Castle
-   if V9.RoundEpoch~=epoch or not castle.Parent then return end
-   castle:SetAttribute("RTS_MaxHealth",max);castle:SetAttribute("RTS_Health",math.min(tonumber(castle:GetAttribute("RTS_Health"))or max,max))
-   castle:SetAttribute("RTS_OpeningDamage",nil)
-  end)
- end
- if typeof(owner)~="table"then owner:SetAttribute("RTS_MatchOpening",Openings.valid(id)and id or Openings.Default)end
-end
-
 -- Swiftplay: a small army in rows in front of the spawn, beside the King.
 function V9.spawnStartingArmy(player, slot)
 	local rules = V9.ModeRules
@@ -7792,7 +7730,6 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
   end
 		AI.ensureStartingKing(player)
 		V9.spawnStartingArmy(player, slot)
-  V9.applyOpening(player,slot,startingGold,player:GetAttribute("RTS_LobbyOpening"))
   V9.Development:lock(player)
 	end
 	castleEverDestroyed = false

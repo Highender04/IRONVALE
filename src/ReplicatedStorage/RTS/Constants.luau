@@ -1793,9 +1793,6 @@ C.SingleplayerAI.Difficulties.Hard.CentreGuard=4
 C.SingleplayerAI.Difficulties.Boss={ThinkInterval=.25,AssaultDelay=150,AttackSize=12,WaveGrowth=4,RetreatAt=.5,RaidAfter=120,CentreRush=true,
  TechBeforeAttack=2,TechWaitCap=420,StrengthMargin=1.1,CentreGuard=6,IncomeBonus=1.6,FreeStart=true,
  StartingUnits={"Swordsman","Swordsman","Spearman","Bowman","Bowman"}}
--- pass 209: attacking pays. Killing enemy troops plunders a share of their gold cost and razing buildings a bigger
--- share; a Castle or tower facing a large army under its walls shoots weaker (it cannot hold off everyone at once).
-C.Assault={PlunderUnit=.25,PlunderBuilding=.5,OverwhelmFrom=6,OverwhelmStep=.035,OverwhelmFloor=.55}
 C.SingleplayerAI.PlanTimes={EarlyUntil=240,MidUntil=720}
 C.SingleplayerAI.Mid.Farms=4
 C.SingleplayerAI.Late.Farms=6

@@ -474,23 +474,6 @@ function Home:renderPerks()
   text(tile,"State",id==chosen and"✓ In use"or a.Owned and"Owned"or((a.Cost or Progression.Prices[id]or 0).." Royal Gold"),12,
    {Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,121),Size=UDim2.new(1,-20,0,18),TextColor3=id==chosen and T.Green or a.Owned and h.Charge:Lerp(Color3.new(1,1,1),.3)or T.Gold})
  end
- -- pass 209: the opening plan, chosen beside the playstyle: how the first 100 gold is committed
- local Openings=require(script.Parent.RTSOpenings)
- local plan=p.Settings and Openings.valid(p.Settings.Opening)and p.Settings.Opening or Openings.Default
- self:section("Opening plan · how you spend your first 100 gold")
- local ocols=width>=900 and 4 or 2;local oh=158
- local og=make("Frame",self.Content,{Name="OpeningPlans",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,math.ceil(#Openings.Order/ocols)*(oh+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
- for i,id in Openings.Order do
-  local def=Openings.Defs[id];local on=id==plan
-  local tile=button(og,"Opening_"..id,"",not on and not locked and not busy and function()self.O.ProfileAction("Settings",{Opening=id})end or nil,on)
-  local cp,cs=column((i-1)%ocols+1,ocols,gap);tile.Position=cp+UDim2.fromOffset(0,math.floor((i-1)/ocols)*(oh+gap));tile.Size=cs+UDim2.fromOffset(0,oh)
-  local st=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile);st.Color=on and T.Gold or T.Line;st.Thickness=on and 3 or 1;st.Transparency=on and 0 or .4
-  local ic=UI.icon(tile,def.Icon,28);ic.Position=UDim2.fromOffset(12,12);ic.ZIndex=tile.ZIndex+1
-  text(tile,"Name",def.Name,16,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(48,10),Size=UDim2.new(1,-60,0,20)})
-  text(tile,"State",on and"✓ Your opening"or def.Short,12,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(48,31),Size=UDim2.new(1,-60,0,16),TextColor3=on and T.Green or T.Gold})
-  text(tile,"Summary",def.Summary,12,{Position=UDim2.fromOffset(12,54),Size=UDim2.new(1,-24,0,48),TextYAlignment=Enum.TextYAlignment.Top,TextColor3=T.Text})
-  text(tile,"Edge","▲ "..def.Strong.."\n▼ "..def.Weak,11,{Position=UDim2.fromOffset(12,104),Size=UDim2.new(1,-24,0,48),TextYAlignment=Enum.TextYAlignment.Top,TextColor3=T.Muted})
- end
 end
 function Home:renderPerkDetail()
  local C=self.O.C;local profile=self.Data.Profile or{};local progress=profile.Progression or{Gold=0,Playstyles={}}

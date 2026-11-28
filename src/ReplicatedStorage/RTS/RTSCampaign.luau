@@ -2,7 +2,7 @@
 -- fixed map, difficulty and twist. Chapters unlock in order; the first win pays Royal Gold.
 -- Progress lives in profile Data.Campaign as {[chapterId]=true}.
 -- Pass 209: three acts of five chapters. Every fifth chapter is a boss battle (Difficulty="Boss"): the enemy bots
--- play at the Boss level (Constants.SingleplayerAI.Difficulties.Boss) with the boss's own playstyle and opening,
+-- play at the Boss level (Constants.SingleplayerAI.Difficulties.Boss) with the boss's own playstyle,
 -- while the player's allies stay at Hard.
 local K={}
 K.Name="The Ironvale Chronicle"
@@ -10,7 +10,7 @@ K.FinalTitle="StoryHero" -- medal granted by the last chapter (RTSEarnedTitles /
 K.RewardSkin="HeroKing" -- King skin granted once every chapter is won (RTSCosmetics189)
 K.Acts={"Act I · The Orc War","Act II · The Raven Conspiracy","Act III · The Ashen King"}
 -- Map: the chapter's battlefield by name (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
--- Boss: {Name,Title,Style,Covenant (playstyle id),Opening (RTSOpenings id)}.
+-- Boss: {Name,Title,Style,Covenant (playstyle id)}.
 K.Chapters={
  -- Act I · The Orc War
  {Id="C1",Title="The Border Farms",Mode="Singleplayer",Difficulty="Easy",Map="Story: The Border Farms",Reward=40,
@@ -27,7 +27,7 @@ K.Chapters={
   Story="A neighbouring lord rides to your side. Together you face two warlords who have joined the orcs.",
   Goal="Fight beside your ally and destroy both enemy Castles."},
  {Id="C5",Title="Fire Mountain",Mode="Singleplayer",Difficulty="Boss",Map="Story: Fire Mountain",Reward=160,
-  Boss={Name="Gorza Ironhand",Title="Forgemaster of the Orcs",Style="builds a fortress economy, then rolls out siege behind heavy infantry",Covenant="RoyalEngineers",Opening="Settlers"},
+  Boss={Name="Gorza Ironhand",Title="Forgemaster of the Orcs",Style="builds a fortress economy, then rolls out siege behind heavy infantry",Covenant="RoyalEngineers"},
   Story="The warband's forge burns inside the volcano, and Gorza Ironhand runs it. Every orc blade passes through her hands.",
   Goal="Defeat Gorza Ironhand and destroy the forge Castle."},
  {Id="C6",Title="The Iron Crown",Mode="Singleplayer",Difficulty="Hard",Map="Story: The Iron Crown",Reward=140,
@@ -45,7 +45,7 @@ K.Chapters={
   Story="Morvane's courier flees through the frozen pass with orders for his last army. Catch him before the snow closes in.",
   Goal="Fight through the pass and destroy the courier's Castle."},
  {Id="C10",Title="The Raven Duke",Mode="Singleplayer",Difficulty="Boss",Map="Amberleaf Hollow",Reward=260,
-  Boss={Name="Duke Morvane",Title="The Raven Duke",Style="raids every unguarded field, steals the middle and hits with fast cavalry",Covenant="MarchingOrders",Opening="Vanguard"},
+  Boss={Name="Duke Morvane",Title="The Raven Duke",Style="raids every unguarded field, steals the middle and hits with fast cavalry",Covenant="MarchingOrders"},
   Story="Cornered in his own hunting grounds, the Raven Duke fights like no orc ever did: fast, cruel and everywhere at once.",
   Goal="Defeat Duke Morvane and destroy his Castle."},
  -- Act III · The Ashen King
@@ -62,7 +62,7 @@ K.Chapters={
   Story="The last free valley before the steppe. Its warden has turned to ash and sworn himself to the enemy.",
   Goal="Take the valley and destroy the warden's Castle."},
  {Id="C15",Title="The Ashen King",Mode="Singleplayer3v3",Difficulty="Boss",Map="Ashen Steppes",Reward=400,
-  Boss={Name="Vhar",Title="the Ashen King",Style="wizards and siege behind an elite guard, with two marshals who fight just as well",Covenant="EmberCovenant",Opening="Vanguard"},
+  Boss={Name="Vhar",Title="the Ashen King",Style="wizards and siege behind an elite guard, with two marshals who fight just as well",Covenant="EmberCovenant"},
   Story="On the burnt steppe the Ashen King waits with his two marshals. Everything you built and every battle you won led here.",
   Goal="Defeat the Ashen King and destroy all three enemy Castles.",Final=true},
 }

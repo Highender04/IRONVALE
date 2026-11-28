@@ -14,11 +14,10 @@ local Cosmetics=require(game.ReplicatedStorage.RTS.RTSCosmetics189)
 local Season=require(game.ReplicatedStorage.RTS.RTSSeason189)
 local Referral=require(game.ReplicatedStorage.RTS.RTSReferral190)
 local Campaign=require(game.ReplicatedStorage.RTS.RTSCampaign)
-local Openings=require(game.ReplicatedStorage.RTS.RTSOpenings)
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
-local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,AvatarSpeed=18,ReducedMotion=false,Opening="Steady"}
+local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,AvatarSpeed=18,ReducedMotion=false}
 local BANNERS={{Name="Royal Blue",XP=0},{Name="King's Gold",XP=200},{Name="War Banner",XP=500},{Name="Forest Guard",XP=1000}}
 local function copy(value)
 	if typeof(value)~="table" then return value end
@@ -58,7 +57,6 @@ local function normalize(raw)
 	d.Settings.ShowTutorial=d.Settings.ShowTutorial~=false
  d.Settings.VisualGuideSeen132=d.Settings.VisualGuideSeen132==true
  d.Settings.ReducedMotion=d.Settings.ReducedMotion==true
-d.Settings.Opening=Openings.valid(d.Settings.Opening)and d.Settings.Opening or Openings.Default -- pass 209
  if not QOL.validBindings(d.Settings)then for k,v in QOL.Bindings do d.Settings[k]=v end end
  d.Settings.QOLShowPaths=d.Settings.QOLShowPaths~=false
  local speed=d.Settings.AvatarSpeed;d.Settings.AvatarSpeed=typeof(speed)=="number"and speed==speed and math.clamp(math.floor(speed+.5),Avatar.MinWalkSpeed,Avatar.MaxWalkSpeed)or 18
@@ -147,7 +145,7 @@ function ProfileService:publish(p)
  p:SetAttribute("RTS_DailyReady189",state.Cosmetics.Daily.Available==true)
  p:SetAttribute("RTS_FeaturedMedals",HttpService:JSONEncode(state.Progression.Featured))
  local phase=p:GetAttribute("RTS_MatchPhase")or"Lobby"
- if p:GetAttribute("RTS_Queued")~=true and(phase=="Lobby"or phase=="Results"or phase=="Ready"and p:GetAttribute("RTS_RematchLoadout")==true and p:GetAttribute("RTS_LobbyReady")~=true)then p:SetAttribute("RTS_LobbyPerk",state.Progression.Selected);p:SetAttribute("RTS_LobbyOpening",state.Settings.Opening)end
+ if p:GetAttribute("RTS_Queued")~=true and(phase=="Lobby"or phase=="Results"or phase=="Ready"and p:GetAttribute("RTS_RematchLoadout")==true and p:GetAttribute("RTS_LobbyReady")~=true)then p:SetAttribute("RTS_LobbyPerk",state.Progression.Selected)end
 	p:SetAttribute("RTS_Wins",state.Wins);p:SetAttribute("RTS_Losses",state.Losses);p:SetAttribute("RTS_Matches",state.Matches)
  FirstMatch.open(p, not game:GetService("RunService"):IsStudio() and game.PrivateServerId~="" and game.PrivateServerOwnerId==0)
 	p:SetAttribute("RTS_CommanderTitle",state.Title);p:SetAttribute(Titles.Attribute,state.TitleId);p:SetAttribute("RTS_Renown",state.Challenges.Renown)
@@ -366,7 +364,6 @@ function ProfileService:request(p,action,value)
    elseif QOL.Bindings[k]then if typeof(v)~="string"or not QOL.Keys[v]then return {Ok=false,Message="Choose an available shortcut."}end;candidate.Settings[k]=v
    elseif k=="QOLShowPaths"then if typeof(v)~="boolean"then return {Ok=false}end;candidate.Settings[k]=v
 			elseif k=="ShowTutorial"or k=="ReducedMotion"or k=="VisualGuideSeen132"then if typeof(v)~="boolean"then return {Ok=false}end;candidate.Settings[k]=v
-   elseif k=="Opening"then if not Openings.valid(v)then return {Ok=false,Message="Choose an opening plan."}end;candidate.Settings[k]=v -- pass 209
 			else return {Ok=false} end
 		end
   if not QOL.validBindings(candidate.Settings)then return {Ok=false,Message="Each action needs a different shortcut."}end
