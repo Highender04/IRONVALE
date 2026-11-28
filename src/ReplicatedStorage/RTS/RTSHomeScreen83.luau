@@ -64,12 +64,12 @@ function Home.new(o)
  self.Rule=make("Frame",root,{Name="SignatureRule",BackgroundColor3=T.Gold,BackgroundTransparency=.1,BorderSizePixel=0,ZIndex=8})
  self.Nav=make("ScrollingFrame",root,{Name="HomeNavigation",BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=2,ScrollBarImageColor3=T.Gold,ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=8});self.Nav.AutomaticCanvasSize=Enum.AutomaticSize.None
  self.Utilities=make("Frame",root,{Name="UtilityNavigation",BackgroundTransparency=1,ZIndex=8})
- local choices={{"Play","Multiplayer"},{"Practice","Singleplayer"},{"Party","Play with friends"},{"Perks","Playstyles"},{"People","Commanders"},{"Contracts","Daily orders"},{"Profile","My profile"},{"Guide","How to play"},{"Settings","Settings"}}
+ local choices={{"Play","Multiplayer"},{"Practice","Singleplayer"},{"Party","Play with friends"},{"Perks","Playstyles"},{"People","Commanders"},{"Contracts","Daily orders"},{"Sieges","Beat This Siege"},{"Ranks","Leaderboards"},{"Profile","My profile"},{"Guide","How to play"},{"Settings","Settings"}}
  for i,d in choices do
   -- The landing menu uses typography and focus marks, not a stack of dashboard cards.
-  local b=make("TextButton",i<=6 and self.Nav or self.Utilities,{Name=d[1],Text=d[2],Font=i<=2 and Enum.Font.LuckiestGuy or Enum.Font.BuilderSansBold,TextSize=i<=2 and 30 or 16,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=i==1 and T.Gold or T.Text,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,BackgroundTransparency=1,BackgroundColor3=T.Raised,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i,Size=UDim2.new(1,-6,0,i<=2 and 56 or 46),ZIndex=9})
+  local b=make("TextButton",i<=8 and self.Nav or self.Utilities,{Name=d[1],Text=d[2],Font=i<=2 and Enum.Font.LuckiestGuy or Enum.Font.BuilderSansBold,TextSize=i<=2 and 30 or 16,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=i==1 and T.Gold or T.Text,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,BackgroundTransparency=1,BackgroundColor3=T.Raised,BorderSizePixel=0,AutoButtonColor=false,LayoutOrder=i,Size=UDim2.new(1,-6,0,i<=2 and 56 or 46),ZIndex=9})
   make("UIPadding",b,{PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,22)})
-  if i<=6 then
+  if i<=8 then
    local mark=make("Frame",b,{Name="FocusMark",Position=UDim2.new(0,-10,.5,-8),Size=UDim2.fromOffset(2,16),BackgroundColor3=T.Gold,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=10})
    local function focus(on)
     if not b.Active then return end
@@ -895,14 +895,83 @@ end
 function Home:renderCredits()
  for _,credit in require(script.Parent.RTSArtCredits93)do self:row(credit.Artist,credit.Work)end
 end
+-- pass 210: leaderboards and Beat This Siege. Boards come from the server (cached there for a minute); the page
+-- shows what it has and redraws once a fresh copy arrives.
+function Home:leaderboards()
+ if self.Boards and os.clock()-(self.BoardsAt or 0)<30 then return self.Boards end
+ if not self.BoardsLoading then
+  self.BoardsLoading=true
+  task.spawn(function()
+   local remote=game.ReplicatedStorage.RTS.Events:FindFirstChild("GetLeaderboards")
+   local ok,data=pcall(function()return remote and remote:InvokeServer()end)
+   self.BoardsLoading=false
+   if ok and typeof(data)=="table"and typeof(data.Boards)=="table"then
+    self.Boards,self.BoardsAt=data.Boards,os.clock()
+    if self.Page=="Ranks"or self.Page=="Sieges"then self:render(self.Page,self.Data)end
+   end
+  end)
+ end
+ return self.Boards
+end
+function Home:boardRows(parent,board,limit,width)
+ local me=self.O.Player.UserId
+ local rows=board and board.Rows or{}
+ local list=make("Frame",parent,{Name="Board_"..(board and board.Id or"none"),BackgroundTransparency=1,Size=UDim2.new(1,0,0,math.max(1,math.min(limit,#rows))*30+4),ZIndex=13})
+ if #rows==0 then text(list,"Empty",board and"No scores yet. Be the first!"or"Loading…",14,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,26),ZIndex=14});return list end
+ for i=1,math.min(limit,#rows)do local r=rows[i];local mine=r.UserId==me
+  local row=make("Frame",list,{Name="Rank"..i,Position=UDim2.fromOffset(0,(i-1)*30),Size=UDim2.new(1,0,0,28),BackgroundColor3=mine and T.Gold or Color3.fromRGB(34,30,26),BackgroundTransparency=mine and .75 or .2,BorderSizePixel=0,ZIndex=13})
+  make("UICorner",row,{CornerRadius=UDim.new(0,6)})
+  local medal=({Color3.fromRGB(236,196,80),Color3.fromRGB(200,206,214),Color3.fromRGB(200,140,90)})[i]
+  text(row,"Place","#"..r.Rank,14,{Font=Enum.Font.BuilderSansBold,TextColor3=medal or T.Muted,Position=UDim2.fromOffset(10,0),Size=UDim2.fromOffset(44,28),TextYAlignment=Enum.TextYAlignment.Center,ZIndex=14})
+  text(row,"Name",r.Name or"?",14,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(56,0),Size=UDim2.new(1,-160,0,28),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,TextYAlignment=Enum.TextYAlignment.Center,ZIndex=14})
+  text(row,"Score",tostring(r.Score)..(board.Unit and(" "..board.Unit)or""),14,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-10,0,0),Size=UDim2.fromOffset(100,28),TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center,ZIndex=14})
+ end
+ return list
+end
+function Home:renderRanks()
+ local boards=self:leaderboards()
+ if not boards then self:row("Loading the leaderboards","The top commanders appear here in a moment.");return end
+ for _,b in boards do
+  self:section(b.Title)
+  local holder=make("Frame",self.Content,{Name="Holder_"..b.Id,BackgroundTransparency=1,Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
+  self:boardRows(holder,b,10)
+ end
+ self:row("How boards work","Beat This Siege keeps your best score on each challenge. Wins count multiplayer victories. Boards refresh every minute.")
+end
+function Home:renderSieges()
+ local Sieges=require(script.Parent.RTSSieges);local C=self.O.C
+ local best=self.Data.Profile and self.Data.Profile.Sieges or{}
+ local boards=self:leaderboards()or{}
+ for _,def in Sieges.List do
+  local card=panel(self,"Siege_"..def.Id,nil,Color3.fromRGB(40,34,26))
+  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
+  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
+  text(card,"Kicker","BEAT THIS SIEGE  ·  CHALLENGE "..def.Number,12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
+  text(card,"Title",def.Title,32,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,36),LayoutOrder=2})
+  text(card,"Pitch",def.Pitch,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
+  text(card,"Question",def.Question,18,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=4})
+  local army={};for _,u in def.Army do local n=(C.Units[u[1]]and C.Units[u[1]].DisplayName or u[1]);if u[2]>1 then n=n:sub(-3)=="man"and n:sub(1,-4).."men"or n.."s"end;army[#army+1]=u[2].." "..n end
+  local spell=C.Spells[def.Spell]
+  text(card,"Army","You get: "..table.concat(army," · ").." · one ready "..(spell and spell.Name or def.Spell).."   ·   Hold for "..Sieges.clock(def.Seconds).." against "..#def.Waves.." waves",13,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Muted,LayoutOrder=5})
+  text(card,"Best",best[def.Id]and("Your best: "..best[def.Id].." points")or"Not played yet",14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,18),TextColor3=T.Text,LayoutOrder=6})
+  local go=button(card,"StartSiege","Start "..def.Title,not self.Data.Busy and function()self.O.StartSiege(def.Id)end or nil,true)
+  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=7
+  if self.Data.Busy then enable(go,false)end
+  local board;for _,b in boards do if b.Siege==def.Id then board=b end end
+  self:section("Top scores · "..def.Title)
+  local holder=make("Frame",self.Content,{Name="Top_"..def.Id,BackgroundTransparency=1,Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
+  self:boardRows(holder,board,5)
+ end
+ self:row("Send it to a friend","Finish a siege and screenshot your result card. Your friends can play the same battle and try to beat your score.")
+end
 function Home:render(page,data)
  local previousPage=self.Page
  if self.Page then self.PageScroll[self.Page]=self.Content.CanvasPosition end
  self.Page=page;self.Data=data or{};self.Primary=nil;self.Footer.Visible=false;self.QueueTime=nil
  self.O.Player:SetAttribute("RTS_HomePage",self.Root.Visible and page or"Home")
  clear(self.Content);self.Order=0
- local names={Credits="Artwork credits",Play="Multiplayer",Practice="Singleplayer",Party="Your party",Perks="Playstyles",PerkDetail="Playstyle details",People="Commanders",Customize="Make it yours",Contracts="Daily orders",Titles="Earned titles",Profile="Your profile",Settings="Settings",Guide="How to play"}
- local hints={Credits="Artist-made models adapted for IRONVALE. Thank you to their creators.",Play="Play against other commanders. Choose your team size.",Practice="The same battlefields and rules, with bots filling both teams.",Party="Gather your allies, then let the leader choose a team battle.",Perks="Choose a card to explore its strengths, tradeoffs and unlocks.",PerkDetail="Your strategic identity for the coming battle.",People="Browse the profiles and medals of commanders in this server.",Customize="Preview your colours, banner and portrait frame before saving.",Contracts="Complete daily orders for Royal Gold, XP and Renown.",Titles="Earn titles through orders and medals. Equip one to show before your name.",Profile="Your record, medal collection and featured achievements.",Settings="Your saved preferences.",Guide="Learn the opening, then put it into practice."}
+ local names={Credits="Artwork credits",Play="Multiplayer",Practice="Singleplayer",Party="Your party",Perks="Playstyles",PerkDetail="Playstyle details",People="Commanders",Customize="Make it yours",Contracts="Daily orders",Titles="Earned titles",Profile="Your profile",Settings="Settings",Guide="How to play",Sieges="Beat This Siege",Ranks="Leaderboards"}
+ local hints={Sieges="Short tactical challenges: a fixed army, one spell and a clock. Beat your friends' scores.",Ranks="The best commanders in IRONVALE.",Credits="Artist-made models adapted for IRONVALE. Thank you to their creators.",Play="Play against other commanders. Choose your team size.",Practice="The same battlefields and rules, with bots filling both teams.",Party="Gather your allies, then let the leader choose a team battle.",Perks="Choose a card to explore its strengths, tradeoffs and unlocks.",PerkDetail="Your strategic identity for the coming battle.",People="Browse the profiles and medals of commanders in this server.",Customize="Preview your colours, banner and portrait frame before saving.",Contracts="Complete daily orders for Royal Gold, XP and Renown.",Titles="Earn titles through orders and medals. Equip one to show before your name.",Profile="Your record, medal collection and featured achievements.",Settings="Your saved preferences.",Guide="Learn the opening, then put it into practice."}
  self.PageTitle.Text=names[page]or"";self.PageHint.Text=hints[page]or""
  self:layout()
  if page=="Play"then self:renderPlay(false)
@@ -917,7 +986,9 @@ function Home:render(page,data)
  elseif page=="Profile"then self:renderProfile()
  elseif page=="Credits"then self:renderCredits()
  elseif page=="Settings"then self:renderSettings()
- elseif page=="Guide"then self:renderGuide()end
+ elseif page=="Guide"then self:renderGuide()
+ elseif page=="Sieges"then self:renderSieges()
+ elseif page=="Ranks"then self:renderRanks()end
  self.Content.CanvasPosition=self.PageScroll[page]or Vector2.zero
  self:layout();self:update(true)
  if previousPage~=page then

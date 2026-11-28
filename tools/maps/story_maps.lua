@@ -172,14 +172,14 @@ function Ctx:pocket(x,z,r,coherence)
  self.Open=self.Open or {}
  local c=self:clump(x,z,r,{Coherence=coherence or .6,Sym=x==0 and z==0})
  self.Open[#self.Open+1]={c,1}
- if x~=0 or z~=0 then self.Open[#self.Open+1]={c,-1} end
+ if(x~=0 or z~=0)and not self.NoMirror then self.Open[#self.Open+1]={c,-1} end -- NoMirror: one-sided maps (sieges)
 end
 function Ctx:valley(pts,w,noLane) -- a winding valley: overlapping small clumps along the line, so its walls are ragged
  for i=1,#pts-1 do
   local ax,az,bx,bz=pts[i][1],pts[i][2],pts[i+1][1],pts[i+1][2] local n=math.max(1,math.ceil(math.sqrt((bx-ax)^2+(bz-az)^2)/(w*.35)))
   for k=0,n do local t=k/n self:pocket(ax+(bx-ax)*t,az+(bz-az)*t,w/2*self.Rng:NextNumber(.85,1.15),.75) end
  end
- if not noLane then for _,sg in {1,-1} do local q={} for _,v in ipairs(pts) do q[#q+1]={v[1]*sg,v[2]*sg} end self:lane(q,w*.25) end end -- keep scenery out of the track
+ if not noLane then for _,sg in self.NoMirror and{1}or{1,-1} do local q={} for _,v in ipairs(pts) do q[#q+1]={v[1]*sg,v[2]*sg} end self:lane(q,w*.25) end end -- keep scenery out of the track
 end
 function Ctx:open(x,z,m) -- inside carved space, at least m studs from the rock
  for _,e in self.Open or {} do if inClump(e[1],x*e[2],z*e[2],-(m or 0)) then return true end end
@@ -279,7 +279,7 @@ end
 function Ctx:clearFarms()
  for _,f in self.Farms:GetChildren() do
   for _,m in self.Static:GetChildren() do
-   if m.Parent and m:IsA("Model") and m:GetAttribute("RTS_MapObjectType")~="Castle" and m.Name~="Cliffs" then -- farms are placed clear of the rock
+   if m.Parent and m:IsA("Model") and m:GetAttribute("RTS_MapObjectType")~="Castle" and m.Name~="Cliffs" and m.Name~="The Last Bridge" then -- farms are placed clear of the rock and the bridge
     for _,p in m:GetDescendants() do
      if p:IsA("BasePart") and p.CanCollide then
       local rel=p.CFrame:PointToObjectSpace(f.Position) local half=p.Size/2 local pad=math.max(f.Size.X,f.Size.Z)/2+2
@@ -604,10 +604,44 @@ B.S6=function() -- 3v3: the lanes run into a ring valley round a tall basalt cro
  return c:finish("3v3","Black ash valleys lead from the keeps into a ring round the basalt crown. Whoever holds the ring holds the steppes.","Volcanic")
 end
 
+-- pass 210: siege maps ("Beat This Siege", RTSSieges). One-sided: the player's Castle in the west, the enemy camp
+-- in the east, and a river from edge to edge with a single plank bridge as the only crossing.
+B.T1=function()
+ local c=new("T1","Siege: The Last Bridge",320,224,"Greenlands",801,"Pine Highlands") c.NoMirror=true
+ c:castle(1,1,-122,0) c:castle(2,2,122,0)
+ c:pocket(-122,0,40,.85)                                 -- the player's bowl
+ c:valley({{-90,4},{-74,-4},{-58,0}},13)                 -- the gate: a narrow neck between the bowl and the river
+ c:pocket(-50,0,11,.8)                                   -- west bridgehead
+ c:pocket(-72,26,12,.85) c:valley({{-74,4},{-72,20}},12)  -- the spell ledge beside the gate (RTSSieges MakerAt)
+ c:lake(-24,0,15,220,{{-46,0,-2,0,16}})                  -- the river; the bridge (16 wide: cavalry and rams fit) is the only way over
+ c:valley({{-46,0},{-2,0}},24,true)
+ c:pocket(4,0,12,.8)                                     -- east bridgehead
+ c:valley({{6,0},{30,-34},{64,-22},{84,8},{104,0}},22)   -- the enemy road winds in from their camp
+ c:pocket(120,0,42,.85)
+ c:pocket(48,46,18) c:pocket(-122,64,16)                 -- side meadows (farms)
+ c:valley({{30,-28},{48,30}},14) c:valley({{-122,36},{-122,56}},12)
+ c.RockColor=Color3.fromRGB(96,86,76)
+ c:carve()
+ -- the bridge: a plank deck with rails over the causeway
+ local deck=Instance.new("Model") deck.Name="The Last Bridge" deck.Parent=c.Static
+ local function part(size,cf,color,collide)
+  local q=Instance.new("Part") q.Anchored=true q.Size=size q.CFrame=cf q.Color=color q.Material=Enum.Material.WoodPlanks q.CanCollide=collide q.Parent=deck return q
+ end
+ for x=-44,-4,4 do part(Vector3.new(3.6,.3,16),CFrame.new(x,.15,0),Color3.fromRGB(122,88,58),false) end
+ for _,z in {-8.6,8.6} do
+  part(Vector3.new(44,.6,.6),CFrame.new(-24,2.6,z),Color3.fromRGB(96,68,44),false)
+  for x=-46,-2,6 do part(Vector3.new(.9,3,.9),CFrame.new(x,1.5,z),Color3.fromRGB(86,60,40),false) end -- decorative: posts must not snag troops
+ end
+ c:farmRing(1,-122,0,1,1) c:farmRing(2,122,0,-1,1)
+ c:farm("expansion",1,-122,64) c:farm("expansion",2,48,46)
+ for _,g in {{-150,-50,12,6},{-90,-40,10,5},{60,60,12,6},{140,-60,12,6}} do c:grove(g[1],g[2],g[3],g[4],{"Pine tree","Pine tree","Cherry tree"},.9,1.4) end
+ c.Fill={N=10,Ids={"Pine tree","Cherry tree"}} c.Skirmish=nil
+ return c:finish("1v1","Beat This Siege: hold the last bridge for three minutes.","Grassland")
+end
 function M.build(id) return B[id]() end
 function M.validate(id)
  local names={C1="Story: The Border Farms",C2="Story: Snowbound Watch",C3="Story: The Orc Vanguard",C4="Story: Brothers in Arms",C5="Story: Fire Mountain",C6="Story: The Iron Crown",
-  S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
+  T1="Siege: The Last Bridge",S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
  local map=SS.RTSMaps:FindFirstChild(names[id]) if not map then return id.." missing" end
  local ok,errs=require(game.ServerScriptService.RTSMapValidation).check(map,map:GetAttribute("RTS_GameMode"),require(game.ReplicatedStorage.RTS.Constants))
  local d={} for _,e in errs do d[e]=(d[e] or 0)+1 end local t={} for e,c in pairs(d) do t[#t+1]=e.." x"..c end

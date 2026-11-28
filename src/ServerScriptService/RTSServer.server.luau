@@ -5011,6 +5011,8 @@ function AI.createBrain(botSlot)
 		AttackWave = 0,
 		BuildSerial = 0,
 	}
+ -- pass 210: a scripted side (a siege's attackers) borrows this brain's vision without starting its strategy loop
+ function AI.bindTeam(slot,team,human)aiBrain.Slot=slot;aiBrain.TeamId=team;aiBrain.HumanPlayer=human end
  -- pass 209: this bot's difficulty. In a boss chapter only the enemy bots are the Boss; allies play at Hard.
  function AI.level()
   local id=V9.Difficulty or"Normal"
@@ -7743,6 +7745,123 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
  RTS:SetAttribute("RTS36_PreparedAt",workspace:GetServerTimeNow())
 end
 
+-- pass 210: Beat This Siege (RTSSieges). The player gets a fixed army and a Spell Maker holding a ready spell, and no
+-- gold; a scripted attacker (no bot brain) sends timed waves at the player's Castle. Hold until the clock runs out.
+V9.Sieges=require(RTS.RTSSieges)
+V9.Leaderboards=require(script.Parent.RTSLeaderboards).new()
+function V9.siege()return V9.Match and V9.Match.Campaign and V9.Sieges.ById[V9.Match.Campaign]or nil end
+function V9.startSiege(player,siege)
+ AI.stopSingleplayerAI()
+ local state=ensurePlayerState(player);state.Gold=0
+ local enemySlot;for slot=1,requiredSlots do if not slotPlayers[slot]then enemySlot=slot;break end end
+ local castle=slotCastles[state.PlayerSlot];local cpos=castle and getObjectPosition(castle)
+ if not enemySlot or not cpos then warn("[RTS SIEGE] map has no free enemy slot or Castle");return end
+ local brain,ctrl=AI.createBrain(enemySlot)
+ AI.Brains[ctrl.UserId]=brain;V9.AIControllers[ctrl.UserId]=ctrl;RTS:SetAttribute("RTS_BotCount",1)
+ local es=ensurePlayerState(ctrl);es.Gold,es.PlayerSlot,es.TeamId=0,enemySlot,modeInfo.Teams[enemySlot];V9.Secrets[ctrl.UserId]={}
+ slotPlayers[enemySlot]=ctrl;brain.configureAICastle(enemySlot,es.TeamId);brain.bindTeam(enemySlot,es.TeamId,player)
+ local foe=slotCastles[enemySlot]and getObjectPosition(slotCastles[enemySlot])
+ local dir=foe and Vector3.new(foe.X-cpos.X,0,foe.Z-cpos.Z).Unit or Vector3.new(1,0,0)
+ local run={Id=siege.Id,Player=player,Army={},Enemy={},Spawned=0,Epoch=V9.RoundEpoch,Released={},WaveAt={}}
+ V9.SiegeRun=run
+ -- the army: shields in front, crossbows behind, ahead of the Castle toward the river
+ local front=cpos+dir*20;local right=dir:Cross(Vector3.yAxis)
+ local rows={}
+ for _,entry in siege.Army do for _=1,entry[2]do local r=entry[1]=="Shieldman"and 1 or 2;rows[r]=rows[r]or{};table.insert(rows[r],entry[1])end end
+ for r,list in rows do for i,kind in list do
+  local at=front-dir*(r-1)*5+right*((i-(#list+1)/2)*4)
+  local u=createUnit(player,kind,CFrame.lookAt(Vector3.new(at.X,cpos.Y+2.5,at.Z),Vector3.new(at.X+dir.X,cpos.Y+2.5,at.Z+dir.Z)))
+  if u then run.Army[u]=true end
+ end end
+ -- the Spell Maker, its spell already prepared
+ local mp=siege.MakerAt and Vector3.new(siege.MakerAt[1],0,siege.MakerAt[2])or cpos+dir*16+right*14
+ local maker=FACTORIES.SpellFactory(player,CFrame.lookAt(Vector3.new(mp.X,0,mp.Z),Vector3.new(mp.X+dir.X,0,mp.Z+dir.Z)))
+ if maker then
+  maker.Parent=buildingsFolder;ensureBuildingClickTarget(maker,Vector3.new(1,1,1))
+  maker:SetAttribute("RTS_UnderConstruction",false);maker:SetAttribute("RTS_ConstructionProgress",1);setConstructionVisual(maker,false)
+  local mh=tonumber(maker:GetAttribute("RTS_MaxHealth"));if mh then maker:SetAttribute("RTS_Health",mh)end
+  local now=workspace:GetServerTimeNow()
+  V9.Development.Spells[maker]={Owner=player.UserId,Id=siege.Spell,Ready=now,Epoch=V9.RoundEpoch,Paid=0}
+  maker:SetAttribute("RTS_SpellPreparedAt",now);maker:SetAttribute("RTS_PreparedSpell",siege.Spell);maker:SetAttribute("RTS_SpellReadyAt",now)
+ end
+ local start=workspace:GetServerTimeNow()
+ RTS:SetAttribute("RTS_SiegeId",siege.Id);RTS:SetAttribute("RTS_SiegeEndsAt",start+siege.Seconds);RTS:SetAttribute("RTS_SiegeKills",0);RTS:SetAttribute("RTS_SiegeWave",0)
+ local espawn=slotSpawns[enemySlot]
+ task.spawn(function()
+  local nextWave=1
+  while V9.SiegeRun==run and V9.RoundEpoch==run.Epoch and not matchEnded do
+   local t=workspace:GetServerTimeNow()-start
+   local w=siege.Waves[nextWave]
+   if w and t>=w.At and espawn then
+    local i=0
+    for _,entry in w.Units do for _=1,entry[2]do
+     local cf=espawn.CFrame*CFrame.new((i%6-2.5)*4,2.5,-8-math.floor(i/6)*4.5);i+=1
+     local u=createUnit(ctrl,entry[1],cf)
+     if u then u:SetAttribute("RTS_AIControlled",true);u:SetAttribute("RTS_SiegeWaveNo",nextWave);run.Enemy[u]=true;run.Spawned+=1 end
+    end end
+    RTS:SetAttribute("RTS_SiegeWave",nextWave);run.WaveAt[nextWave]=t
+    sendInfo(player,string.format("Wave %d of %d is coming!",nextWave,#siege.Waves))
+    nextWave+=1
+   end
+   -- muster: a wave waits at the far bridgehead until most of it is there (or 35 s passed), then crosses together
+   local route=siege.Route or{};local muster=siege.Muster and route[siege.Muster]and Vector3.new(route[siege.Muster][1],0,route[siege.Muster][2])
+   if muster then
+    local alivePer,waiting={},{}
+    for u in run.Enemy do if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then
+     local w=u:GetAttribute("RTS_SiegeWaveNo")or 0;alivePer[w]=(alivePer[w]or 0)+1
+     local up=getObjectPosition(u);if up and distanceXZ(up,muster)<16 then waiting[w]=(waiting[w]or 0)+1 end
+    end end
+    for w,n in alivePer do
+     if not run.Released[w]and((waiting[w]or 0)>=math.ceil(n*.8)or t-(run.WaveAt[w]or t)>=35)then run.Released[w]=true end
+    end
+   end
+   local alive=0
+   for u in run.Enemy do
+    if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then
+     alive+=1
+     if u:GetAttribute("RTS_Busy")~=true then
+      -- follow the siege's route leg by leg (each leg is a clear straight line), then a reachable point beside the
+      -- Castle (its centre is inside the building, which no path can reach)
+      local def,up=Constants.Units[u:GetAttribute("RTS_UnitType")],getObjectPosition(u)
+      local leg=u:GetAttribute("RTS_SiegeLeg")or 1
+      local released=run.Released[u:GetAttribute("RTS_SiegeWaveNo")or 0]
+      while up and route[leg]and distanceXZ(up,Vector3.new(route[leg][1],0,route[leg][2]))<10 and(leg~=siege.Muster or released)do leg+=1 end
+      -- a new order only for a new leg, or to refresh a stalled one: re-ordering cancels a route still being planned
+      if leg~=u:GetAttribute("RTS_SiegeLeg")or os.clock()>=(u:GetAttribute("RTS_SiegeOrderAt")or 0)then
+      u:SetAttribute("RTS_SiegeLeg",leg)
+      local goal=route[leg]and Vector3.new(route[leg][1],cpos.Y,route[leg][2])
+       or up and castle.Parent and attackApproachPoint(up,castle,math.max(3,def and def.AttackRange or 3))or cpos
+      u:SetAttribute("RTS_SiegeOrderAt",os.clock()+12);V9.attackMove(ctrl,u,goal,nextToken(u))
+      end
+     end
+    end
+   end
+   RTS:SetAttribute("RTS_SiegeKills",run.Spawned-alive)
+   if t>=siege.Seconds then V9.Match:finish(state.TeamId,"You held "..siege.Title.."!");break end
+   task.wait(.5)
+  end
+ end)
+ print(string.format("[RTS SIEGE] %s started: %d troops, %s ready, %d waves",siege.Title,V9.Sieges.armySize(siege),siege.Spell,#siege.Waves))
+end
+-- The finished run: score, best, leaderboard, and the result card for the player (RTS_SiegeResult).
+function V9.finishSiege(winner)
+ local run=V9.SiegeRun;V9.SiegeRun=nil
+ RTS:SetAttribute("RTS_SiegeEndsAt",nil);RTS:SetAttribute("RTS_SiegeId",nil)
+ if not run or run.Player.Parent~=Players then return end
+ local siege=V9.Sieges.ById[run.Id];local p=run.Player
+ local won=ensurePlayerState(p).TeamId==winner
+ local saved,alive=0,0
+ for u in run.Army do if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then saved+=1 end end
+ for u in run.Enemy do if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then alive+=1 end end
+ local c=playerCastle(p);local share=c and(tonumber(c:GetAttribute("RTS_Health"))or 0)/math.max(1,tonumber(c:GetAttribute("RTS_MaxHealth"))or 1)or 0
+ local kills=run.Spawned-alive
+ local score=V9.Sieges.score(won,saved,share,kills)
+ local best,newBest=V9.Profiles:recordSiege(p,run.Id,score)
+ V9.Leaderboards:submit("Siege_"..run.Id,p.UserId,score)
+ p:SetAttribute("RTS_SiegeResult",game:GetService("HttpService"):JSONEncode({Id=run.Id,Title=siege.Title,Won=won,Score=score,Best=best,NewBest=newBest,
+  Saved=saved,Army=V9.Sieges.armySize(siege),Castle=math.floor(share*100+.5),Kills=kills,Enemies=V9.Sieges.enemyCount(siege),Round=V9.Match.Round}))
+end
+
 function V9.startMatch(participants, requestedMode)
 	matchEnded = false
  V9.Profiles:beginChallenges(participants,V9.Profiles.Session..":"..V9.Match.Round)
@@ -7751,7 +7870,9 @@ function V9.startMatch(participants, requestedMode)
   local root=player.Character:FindFirstChild("HumanoidRootPart");if root then root.Anchored=false end
   applyAvatarWalkSpeed(player,player.Character)
  end end
-	if MatchModes.isSolo(requestedMode)then AI.startSingleplayerAI(participants[1])end
+	local siege=V9.siege() -- pass 210
+	if siege then V9.startSiege(participants[1],siege)
+	elseif MatchModes.isSolo(requestedMode)then AI.startSingleplayerAI(participants[1])end
 	sendAllStates()
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end
@@ -7774,6 +7895,7 @@ end
 
 function V9.finishMatch(winner, participants)
 	matchEnded = true
+ V9.finishSiege(winner) -- pass 210: score the siege before the field is frozen
 	V9.RoundEpoch += 1
 	AI.stopSingleplayerAI()
 	for _, unit in ipairs(unitsFolder:GetChildren()) do
@@ -7791,6 +7913,7 @@ function V9.finishMatch(winner, participants)
    local resultReason=V9.Match.ResultReason or""
    local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
 			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,not quit)
+   if won and not quit and not MatchModes.isSolo(V9.Match.Mode)then V9.Leaderboards:submit("Wins",player.UserId,1,true)end -- pass 210
    if won and not quit and V9.Match.Campaign then
     local note=V9.Profiles:completeChapter(player,V9.Match.Campaign)
     if note then sendInfo(player,note) end
@@ -8024,6 +8147,16 @@ V9.Feedback=require(script.Parent.RTSBattleFeedback).new({
 })
 V9.Queue=require(script.Parent.RTSMatchmakingService).new({RTS=RTS,Match=V9.Match,Profiles=V9.Profiles,EnterLobby=V9.enterLobby})
 V9.StateQueries={}
+-- pass 210: lobby leaderboards (cached on the server; one call per player every two seconds at most)
+V9.LeaderboardCalls={}
+V9.GetLeaderboards=eventsFolder:FindFirstChild("GetLeaderboards")or Instance.new("RemoteFunction")
+V9.GetLeaderboards.Name="GetLeaderboards";V9.GetLeaderboards.Parent=eventsFolder
+V9.GetLeaderboards.OnServerInvoke=function(player)
+ local last=V9.LeaderboardCalls[player.UserId]
+ if last and os.clock()-last.At<2 then return last.Data end
+ local data={Boards=V9.Leaderboards:snapshot()};V9.LeaderboardCalls[player.UserId]={At=os.clock(),Data=data};return data
+end
+Players.PlayerRemoving:Connect(function(p)V9.LeaderboardCalls[p.UserId]=nil end)
 V9.GetPlayerState=eventsFolder:FindFirstChild("GetPlayerState")or Instance.new("RemoteFunction")
 V9.GetPlayerState.Name="GetPlayerState";V9.GetPlayerState.Parent=eventsFolder
 V9.GetPlayerState.OnServerInvoke=function(player)
