@@ -4,7 +4,8 @@ local Art={Version=98}
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local sourceMap={
  House={"StudVoxel_Cottage"},
- BuildHut={"StudVoxel_BuildHut"},Barracks={"StudVoxel_Barracks"},
+ BuildHut={"StudVoxel_BuildHut"},Barracks={"StudVoxel_Barracks"},MarineBarracks={"StudVoxel_MarineBarracks"},
+ CoastalBattery={"StudVoxel_CoastalBattery"},FishingHarbor={"StudVoxel_FishingHarbor"},HarborChainPost={"StudVoxel_HarborChainPost"},
  ArcheryRange={"StudVoxel_ArcheryRange"},
  Market={"StudVoxel_Market"},
  Blacksmith={"StudVoxel_Blacksmith"},
@@ -32,6 +33,8 @@ local legacyMap={
  Blacksmith={"Storage_SecondAge_Level1","Storage_SecondAge_Level2","Storage_SecondAge_Level3"},
  Chapel={"Temple_SecondAge_Level1","Temple_SecondAge_Level2","Temple_SecondAge_Level3"},
  Barracks={"Barracks_SecondAge_Level1","Barracks_SecondAge_Level2","Barracks_SecondAge_Level3"},
+ MarineBarracks={"Barracks_SecondAge_Level1"},
+ CoastalBattery={"WatchTower_SecondAge_Level1"},FishingHarbor={"Port_FirstAge_Level1"},HarborChainPost={"WatchTower_SecondAge_Level1"},
  ArcheryRange={"Archery_SecondAge_Level1","Archery_SecondAge_Level2","Archery_SecondAge_Level3"},
  Stable={"TownCenter_FirstAge_Level1","TownCenter_FirstAge_Level2"},
  Watchtower={"RTS_Small_Watch_Tower","RTS_Watch_Tower"},

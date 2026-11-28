@@ -1,5 +1,6 @@
 local UI=require(script.Parent.IronvaleUI)
 local C=require(script.Parent.Constants)
+local Transport=require(script.Parent.RTSTransportRules)
 local View={Ledger={}}
 function View.new(o)
  local self={O=o};View.Current=self
@@ -22,13 +23,14 @@ function View.new(o)
  local landing=UI.action(panel,"PreviewLanding115","Preview safe landing",function()if self.Ferry then o.Remote:FireServer("PreviewUnload115",self.Ferry:GetAttribute("RTS_NetworkId"))end end);landing.Position=UDim2.fromOffset(8,170);landing.Size=UDim2.new(1,-16,0,44);landing.ZIndex=81
  task.spawn(function()while o.Gui.Parent do
   task.wait(.2);self.Ferry=nil;local boat
-  for _,u in o.Selected()do if u.Parent then local k=u:GetAttribute("RTS_UnitType");if k=="Ferry"then self.Ferry=u;break elseif C.Units[k]and C.Units[k].NavalClass then boat=u end end end
+  for _,u in o.Selected()do if u.Parent then local k=u:GetAttribute("RTS_UnitType");if Transport.isTransport(C,k)then self.Ferry=u;break elseif C.Units[k]and C.Units[k].NavalClass then boat=u end end end
   panel.Visible=o.Playing()and(self.Ferry~=nil or boat~=nil)and game.Players.LocalPlayer:GetAttribute("RTS_OverlayOpen")~=true
   if not self.Ferry or self.Ferry:GetAttribute("RTS_NetworkId")~=self.PreviewFerry or os.clock()>(self.PreviewUntil or 0)or not o.Playing()then preview:ClearAllChildren()end
   if panel.Visible then
    local width=math.min(270,o.Gui.AbsoluteSize.X-24);panel.Size=UDim2.fromOffset(width,self.Ferry and 270 or 122)
    label.Size=UDim2.new(1,-24,0,self.Ferry and 108 or 104)
-   label.Text=self.Ferry and("River Transport · "..(self.Ferry:GetAttribute("RTS_Passengers")or 0).." / "..tostring(C.Expansion.FerryCapacity).." aboard\nBoard or unload beside any clear shore. Passengers die if sunk."..(self.Ferry:GetAttribute("RTS_UnloadStatus")and("\n"..self.Ferry:GetAttribute("RTS_UnloadStatus"))or""))or((C.Units[boat:GetAttribute("RTS_UnitType")].DisplayName).."\n"..(boat:GetAttribute("RTS_UnitType")=="FishingBoat"and(boat:GetAttribute("RTS_FishingStatus")or"Sail beside a fishing shoal.")or(C.Units[boat:GetAttribute("RTS_UnitType")].NavalClass=="Ocean"and"Ocean vessel · keep full hull clearance"or"Compact river vessel")).."\n"..(boat:GetAttribute("RTS_NavigationState")or"Standard move and attack orders"))
+   label.Text=self.Ferry and(Transport.displayName(C,self.Ferry:GetAttribute("RTS_UnitType"),self.Ferry).." · "..(self.Ferry:GetAttribute("RTS_Passengers")or 0).." / "..tostring(self.Ferry:GetAttribute("RTS_TransportCapacity")or Transport.capacity(C,self.Ferry)).." aboard\nBoard or unload beside any clear shore. Passengers die if sunk."..(self.Ferry:GetAttribute("RTS_UnloadStatus")and("\n"..self.Ferry:GetAttribute("RTS_UnloadStatus"))or""))or((Transport.displayName(C,boat:GetAttribute("RTS_UnitType"),boat)).."\n"..(boat:GetAttribute("RTS_UnitType")=="FishingBoat"and(boat:GetAttribute("RTS_FishingStatus")or"Sail beside a fishing shoal.")or(C.Units[boat:GetAttribute("RTS_UnitType")].NavalClass=="Ocean"and"Ocean vessel · keep full hull clearance"or"Compact river vessel")).."\n"..(boat:GetAttribute("RTS_NavigationState")or"Standard move and attack orders"))
+   board.Text=self.Ferry and Transport.definition(C,self.Ferry).SiegeTransport and "Board selected siege engines"or "Board selected foot troops"
    board.Visible=self.Ferry~=nil;unload.Visible=self.Ferry~=nil;landing.Visible=self.Ferry~=nil
   end
  end end)

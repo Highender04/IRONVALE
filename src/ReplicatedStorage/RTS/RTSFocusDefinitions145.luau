@@ -6,7 +6,7 @@ function D.apply(C)
  local infantry={"Swordsman","Bandit","Commander","Spearman","Halberdier","Shieldman"}
  local bows={"Bowman","Longbowman"};local cavalry={"Knight","LightCavalry"}
  local defenses={"Castle","Keep","WallTower","Watchtower","SentryTower","Outpost","WizardTower","SkywardTower","LinkedWall"}
- local arrows={"Castle","Keep","WallTower","Watchtower","SentryTower","Outpost","SkywardTower"}
+ local arrows={"Castle","Keep","WallTower","SentryTower","Outpost","SkywardTower"}
  local function set(id,name,kinds,effect,description,icon,buildings)
   local r=assert(C.Upgrades[id],id)
   r.DisplayName=name;r.Description=description;r.Effects={};r.Modifiers78=nil
@@ -129,7 +129,7 @@ function D.apply(C)
  end
  C.Upgrades.RendingFangs145.Tree78={Row=3,Column=2};C.Upgrades.RendingFangs145.Focus={Row=3,Column=2}
  C.ResearchRevision145="Capability focus trees; no percentage-only research nodes"
- C.Buildings.Blacksmith.Description="Instant land-unit techniques, elemental ammunition and support doctrines. Connected focus branches show prerequisites and mutually exclusive choices."
+ C.Buildings.Blacksmith.Description="Research land-unit techniques, elemental ammunition, and support doctrines instantly. The technology tree shows prerequisites and exclusive choices."
 
  -- Pass146: price and interaction balance on the existing capability catalogue.
  local prices={InfantryWeapons1=60,SpearDrill=60,InfantryArmor1=75,TemperedSteel=120,ReinforcedShields=85,PlateHarness=150,PikeOrder78=140,AssaultOrder78=140,
@@ -141,7 +141,8 @@ function D.apply(C)
  EmberLore=90,WideEmbers78=150,FocusedEmbers78=150,WinterCodex145=150,
  LightFingers=75,PackSignals=100,ScoutSmoke145=60,EscapeRoutes78=100,SwiftHands78=100,RendingFangs145=90,
  FieldMedicine=75,Triage78=130,FieldOrderly78=130,RoyalSanctuary145=100,HallowedHorn145=90,RallyCleanse145=100,
- RiverPatrolPlans76=80,HullBracing=80,NetWeaving=60,NavalGunnery76=150,ObsidianHulls=120,CruiserDesign76=240,BattleshipDesign76=350,NavalFireControl76=240,NavalHullMastery76=240,
+ RiverPatrolPlans76=60,HullBracing=80,NetWeaving=60,NavalGunnery76=95,ObsidianHulls=100,
+ CruiserDesign76=135,BattleshipDesign76=180,NavalFireControl76=155,NavalHullMastery76=155,
  SkyHarness=90,SkyHunters78=160,ShoreRaiders78=160}
  for _,id in C.UpgradeOrder do assert(prices[id],"Unpriced research "..id);C.Upgrades[id].GoldCost=prices[id]end
  local function tune(id,values,description)
@@ -289,9 +290,9 @@ function D.apply(C)
  fleetUpgrade("RiverLightRigs160","Light River Rigs",70,"Dock","RiverPatrolPlans76",nil,
   river,"All River Dock vessels","MoveSpeed",1.08,"River Dock vessels sail 8% faster.","Wing")
  C.Upgrades.RiverLightRigs160.Buildings={"Dock","NavalResearch"}
- fleetUpgrade("OceanQuickfuse160","Quickfuse Crews",145,"NavalResearch","NavalGunnery76",{"OceanBluewater160"},
+ fleetUpgrade("OceanQuickfuse160","Quickfuse Crews",115,"NavalResearch","NavalGunnery76",{"OceanBluewater160"},
   ocean,"All Ocean Dockyard warships","AttackSpeed",1.08,"Ocean Dockyard warships fire 8% faster. Choosing this excludes Bluewater Rigs.","Flame")
- fleetUpgrade("OceanBluewater160","Bluewater Rigs",145,"NavalResearch","NavalGunnery76",{"OceanQuickfuse160"},
+ fleetUpgrade("OceanBluewater160","Bluewater Rigs",115,"NavalResearch","NavalGunnery76",{"OceanQuickfuse160"},
   ocean,"All Ocean Dockyard warships","MoveSpeed",1.10,"Ocean Dockyard warships sail 10% faster. Choosing this excludes Quickfuse Crews.","Wing")
  C.Units.AdmiralShip.RequiresUpgrades={"BattleshipDesign76"}
  C.Upgrades.BattleshipDesign76.Description="Unlocks Battleships and the Admiral Ship at the Ocean Dockyard, plus the final fleet doctrines."

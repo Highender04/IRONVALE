@@ -129,6 +129,7 @@ function Visual:attributes(record,attributes,clear)
   if attributes.RTS_IronboltAim185 then IronboltArt.aim(m,attributes.RTS_IronboltAim185)end
   if attributes.RTS_IronboltReloadAt185 then IronboltArt.reload(m,attributes.RTS_IronboltReloadAt185)end
  end
+ if m:GetAttribute("RTS_BuildingType")=="HarborChainPost"then require(self.RTS.RTSHarborChainArt).update(m)end
  local hornUntil=m:GetAttribute("RTS_HornPlayingUntil")or 0
  if hornUntil>(record.LastHornUntil or 0)and hornUntil>workspace:GetServerTimeNow()then self.Audio:play("FieldHorn",m:GetPivot().Position)end
  record.LastHornUntil=hornUntil

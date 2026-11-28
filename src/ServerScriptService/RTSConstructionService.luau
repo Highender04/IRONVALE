@@ -112,8 +112,14 @@ function Construction:standPoint(site,def,unit,options)
  end
  return best
 end
+-- Work Boats build water works from the nearest clear water; Builders use a standing point on land.
+function Construction:workPoint(site,def,unit,options)
+ if unit:GetAttribute("RTS_MovementLayer")then return self.Options.WaterPoint(unit,site,def)end
+ return self:standPoint(site,def,unit,options)
+end
 function Construction:canWork(unit,site,def)
  local p=self.Options.Position(unit)
+ if p and unit:GetAttribute("RTS_MovementLayer")then return self:workDistance(p,site,def)<=self.Options.Config.BuildRange+2 end
  return p and self:workDistance(p,site,def)<=self.Options.Config.BuildRange
   and self:outside(site,def,p)and math.abs(p.Y-site:GetPivot().Position.Y)<6
   and(not self.Options.Accessible or self.Options.Accessible(unit,site,def))
@@ -121,7 +127,7 @@ end
 function Construction:approach(owner,unit,site,record,work,automatic)
  work.Moving=true;setWorking(unit,nil)
  task.spawn(function()
-  local point=work.Point;local arrived=false;local deadline=os.clock()+15
+  local point=work.Point;local arrived=false;local deadline=os.clock()+(unit:GetAttribute("RTS_MovementLayer")and 45 or 15)
   for attempt=1,3 do
    if self.Workers[unit]~=work or not alive(unit)or unit:GetAttribute("RTS_CommandToken")~=work.Token then return end
    local remaining=deadline-os.clock();if remaining<=.5 then break end
@@ -130,12 +136,14 @@ function Construction:approach(owner,unit,site,record,work,automatic)
     local current=self.Options.Position(unit)
     return current and distance(current,point)<=2 and self:canWork(unit,site,record.Def)
    end
-   arrived=self.Options.Navigation:move(unit,point,work.Token,.65,reached,math.min(remaining,6))
+   local navigation=unit:GetAttribute("RTS_MovementLayer")and self.Options.SeaNavigation()or self.Options.Navigation
+   if not navigation then break end
+   arrived=navigation:move(unit,point,work.Token,.65,reached,unit:GetAttribute("RTS_MovementLayer")and remaining or math.min(remaining,6))
    if arrived and self:canWork(unit,site,record.Def)then break end
    arrived=false
    if self.Workers[unit]~=work or unit:GetAttribute("RTS_CommandToken")~=work.Token then return end
    work.Rejected[#work.Rejected+1]=point
-   point=self:standPoint(site,record.Def,unit,{Rejected=work.Rejected})
+   point=self:workPoint(site,record.Def,unit,{Rejected=work.Rejected})
    if not point then break end
    unit:SetAttribute("RTS_WorkStatus","Trying another side of the site")
    task.wait(.05)
@@ -154,11 +162,11 @@ end
 function Construction:assist(owner,unit,site,automatic)
  local record=self.Sites[site]
  if not record or record.Owner.UserId~=owner.UserId or not alive(unit)
-  or unit:GetAttribute("RTS_UnitType")~="Builder"or unit:GetAttribute("RTS_OwnerUserId")~=owner.UserId then return false end
+  or not self.Options.CanBuild(unit,site)or unit:GetAttribute("RTS_OwnerUserId")~=owner.UserId then return false end
  if self.Workers[unit]and self.Workers[unit].Site==site then return true end
  local count=0;for _ in record.Workers do count+=1 end
  if count>=self.Options.Config.MaxAssistBuilders then return false end
- local point=self:standPoint(site,record.Def,unit)
+ local point=self:workPoint(site,record.Def,unit)
  if not point then unit:SetAttribute("RTS_WorkStatus","No accessible work position");return false end
  self:releaseUnit(unit)
  local token=self.Options.NewToken(unit)
@@ -214,7 +222,7 @@ function Construction:start(owner,site,def,primary,queued)
  for _,unit in ipairs(self.Options.Units:GetChildren())do
   if count>=self.Options.Config.MaxAssistBuilders then break end
   if unit~=primary and unit:GetAttribute("RTS_OwnerUserId")==owner.UserId
-   and unit:GetAttribute("RTS_UnitType")=="Builder"and alive(unit)
+   and self.Options.CanBuild(unit,site)and alive(unit)
    and unit:GetAttribute("RTS_Busy")~=true and not self.Workers[unit]
    and self.Options.Idle(unit)then
    local p=self.Options.Position(unit)
@@ -241,7 +249,7 @@ function Construction:recruitNearby()
   end
  end
  for _,unit in ipairs(self.Options.Units:GetChildren())do
-  if alive(unit)and unit:GetAttribute("RTS_UnitType")=="Builder"and not self.Workers[unit]
+  if alive(unit)and self.Options.IsWorker(unit)and not self.Workers[unit]
    and unit:GetAttribute("RTS_Busy")~=true and self.Options.Idle(unit)and(unit:GetAttribute("RTS_AutoBuildRetryAfter")or 0)<=os.clock()then
    local pos=self.Options.Position(unit);local candidates={}
    for site,record in pairs(self.Sites)do
@@ -251,7 +259,7 @@ function Construction:recruitNearby()
      local assist=unit:GetAttribute("RTS_AssistAnchor115")
      local inArea=typeof(assist)~="Vector3"or(Vector2.new(site:GetPivot().Position.X-assist.X,site:GetPivot().Position.Z-assist.Z)).Magnitude<=self.Options.Config.BuildRange
      if inArea and count<self.Options.Config.MaxAssistBuilders and d and d<=self.Options.Config.BuildRange
-      and math.abs(pos.Y-site:GetPivot().Position.Y)<6 then
+      and self.Options.CanBuild(unit,site)and(unit:GetAttribute("RTS_MovementLayer")or math.abs(pos.Y-site:GetPivot().Position.Y)<6)then
       candidates[#candidates+1]={Site=site,Record=record,Distance=d}
      end
     end
@@ -279,7 +287,7 @@ function Construction:workers(site)
    local working=not work.Moving and self:canWork(unit,site,record.Def)
    if not work.Moving and not working then
     work.Rejected[#work.Rejected+1]=work.Point
-    local point=(work.Recoveries or 0)<2 and self:standPoint(site,record.Def,unit,{Rejected=work.Rejected})or nil
+    local point=(work.Recoveries or 0)<2 and self:workPoint(site,record.Def,unit,{Rejected=work.Rejected})or nil
     if point then
      work.Recoveries=(work.Recoveries or 0)+1;work.Point=point
      unit:SetAttribute("RTS_WorkStatus","Repositioning around construction")

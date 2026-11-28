@@ -35,9 +35,9 @@ function D.apply(C)
  C.Spells.Meteor.Description="2.5s warning. Up to 14 splash damage, falling to 35% at the edge; buildings take 7. Leave the warning zone."
  C.Spells.HealingAura.Description="Eight-second allied healing zone: 0.6 HP/s, halved under fire. Overlapping zones do not add healing; no buildings."
  C.Spells.Mending.Description="Restore up to 3.2 HP to friendly troops outside combat. No buildings; each troop resists another heal for 8s."
- C.Repair.BuilderRate=.5;C.Repair.RepairmanRate=1;C.Repair.GoldPerHP=.8
- C.Units.Repairman.RepairPerSecond=1;C.Units.Repairman.RepairGoldPerHealth=.8
- C.Units.Repairman.Tooltip="Repairs at 1 HP/s for 0.8 gold/HP after 10 seconds without damage. Four maximum. Linked walls require 30 active seconds; workers cannot accelerate them."
+ C.Repair.BuilderRate=.5;C.Repair.RepairmanRate=1
+ C.Units.Repairman.RepairPerSecond=1
+ C.Units.Repairman.Tooltip="Repairs friendly buildings for free after 10 seconds without damage. Linked walls take 30 seconds of active work."
  C.Units.Builder.Tooltip="Constructs nearby eligible sites and repairs at 0.5 HP/s after 10 seconds without damage. Construction26, repair7 studs; respects deliberate orders."
  C.Theft.Damage*=.1
  C.Buildings.Keep.MusterHealthBonus=50
@@ -55,7 +55,7 @@ function D.apply(C)
  C.Units.King.Tooltip="Non-attacking royal support.60 HP; keep him alive and deployed to activate your chosen covenant's aura."
  C.Units.Trebuchet.Tooltip="Deployed building-only siege.50 HP,30 base building damage,6s reload; range43, minimum18. Protect from raids."
  C.Units.BatteringRam.Tooltip="Durable close-range building-only siege.240 HP,10 base damage every5s. Slow and vulnerable without an escort."
- C.Buildings.WizardTower.Description=string.format("%g HP splash defense: %g damage every%gs; range%g. Fragile against siege and coordinated attacks.",C.Buildings.WizardTower.MaxHealth,C.Buildings.WizardTower.Damage,C.Buildings.WizardTower.AttackCooldown,C.Buildings.WizardTower.AttackRange)
+ C.Buildings.WizardTower.Description="Deals splash damage to ground troops and boats. Vulnerable to siege and coordinated attacks."
  C.Upgrades.MortarBonds.Description="+18% maximum defensive health, preserving health percentage. Wizard Towers retain their configured base health."
  C.Version="10.2.105"
 end

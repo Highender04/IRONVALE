@@ -1,7 +1,6 @@
 -- Match reservation -> teleport -> Ready. This view never starts or readies a match.
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
-local Tween=game:GetService("TweenService")
 local Teleport=game:GetService("TeleportService")
 local UI=require(script.Parent.IronvaleUI)
 local Modes=require(script.Parent.RTSMatchModes86)
@@ -19,79 +18,80 @@ function Loading.new(o)
  local gold=Color3.fromRGB(255,191,42)
  local ivory=Color3.fromRGB(255,240,200)
  local muted=Color3.fromRGB(153,185,220)
- local content=UI.make("Frame",root,{Name="Content",Size=UDim2.fromScale(1,1),BackgroundColor3=navy,BorderSizePixel=0,ClipsDescendants=true})
+ local backdrop=UI.make("Frame",root,{Name="Backdrop",Size=UDim2.fromScale(1,1),BackgroundColor3=navy,BorderSizePixel=0,ZIndex=1})
+ local content=UI.make("Frame",root,{Name="Content",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+  Size=UDim2.fromOffset(2052,1153),BackgroundColor3=navy,BorderSizePixel=0,ClipsDescendants=true,ZIndex=2})
  self.Content=content
- local scene=UI.make("ViewportFrame",content,{Name="Kingdom",Position=UDim2.fromScale(.35,0),Size=UDim2.fromScale(.65,1),BackgroundColor3=Color3.fromRGB(158,212,239),BorderSizePixel=0,ZIndex=1})
- self.Scene=scene
- local left=UI.make("Frame",content,{Name="Interface",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2})
- for i,width in {.375,.395,.44}do
-  local top=({0,.325,.65})[i];local height=i==3 and .35 or .325
-  local panel=UI.make("Frame",left,{Name="NavyPanel"..i,Position=UDim2.fromScale(0,top),Size=UDim2.fromScale(width,height),BackgroundColor3=navy,BorderSizePixel=0})
-  UI.make("Frame",panel,{Name="GoldEdge",Position=UDim2.new(1,-4,0,0),Size=UDim2.new(0,4,1,0),BackgroundColor3=gold,BorderSizePixel=0,ZIndex=2})
-  if i<3 then
-   local nextWidth=({.395,.44})[i]
-   UI.make("Frame",left,{Name="GoldStep"..i,Position=UDim2.new(width,0,top+height,-4),Size=UDim2.new(nextWidth-width,0,0,4),BackgroundColor3=gold,BorderSizePixel=0,ZIndex=3})
-  end
-  for x=1,7 do
-   local at=x/8
-   UI.make("Frame",panel,{Position=UDim2.fromScale(at,0),Size=UDim2.new(0,1,1,0),BackgroundColor3=muted,BackgroundTransparency=.93,BorderSizePixel=0})
-  end
-  for y=1,5 do UI.make("Frame",panel,{Position=UDim2.fromScale(0,y/6),Size=UDim2.new(1,0,0,1),BackgroundColor3=muted,BackgroundTransparency=.93,BorderSizePixel=0})end
+ self.Fit=UI.make("UIScale",content,{Name="Fit",Scale=1})
+ self.Fit.Scale=math.min(gui.AbsoluteSize.X/2052,gui.AbsoluteSize.Y/1153)
+ -- Original approved artwork, split below Roblox's texture-size limit.
+ -- No CanvasGroup: native text is not downsampled through an offscreen texture.
+ self.Art=UI.make("Frame",content,{Name="ApprovedLoadingArtwork",Size=UDim2.fromScale(1,1),BackgroundColor3=navy,BorderSizePixel=0,ZIndex=1})
+ self.ArtTiles={}
+ for i,tile in {
+  {Image="rbxassetid://120242079431599",X=0,Y=0,W=0.25,H=0.4995602462620932},
+  {Image="rbxassetid://102392853402080",X=0.25,Y=0,W=0.25,H=0.4995602462620932},
+  {Image="rbxassetid://71957086765531",X=0.5,Y=0,W=0.25,H=0.4995602462620932},
+  {Image="rbxassetid://106716549391021",X=0.75,Y=0,W=0.25,H=0.4995602462620932},
+  {Image="rbxassetid://95860003286093",X=0,Y=0.4995602462620932,W=0.25,H=0.5004397537379067},
+  {Image="rbxassetid://84515448805879",X=0.25,Y=0.4995602462620932,W=0.25,H=0.5004397537379067},
+  {Image="rbxassetid://96353720615136",X=0.5,Y=0.4995602462620932,W=0.25,H=0.5004397537379067},
+  {Image="rbxassetid://102686962467888",X=0.75,Y=0.4995602462620932,W=0.25,H=0.5004397537379067},
+ }do
+  self.ArtTiles[i]=UI.make("ImageLabel",self.Art,{Name="ArtworkTile"..i,Image=tile.Image,Position=UDim2.fromScale(tile.X,tile.Y),Size=UDim2.fromScale(tile.W,tile.H),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=1,ScaleType=Enum.ScaleType.Stretch})
  end
- local labels=UI.make("Frame",left,{Name="Lettering",Size=UDim2.fromScale(.44,1),BackgroundTransparency=1,ZIndex=4})
- local function text(name,value,x,y,w,h,size,font,color,center)
-  return UI.make("TextLabel",labels,{Name=name,Text=value,Position=UDim2.fromScale(x,y),Size=UDim2.fromScale(w,h),BackgroundTransparency=1,BorderSizePixel=0,
-   Font=font or Enum.Font.BuilderSansBold,TextSize=size,TextColor3=color or ivory,TextScaled=true,
-   TextXAlignment=center and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,ZIndex=4})
+ task.spawn(function()self.ArtReady=pcall(function()game.ContentProvider:PreloadAsync(self.ArtTiles)end)end)
+ local panel=UI.make("Frame",content,{Name="LiveConnection",Position=UDim2.fromOffset(60,768),
+  Size=UDim2.fromOffset(824,370),BackgroundColor3=navy,BorderSizePixel=0,ZIndex=2})
+ for x=119,884,117 do
+  UI.make("Frame",panel,{Name="GridColumn",Position=UDim2.fromOffset(x-60,0),Size=UDim2.new(0,1,1,0),
+   BackgroundColor3=Color3.fromRGB(58,82,104),BackgroundTransparency=.65,BorderSizePixel=0,ZIndex=1})
  end
- local crest=UI.make("Frame",labels,{Name="Crest",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.44,.135),Size=UDim2.fromScale(.115,.105),BackgroundColor3=gold,BorderSizePixel=0,Rotation=0})
- UI.make("UICorner",crest,{CornerRadius=UDim.new(.45,0)})
- local shield=UI.make("Frame",crest,{Position=UDim2.fromScale(.08,.1),Size=UDim2.fromScale(.84,.8),BackgroundColor3=Color3.fromRGB(45,124,211),BorderSizePixel=0})
- UI.make("UICorner",shield,{CornerRadius=UDim.new(.4,0)})
- local crown=UI.make("Frame",labels,{Name="Crown",Position=UDim2.fromScale(.382,.055),Size=UDim2.fromScale(.117,.026),BackgroundColor3=gold,BorderSizePixel=0,ZIndex=4})
- for i=0,2 do UI.make("Frame",crown,{Position=UDim2.fromScale(i*.4,-.55),Size=UDim2.fromScale(.2,.6),BackgroundColor3=gold,BorderSizePixel=0})end
- text("GameName","IRONVALE",.045,.187,.79,.1,100,Enum.Font.FredokaOne,ivory,true)
- text("Subtitle","—  CASTLES & CONQUEST  —",.07,.302,.73,.04,30,Enum.Font.BuilderSansExtraBold,ivory,true)
- text("Welcome","Your kingdom",.14,.393,.59,.059,65,Enum.Font.FredokaOne,ivory,true)
- text("Awaits","awaits",.135,.452,.60,.105,105,Enum.Font.FredokaOne,ivory,true)
- for _,x in {.07,.79}do
-  local stem=UI.make("Frame",labels,{Name="Laurel",Position=UDim2.fromScale(x,.435),Size=UDim2.fromScale(.004,.13),BackgroundColor3=gold,BorderSizePixel=0,Rotation=x<.4 and -12 or 12,ZIndex=4})
-  for i=0,3 do for _,side in {-1,1}do
-   local leaf=UI.make("Frame",labels,{Name="Leaf",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(x+side*.016,.44+i*.032),Size=UDim2.fromScale(.035,.009),BackgroundColor3=gold,BorderSizePixel=0,Rotation=side*35,ZIndex=4})
-   UI.make("UICorner",leaf,{CornerRadius=UDim.new(1,0)})
-  end end
+ for y=801,1138,60 do
+  UI.make("Frame",panel,{Name="GridRow",Position=UDim2.fromOffset(0,y-768),Size=UDim2.new(1,0,0,1),
+   BackgroundColor3=Color3.fromRGB(58,82,104),BackgroundTransparency=.65,BorderSizePixel=0,ZIndex=1})
  end
- UI.make("Frame",labels,{Position=UDim2.fromScale(.085,.608),Size=UDim2.fromScale(.70,.004),BackgroundColor3=gold,BorderSizePixel=0})
- self.Title=text("Title","Preparing the battlefield",.095,.673,.84,.046,44,Enum.Font.FredokaOne)
- self.Mode=text("Mode","",.095,.726,.83,.03,27,nil,muted)
- local track=UI.make("Frame",labels,{Name="Progress",Position=UDim2.fromScale(.095,.775),Size=UDim2.fromScale(.71,.044),BackgroundColor3=Color3.fromRGB(8,24,41),BorderSizePixel=0,ClipsDescendants=true})
- UI.make("UIStroke",track,{Color=Color3.fromRGB(84,119,154),Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
- self.Sweep=UI.make("Frame",track,{Name="ProgressFill",Size=UDim2.fromScale(0,1),BackgroundColor3=gold,BorderSizePixel=0,ZIndex=5})
- for i=1,19 do UI.make("Frame",track,{Position=UDim2.new(i/20,-2,0,0),Size=UDim2.new(0,3,1,0),BackgroundColor3=navy,BorderSizePixel=0,ZIndex=6})end
- self.Percentage=text("Percentage","0%",.835,.769,.12,.055,42,Enum.Font.FredokaOne)
+ local function label(name,text,x,y,width,height,size,color,font)
+  return UI.make("TextLabel",panel,{Name=name,Text=text,Position=UDim2.fromOffset(x-60,y-768),Size=UDim2.fromOffset(width,height),
+   BackgroundTransparency=1,BorderSizePixel=0,Font=font or Enum.Font.BuilderSansBold,TextSize=size,TextColor3=color or ivory,
+   TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Center,TextWrapped=false,ZIndex=2})
+ end
+ self.Title=label("Title","Preparing the battlefield",88,775,790,54,44,ivory,Enum.Font.FredokaOne)
+ self.Mode=label("Mode","",90,835,790,38,28,muted)
+ local track=UI.make("Frame",panel,{Name="ConnectionProgress",Position=UDim2.fromOffset(30,124),
+  Size=UDim2.fromOffset(645,52),BackgroundColor3=Color3.fromRGB(8,24,41),BorderSizePixel=0,ZIndex=2,ClipsDescendants=true})
+ UI.make("UIStroke",track,{Color=Color3.fromRGB(84,119,154),Thickness=4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+ self.Sweep=UI.make("Frame",track,{Name="ConfirmedStages",Size=UDim2.fromScale(0,1),BackgroundColor3=gold,BorderSizePixel=0,ZIndex=2})
+ for i=1,19 do
+  UI.make("Frame",track,{Name="ProgressSegment",Position=UDim2.new(i/20,-2,0,0),Size=UDim2.new(0,4,1,0),
+   BackgroundColor3=Color3.fromRGB(20,40,61),BorderSizePixel=0,ZIndex=3})
+ end
+ self.Percentage=label("ConfirmedProgress","0%",758,888,120,56,42,ivory,Enum.Font.FredokaOne)
  self.Steps={};self.StepNumbers={}
- for i,value in {"MATCH FOUND","JOINING","READY CHECK"}do
-  local x=({.095,.415,.675})[i]
-  self.StepNumbers[i]=text("StepNumber"..i,tostring(i),x,.859,.035,.028,23,nil,muted,true)
-  self.StepNumbers[i].BackgroundTransparency=0;self.StepNumbers[i].BackgroundColor3=Color3.fromRGB(48,79,111)
-  self.Steps[i]=text("Step"..i,value,x+.048,.855,i==1 and .23 or .24,.035,23,nil,muted)
+ for i,step in {"MATCH FOUND","JOINING","READY CHECK"}do
+  local x=({90,385,594})[i]
+  self.StepNumbers[i]=UI.make("TextLabel",panel,{Name="StepNumber"..i,Position=UDim2.fromOffset(x-60,220),Size=UDim2.fromOffset(32,32),
+   BackgroundColor3=Color3.fromRGB(48,79,111),BorderSizePixel=0,Text=tostring(i),Font=Enum.Font.BuilderSansBold,TextSize=23,TextColor3=muted,ZIndex=2})
+  self.Steps[i]=label("Step"..i,step,x+44,984,i==1 and 211 or 230,42,23,muted)
+  if i<3 then
+   local separator=i==1 and 340 or 550
+   UI.make("Frame",panel,{Name="StepSeparator",Position=UDim2.fromOffset(separator-60,234),
+    Size=UDim2.fromOffset(30,4),BackgroundColor3=Color3.fromRGB(48,79,111),BorderSizePixel=0,ZIndex=2})
+  end
  end
- self.Detail=text("Status","Preparing…",.095,.899,.83,.027,22,Enum.Font.BuilderSans,muted)
- self.Note=text("Tip","Tip: Keep a Builder nearby to expand your kingdom.",.095,.945,.83,.033,23,Enum.Font.BuilderSans,muted)
- self.Back=UI.make("TextButton",root,{Name="LeaveLoading",AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-24,1,-24),Size=UDim2.fromOffset(184,44),Text="Back to lobby",Font=Enum.Font.BuilderSansBold,TextSize=14,TextColor3=ivory,BackgroundColor3=navy,BorderSizePixel=0,Visible=false,ZIndex=5})
+ self.Detail=label("Status","Joining your match…",90,1035,790,33,22,muted,Enum.Font.BuilderSans)
+ self.Note=label("Tip","Tip: Keep a Builder nearby to expand your kingdom.",90,1082,790,50,23,muted,Enum.Font.BuilderSans)
+ self.Note.TextWrapped=true
+ self.Back=UI.make("TextButton",root,{Name="LeaveLoading",AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-24,1,-24),
+  Size=UDim2.fromOffset(184,44),Text="Back to lobby",Font=UI.Strong,TextSize=13,TextColor3=ivory,BackgroundColor3=navy,
+  BorderSizePixel=0,Visible=false,ZIndex=3})
  UI.stroke(self.Back,gold,.25)
  self.Back.Activated:Connect(function()self:leave()end)
- task.spawn(function()
-  local assets=script.Parent:WaitForChild("Visuals",30)
-  if not assets or not scene.Parent then return end
-  local ok,result=pcall(require(script.Parent.RTSLoadingScene110).build,scene,assets,script.Parent:FindFirstChild("StudArt189"))
-  self.SceneBuilt=ok
-  if not ok then warn("IRONVALE loading diorama: "..tostring(result))end
- end)
 
  self.Progress=0;self.ProgressGoal=0
  self.Connections[#self.Connections+1]=Run.RenderStepped:Connect(function(dt)
   if not root.Visible then return end
+  self.Fit.Scale=math.min(gui.AbsoluteSize.X/2052,gui.AbsoluteSize.Y/1153)
   self.Clock+=dt
   self.Progress=math.min(self.ProgressGoal,self.Progress+dt*.65)
   self:drawProgress()

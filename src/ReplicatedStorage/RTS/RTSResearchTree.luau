@@ -16,6 +16,7 @@ local Complete = Color3.fromRGB(153, 218, 171)
 local Excluded = Color3.fromRGB(229, 149, 141)
 local Gold = UI.C.Gold
 local Choice = Color3.fromRGB(245, 174, 153)
+local Elsewhere = Color3.fromRGB(150, 190, 225)
 
 local function choiceGroups(C)
  local groupIds, labels, count = {}, {}, 0
@@ -77,7 +78,7 @@ function Tree.new(parent,o)
  end
  self.Home=make("TextButton",root,{Name="BuildingResearch",Text="At this building",Position=UDim2.fromOffset(0,54),Size=UDim2.fromOffset(132,32),BackgroundColor3=UI.C.Raised,TextColor3=UI.C.Gold,Font=Enum.Font.BuilderSansBold,TextSize=11,BorderSizePixel=0,ZIndex=654});UI.button(self.Home)
  self.Home.Activated:Connect(function()self:openBuilding(self.Building);self:update()end)
- self.Hint=label(root,"",11,UDim2.fromOffset(142,54),UDim2.new(1,-330,0,32),UI.C.Muted)
+ self.Hint=label(root,"",11,UDim2.fromOffset(142,54),UDim2.new(1,-330,0,32),UI.C.Muted);self.Hint.RichText=true
  self.Search=make("TextBox",root,{Name="FindResearch",PlaceholderText="Search this branch…",Text="",ClearTextOnFocus=false,Font=Enum.Font.BuilderSansMedium,TextSize=12,TextColor3=UI.C.Text,PlaceholderColor3=UI.C.Muted,Position=UDim2.new(1,-180,0,54),Size=UDim2.fromOffset(180,32),BackgroundColor3=UI.C.Ink,BorderSizePixel=0,ZIndex=654})
  make("UIPadding",self.Search,{PaddingLeft=UDim.new(0,9),PaddingRight=UDim.new(0,9)});UI.input(self.Search)
  self.Search:GetPropertyChangedSignal("Text"):Connect(function()self:layout();self:update()end)
@@ -91,10 +92,13 @@ function Tree.new(parent,o)
    local b=make("TextButton",self.Scroll,{Name="Focus_"..id,Text="",Size=UDim2.fromOffset(194,88),BackgroundColor3=Idle,BorderSizePixel=0,ZIndex=656});UI.button(b)
    local badge=make("Frame",b,{Name="TechnologyIcon",Position=UDim2.fromOffset(8,12),Size=UDim2.fromOffset(56,56),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,ZIndex=657})
    make("UICorner",badge,{CornerRadius=UDim.new(0,7)})
-   local chip=make("Frame",b,{Name="StatusPill",Position=UDim2.fromOffset(72,52),Size=UDim2.fromOffset(114,24),BackgroundColor3=Idle,BorderSizePixel=0,ZIndex=b.ZIndex})
+   -- Sizes follow the card width, which layout() fits to the canvas.
+   local chip=make("Frame",b,{Name="StatusPill",Position=UDim2.fromOffset(72,48),Size=UDim2.new(1,-80,0,30),BackgroundColor3=Idle,BorderSizePixel=0,ZIndex=b.ZIndex})
    make("UICorner",chip,{CornerRadius=UDim.new(0,4)})
-   local title=label(b,r.DisplayName,14,UDim2.fromOffset(72,7),UDim2.fromOffset(113,41));title.Font=UI.Strong
-   local status=label(b,"",11,UDim2.fromOffset(77,53),UDim2.fromOffset(108,22),UI.C.Gold)
+   local title=label(b,r.DisplayName,14,UDim2.fromOffset(72,6),UDim2.new(1,-80,0,40));title.Font=UI.Strong;title.TextTruncate=Enum.TextTruncate.AtEnd
+   local status=label(b,"",11,UDim2.fromOffset(78,48),UDim2.new(1,-90,0,30),UI.C.Gold)
+   status.TextTruncate=Enum.TextTruncate.AtEnd;status.TextYAlignment=Enum.TextYAlignment.Center;status.LineHeight=.9
+   local bar=make("Frame",b,{Name="StateBar",Size=UDim2.new(0,4,1,0),BackgroundColor3=ReadableMuted,BorderSizePixel=0,ZIndex=b.ZIndex+2})
    local choice=label(b,choices[id] or "",10,UDim2.fromOffset(5,69),UDim2.fromOffset(62,16),Choice)
    choice.Name="ExclusiveChoice";choice.Font=UI.Strong
    choice.TextXAlignment=Enum.TextXAlignment.Center
@@ -103,9 +107,9 @@ function Tree.new(parent,o)
     choice.BackgroundColor3=Canvas:Lerp(Choice,.18);choice.BackgroundTransparency=0;choice.BorderSizePixel=0
     make("UICorner",choice,{CornerRadius=UDim.new(0,4)})
    end
-   local track=make("Frame",b,{Name="Progress",Position=UDim2.fromOffset(72,81),Size=UDim2.fromOffset(114,2),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=657})
+   local track=make("Frame",b,{Name="Progress",Position=UDim2.fromOffset(72,81),Size=UDim2.new(1,-80,0,2),BackgroundTransparency=1,BorderSizePixel=0,ZIndex=657})
    local progress=make("Frame",track,{Size=UDim2.fromScale(0,1),BackgroundColor3=UI.C.Gold,BorderSizePixel=0,ZIndex=658})
-   self.Nodes[id]={Button=b,Badge=badge,Title=title,Status=status,Chip=chip,Progress=progress,Choice=choice,Stroke=UI.stroke(b)}
+   self.Nodes[id]={Button=b,Badge=badge,Title=title,Status=status,Chip=chip,Progress=progress,Choice=choice,Bar=bar,Stroke=UI.stroke(b)}
    if o.Tooltip then o.Tooltip(b,function()local state,reason=self:state(id);return r.DisplayName.." · "..state.."\n"..r.GoldCost.." gold · "..Rules.timeLabel(r.ResearchTime).."\n"..ResearchDossier.quick(r,id).."\n"..reason end)end
    self.DragScroll:bind(b)
    b.Activated:Connect(function()if self.DragScroll:blocksClick()then return end;self.Selected=id;self.DetailOpen=true;self.Confirm=nil;self:update()end)
@@ -160,8 +164,13 @@ function Tree:layout()
  local plan=Layout.plan(C,self.Branch)
  local query=(self.Search.Text or ""):lower()
  local top=79
- local gapX,gapY=218,133
- local tileW,tileH=194,88
+ -- Fit every column into the visible canvas so no card hides past the right edge.
+ local view=self.Scroll.AbsoluteSize.X
+ local gapX=view>0 and math.clamp(math.floor((view-40)/math.max(1,plan.Columns)),176,250) or 218
+ local gapY=133
+ local tileW,tileH=gapX-22,88
+ local lanes={}
+ self.LaidOutWidth=view
  local width=math.max(360,plan.Columns*gapX+34)
  for _,item in self.Links do item.Line:Destroy() end
  self.Links={}
@@ -193,25 +202,27 @@ function Tree:layout()
   local search=(def.DisplayName.." "..def.Description.." "..(def.Building or "")):lower()
   local show=p~=nil and (query=="" or search:find(query,1,true)~=nil)
   n.Button.Visible=show
-  if p then local x,y=place(p);n.Button.Position=UDim2.fromOffset(x,y) end
+  if p then local x,y=place(p);n.Button.Position=UDim2.fromOffset(x,y);n.Button.Size=UDim2.fromOffset(tileW,tileH) end
   if show then visible[id]=true end
  end
  if not self.Selected or not visible[self.Selected] then
   self.Selected=nil
   for _,id in C.UpgradeOrder do if visible[id] then self.Selected=id;break end end
  end
+ local target
  local function line(x0,y0,x1,y1,need)
   local segment=make("Frame",self.Scroll,{Name="TechnologyPrerequisite",
    Position=UDim2.fromOffset(math.min(x0,x1),math.min(y0,y1)),
    Size=UDim2.fromOffset(math.max(2,math.abs(x1-x0)+2),math.max(2,math.abs(y1-y0)+2)),
    BackgroundColor3=UI.C.Edge,BorderSizePixel=0,ZIndex=655})
-  table.insert(self.Links,{Line=segment,Requires=need})
+  table.insert(self.Links,{Line=segment,Requires=need,Target=target})
  end
  for _,id in C.UpgradeOrder do
   if not visible[id] then continue end
   local def=C.Upgrades[id]
   local p=plan.Nodes[id]
   local x,y=place(p)
+  target=id
   for _,other in def.ExcludesUpgrades or {} do
    local q=visible[other] and plan.Nodes[other]
    if q and q.Column==p.Column+1 and q.Rank==p.Rank then
@@ -224,20 +235,23 @@ function Tree:layout()
    local prereq=plan.Nodes[need]
    local a,b=place(prereq)
    local offset=(index-1)*16
-   local source,target=a+tileW/2+offset,x+tileW/2+offset
-   local exit,entry=b+tileH+7,y-4
+   local source,entryX=a+tileW/2+offset,x+tileW/2+offset
+   -- Each line gets its own height under the row, so lines from different cards don't merge into one bar.
+   lanes[prereq.Rank]=(lanes[prereq.Rank] or 0)+1
+   local exit,entry=b+tileH+4+((lanes[prereq.Rank]-1)%4)*3,y-4
    line(source,b+tileH,source,exit,need)
    if p.Rank>prereq.Rank+1 then
     local lane=x+tileW+5+index*3
     line(source,exit,lane,exit,need)
     line(lane,exit,lane,entry,need)
-    line(lane,entry,target,entry,need)
+    line(lane,entry,entryX,entry,need)
    else
-    line(source,exit,target,exit,need)
-    line(target,exit,target,entry,need)
+    line(source,exit,entryX,exit,need)
+    line(entryX,exit,entryX,entry,need)
    end
-   draw("TextLabel","PrerequisiteArrow",{Text="▼",Position=UDim2.fromOffset(target-6,y-12),Size=UDim2.fromOffset(14,12),
+   local arrow=draw("TextLabel","PrerequisiteArrow",{Text="▼",Position=UDim2.fromOffset(entryX-6,y-12),Size=UDim2.fromOffset(14,12),
     BackgroundTransparency=1,TextColor3=UI.C.Gold,Font=Enum.Font.BuilderSansMedium,TextSize=9,ZIndex=656})
+   self.Links[#self.Links].Arrow=arrow;self.Links[#self.Links].Requires=need;self.Links[#self.Links].Target=id
   end
  end
  self.Scroll.CanvasSize=UDim2.fromOffset(width,top+plan.Depth*gapY+tileH+25)
@@ -289,6 +303,7 @@ function Tree:update()
   self.DetailPanel.Position=UDim2.new(1,-298,0,94);self.DetailPanel.Size=UDim2.new(0,298,1,-94)
   self.Dossier.Position=UDim2.fromOffset(12,12);self.Dossier.Size=UDim2.new(1,-24,1,-74)
  end
+ if math.abs((self.LaidOutWidth or 0)-self.Scroll.AbsoluteSize.X)>8 then self:layout() end
  local tint=accent(self.Branch)
  for id,b in self.TabButtons do
   local selected=id==self.Branch
@@ -300,25 +315,38 @@ function Tree:update()
  end
  self.DetailPanel.BackgroundColor3=Dossier:Lerp(tint,.06)
  UI.stroke(self.DetailPanel,tint,.68)
- self.Hint.Text="Arrows show prerequisites · × and matching Choice labels mean pick one"
+ local function hue(c,t)return string.format('<font color="#%s">%s</font>',c:ToHex(),t)end
+ self.Hint.Text=hue(Gold,"Gold: research now").."  ·  "..hue(Complete,"Green: done").."  ·  "..hue(Elsewhere,"Blue: other building").."  ·  "..hue(ReadableMuted,"Grey: needs the card above").."  ·  Click a card to light up its chain"
  local picked=self.Selected and C.Upgrades[self.Selected]
  local alternatives=picked and picked.ExcludesUpgrades or {}
+ -- Cards directly before or after the selected one, so its chain reads at a glance.
+ local related={}
+ for _,need in picked and picked.RequiresUpgrades or {} do related[need]=true end
+ for other,def in C.Upgrades do if self.Selected and table.find(def.RequiresUpgrades or {},self.Selected) then related[other]=true end end
  for id,n in self.Nodes do
   if not (self.Scroll.Visible and n.Button.Visible) then Art.clear(n.Badge) end
   if n.Button.Visible then
-  local state=self:state(id);local r=C.Upgrades[id]
+  local state,why=self:state(id);local r=C.Upgrades[id]
   local offset=self.Scroll.CanvasPosition
   local view=self.Scroll.AbsoluteSize
   local pos=n.Button.Position
   local onScreen=pos.X.Offset+176>=offset.X-60 and pos.X.Offset<=offset.X+view.X+60
    and pos.Y.Offset+82>=offset.Y-60 and pos.Y.Offset<=offset.Y+view.Y+60
   if self.Scroll.Visible and onScreen then Art.mount(n.Badge,id,r,tint) else Art.clear(n.Badge) end
-  n.Status.Text=state=="Excluded"and "× Excluded"or string.format("%s · %gG",state,r.GoldCost)
+  local building=C.Buildings[r.Building]
+  n.Status.Text=state=="Excluded"and "× Other choice taken"
+   or state=="Locked"and(why or ""):sub(1,9)=="Requires "and("Needs "..why:sub(10))
+   or state=="Other building"and("At "..(building and building.DisplayName or tostring(r.Building)))
+   or (state=="Completed"or state=="Replaced")and "Researched"
+   or string.format("%s · %gG",state,r.GoldCost)
   n.Progress.Size=UDim2.fromScale((state=="Completed"or state=="Replaced")and 1 or state=="Researching"and(self.Building:GetAttribute("RTS_ResearchProgress")or 0)or 0,1)
   local complete=state=="Completed" or state=="Replaced"
   local selected=id==self.Selected
   local available=state=="Available" or state=="Researching"
-  local statusColor=complete and Complete or available and tint or state=="Excluded" and Excluded or ReadableMuted
+  local elsewhere=state=="Other building"
+  local statusColor=complete and Complete or available and Gold or state=="Excluded" and Excluded or elsewhere and Elsewhere or ReadableMuted
+  n.Bar.BackgroundColor3=statusColor
+  n.Bar.BackgroundTransparency=(available or complete or elsewhere) and 0 or .4
   n.Title.TextColor3=(state=="Excluded" or state=="Locked") and ReadableMuted or UI.C.Text
   n.Status.TextColor3=statusColor
   n.Button.BackgroundColor3=Idle:Lerp(tint,selected and .34 or available and .20 or .07)
@@ -327,11 +355,18 @@ function Tree:update()
   n.Progress.BackgroundColor3=statusColor
   local alternative=table.find(alternatives,id)~=nil
   n.Choice.TextColor3=state=="Excluded" and Excluded or Choice
-  n.Stroke.Color=state=="Excluded" and Excluded or selected and tint or alternative and Choice or complete and Complete or tint:Lerp(UI.C.Edge,.55)
-  n.Stroke.Transparency=(selected or alternative)and .04 or .36
-  n.Stroke.Thickness=(selected or alternative)and 2 or 1
+  local linked=related[id]==true
+  n.Stroke.Color=state=="Excluded" and Excluded or selected and tint or alternative and Choice or linked and tint or complete and Complete or available and tint:Lerp(UI.C.Edge,.25) or tint:Lerp(UI.C.Edge,.7)
+  n.Stroke.Transparency=(selected or alternative)and .04 or linked and .15 or available and .2 or .55
+  n.Stroke.Thickness=(selected or alternative or linked)and 2 or 1
  end end
- for _,link in self.Links do if link.Requires then link.Line.BackgroundColor3=o.HasResearch(link.Requires) and tint or Idle:Lerp(tint,.33) end end
+ for _,link in self.Links do if link.Requires then
+  local focus=self.Selected~=nil and(link.Target==self.Selected or link.Requires==self.Selected)
+  local done=o.HasResearch(link.Requires)
+  local color=focus and Gold or done and tint or Idle:Lerp(tint,.33)
+  if link.Arrow then link.Arrow.TextColor3=color;link.Arrow.TextTransparency=focus and 0 or done and .4 or .8
+  else link.Line.BackgroundColor3=color;link.Line.BackgroundTransparency=focus and 0 or done and .45 or .8;link.Line.ZIndex=focus and 656 or 655 end
+ end end
  local id=self.Selected;local r=id and C.Upgrades[id];local state,reason=self:state(id)
  if self.DetailPanel.Visible then
   self.ResearchDossier:show(C,id,state,reason,tint,o.HasResearch)

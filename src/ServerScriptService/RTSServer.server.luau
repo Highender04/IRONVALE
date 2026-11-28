@@ -523,6 +523,7 @@ function V9.attackSpeedMultiplierForUnit(unit)
  local result=V9.Kings:modifier(unit,"AttackSpeed")
  local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
  if def and def.CombatClass=="Ranged"then result*=V9.effect(V9.ownerPlayerForObject(unit),"FootRangedAttackSpeed",1)end
+ if def and def.FleetSupport and unit:GetAttribute("RTS_FleetSupport")==true then result*=def.FleetSupport.AttackSpeed end
  return result*V9.researchModifier78(V9.ownerPlayerForObject(unit),def,"AttackSpeed")
 end
 function V9.buildSpeedMultiplierForBuilder(builder)return V9.Kings:modifier(builder,"BuildSpeed")*V9.effect(V9.ownerPlayerForObject(builder),"BuildSpeed",1)end
@@ -1192,6 +1193,7 @@ function V9.createExpansionBuilding(player,kind,cf)
  local def=Constants.Buildings[kind];local m=Instance.new("Model");m.Name=kind;setupBuildingAttributes(m,player,kind)
  local height=def.FoundationHeight76 or(def.Trap and .12 or def.NavalOnly and .65 or math.min(6,def.Size.Y-1))
  m.PrimaryPart=makePart(m,"Foundation",Vector3.new(def.Size.X,height,def.Size.Z),cf*CFrame.new(0,height/2,0),Enum.Material.Limestone,STONE,not def.Trap)
+ if kind=="SeaMine"then m.PrimaryPart.Transparency=1 end -- a mine is only its floating ball, no stone plate
  require(RTS.RTSExpansionArt).building(m,kind,cf);return m
 end
 V9.IronboltArt185=require(RTS.RTSIronboltArt185)
@@ -1260,6 +1262,20 @@ local FACTORIES = {
 	Armory = function(p, cf) return V9.createSpecialBuilding(p, "Armory", cf) end,
 	Keep = function(p, cf) return V9.createSpecialBuilding(p, "Keep", cf) end,
 	Chapel = function(p, cf) return V9.createSpecialBuilding(p, "Chapel", cf) end,
+	MarineBarracks = function(p, cf) return V9.createSpecialBuilding(p, "MarineBarracks", cf) end,
+	CoastalBattery = function(p, cf)
+		local m = V9.createSpecialBuilding(p, "CoastalBattery", cf)
+		if m and m.PrimaryPart then
+			local muzzle = Instance.new("Attachment")
+			muzzle.Name = "RTS_ProjectileMuzzle"
+			-- The cannon sits on the tower top (art height is about 1.6x the footprint height).
+			muzzle.Position = Vector3.new(0, Constants.Buildings.CoastalBattery.Size.Y * 1.45, 0)
+			muzzle.Parent = m.PrimaryPart
+		end
+		return m
+	end,
+	FishingHarbor = function(p, cf) return V9.createSpecialBuilding(p, "FishingHarbor", cf) end,
+	HarborChainPost = function(p, cf) return V9.createSpecialBuilding(p, "HarborChainPost", cf) end,
 	TrebuchetWorkshop = function(p, cf) return V9.createSpecialBuilding(p, "TrebuchetWorkshop", cf) end,
 	TrainingYard = function(p, cf) return V9.createSpecialBuilding(p, "TrainingYard", cf) end,
 	StableYard = function(p, cf) return V9.createSpecialBuilding(p, "StableYard", cf) end,
@@ -1286,7 +1302,7 @@ end
 
 local function isOwnedBuilder(player, unit)
 	return typeof(unit) == "Instance" and unit:IsA("Model") and unit:IsDescendantOf(unitsFolder)
-		and unit:GetAttribute("RTS_UnitType") == "Builder" and isOwnedByPlayer(player, unit)
+		and require(RTS.RTSWorkerRules).isWorker(unit:GetAttribute("RTS_UnitType")) and isOwnedByPlayer(player, unit)
 end
 
 local function distanceXZ(a, b)
@@ -1797,6 +1813,7 @@ function V9.tryBuild(player,buildingType,target,builder,queueBuild)
 	local state = ensurePlayerState(player)
 	if state.PlayerSlot <= 0 then return end
 	if builder and not isOwnedBuilder(player, builder)then sendInfo(player,"Choose one of your Builders or place the site without selecting one.");return end
+	if builder and not require(RTS.RTSWorkerRules).canBuild(Constants,builder:GetAttribute("RTS_UnitType"),buildingType)then sendInfo(player,def.WaterWorks and"Only a Work Boat can build water structures."or"Only a Builder can build this.");return end
  if buildingType=="House"and modeInfo.HousingLimit and housingCap(player)>=modeInfo.HousingLimit then
   sendInfo(player,"Your 3v3 housing limit is reached; another House will not add capacity.");return
  end
@@ -1824,11 +1841,11 @@ function V9.tryBuild(player,buildingType,target,builder,queueBuild)
 		end
 		if cf.UpVector.Y<.999 then return end
   local supported,supportReason
-  if def.WaterTrap107 then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
+  if def.WaterTrap107 or def.WaterPlacement then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
   else supported,supportReason=require(RTS.RTSPlacementGeometry130).resolve(map,buildingType,state.TeamId,cf,def.Size)end
   if not supported then sendInfo(player,supportReason);return end
   cf=supported
-  if not def.WaterTrap107 then support=supportReason end
+  if not(def.WaterTrap107 or def.WaterPlacement)then support=supportReason end
   -- Shared support validation already checks the real tower footprint at map edges.
   if not require(RTS.RTSPlacementGeometry130).isTower(buildingType)then
 		for _,x in ipairs({-def.Size.X/2,def.Size.X/2}) do for _,z in ipairs({-def.Size.Z/2,def.Size.Z/2}) do if not require(RTS.RTSBuildSurface).inside(map,(cf*CFrame.new(x,0,z)).Position) then return end end end
@@ -2254,7 +2271,7 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
 
 	local model
 	if def.MovementLayer then
-  model=require(RTS.RTSExpansionArt).unit(unitType,ensurePlayerState(player).TeamId)
+  model=require(RTS.RTSExpansionArt).unit(def.ArtKind or unitType,ensurePlayerState(player).TeamId)
  elseif unitType == "BatteringRam" then
 		model = createRamModel()
 	elseif unitType == "Catapult" or unitType == "Trebuchet"or unitType=="Ballista"then
@@ -2268,7 +2285,7 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
  if simulationRoot and simulationRoot:IsA("BasePart")then model.PrimaryPart=simulationRoot;simulationRoot.PivotOffset=CFrame.identity end
  model:SetAttribute("RTS_NetworkId",game:GetService("HttpService"):GenerateGUID(false))
  model.Name = unitType
- require(RTS.RTSModelFit99).unit(model,unitType,true)
+ require(RTS.RTSModelFit99).unit(model,def.ArtKind or unitType,true)
  if guardPost then model:SetAttribute("RTS_OutpostGuard",true);model:SetAttribute("RTS_OutpostId",guardPost:GetAttribute("RTS_NetworkId"));model:SetAttribute("RTS_NoOrders",true)end
  model.Parent = unitsFolder
 	local state = ensurePlayerState(player)
@@ -2735,6 +2752,16 @@ V9.FormationPlacement=require(script.Parent.RTSFormationPlacement).new({
 })
 V9.Construction=require(script.Parent.RTSConstructionService).new({
  Config=Constants.Building,Units=unitsFolder,Position=getObjectPosition,Navigation=V9.Navigation,Info=sendInfo,
+ -- Work Boats build water works from nearby water; RTSWorkerRules decides who may build what.
+ IsWorker=function(unit)return require(RTS.RTSWorkerRules).isWorker(unit:GetAttribute("RTS_UnitType"))end,
+ CanBuild=function(unit,site)return require(RTS.RTSWorkerRules).canBuild(Constants,unit:GetAttribute("RTS_UnitType"),site:GetAttribute("RTS_BuildingType"))end,
+ SeaNavigation=function()return V9.Expansion and V9.Expansion.Nav end,
+ WaterPoint=function(unit,site,def)
+  local nav=V9.Expansion and V9.Expansion.Nav;local d=Constants.Units[unit:GetAttribute("RTS_UnitType")]
+  if not nav or not d then return nil end
+  local size=def.Size or Vector3.new(8,8,8)
+  return nav:nearest("Sea",site:GetPivot().Position,Constants.Building.BuildRange+math.max(size.X,size.Z)/2,function()return true end,false,d)
+ end,
  NewToken=function(unit)
   V9.OrderQueues[unit]=nil
   return nextToken(unit)
@@ -2826,7 +2853,9 @@ local function attackDamage(attacker, def, target)
 
  if owner and V9.Development then
   if targetDef and(targetDef.CombatClass=="Cavalry"or targetDef.CombatClass=="RangedCavalry")then amount+=V9.Development:research(owner,def,"CavalryBonus")end
-  if targetDef and targetDef.Tags and targetDef.Tags.Armored then amount+=V9.Development:research(owner,def,"ArmoredBonus")end
+  if targetDef and targetDef.Tags and targetDef.Tags.Armored and not V9.CombatRules.isNeutralShieldMatchup(def,targetDef) then
+   amount+=V9.Development:research(owner,def,"ArmoredBonus")
+  end
  end
 
 	amount*=V9.researchModifier78(owner,def,"Damage")
@@ -2836,6 +2865,8 @@ local function attackDamage(attacker, def, target)
   if targetDef.CombatClass=="Cavalry"or targetDef.CombatClass=="RangedCavalry"then amount*=V9.researchModifier78(owner,def,"CavalryDamage")end
  end
  amount*=V9.Kings:modifier(attacker,"Damage",{Target=target})
+ -- Marines: set by RTSMarineFleet while one of their own ships is within their vision.
+ if def.FleetSupport and attacker:GetAttribute("RTS_FleetSupport")==true then amount*=def.FleetSupport.Damage end
  if def.MovementLayer=="Sea"then
   local naval=require(RTS.RTSNavalFeatures107)
   amount*=naval.shipMultiplier(def,target)*naval.admiralMultiplier(attacker,target,unitsFolder)
@@ -2952,9 +2983,9 @@ end
 
 -- pass 190: tell both sides when a counter lands (throttled), and explain the first few each match
 V9.CounterTips190={};V9.CounterTipsEpoch190=nil
-function V9.counterHit190(attacker,target,attackDef,targetDef)
+function V9.counterHit190(attacker,target,attackDef,targetDef,category)
  local C190=require(RTS.RTSCounters190)
- if not C190.isCounter(attackDef,targetDef)then return end
+ if not C190.isCounter(attackDef,targetDef,category)then return end
  local now=os.clock()
  if(attacker:GetAttribute("RTS_CounterFxAt190")or 0)>now then return end
  attacker:SetAttribute("RTS_CounterFxAt190",now+1.6)
@@ -2978,17 +3009,17 @@ function V9.counterHit190(attacker,target,attackDef,targetDef)
   end
  end
 end
-local function damageObject(target, amount, attacker, category, researchSecondary145)
+local function damageObject(target, amount, attacker, category, researchSecondary145, primaryProjectileDef)
 	if matchEnded then return end
 	if not target or not target.Parent or amount <= 0 then return end
 	if target:GetAttribute("RTS_Garrisoned") == true then return end
  local researchRaw145=amount
 
  local targetDef=Constants.Units[target:GetAttribute("RTS_UnitType")]
- local attackDef=attacker and(Constants.Units[attacker:GetAttribute("RTS_UnitType")]or Constants.Buildings[attacker:GetAttribute("RTS_BuildingType")]or(attacker:GetAttribute("RTS_BuildingType")=="Castle"and Constants.Castle))
+ local attackDef=primaryProjectileDef or attacker and(Constants.Units[attacker:GetAttribute("RTS_UnitType")]or Constants.Buildings[attacker:GetAttribute("RTS_BuildingType")]or(attacker:GetAttribute("RTS_BuildingType")=="Castle"and Constants.Castle))
  category=category or(attackDef and attackDef.DamageCategory)or "Direct"
- amount*=V9.CombatRules.takenMultiplier(attackDef or {Ranged=true},targetDef,category)
- if attacker and attackDef and targetDef and attacker:GetAttribute("RTS_ObjectType")=="Unit"then pcall(V9.counterHit190,attacker,target,attackDef,targetDef)end
+ amount*=V9.CombatRules.takenMultiplier(attackDef or {Ranged=true},targetDef,category,primaryProjectileDef~=nil)
+ if attacker and attackDef and targetDef and attacker:GetAttribute("RTS_ObjectType")=="Unit"then pcall(V9.counterHit190,attacker,target,attackDef,targetDef,category)end
  local targetOwner=V9.ownerPlayerForObject(target)
  if targetOwner and target:GetAttribute("RTS_ObjectType")=="Building"and attackDef and attackDef.CombatClass=="Siege"then amount*=V9.effect(targetOwner,"DefenseSiegeTaken",1,true)end
  if V9.Army then amount*=V9.Army:damageTaken(target)*V9.Army:damageMultiplier(attacker);if category=="Direct"and not researchSecondary145 then V9.Army:bola(attacker,target)end end
@@ -3061,10 +3092,7 @@ local function projectileOrigin(attacker,target)
 	local buildingType = attacker:GetAttribute("RTS_BuildingType")
  if buildingType=="WizardTower"then local lens=attacker:FindFirstChild("EmberLens",true);if lens then return lens.Position end end
  if attacker:GetAttribute("RTS_UnitType")=="Wizard"then local root=attacker.PrimaryPart;if root then return root.Position+root.CFrame.LookVector*.8+Vector3.new(0,2.4,0)end end
- if buildingType == "Watchtower" then
-		local p = attacker:FindFirstChild("Platform", true)
-		if p and p:IsA("BasePart") then return p.Position + Vector3.new(0, 2, 0) end
-	elseif buildingType == "WallTower" then
+ if buildingType == "WallTower" then
 		local pos = getObjectPosition(attacker)
 		return pos and pos + Vector3.new(0, 10.5, 0)
 	end
@@ -3077,7 +3105,7 @@ local function projectileOrigin(attacker,target)
   local kind=attacker:GetAttribute("RTS_UnitType")
   if kind=="Bowman"or kind=="Longbowman"then return root.CFrame:PointToWorldSpace(Vector3.new(-.85,.35,-1.25))
   elseif kind=="MountedArcher"then return root.CFrame:PointToWorldSpace(Vector3.new(-.85,1.55,-1.25))
-  elseif kind=="Crossbowman"then return root.CFrame:PointToWorldSpace(Vector3.new(.45,.25,-1.75))
+  elseif kind=="Crossbowman"or kind=="MarineGunner"then return root.CFrame:PointToWorldSpace(Vector3.new(.45,.25,-1.75))
   elseif kind=="BeastTamer"then return root.CFrame:PointToWorldSpace(Vector3.new(.3,1.15,-2.1))
    elseif kind=="Bola"then return root.CFrame:PointToWorldSpace(Vector3.new(.8,.4,-.7))
   elseif kind=="Ballista"then return root.CFrame:PointToWorldSpace(Vector3.new(0,.8,-3.4))
@@ -3187,7 +3215,8 @@ local function fireProjectile(attacker, target, damage, speed, color)
    local nowDest=targetPoint(target,origin)
    if nowDest and lineOfSight(attacker,target,origin,nowDest)then
     if V9.TacticalResearch then V9.TacticalResearch:impact(attacker,target,damage,origin,nowDest,ammunition)end
-    damageObject(target,damage,credited,"Direct")
+    local primaryProjectileDef = def and def.NeutralDirectAgainstShields and def or nil
+    damageObject(target,damage,credited,"Direct",nil,primaryProjectileDef)
     if unitType=="BeastTamer"and V9.Beasts and attacker:GetAttribute("RTS_CommandToken")==markToken then V9.Beasts:mark(attacker,target)end
    end
   end
@@ -3564,7 +3593,7 @@ V9.repairShape104=function(target)
  return def
 end
 V9.Repairs=require(script.Parent.RTSRepairService104).new({
- C=Constants,Valid=tokenValid,Owned=isOwnedByPlayer,Friendly=isFriendlyToPlayer,State=ensurePlayerState,
+ C=Constants,Valid=tokenValid,Owned=isOwnedByPlayer,Friendly=isFriendlyToPlayer,
  Info=function(owner,text)if typeof(owner)=="Instance"and owner:IsA("Player")then sendInfo(owner,text)end end,
  Cancel=function(unit)V9.Navigation:cancel(unit)end,
  Ready=function(target)return require(RTS.RTSGameplayRules).repairReady(Constants,target)end,
@@ -4185,8 +4214,12 @@ V9.Army=require(script.Parent.RTSArmyService).new({
  HousingAvailable=function(p)return housingCap(p)-housingUsed(p)-ensurePlayerState(p).PendingHousing end,
  HasUpgrade=function(p,id)return V9.hasUpgrade(p,id)end,
  GarrisonBuilding=function(u)return V9.GarrisonBuildingByUnit[u]end,
- -- pass 201: an idle squad member walks back to its slot behind its Commander
- Follow=function(u,goal)local owner=V9.ownerPlayerForObject(u);if owner then task.spawn(moveUnitAlongPath,owner,u,goal,nextToken(u),2)end end,
+ -- Idle rank correction must give way to Stop, direct orders and queued movement.
+ Follow=function(u,goal)
+  if (manualLockUntil[u] or 0) > os.clock() or (V9.OrderQueues[u] and #V9.OrderQueues[u] > 0) then return end
+  local owner = V9.ownerPlayerForObject(u)
+  if owner then task.spawn(moveUnitAlongPath, owner, u, goal, nextToken(u), 2) end
+ end,
 })
 V9.Selling=require(script.Parent.RTSSellingService).new({C=Constants,RTS=RTS,State=ensurePlayerState,Info=sendInfo,Send=sendAllStates,Exit=V9.exitGarrison,Unload=V9.releaseGarrisonFromBuilding,Stop=nextToken})
 -- Validated orders share one dispatch path. Planning may yield; stale requests cannot issue an order.
@@ -4293,9 +4326,11 @@ CommandRequested.OnServerEvent:Connect(function(player,command,objects,position,
  end
  if command=="SoundHorn"then local _,message=V9.Army:sound(player,objects[1]);sendInfo(player,message);return end
  if command=="OperateHorn"then if objects[1]and target and isOwnedByPlayer(player,objects[1])then V9.enterGarrison(player,objects[1],target)end;return end
+ local regroupCommander
  if command=="RegroupSquad"then
   local commander=objects[1]
   if not commander or not isOwnedByPlayer(player,commander)or commander:GetAttribute("RTS_UnitType")~="Commander"then return end
+  regroupCommander = commander
   position=commander:GetPivot().Position;command="Move"
  end
  if ({Move=true,Attack=true,AttackMove=true,Stop=true,SetFormation=true,SetStance=true,Follow=true,Patrol=true,QueueMove=true,QueueAttack=true,QueueAttackMove=true,QueueFollow=true,NextMove=true,NextAttack=true,NextAttackMove=true,NextFollow=true})[command]then objects=V9.Army:expand(objects);if V9.Beasts then objects=V9.Beasts:resolve(objects)end end
@@ -4412,6 +4447,21 @@ CommandRequested.OnServerEvent:Connect(function(player,command,objects,position,
 
  local planned;local accepted=0
  if(baseCommand=="Move"or baseCommand=="AttackMove")and typeof(position)=="Vector3"then
+  local originForLeader
+  if queued then
+   originForLeader = function(leader)
+    local queue = V9.OrderQueues[leader]
+    if queue and not insertNext then
+     for i = #queue, 1, -1 do
+      local at = queue[i].Position
+      if typeof(at) == "Vector3" then return at end
+     end
+    end
+    local current = leader:GetAttribute("RTS_OrderDestination")
+    return typeof(current) == "Vector3" and current or nil
+   end
+  end
+  local preferredPositions = V9.Army:moveRankPositions(validUnits, position, regroupCommander, originForLeader)
   if not queued then
    -- Ignore repeated clicks on the same order before running the expensive formation planner.
    local filtered={}
@@ -4434,7 +4484,9 @@ CommandRequested.OnServerEvent:Connect(function(player,command,objects,position,
    end
   end
   local details
-  if queued then planned,details=V9.FormationPlacement:plan(validUnits,position,formationOffset,{ReservedPositions=reserved})
+  if queued then planned,details=V9.FormationPlacement:plan(validUnits,position,formationOffset,{
+   ReservedPositions=reserved,PreferredPositions=preferredPositions,
+  })
   else
    V9.PendingMoves100=V9.PendingMoves100 or setmetatable({},{__mode="k"})
    local request={Owner=player.UserId,Command=baseCommand,Anchor=position,Tokens={},Formations={}}
@@ -4446,7 +4498,7 @@ CommandRequested.OnServerEvent:Connect(function(player,command,objects,position,
     unit:SetAttribute("RTS_ManualReceipt101",receipt and receipt.Id);unit:SetAttribute("RTS_ManualCommand101",baseCommand)
    end)
    planned,details=V9.FormationPlacement:plan(validUnits,position,formationOffset,{
-    ReservedPositions=reserved,Yield=true,
+    ReservedPositions=reserved,PreferredPositions=preferredPositions,Yield=true,
     Valid=function(unit)return V9.PendingMoves100[unit]==request and V9.CanPlay(player)and tokenValid(unit,request.Tokens[unit])end,
     OnReady=function(unit,at,index)
      if V9.PendingMoves100[unit]==request and V9.issueManualOrder100(player,unit,baseCommand,at,target,false,position,receipt,index,#validUnits,nil,request.Tokens[unit])then accepted+=1 end
@@ -4821,10 +4873,10 @@ function V9.defenseStats(b)
  local siegeDamage=def.SiegeDamage and def.SiegeDamage*multiplier
  if siegeDamage then b:SetAttribute("RTS_EffectiveSiegeDamage185",siegeDamage)end
  local cooldown=(def.AttackCooldown or 1)/(siegeDamage and 1 or V9.effect(owner,"TowerFireRate",1))
- if kind=="Watchtower"or kind=="Keep"or kind=="Castle"then cooldown/=1+math.min(kind=="Watchtower"and .24 or .2,V9.garrisonCount(b)*(def.AttackSpeedBonusPerGarrison or .04))end
+ if kind=="Keep"or kind=="Castle"then cooldown/=1+math.min(.2,V9.garrisonCount(b)*(def.AttackSpeedBonusPerGarrison or .04))end
  local range=def.AttackRange or 0
  b:SetAttribute("RTS_EffectiveProductionSpeed",owner and V9.productionSpeedMultiplier(owner,b)or 1);b:SetAttribute("RTS_EffectiveDamage",damage);b:SetAttribute("RTS_EffectiveCooldown",cooldown);b:SetAttribute("RTS_EffectiveRange",range)
- if def.AttackRange or kind=="WallTower"or kind=="LinkedWall"then
+ if def.AttackRange or kind=="Watchtower"or kind=="WallTower"or kind=="LinkedWall"then
   local base=kind=="LinkedWall"and Constants.Buildings.WallTower.WallMaxHealth or def.MaxHealth
   for i=1,(b:GetAttribute("RTS_Level")or 1)-1 do local row=Constants.BuildingLevels[kind]and Constants.BuildingLevels[kind][i];if row then base+=(row.HP or 0)end end
   if kind=="Keep"and V9.hasUpgrade(owner,"KeepMuster2")then base+=Constants.Buildings.Keep.MusterHealthBonus or 500 end
@@ -4840,7 +4892,7 @@ task.spawn(function()
 		task.wait(0.2)
 		if matchEnded then continue end
 		local now = os.clock()
-		-- Watchtowers and Wall Towers
+		-- Armed defenses
 		for _, b in ipairs(buildingsFolder:GetChildren()) do
 			local buildingType = b:IsA("Model") and b:GetAttribute("RTS_BuildingType") or nil
    local stats101
@@ -4848,10 +4900,9 @@ task.spawn(function()
 			if b:IsA("Model")
 				and b:GetAttribute("RTS_UnderConstruction") ~= true
 				and (
-					buildingType == "Watchtower"
-						or buildingType == "WallTower"
+					buildingType == "WallTower"
 						or buildingType == "Keep"
-      or buildingType=="Outpost"or buildingType=="WizardTower"or buildingType=="SkywardTower"or buildingType=="IronboltTower"or buildingType=="SentryTower"
+      or buildingType=="Outpost"or buildingType=="WizardTower"or buildingType=="SkywardTower"or buildingType=="IronboltTower"or buildingType=="SentryTower"or buildingType=="CoastalBattery"
 				) then
 
 				local def = Constants.Buildings[buildingType]
@@ -4865,7 +4916,7 @@ task.spawn(function()
       local shotOrigin=ironbolt and projectileOrigin(b,enemy)or origin
       return shotOrigin and lineOfSight(b,enemy,shotOrigin,targetPoint(enemy,shotOrigin))
      end
-     local requireClear=ironbolt or buildingType=="Outpost"or buildingType=="SentryTower"
+     local requireClear=ironbolt or buildingType=="Outpost"or buildingType=="SentryTower"or buildingType=="CoastalBattery"
      local target=nearestEnemyUnit(b,effective.Range,requireClear and clearShot or nil,ironbolt and siegePriority or nil)
      if target and (requireClear or clearShot(target))then
       defenseLastShot[b]=now
@@ -5539,6 +5590,12 @@ function AI.createBrain(botSlot)
 			return
 		end
 
+		-- a navy-first story bot builds its Dockyard first once a Farm stands (it waits for the gold)
+		if AI.navalFocus() and map:GetAttribute("RTS_NavalEnabled") and AI.aiCountBuilding("OceanDock") < 1 and AI.aiCompletedBuilding("Farm") >= 1 then
+			if AI.aiCanPayBuilding("OceanDock") then local cf = AI.aiFindBuildCF("OceanDock", builder); if cf then AI.aiCreateBuilding("OceanDock", cf, builder) end end
+			return
+		end
+
 		if AI.aiNeedHousingSoon() and AI.aiCountBuilding("House") < math.max(plan.Houses or 1, 1) then
 			local cf = AI.aiFindBuildCF("House", builder)
 			if cf then AI.aiCreateBuilding("House", cf, builder) end
@@ -5805,6 +5862,8 @@ function AI.createBrain(botSlot)
 		if #combat >= (Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
 
 		if #AI.aiUnits("Builder") < 2 then return "Builder" end
+		-- a navy-first story bot saves for its harbour (Dockyard, then water works) once it has a Farm and a few troops
+		if AI.navalSaving() and AI.aiCompletedBuilding("Farm") >= 1 and #combat >= 3 then return nil end
 		do -- pass 193: with the core army built and tech missing, bank gold for research instead of more troops
 			local level=AI.level()
 			if aiBrain.AttackWave==0 and require(RTS.RTSBotTactics).saveForTech(AI.techDone(),level.TechBeforeAttack,#combat,math.ceil((level.AttackSize or 6)*.6),ensurePlayerState(aiController).Gold,250)then return nil end
@@ -5836,10 +5895,13 @@ function AI.createBrain(botSlot)
 		end
 
 		local enemy = AI.humanUnitComposition()
+  if enemy.ShieldInfantry >= 2 then
+   if #AI.aiUnits("Wizard") < 3 and AI.aiCanTrain("Wizard") then return "Wizard" end
+   if #AI.aiUnits("Catapult") < 2 and AI.aiCanTrain("Catapult") then return "Catapult" end
+  end
   if enemy.Ranged>=3 and #AI.aiUnits("BeastTamer")<2 and AI.aiCanTrain("BeastTamer")then return "BeastTamer"end
   if #AI.aiUnits("Thief")<1 and #combat>=5 and AI.aiCanTrain("Thief")then return "Thief"end
-  if(enemy.Cavalry>=2 or enemy.ShieldInfantry>=2)and #AI.aiUnits("Wizard")<3 and AI.aiCanTrain("Wizard")then return "Wizard"end
-  if enemy.ShieldInfantry>=2 and #AI.aiUnits("Catapult")<2 and AI.aiCanTrain("Catapult")then return "Catapult"end
+  if enemy.Cavalry>=2 and #AI.aiUnits("Wizard")<3 and AI.aiCanTrain("Wizard")then return "Wizard"end
   if enemy.Siege>=1 and #AI.aiUnits("LightCavalry")<2 and AI.aiCanTrain("LightCavalry")then return "LightCavalry"end
 
 		if enemy.Cavalry>=2 and #AI.aiUnits("Bola")<2 and AI.aiCanTrain("Bola")then return "Bola"end
@@ -5897,14 +5959,10 @@ function AI.createBrain(botSlot)
 			counts[unitType] = (counts[unitType] or 0) + 1
 		end
 
-		-- pass 200: answer what the player fields: shields against arrow-heavy armies, crossbows against shield walls
+		-- Answer arrow-heavy armies with Shieldmen.
 		if enemy.Ranged >= 3 and (counts.Shieldman or 0) < math.ceil(#combat * 0.3)
 			and AI.aiProductionBuildingFor("Shieldman") then
 			return "Shieldman"
-		end
-		if enemy.ShieldInfantry >= 3 and (counts.Crossbowman or 0) < math.ceil(#combat * 0.3)
-			and AI.aiProductionBuildingFor("Crossbowman") then
-			return "Crossbowman"
 		end
 
 		if (counts.Shieldman or 0) < math.max(1, math.floor(#combat * 0.18))
@@ -6299,8 +6357,9 @@ function AI.aiExpansion()
     local builder=AI.aiChooseBuilder();local cf=builder and AI.aiFindBuildCF(trap,builder);if cf then AI.aiCreateBuilding(trap,cf,builder)end
    end
   end
-  if map:GetAttribute("RTS_NavalEnabled")and AI.aiCountBuilding("Farm")>=2 then
-   build("Dock");build("OceanDock")
+  if map:GetAttribute("RTS_NavalEnabled")and AI.aiCountBuilding("Farm")>=(AI.navalFocus()and 1 or 2)then
+   build("OceanDock")
+   if AI.aiCompletedBuilding("OceanDock")>0 then build("Dock")end
    if(AI.aiCompletedBuilding("Dock")>0 or AI.aiCompletedBuilding("OceanDock")>0)and AI.aiCountBuilding("NavalResearch")<1 then build("NavalResearch")end
   end
   local chartHouse=AI.aiBuildings("NavalResearch",true)[1]
@@ -6311,8 +6370,8 @@ function AI.aiExpansion()
    end
   end
   if AI.aiCompletedBuilding("Aviary")>0 then AI.aiTrain(#AI.aiUnits("Gryphon")<2 and"Gryphon"or"Wyvern")end
-  if AI.aiCompletedBuilding("Dock")>0 then
-   if #AI.aiUnits("RiverScout")<2 then AI.aiTrain("RiverScout")elseif #AI.aiUnits("FishingBoat")<2 then AI.aiTrain("FishingBoat")elseif #AI.aiUnits("Ferry")<1 and #AI.aiUnits("Combat")>=6 then AI.aiTrain("Ferry")elseif #AI.aiUnits("ArrowGalley")<2 then AI.aiTrain("ArrowGalley")elseif #AI.aiUnits("FireBarge")<1 then AI.aiTrain("FireBarge")end
+  if AI.aiCompletedBuilding("OceanDock")>0 then
+   if #AI.aiUnits("RiverScout")<2 then AI.aiTrain("RiverScout")elseif #AI.aiUnits("FishingBoat")<2 then AI.aiTrain("FishingBoat")elseif #AI.aiUnits("Ferry")<1 and #AI.aiUnits("Combat")>=6 then AI.aiTrain("Ferry")end
   end
   if AI.aiCompletedBuilding("OceanDock")>0 then
    if #AI.aiUnits("PatrolShip")<2 then AI.aiTrain("PatrolShip")elseif #AI.aiUnits("Destroyer")<2 then AI.aiTrain("Destroyer")elseif #AI.aiUnits("Cruiser")<1 then AI.aiTrain("Cruiser")elseif #AI.aiUnits("Battleship")<1 then AI.aiTrain("Battleship")end
@@ -6347,7 +6406,135 @@ function AI.aiExpansion()
    end
   end
  end
+ -- Navy for bots. A story chapter can ask for a navy-first bot (RTSCampaign NavalFocus).
+ function AI.navalFocus()
+  local chapter=V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  return chapter~=nil and chapter.NavalFocus==true
+ end
+ -- While true the navy-first bot banks gold for its Dockyard.
+ function AI.navalSaving()
+  return AI.navalFocus()and map:GetAttribute("RTS_NavalEnabled")==true and AI.aiCountBuilding("OceanDock")<1
+ end
+ -- Places a water structure like a player's build order (same placement, cost and capacity checks)
+ -- and hands it to the Work Boat; the construction service sails the boat to clear water in range.
+ -- free: a story chapter pre-pays it (the raiders already hold the bay).
+ function AI.aiWaterWork(kind,cf,boat,queued,free)
+  local def=Constants.Buildings[kind];local factory=FACTORIES[kind]
+  if not def or not factory or not boat or not boat.Parent or not(free or AI.aiCanPayBuilding(kind))then return false end
+  local team=ensurePlayerState(aiController).TeamId
+  local supported
+  if def.WaterPlacement or def.WaterTrap107 then supported=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
+  else supported=require(RTS.RTSPlacementGeometry130).resolve(map,kind,team,cf,def.Size)end
+  if not supported then return false end
+  cf=supported
+  if require(RTS.RTSPlacementGeometry130).noBuild(map,kind,team,cf,def.Size)then return false end
+  if V9.Expansion and not V9.Expansion:canBuild(kind,cf)then return false end
+  if not V9.Army:canBuild(aiController,cf,def.Size,kind)then return false end
+  if currentBuildWeight(aiController)+(def.BuildWeight or 0)>buildCapacityCap(aiController)+.001 then return false end
+  local clear,trees=areaIsClear(cf,def.Size,nil,kind)
+  if not clear then return false end
+  local state=ensurePlayerState(aiController);local cost=free and 0 or(def.GoldCost or 0)
+  state.Gold-=cost
+  local building=factory(aiController,cf)
+  if not building then state.Gold+=cost;return false end
+  building:SetAttribute("RTS_AIControlled",true);building:SetAttribute("RTS_BuildSurfaceY",cf.Position.Y);building:SetAttribute("RTS_PurchaseGold",cost)
+  building.Parent=buildingsFolder
+  V9.clearSiteTrees(building,kind,team,cf,def.Size,trees)
+  ensureBuildingClickTarget(building,Vector3.new(1,1,1))
+  building.Destroying:Connect(function()task.defer(sendAllStates)end)
+  constructBuilding(aiController,building,def,boat,queued==true)
+  print(string.format("[RTS AI] Water works: %s",kind))
+  return true
+ end
+ -- Level spots on a ring around a point (placement resolves the real height).
+ function AI.ring(center,radii,count)
+  local list={}
+  for _,r in radii do for i=0,count-1 do local a=i/count*math.pi*2;list[#list+1]=CFrame.new(center+Vector3.new(math.cos(a)*r,0,math.sin(a)*r))end end
+  return list
+ end
+ -- Two dry bank spots facing each other across the narrowest water near a point, within chain span.
+ -- Rivers are built from many small water tiles, so it walks out from a water point in several
+ -- directions until it reaches land on both sides and keeps the shortest crossing.
+ function AI.chainSites(near)
+  local span=(Constants.Buildings.HarborChainPost.ChainMaxSpan or 70)-4
+  local nav=V9.Expansion and V9.Expansion.Nav;if not nav then return {}end
+  local waters={}
+  for _,w in map:GetDescendants()do if w:IsA("BasePart")and w:GetAttribute("RTS_MapObjectType")=="Water"and not w:GetAttribute("RTS_Lava63")and distanceXZ(w.Position,near)<=140 then waters[#waters+1]=w end end
+  table.sort(waters,function(a,b)return distanceXZ(a.Position,near)<distanceXZ(b.Position,near)end)
+  local function bank(from,dir)for s=2,span,2 do if not nav:waterAt(from+dir*s,0)then return from+dir*(s+3)end end end
+  local crossings={}
+  for i=1,math.min(12,#waters)do
+   local c=waters[i].Position
+   for k=0,7 do
+    local angle=k/8*math.pi;local dir=Vector3.new(math.cos(angle),0,math.sin(angle))
+    local a,b=bank(c,dir),bank(c,-dir)
+    if a and b and distanceXZ(a,b)<=span then crossings[#crossings+1]={CFrame.new(a),CFrame.new(b),Span=distanceXZ(a,b)}end
+   end
+  end
+  table.sort(crossings,function(x,y)return x.Span<y.Span end)
+  return crossings -- shortest crossings first
+ end
+ -- A Work Boat builds a Fishing Harbor beside a working skiff, a Coastal Battery by the Dockyard once
+ -- enemy ships are about, and a Harbor Chain across the nearest channel. Fire Ships answer an enemy
+ -- fleet or chain. A navy-first story bot does all of it early.
+ function AI.aiNavalWorks()
+  if map:GetAttribute("RTS_NavalEnabled")~=true or AI.aiCompletedBuilding("OceanDock")<1 then return end
+  local state=ensurePlayerState(aiController);local focus=AI.navalFocus()
+  local seen,enemyChain=0,nil
+  for _,e in AI.aiEnemyUnits()do
+   local d=Constants.Units[e:GetAttribute("RTS_UnitType")]
+   if e:GetAttribute("RTS_TargetLayer")=="Sea"and d and d.CanAttackUnits and AI.canSee(e)then seen+=1 end
+  end
+  for _,c in require(script.Parent.RTSHarborChain).Active do if c.Team~=aiBrain.TeamId then enemyChain=c end end
+  if #AI.aiUnits("WorkBoat")<1 then AI.aiTrain("WorkBoat")end
+  if(seen>=2 or enemyChain)and #AI.aiUnits("FireShip")<2 then AI.aiTrain("FireShip")end
+  for _,f in AI.aiUnits("FireShip")do if f:GetAttribute("RTS_Busy")~=true and os.clock()>=(f:GetAttribute("RTS_AIRetryAfter")or 0)then
+   local goal,best
+   for _,e in AI.aiEnemyUnits()do if e:GetAttribute("RTS_TargetLayer")=="Sea"and AI.canSee(e)then
+    local d=distanceXZ(f:GetPivot().Position,e:GetPivot().Position);if not best or d<best then best,goal=d,e:GetPivot().Position end
+   end end
+   if not goal and enemyChain then goal=(enemyChain.A+enemyChain.B)/2 end
+   if goal then f:SetAttribute("RTS_AIRetryAfter",os.clock()+6);task.spawn(moveUnitAlongPath,aiController,f,goal,nextToken(f),1)end
+  end end
+  if os.clock()<(aiBrain.NextWaterWork or 0)then return end
+  local boat;for _,b in AI.aiUnits("WorkBoat")do if b:GetAttribute("RTS_Busy")~=true then boat=b;break end end
+  if not boat then return end
+  aiBrain.NextWaterWork=os.clock()+6
+  local reserve=focus and 30 or 80
+  local function afford(kind,n)return state.Gold>=Constants.Buildings[kind].GoldCost*(n or 1)+reserve end
+  if AI.aiCountBuilding("FishingHarbor")<1 and afford("FishingHarbor")then
+   for _,s in AI.aiUnits("FishingBoat")do if(s:GetAttribute("RTS_FishingIncome")or 0)>0 then
+    for _,cf in AI.ring(s:GetPivot().Position,{10,16},8)do if AI.aiWaterWork("FishingHarbor",cf,boat)then return end end
+   end end
+  end
+  local dock=AI.aiBuildings("OceanDock",true)[1]
+  if not dock or(seen==0 and not focus)then return end
+  -- the navy-first story bot's first battery and first two chain posts are pre-paid by the chapter
+  local storyBattery=focus and not aiBrain.StoryBattery
+  if AI.aiCountBuilding("CoastalBattery")<(focus and 2 or 1)and(storyBattery or afford("CoastalBattery"))then
+   for _,cf in AI.ring(dock:GetPivot().Position,{14,20},10)do
+    if AI.aiWaterWork("CoastalBattery",cf,boat,false,storyBattery)then aiBrain.StoryBattery=aiBrain.StoryBattery or focus;return end
+   end
+  end
+  local posts=AI.aiBuildings("HarborChainPost",false)
+  local storyChain=focus and(aiBrain.StoryPosts or 0)<2
+  if #posts<2 and(storyChain or afford("HarborChainPost",2-#posts))then
+   -- place what is missing at the shortest crossing that takes it (a post already standing counts)
+   for n,pair in AI.chainSites(dock:GetPivot().Position)do
+    if n>5 then break end
+    local placed=0
+    for _,site in {pair[1],pair[2]}do
+     local taken=false;for _,p in posts do if distanceXZ(p:GetPivot().Position,site.Position)<8 then taken=true end end
+     if not taken and AI.aiWaterWork("HarborChainPost",site,boat,placed>0,storyChain)then
+      placed+=1;if storyChain then aiBrain.StoryPosts=(aiBrain.StoryPosts or 0)+1 end
+     end
+    end
+    if placed>0 then return end
+   end
+  end
+ end
 function AI.aiDevelopment()
+  AI.aiNavalWorks() -- water works claim gold before new ships
   AI.aiExpansion()
   local state=ensurePlayerState(aiController)
   -- Price-aware discretionary budget: keep two counters and a replacement worker funded.
@@ -6841,6 +7028,7 @@ function AI.aiDevelopment()
    elseif u:GetAttribute("RTS_Busy")~=true and os.clock()>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then send(u,rally,false,"Rally")end
   end end
   local size=Tactics.waveSize(level,aiBrain.AttackWave,Constants.SingleplayerAI.MaxArmySize)
+  if aiBrain.Role=="Guard"then size=math.min(size+4,(Constants.SingleplayerAI.MaxArmySize or 28)-2)end
   if elapsed<level.AssaultDelay or os.clock()<(aiBrain.RegroupUntil or 0)or not Tactics.readyToLaunch(atRally,#free,size)then return end
   -- pass 193: the first wave waits for its research; every wave needs an army that outclasses what we have seen
   if aiBrain.AttackWave==0 and not Tactics.techReady(AI.techDone(),level.TechBeforeAttack,elapsed,level.TechWaitCap)then return end
@@ -6849,11 +7037,60 @@ function AI.aiDevelopment()
   local siege=false
   for _,u in free do local d=Constants.Units[u:GetAttribute("RTS_UnitType")];if d and d.CombatClass=="Siege"then siege=true end end
   local plots=AI.enemyFarmPlots()
-  local sweep=not Tactics.hitCastle(siege,#free)and #plots>0
+  local sweep=(aiBrain.Role=="Raider"or not Tactics.hitCastle(siege,#free))and #plots>0
   local route={};for i=1,math.min(3,#plots)do route[i]=plots[i].Position end
   aiBrain.Wave={Units={},Start=Tactics.strength(facts(free)),Stage=(staging and not sweep)and"March"or"Assault",Staging=staging,At=os.clock(),Plots=sweep and route or nil,PlotIndex=1}
   for _,u in free do aiBrain.Wave.Units[u]=true;if sweep then send(u,route[1],true,"Sweep")elseif staging then send(u,staging,true,"March")else AI.runCastleAssault(u)end end
   print(string.format("[RTS AI] Wave %d launched with %d troops -> %s (research done: %d).",aiBrain.AttackWave+1,#free,sweep and"enemy farms"or"enemy Castle",AI.techDone()))
+ end
+
+ -- Story beats (RTSCampaign Beat): a warned raid or charge the player can see coming. It runs as an
+ -- ordinary wave, so formation, battle calls, retreat and regroup still apply.
+ function AI.chapterBeat()
+  local chapter=V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  local beat=chapter and chapter.Beat;local human=aiBrain.HumanPlayer
+  if not beat or aiBrain.BeatDone or not human or aiBrain.TeamId==ensurePlayerState(human).TeamId then return end
+  local elapsed=os.clock()-(aiBrain.ControlAt or os.clock())
+  if not aiBrain.BeatWarned and elapsed>=beat.At-beat.Warn then aiBrain.BeatWarned=true;sendInfo(human,beat.Warning)end
+  if elapsed<beat.At then return end
+  aiBrain.BeatDone=true
+  if aiBrain.Wave then return end
+  local units={}
+  if beat.Units then
+   for i,kind in beat.Units do
+    local d=Constants.Units[kind];local cf=AI.spawnCFForSlot(aiBrain.Slot,(i-2)*4)
+    if d and d.MovementLayer=="Sea"then -- ships launch from the bot's Dockyard, or not at all
+     local dock=AI.aiBuildings("OceanDock",true)[1]
+     local p,heading
+     if dock and V9.Expansion then p,heading=V9.Expansion:spawn(dock,kind)end
+     cf=p and(heading and CFrame.lookAt(p,p+heading)or CFrame.new(p))or nil
+    end
+    local u=cf and createUnit(aiController,kind,cf);if u then u:SetAttribute("RTS_AIControlled",true);units[#units+1]=u end
+   end
+  else
+   for _,u in AI.aiUnits("Combat")do if u:GetAttribute("RTS_ChapterVanguard")==true and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then units[#units+1]=u end end
+  end
+  if #units==0 then return end
+  local route
+  if beat.Target=="Field"then
+   local field=require(RTS.RTSOpeningGround160).field(map)
+   local own,foe=AI.aiCastle(),AI.humanCastle()
+   local a,b=own and getObjectPosition(own),foe and getObjectPosition(foe)
+   local point=field and field.Position or(a and b and a:Lerp(b,.5))
+   route=point and{point}or nil
+  elseif beat.Target=="Harbour"then -- the player's Dockyard or Shipyard, else their Castle
+   local goal
+   for _,b in buildingsFolder:GetChildren()do local k=b:GetAttribute("RTS_BuildingType")
+    if(k=="OceanDock"or k=="Dock")and isOwnedByPlayer(human,b)then goal=getObjectPosition(b);break end
+   end
+   local castle=AI.humanCastle()
+   goal=goal or(castle and getObjectPosition(castle))
+   route=goal and{goal}or nil
+  end
+  aiBrain.Wave={Units={},Start=Tactics.strength(facts(units)),Stage="Assault",At=os.clock(),Plots=route,PlotIndex=1}
+  for _,u in units do aiBrain.Wave.Units[u]=true;u:SetAttribute("RTS_AIRetryAfter",0);if route then send(u,route[1],true,"Sweep")else AI.runCastleAssault(u)end end
+  if beat.Launch then sendInfo(human,beat.Launch)end
+  print(string.format("[RTS AI] Story beat: %d troops -> %s.",#units,beat.Target=="Harbour"and"the harbour"or route and"the field"or"the Castle"))
  end
 
  function AI.aiCommandArmy()
@@ -6973,8 +7210,9 @@ function AI.aiDevelopment()
 		aiBrain.TrainingBuildings = setmetatable({}, { __mode = "k" })
 	end
 
-	function AI.startSingleplayerAI(humanPlayer,forcedSlot)
+	function AI.startSingleplayerAI(humanPlayer,forcedSlot,role)
 		if singleplayerStarted then return end
+  aiBrain.Role=role -- "Guard" holds its rally point for bigger waves; "Raider" goes for Farms
 
 		local humanState = ensurePlayerState(humanPlayer)
 		local aiSlot = forcedSlot or AI.findOpponentSlotForPlayer(humanPlayer)
@@ -7013,6 +7251,7 @@ function AI.aiDevelopment()
   V9.setSecret(aiController,"RTS_PerkLocked",true)
   -- story chapters give enemy bots a free vanguard; normal bots pay for their starting units
   local chapter=V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+  if chapter and chapter.EnemyGold and aiTeamId~=humanState.TeamId then aiState.Gold+=chapter.EnemyGold end -- story head start (e.g. raiders who already hold a harbour)
   local vanguard=chapter and chapter.EnemyUnits and aiTeamId~=humanState.TeamId and chapter.EnemyUnits or nil
   if chapter and chapter.Boss and chapter.Boss.Covenant and aiTeamId~=humanState.TeamId then V9.setSecret(aiController,"RTS_KingPerk_1",chapter.Boss.Covenant)end -- pass 209
   local startingUnits=vanguard or AI.level().StartingUnits
@@ -7029,6 +7268,7 @@ function AI.aiDevelopment()
 		slotPlayers[aiSlot] = aiController
 		AI.configureAICastle(aiSlot, aiTeamId)
   aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil;aiBrain.Seen=nil;aiBrain.CentreClaim=nil;aiBrain.Guard=nil;aiBrain.CentrePlots=nil;aiBrain.GuardJob=nil;aiBrain.GuardSpot=nil
+  aiBrain.ControlAt=nil;aiBrain.BeatWarned=nil;aiBrain.BeatDone=nil;aiBrain.NextWaterWork=nil;aiBrain.StoryBattery=nil;aiBrain.StoryPosts=nil
   if AI.level().CentreRush and farmSpots and aiCastleObject then
    local plots={}
    for _,spot in AI.centrePlots()do plots[#plots+1]={Position=spot.Position,Spot=spot,Taken=V9.FarmOccupancy[spot]==true}end
@@ -7047,7 +7287,7 @@ function AI.aiDevelopment()
 		-- The AI starts viable but not overloaded: two workers and a tiny defensive force.
 		for index, unitType in ipairs(startingUnits) do
 			local unit = createUnit(aiController, unitType, AI.spawnCFForSlot(aiSlot, (index - 2.5) * 4))
-			if unit then unit:SetAttribute("RTS_AIControlled", true) end
+			if unit then unit:SetAttribute("RTS_AIControlled", true);if vanguard then unit:SetAttribute("RTS_ChapterVanguard",true)end end
 		end
 
 
@@ -7090,6 +7330,7 @@ function AI.aiDevelopment()
 		task.spawn(function()
    -- story chapters open with a cutscene: bots wait it out so the player loses no time
    if chapter and chapter.Intro then task.wait(require(RTS.RTSCutscene).length(#chapter.Intro))end
+   aiBrain.ControlAt=os.clock()
 			while singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) do
 				local think = AI.level().ThinkInterval
 				task.wait(think)
@@ -7113,6 +7354,7 @@ function AI.aiDevelopment()
     if now-(aiBrain.LastDevelopment or 0)>=8 then aiBrain.LastDevelopment=now;AI.aiDevelopment()end
 				AI.aiMovementWatchdog()
 				AI.kingOpening()
+				AI.chapterBeat()
 				AI.aiRetreatWorkersFromThreats()
 				AI.aiRepairDamagedBuilding()
 				AI.aiHealArmy()
@@ -7155,21 +7397,30 @@ function AI.stopSingleplayerAI()
  for _,brain in pairs(AI.Brains)do brain.stopSingleplayerAI()end
  table.clear(AI.Brains);table.clear(V9.AIControllers);RTS:SetAttribute("RTS_BotCount",0)
 end
-function AI.startSingleplayerAI(humanPlayer)
+-- humans: every human of a co-op match. Enemy bots split them as targets and share a plan:
+-- the first guards its approach for bigger waves, the second raids exposed Farms.
+function AI.startSingleplayerAI(humanPlayer,humans)
  AI.stopSingleplayerAI()
+ humans=humans or{humanPlayer}
  local allies,enemies=0,0
  local humanTeam=ensurePlayerState(humanPlayer).TeamId
+ local chapter=V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
  for slot=1,requiredSlots do
   if not slotPlayers[slot]then
    assert(slotCastles[slot]and slotSpawns[slot],"Missing bot slot "..slot)
    local brain,controller=AI.createBrain(slot)
    AI.Brains[controller.UserId]=brain;V9.AIControllers[controller.UserId]=controller
-   brain.startSingleplayerAI(humanPlayer,slot)
-   if modeInfo.Teams[slot]==humanTeam then allies+=1 else enemies+=1 end
+   local enemy=modeInfo.Teams[slot]~=humanTeam
+   local role=enemy and(#humans>1 and(enemies==0 and"Guard"or"Raider")or chapter and chapter.Role)or nil
+   brain.startSingleplayerAI(enemy and humans[enemies%#humans+1]or humanPlayer,slot,role)
+   if enemy then enemies+=1 else allies+=1 end
   end
  end
  RTS:SetAttribute("RTS_BotCount",allies+enemies)
- sendInfo(humanPlayer,string.format("%s: %d allied bot%s and %d opponent%s.",modeName,allies,allies==1 and""or"s",enemies,enemies==1 and""or"s"))
+ for _,human in humans do
+  sendInfo(human,#humans>1 and string.format("%s: you and your ally against %d bots. One guards its approach, the other raids Farms.",modeName,enemies)
+   or string.format("%s: %d allied bot%s and %d opponent%s.",modeName,allies,allies==1 and""or"s",enemies,enemies==1 and""or"s"))
+ end
 end
 function AI.aiEconomyTick(elapsedSeconds)
  for _,brain in pairs(AI.Brains)do brain.aiEconomyTick(elapsedSeconds)end
@@ -7679,12 +7930,15 @@ function V9.resetRound()
 end
 
 -- Swiftplay: a small army in rows in front of the spawn, beside the King.
+-- Story chapters may hand the player a small force instead (RTSCampaign PlayerUnits).
 function V9.spawnStartingArmy(player, slot)
 	local rules = V9.ModeRules
+	local chapter = V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+	local units = chapter and chapter.PlayerUnits or rules and rules.StartingUnits
 	local spawn = slotSpawns[slot]
-	if not rules or not rules.StartingUnits or not spawn then return 0 end
+	if not units or not spawn then return 0 end
 	local spawned, index = 0, 0
-	for _, entry in ipairs(rules.StartingUnits) do
+	for _, entry in ipairs(units) do
 		for _ = 1, entry.Count or 0 do
 			local column, row = index % 5, math.floor(index / 5)
 			index += 1
@@ -7715,6 +7969,8 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
 		if team > 2 then V9.warmTeamBlueprints(team) end
 	end
 	local startingGold = Constants.Economy.StartingGold * (V9.ModeRules and V9.ModeRules.StartingGoldMultiplier or 1)
+	local storyChapter = V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+	startingGold += storyChapter and storyChapter.PlayerGold or 0 -- a story chapter may fund a fleet
 	for slot, player in ipairs(participants) do
 		assert(player.Parent == Players and slotCastles[slot] and slotSpawns[slot], "Participant or map slot is missing.")
 		local state = ensurePlayerState(player)
@@ -7872,7 +8128,7 @@ function V9.startMatch(participants, requestedMode)
  end end
 	local siege=V9.siege() -- pass 210
 	if siege then V9.startSiege(participants[1],siege)
-	elseif MatchModes.isSolo(requestedMode)then AI.startSingleplayerAI(participants[1])end
+	elseif MatchModes.hasBots(requestedMode)then AI.startSingleplayerAI(participants[1],MatchModes.isCoop(requestedMode)and participants or nil)end
 	sendAllStates()
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end

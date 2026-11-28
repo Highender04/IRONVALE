@@ -1,19 +1,27 @@
--- Pass 190: readable counters. Same matching as RTSCombatRules.baseDamage (class or tag bonus).
+-- Counter feedback and AI share the combat rules for shield matchups.
+local Combat = require(script.Parent.RTSCombatRules)
 local M={}
 M.Short={Cavalry="Cavalry",RangedCavalry="Horse archers",Spearman="Spearmen",HeavyPolearm="Halberds",Worker="Workers",
  Armored="Armor",Building="Buildings",Infantry="Infantry",Siege="Siege",Mage="Mages",Magic="Mages",Ranged="Archers",
  ShieldInfantry="Shields",Navy="Ships",Naval="Ships",Air="Flyers",Flyer="Flyers",Handler="Handlers",Beast="Beasts"}
 function M.bonus(def,targetDef)
  if not def or not targetDef then return 0 end
- local b=def.BonusDamage or{}
- local v=b[targetDef.CombatClass]or 0
- for tag in pairs(targetDef.Tags or{})do v=math.max(v,b[tag]or 0)end
- return v
+ return Combat.attackBonus(def, targetDef, targetDef.CombatClass, false)
 end
--- a hit "counters" when the bonus is a real share of the attack
-function M.isCounter(def,targetDef)
- local v=M.bonus(def,targetDef)
- return v>0 and v>=math.max(.5,(def.AttackDamage or 0)*.12)
+
+function M.isCounter(def, targetDef, category)
+ if not def or not targetDef then return false end
+ local damage = def.AttackDamage or 0
+ if damage <= 0 then return false end
+
+ local bonus = M.bonus(def, targetDef)
+ if targetDef.CombatClass == "ShieldInfantry" then
+  category = category or def.DamageCategory or "Direct"
+  local multiplier = Combat.takenMultiplier(def, targetDef, category, category == "Direct")
+  if category == "Splash" and multiplier > 1 then return true end
+  bonus = (damage + bonus) * multiplier - damage
+ end
+ return bonus >= math.max(.5, damage * .12)
 end
 function M.beats(def)
  local list={}

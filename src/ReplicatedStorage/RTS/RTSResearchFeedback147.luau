@@ -15,6 +15,7 @@ function F.completion(C,id,has)
  return all and"Replaced"or"Completed",all and("Foundation unlocked. Its combat effect is replaced by "..table.concat(labels,", ")..".")or("Replaced for the affected unit types by "..table.concat(labels,", ").."; other eligible troops retain this technique.")
 end
 function F.explain(C,id)
+ if id=="ExpandedTransportDecks"then return C.Upgrades[id].Description,"Instant · current and future ordinary transports","Secure the landing shore. Siege Ferry remains fixed at two siege engines."end
  local r=C.Upgrades[id];local f=r.Focus145;local e=f and f.Effect
  if not e then
   if f and f.Capability=="Crossbow142"then local t=C.TacticalResearch142

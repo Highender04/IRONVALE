@@ -721,9 +721,8 @@ C.Units = {
 
 		CombatClass = "Support",
 
-		RepairGoldPerHealth = .05,
 		MaxRepairersPerTarget = 2,
-		Tooltip = "Repairs buildings for 1 Gold per 20 HP; up to 2 repairmen per building. Cannot attack.",
+		Tooltip = "Repairs friendly buildings for free. Up to two workers can repair a building. Cannot attack.",
 	},
 
 	Surgeon = {
@@ -1409,8 +1408,9 @@ C.Controls = {
 
 	QueueModifier = "LeftShift",
 
-	DoubleClickWindow = 0.30,
-	DoubleClickVisibleOnly = true,
+	DoubleClickWindow = 0.40,
+	-- false: double-click selects every owned unit/building of that type; Ctrl+double-click limits it to the screen.
+	DoubleClickVisibleOnly = false,
 
 	DragThresholdPixels = 8,
 }
@@ -1645,7 +1645,7 @@ C.SingleplayerAI = {
 		Armories = 1,
 
 		Watchtowers = 3,
-		Outposts = 2,
+		Outposts = 1,
 		Keeps = 1,
 	},
 }
@@ -1804,7 +1804,7 @@ C.Launch = { Title = "IRONVALE", Subtitle = "Kingdoms at War", Version = "1.2", 
 -- Matchup guidance is shared with recruitment tooltips and the balance export.
 C.UnitRoles = {
 	Builder = {Role="Construction", StrongAgainst="Expanding your economy", WeakAgainst="Raids; protect with soldiers"},
-	Repairman = {Role="Building recovery", StrongAgainst="Repairing damaged defenses", WeakAgainst="Raids, sustained siege and draining repair gold"},
+	Repairman = {Role="Building recovery", StrongAgainst="Repairing damaged defenses", WeakAgainst="Raids and sustained siege interrupt recovery"},
 	Surgeon = {Role="Army recovery", StrongAgainst="Healing survivors outside combat", WeakAgainst="Fast raids, focus fire and continued damage"},
 	Scout = {Role="Reconnaissance", StrongAgainst="Finding routes and unguarded expansions", WeakAgainst="Spears, arrows and almost any fighting unit"},
 	Swordsman = {Role="Frontline infantry", StrongAgainst="Spearmen, Halberdiers and exposed workers", WeakAgainst="Crossbows, ranged focus fire and supported heavy cavalry"},
@@ -1887,7 +1887,7 @@ C.Buildings.Keep.AffectsBuildingTypes={Barracks=true,ArcheryRange=true,Stable=tr
 C.Buildings.Keep.Description="Forward muster point: trains basic reinforcements and speeds nearby military production by 15%. Research Fortified Muster for 25% support and a reinforced upper keep. Does not replace your Castle."
 C.Upgrades.KeepMuster2={DisplayName="Fortified Muster",GoldCost=220,ResearchTime=60,Building="Keep",Effects={},Description="Your Keeps gain 500 maximum health, a reinforced upper keep, and improve nearby military production from +15% to +25%."}
 table.insert(C.UpgradeOrder,"KeepMuster2")
-C.Units.Repairman.Tooltip="Repairs buildings for 1 Gold per 20 HP. Four Repairmen maximum. Linked walls take 30 seconds of active repair; extra workers cannot accelerate this."
+C.Units.Repairman.Tooltip="Repairs friendly buildings for free. Four Repairmen maximum. Linked walls take 30 seconds of active work."
 for id in {Commander=true,Hornbearer=true,Bola=true,Ballista=true}do
  local d=C.Units[id];C.UnitRoles[id]={Role=d.Role,StrongAgainst=d.Tooltip,WeakAgainst=id=="Ballista"and"Flanking cavalry and close melee"or id=="Bola"and"Ranged focus fire and spread attacks"or"Focused attacks; protect with troops"}
  d.CounterHint=C.UnitRoles[id].StrongAgainst.."\nWeakness: "..C.UnitRoles[id].WeakAgainst
@@ -2033,10 +2033,39 @@ C.BuildingLimits.IronboltTower=2
 C.BuildingPrices.IronboltTower=165
 table.insert(C.BuildMenuOrder,(table.find(C.BuildMenuOrder,"Watchtower") or #C.BuildMenuOrder)+1,"IronboltTower")
 
+-- The Watchtower is a scouting structure with shelter for ranged troops.
+do
+ local watchtower=C.Buildings.Watchtower
+ watchtower.VisionRadius=62
+ watchtower.Description="Scouting tower with extended vision. Shelters up to two ranged troops."
+ watchtower.AttackRange=nil
+ watchtower.Damage=nil
+ watchtower.AttackCooldown=nil
+ watchtower.ProjectileSpeed=nil
+ watchtower.Ranged=nil
+ watchtower.CanTargetGround=false
+ watchtower.CanTargetSea=false
+ watchtower.CanTargetAir=false
+ watchtower.AttackSpeedBonusPerGarrison=nil
+
+ local garrison=C.Garrison.Buildings.Watchtower
+ garrison.AttackSpeedBonusPerUnit=nil
+ garrison.Benefit="Shelters up to two ranged troops."
+
+ for _,level in C.BuildingLevels.Watchtower do
+  level.Damage=nil
+  level.Summary=string.format("+%g HP; developed architecture",level.HP or 0)
+ end
+end
+
 require(script.Parent.RTSUnitTexts201).apply(C) -- final unit texts (before owner overrides)
 
+
+
+
+
 -- BEGIN IRONVALE BALANCE WORKSHOP 77
--- BALANCE_DATA77 {"Units/FishingBoat/MaxHealth":{"Value":9,"Path":["Units","FishingBoat","MaxHealth"]},"Units/Wyvern/GoldCost":{"Value":100,"Path":["Units","Wyvern","GoldCost"]},"Units/ArrowGalley/MaxHealth":{"Value":16,"Path":["Units","ArrowGalley","MaxHealth"]},"Units/PatrolShip/GoldCost":{"Value":105,"Path":["Units","PatrolShip","GoldCost"]},"Units/Cruiser/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Cruiser","BuildingDamageMultiplier"]},"Units/Destroyer/GoldCost":{"Value":180,"Path":["Units","Destroyer","GoldCost"]},"Units/Battleship/MaxHealth":{"Value":170,"Path":["Units","Battleship","MaxHealth"]},"Units/Destroyer/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Destroyer","BuildingDamageMultiplier"]},"Units/Destroyer/MaxHealth":{"Value":70,"Path":["Units","Destroyer","MaxHealth"]},"Units/PatrolShip/AttackDamage":{"Value":3.2,"Path":["Units","PatrolShip","AttackDamage"]},"Units/AdmiralShip/BuildingDamageMultiplier":{"Value":1,"Path":["Units","AdmiralShip","BuildingDamageMultiplier"]},"Units/FishingBoat/GoldCost":{"Value":18,"Path":["Units","FishingBoat","GoldCost"]},"Units/ArrowGalley/BuildingDamageMultiplier":{"Value":1,"Path":["Units","ArrowGalley","BuildingDamageMultiplier"]},"Units/FishingBoat/BuildingDamageMultiplier":{"Value":1,"Path":["Units","FishingBoat","BuildingDamageMultiplier"]},"Units/RiverScout/GoldCost":{"Value":24,"Path":["Units","RiverScout","GoldCost"]},"Units/Ferry/GoldCost":{"Value":40,"Path":["Units","Ferry","GoldCost"]},"Units/FireBarge/GoldCost":{"Value":70,"Path":["Units","FireBarge","GoldCost"]},"Units/AdmiralShip/AttackDamage":{"Value":22,"Path":["Units","AdmiralShip","AttackDamage"]},"Units/Battleship/GoldCost":{"Value":430,"Path":["Units","Battleship","GoldCost"]},"Units/RiverScout/MaxHealth":{"Value":8,"Path":["Units","RiverScout","MaxHealth"]},"Units/Battleship/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Battleship","BuildingDamageMultiplier"]},"Units/ArrowGalley/GoldCost":{"Value":44,"Path":["Units","ArrowGalley","GoldCost"]},"Units/AdmiralShip/MaxHealth":{"Value":145,"Path":["Units","AdmiralShip","MaxHealth"]},"Units/RiverScout/BuildingDamageMultiplier":{"Value":1,"Path":["Units","RiverScout","BuildingDamageMultiplier"]},"Units/Battleship/AttackDamage":{"Value":17,"Path":["Units","Battleship","AttackDamage"]},"Units/Cruiser/MaxHealth":{"Value":105,"Path":["Units","Cruiser","MaxHealth"]},"Units/Ferry/MaxHealth":{"Value":20,"Path":["Units","Ferry","MaxHealth"]},"Units/Wyvern/AttackDamage":{"Value":5,"Path":["Units","Wyvern","AttackDamage"]},"Units/Wyvern/AttackCooldown":{"Value":3,"Path":["Units","Wyvern","AttackCooldown"]},"Units/Cruiser/GoldCost":{"Value":280,"Path":["Units","Cruiser","GoldCost"]},"Units/Destroyer/AttackDamage":{"Value":7.5,"Path":["Units","Destroyer","AttackDamage"]},"Units/FireBarge/BuildingDamageMultiplier":{"Value":1,"Path":["Units","FireBarge","BuildingDamageMultiplier"]},"Units/PatrolShip/BuildingDamageMultiplier":{"Value":1,"Path":["Units","PatrolShip","BuildingDamageMultiplier"]},"Units/Ferry/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Ferry","BuildingDamageMultiplier"]},"Units/FireBarge/MaxHealth":{"Value":21,"Path":["Units","FireBarge","MaxHealth"]},"Buildings/WallTower/CanTargetAir":{"Value":true,"Path":["Buildings","WallTower","CanTargetAir"]},"Units/AdmiralShip/GoldCost":{"Value":540,"Path":["Units","AdmiralShip","GoldCost"]},"Units/Cruiser/AttackDamage":{"Value":11,"Path":["Units","Cruiser","AttackDamage"]},"Units/AdmiralShip/AttackCooldown":{"Value":4.4,"Path":["Units","AdmiralShip","AttackCooldown"]}}
+-- BALANCE_DATA77 {"Units/FishingBoat/MaxHealth":{"Value":9,"Path":["Units","FishingBoat","MaxHealth"]},"Units/Wyvern/GoldCost":{"Value":100,"Path":["Units","Wyvern","GoldCost"]},"Units/ArrowGalley/MaxHealth":{"Value":16,"Path":["Units","ArrowGalley","MaxHealth"]},"Units/PatrolShip/GoldCost":{"Value":105,"Path":["Units","PatrolShip","GoldCost"]},"Units/Cruiser/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Cruiser","BuildingDamageMultiplier"]},"Units/Destroyer/GoldCost":{"Value":180,"Path":["Units","Destroyer","GoldCost"]},"Units/Battleship/MaxHealth":{"Value":170,"Path":["Units","Battleship","MaxHealth"]},"Units/Destroyer/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Destroyer","BuildingDamageMultiplier"]},"Units/Destroyer/MaxHealth":{"Value":70,"Path":["Units","Destroyer","MaxHealth"]},"Units/Wizard/AttackDamage":{"Value":5.5,"Path":["Units","Wizard","AttackDamage"]},"Units/PatrolShip/AttackDamage":{"Value":3.2,"Path":["Units","PatrolShip","AttackDamage"]},"Units/AdmiralShip/BuildingDamageMultiplier":{"Value":1,"Path":["Units","AdmiralShip","BuildingDamageMultiplier"]},"Units/Crossbowman/CanTargetAir":{"Value":true,"Path":["Units","Crossbowman","CanTargetAir"]},"Units/FishingBoat/GoldCost":{"Value":18,"Path":["Units","FishingBoat","GoldCost"]},"Units/ArrowGalley/BuildingDamageMultiplier":{"Value":1,"Path":["Units","ArrowGalley","BuildingDamageMultiplier"]},"Units/FishingBoat/BuildingDamageMultiplier":{"Value":1,"Path":["Units","FishingBoat","BuildingDamageMultiplier"]},"Units/RiverScout/GoldCost":{"Value":24,"Path":["Units","RiverScout","GoldCost"]},"Units/Ferry/GoldCost":{"Value":40,"Path":["Units","Ferry","GoldCost"]},"Units/FireBarge/GoldCost":{"Value":70,"Path":["Units","FireBarge","GoldCost"]},"Units/AdmiralShip/AttackDamage":{"Value":22,"Path":["Units","AdmiralShip","AttackDamage"]},"Units/Battleship/GoldCost":{"Value":430,"Path":["Units","Battleship","GoldCost"]},"Units/RiverScout/MaxHealth":{"Value":8,"Path":["Units","RiverScout","MaxHealth"]},"Units/Battleship/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Battleship","BuildingDamageMultiplier"]},"Units/ArrowGalley/GoldCost":{"Value":44,"Path":["Units","ArrowGalley","GoldCost"]},"Units/AdmiralShip/MaxHealth":{"Value":145,"Path":["Units","AdmiralShip","MaxHealth"]},"Units/RiverScout/BuildingDamageMultiplier":{"Value":1,"Path":["Units","RiverScout","BuildingDamageMultiplier"]},"Units/Battleship/AttackDamage":{"Value":17,"Path":["Units","Battleship","AttackDamage"]},"Units/FireBarge/MaxHealth":{"Value":21,"Path":["Units","FireBarge","MaxHealth"]},"Units/Wyvern/AttackDamage":{"Value":5,"Path":["Units","Wyvern","AttackDamage"]},"Units/Cruiser/MaxHealth":{"Value":105,"Path":["Units","Cruiser","MaxHealth"]},"Units/Ferry/MaxHealth":{"Value":20,"Path":["Units","Ferry","MaxHealth"]},"Units/Wyvern/AttackCooldown":{"Value":3,"Path":["Units","Wyvern","AttackCooldown"]},"Units/Destroyer/AttackDamage":{"Value":7.5,"Path":["Units","Destroyer","AttackDamage"]},"Units/Cruiser/GoldCost":{"Value":280,"Path":["Units","Cruiser","GoldCost"]},"Units/PatrolShip/BuildingDamageMultiplier":{"Value":1,"Path":["Units","PatrolShip","BuildingDamageMultiplier"]},"Units/Wyvern/CanTargetAir":{"Value":true,"Path":["Units","Wyvern","CanTargetAir"]},"Units/Ballista/CanTargetAir":{"Value":true,"Path":["Units","Ballista","CanTargetAir"]},"Units/Ferry/BuildingDamageMultiplier":{"Value":1,"Path":["Units","Ferry","BuildingDamageMultiplier"]},"Units/AdmiralShip/GoldCost":{"Value":540,"Path":["Units","AdmiralShip","GoldCost"]},"Buildings/WallTower/CanTargetAir":{"Value":true,"Path":["Buildings","WallTower","CanTargetAir"]},"Units/FireBarge/BuildingDamageMultiplier":{"Value":1,"Path":["Units","FireBarge","BuildingDamageMultiplier"]},"Units/Cruiser/AttackDamage":{"Value":11,"Path":["Units","Cruiser","AttackDamage"]},"Units/AdmiralShip/AttackCooldown":{"Value":4.4,"Path":["Units","AdmiralShip","AttackCooldown"]}}
 C["Buildings"]["WallTower"]["CanTargetAir"] = true
 C["Units"]["AdmiralShip"]["AttackCooldown"] = 4.4
 C["Units"]["AdmiralShip"]["AttackDamage"] = 22
@@ -2046,10 +2075,12 @@ C["Units"]["AdmiralShip"]["MaxHealth"] = 145
 C["Units"]["ArrowGalley"]["BuildingDamageMultiplier"] = 1
 C["Units"]["ArrowGalley"]["GoldCost"] = 44
 C["Units"]["ArrowGalley"]["MaxHealth"] = 16
+C["Units"]["Ballista"]["CanTargetAir"] = true
 C["Units"]["Battleship"]["AttackDamage"] = 17
 C["Units"]["Battleship"]["BuildingDamageMultiplier"] = 1
 C["Units"]["Battleship"]["GoldCost"] = 430
 C["Units"]["Battleship"]["MaxHealth"] = 170
+C["Units"]["Crossbowman"]["CanTargetAir"] = true
 C["Units"]["Cruiser"]["AttackDamage"] = 11
 C["Units"]["Cruiser"]["BuildingDamageMultiplier"] = 1
 C["Units"]["Cruiser"]["GoldCost"] = 280
@@ -2073,8 +2104,10 @@ C["Units"]["PatrolShip"]["GoldCost"] = 105
 C["Units"]["RiverScout"]["BuildingDamageMultiplier"] = 1
 C["Units"]["RiverScout"]["GoldCost"] = 24
 C["Units"]["RiverScout"]["MaxHealth"] = 8
+C["Units"]["Wizard"]["AttackDamage"] = 5.5
 C["Units"]["Wyvern"]["AttackCooldown"] = 3
 C["Units"]["Wyvern"]["AttackDamage"] = 5
+C["Units"]["Wyvern"]["CanTargetAir"] = true
 C["Units"]["Wyvern"]["GoldCost"] = 100
 C.Economy.FarmIncome=C.Buildings.Farm.GoldIncome
 C.Economy.CastleIncome=C.Castle.GoldIncome
@@ -2090,4 +2123,7 @@ C.Outpost.Limit=C.BuildingLimits.Outpost
 C.Army.WallRepairSeconds=C.Repair.WallSeconds
 
 -- END IRONVALE BALANCE WORKSHOP 77
+require(script.Parent.RTSShipyardDefinitions).apply(C)
+require(script.Parent.RTSMarineDefinitions).apply(C)
+require(script.Parent.RTSHarborDefinitions).apply(C)
 return C

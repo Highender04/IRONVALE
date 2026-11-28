@@ -52,17 +52,10 @@ function Repair:targetRecord(target)
  end)
  return r
 end
-function Repair:funded(job)
- local t=job.Target;local state=self.O.State(job.Owner);local cfg=self.O.C.Repair
- if t:GetAttribute("RTS_BuildingType")=="LinkedWall"then
-  return state.Gold>=math.max(0,(t:GetAttribute("RTS_MaxHealth")or 0)-(t:GetAttribute("RTS_Health")or 0))*cfg.GoldPerHP
- end
- return state.Gold>0
-end
 function Repair:eligible(job)
  return self:current(job)and not job.Moving and job.Target.Parent
   and job.Unit:GetAttribute("RTS_Garrisoned")~=true and self.O.Friendly(job.Owner,job.Target)
-  and self.O.Ready(job.Target)and self.O.CanWork(job.Unit,job.Target)and self:funded(job)
+  and self.O.Ready(job.Target)and self.O.CanWork(job.Unit,job.Target)
 end
 function Repair:hasSlot(job)
  local r=self.Targets[job.Target];if not r or not self:eligible(job)then return false end
@@ -130,22 +123,16 @@ function Repair:run(job)
    local left=math.ceil(math.max(0,cfg.DamageLock-(os.clock()-(target:GetAttribute("RTS_LastDamagedAt")or -math.huge))))
    self:status(job,"Repair recovery · "..left.."s",false);continue
   end
-  if not self:funded(job)then
-   local wall=target:GetAttribute("RTS_BuildingType")=="LinkedWall"
-   self:status(job,wall and("Need "..math.ceil((maxHP-hp)*cfg.GoldPerHP).."G for wall repair")or"More gold needed",false)
-   continue
-  end
   if not self:hasSlot(job)then self:status(job,"Waiting for a repair slot",false);continue end
-  local state=self.O.State(job.Owner)
   if target:GetAttribute("RTS_BuildingType")=="LinkedWall"then
    self:status(job,"Repairing wall",true);self.O.Wall(job.Owner,target,dt)
   else
    local rate=(unit:GetAttribute("RTS_UnitType")=="Builder"and cfg.BuilderRate or cfg.RepairmanRate)*self.O.Efficiency(job.Owner)
-   local restore=math.min(maxHP-hp,rate*dt,math.max(0,state.Gold)/cfg.GoldPerHP)
+   local restore=math.min(maxHP-hp,rate*dt)
    if restore>0 then
-    self:status(job,"Repairing",true);state.Gold-=restore*cfg.GoldPerHP
+    self:status(job,"Repairing",true)
     target:SetAttribute("RTS_Health",hp+restore);target:SetAttribute("RTS_RepairStatus","Repairing · "..cfg.MaxWorkers.." workers maximum")
-   else self:status(job,"More gold needed",false)end
+   else self:status(job,"Repair paused",false)end
   end
  end
  if self.Jobs[unit]==job then self:releaseUnit(unit)end

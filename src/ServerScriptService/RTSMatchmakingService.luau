@@ -11,6 +11,7 @@ local function remote(parent,name,class)
  local r=parent:FindFirstChild(name)or Instance.new(class);r.Name=name;r.Parent=parent;return r
 end
 local FirstMatch = require(script.Parent.RTSFirstMatch149)
+local Funnel=require(script.Parent.RTSQueueFunnel)
 local function guestReady(p)local s=p:GetAttribute("RTS_ProfileStatus");return s=="Ready"or s=="Guest"end
 local function studioStore()
  local store={Queues={},Rooms={}}
@@ -24,7 +25,7 @@ local function studioStore()
  return store
 end
 function Service.new(options)
- local self=setmetatable({Options=options,Match=options.Match,Profiles=options.Profiles,Tickets={},PlayerTicket={},Joining={},FormatEntries={},Rates={},Travel={},Owner=game.JobId~=""and game.JobId or Http:GenerateGUID(false),Studio=Run:IsStudio(),Busy=false},Service)
+ local self=setmetatable({Options=options,Match=options.Match,Profiles=options.Profiles,Tickets={},PlayerTicket={},Joining={},FormatEntries={},Rates={},Travel={},QueueCounts={},RequeueMode={},Grouping={},Owner=game.JobId~=""and game.JobId or Http:GenerateGUID(false),Studio=Run:IsStudio(),Busy=false},Service)
  self.RoomServer=not self.Studio and game.PrivateServerId~=""and game.PrivateServerOwnerId==0
  self.Store=self.Studio and studioStore()or require(script.Parent.RTSQueueStore).new("IRONVALE33_"..game.GameId)
  local events=options.RTS.Events
@@ -34,8 +35,9 @@ function Service.new(options)
  self.Get.OnServerInvoke=function(p)return self:snapshot(p)end
  self.Formats=remote(events,"GetBattleFormats86","RemoteFunction")
  self.Formats.OnServerInvoke=function()return self:formats()end
+ -- lihfolk-ignore: remote-unvalidated-args (value is type-checked in join(); other actions ignore it)
  self.Action.OnServerInvoke=function(p,action,value)
-  if action~="Join" and action~="Cancel" and action~="ReturnLobby" then
+  if action~="Join" and action~="Cancel" and action~="ReturnLobby" and action~="SwitchToAI" then
    return {Ok=false,Message="Unknown queue action."}
   end
   local rates=self.Rates[p] or {}
@@ -47,18 +49,26 @@ function Service.new(options)
   rates[action]=now
   if action=="ReturnLobby"and not self.Match:isParticipant(p)then task.spawn(function()self:returnLobby(p)end);return {Ok=true,Message="Returning to the courtyard…"}
   elseif action=="Join"then return self:join(p,value)
-  elseif action=="Cancel"then return self:cancel(p,"Queue cancelled.")end
+  elseif action=="Cancel"then return self:cancel(p,"Queue cancelled.")
+  elseif action=="SwitchToAI"then return self:switchToAI(p)end
   return {Ok=false,Message="Leave the battle before returning to the courtyard."}
  end
  self.Match.Options.ManagedLobby=true
- self.Match.Options.Left=function(p)if self.RoomServer then task.spawn(function()self:returnLobby(p)end)end end
+ self.Match.Options.Left=function(p)if self.RoomServer and not self.Grouping[p]then task.spawn(function()self:returnFromBattle(p)end)end end
+ self.Match.Options.ChapterUnlocked=function(p,id)return self.Profiles:campaignUnlocked(p,id)end
+ -- After a match whose opponent left: back to a lobby and straight into the same queue.
+ self.Match.Options.Requeue=function(p,mode)
+  Funnel.event(p,"Requeued",mode)
+  if self.RoomServer then self.RequeueMode[p]=mode else task.defer(function()self:join(p,{Mode=mode})end)end
+ end
  options.RTS:SetAttribute("RTS_ServerRole",self.RoomServer and"Battle"or"Lobby")
  options.RTS:SetAttribute("RTS_QueueEnvironment",self.Studio and"Studio local simulation"or"Cross-server")
  Players.PlayerRemoving:Connect(function(p)
   self.Rates[p]=nil
   FirstMatch.finishSession(p)
   local id=self.PlayerTicket[p.UserId];local t=id and self.Tickets[id]
-  if t and not self.Travel[p]then task.spawn(function()self:cancelTicket(t,"A party member left the lobby.")end)end
+  if t and not self.Travel[p]then Funnel.event(p,"LeftBeforeControl",t.Mode,"Queue");task.spawn(function()self:cancelTicket(t,"A party member left the lobby.")end)end
+  self.RequeueMode[p]=nil
   self.PlayerTicket[p.UserId]=nil
   task.delay(30,function()self.Travel[p]=nil end)
  end)
@@ -68,6 +78,9 @@ function Service.new(options)
    if opts==travel.Options or(ok and typeof(data)=="table"and data.TravelToken==travel.Token)then FirstMatch.resume(p);self:retry(p,travel,tostring(message))end
   end
  end)
+ if not self.RoomServer then
+  Players.PlayerAdded:Connect(function(p)task.spawn(function()self:requeueArrival(p)end)end)
+ end
  if self.RoomServer then
   self.ArrivalDeadline=os.clock()+100
   Players.PlayerAdded:Connect(function(p)task.spawn(function()self:admitArrival(p)end)end)
@@ -108,7 +121,8 @@ function Service:snapshot(p)
  local arrived,expected=0,room and #room.Users or 0
  if arriving and room then for _,uid in room.Users do if Players:GetPlayerByUserId(uid)then arrived+=1 end end end
  return {Status=travel and"Travelling"or(arriving and"Arriving"or(t and t.Status or joining and "Joining" or "Idle")),Mode=t and t.Mode or joining and joining.Mode or room and room.Mode,
-  Since=t and t.Created or 0,Message=p:GetAttribute("RTS_QueueMessage")or"",Environment=self.Studio and"Studio local simulation"or"Cross-server",PartySize=t and #t.Users or 0,RoomServer=self.RoomServer,
+  Since=t and t.Created or 0,Message=p:GetAttribute("RTS_QueueMessage")or"",
+  Waiting=t and self.QueueCounts[t.Mode]or nil,CanSwitchToAI=self:canSwitchToAI(t)and not travel,Environment=self.Studio and"Studio local simulation"or"Cross-server",PartySize=t and #t.Users or 0,RoomServer=self.RoomServer,
   Destination=travel and(travel.Room and"Match"or"Lobby")or(arriving and"Match"or nil),Stage=travel and(travel.Preparing and"SavingProgress"or"Connecting")or(arriving and"WaitingForPlayers"or nil),
   Arrived=arriving and arrived or nil,Expected=arriving and expected or nil,CanCancel=not travel and t~=nil,CanReturn=self.RoomServer and not travel and not self.Match:isParticipant(p)}
 end
@@ -137,6 +151,7 @@ function Service:join(p,value)
  local group,party=Registry:group(p)
  if party and party.LeaderUserId~=p.UserId then return {Ok=false,Message="Your party leader starts the queue."}end
  if Modes.isSolo(mode)and #group~=1 then return {Ok=false,Message="Singleplayer is one player with bots. Leave your party, or choose Multiplayer."}end
+ if Modes.isCoop(mode)and #group~=Modes.requiredHumans(nil,mode)then return {Ok=false,Message="2v2 vs AI is for a party of exactly two. Invite one friend, or choose another mode."}end
  if Modes.isFreeForAll(mode)and #group~=1 then return {Ok=false,Message="Free-for-all is solo only. Leave your party, or choose 1v1 or 2v2."}end
  if #group>size then return {Ok=false,Message="This mode cannot fit your whole party."}end
  local current=self.Tickets[self.PlayerTicket[p.UserId]]
@@ -149,7 +164,7 @@ function Service:join(p,value)
   if not self.Profiles:ownsPlaystyle(member,member:GetAttribute("RTS_LobbyPerk")or"WarDrums")then return {Ok=false,Message="Select an owned playstyle before queuing. Pending unlocks must finish saving first."}end
  end
  if not self:formatEntry(mode).Available then return {Ok=false,Message="No maps are available for this mode yet."}end
- local now=os.time();local t={Id=Http:GenerateGUID(false),Mode=mode,Difficulty=difficulty,Guided=not chapter and typeof(value)=="table" and value.Guided==true and mode=="Singleplayer" and difficulty=="Easy",Campaign=chapter and chapter.Id or nil,Status="Waiting",Owner=self.Owner,Created=now,Expires=now+90,Users={},Perks={}}
+ local now=os.time();local t={Id=Http:GenerateGUID(false),Mode=mode,Difficulty=difficulty,Guided=not chapter and typeof(value)=="table" and value.Guided==true and mode=="Singleplayer" and difficulty=="Easy",Campaign=chapter and chapter.Id or nil,Status="Waiting",Owner=self.Owner,Leader=party and party.LeaderUserId or p.UserId,Created=now,Expires=now+90,Users={},Perks={}}
  for _,member in group do table.insert(t.Users,member.UserId);t.Perks[tostring(member.UserId)]=member:GetAttribute("RTS_LobbyPerk")or "WarDrums"end
  for _,member in group do self.Joining[member.UserId]=t;member:SetAttribute("RTS_Queued",true)end
  self:notifyTicket(t,"Joining the "..Modes.label(mode).." queue…")
@@ -165,9 +180,9 @@ function Service:join(p,value)
   return {Ok=false,Message=message}
  end
  self.Tickets[t.Id]=t
- for _,member in group do self.PlayerTicket[member.UserId]=t.Id;member:SetAttribute("RTS_Queued",true);FirstMatch.queue(member,t.Guided,t.Mode)end
- self:notifyTicket(t,Modes.isSolo(mode)and("Preparing "..Modes.label(mode).." with bots.")or("Searching across lobbies for "..Modes.label(mode)..". Your party stays together."))
- return {Ok=true,Message=Modes.isSolo(mode)and("Preparing "..Modes.label(mode))or("Queued for "..Modes.label(mode))}
+ for _,member in group do self.PlayerTicket[member.UserId]=t.Id;member:SetAttribute("RTS_Queued",true);FirstMatch.queue(member,t.Guided,t.Mode);Funnel.event(member,"Joined",mode)end
+ self:notifyTicket(t,Modes.hasBots(mode)and("Preparing "..Modes.label(mode).." with bots.")or("Searching across lobbies for "..Modes.label(mode)..". Your party stays together."))
+ return {Ok=true,Message=Modes.hasBots(mode)and("Preparing "..Modes.label(mode))or("Queued for "..Modes.label(mode))}
 end
 function Service:clear(t,message)
  if self.Tickets[t.Id]~=t then return end
@@ -199,10 +214,44 @@ function Service:cancel(p,message)
  if ok then
   for _, userId in t.Users do
    local member = Players:GetPlayerByUserId(userId)
-   if member then FirstMatch.mark(member,"QueueCancelled") end
+   if member then FirstMatch.mark(member,"QueueCancelled");Funnel.event(member,"Cancelled",t.Mode,nil,os.time()-t.Created) end
   end
  end
  return {Ok=ok,Message=ok and message or"Matchmaking is reconnecting. Try cancelling again."}
+end
+-- Quiet hours: a solo player waiting for a human 1v1 may take the existing Easy 1v1 vs AI route.
+function Service:canSwitchToAI(t)
+ return t~=nil and t.Status=="Waiting"and #t.Users==1 and Modes.battlefield(t.Mode)=="1v1"and not Modes.hasBots(t.Mode)
+end
+-- The atomic update cancels only a ticket that is still Waiting, so a human match that claimed the
+-- ticket first always wins and the player stays for it.
+function Service:switchToAI(p)
+ local t=self.Tickets[self.PlayerTicket[p.UserId]]
+ if not t then return {Ok=false,Message="You are not queued."}end
+ if self.Travel[p]then return {Ok=false,Found=true,Message="Your match is already starting."}end
+ if not self:canSwitchToAI(t)then
+  return t.Status=="Waiting"and{Ok=false,Message="Only a solo 1v1 search can switch to AI."}or{Ok=false,Found=true,Message="A human opponent was just found. Stay for the match."}
+ end
+ local ok,result=pcall(function()
+  return self.Store:update(t.Mode,t.Id,function(old)
+   if old.Owner~=self.Owner or old.Status~="Waiting"then return nil end
+   local v=table.clone(old);v.Status="Cancelled";return v
+  end)
+ end)
+ if not ok then return {Ok=false,Message="Matchmaking is reconnecting. Try again in a moment."}end
+ if not result or result.Status~="Cancelled"then return {Ok=false,Found=true,Message="A human opponent was just found. Stay for the match."}end
+ self:clear(t,"You left the human queue.")
+ Funnel.event(p,"SwitchedToAI",t.Mode,nil,os.time()-t.Created)
+ return self:join(p,{Mode="Singleplayer",Difficulty="Easy",Guided=true})
+end
+-- A player who chose "find another match" in a battle server arrives here with that queue's mode.
+function Service:requeueArrival(p)
+ local join=p:GetJoinData();local data=join.TeleportData
+ local mode=typeof(data)=="table"and data.Requeue
+ if join.SourcePlaceId~=game.PlaceId or typeof(mode)~="string"or #mode>24 or not Modes.battlefield(mode)or Modes.hasBots(mode)then return end
+ local deadline=os.clock()+30
+ while p.Parent==Players and not guestReady(p)and os.clock()<deadline do task.wait(.5)end
+ if p.Parent==Players and guestReady(p)then local r=self:join(p,{Mode=mode});self:notify(p,r.Message)end
 end
 function Service:assemble(mode)
  if self.Studio and self.Match.Phase~="Lobby"then return end
@@ -223,6 +272,9 @@ function Service:assemble(mode)
   end
   pool[#pool+1]=t
  end
+ -- real queue size for the waiting players' status line (includes themselves)
+ local waiting=0;for _,t in pool do if(t.Status=="Waiting"or t.Status=="Claimed")and t.Expires>now then waiting+=#t.Users end end
+ self.QueueCounts[mode]=waiting
  local plan=Planner.pick(pool,mode,now);if not plan then return end
  -- Only the oldest selected ticket's owner coordinates. Atomic claims also fence stale coordinators.
  local first=nil;for _,team in plan do for _,t in team do if not first or t.Created<first.Created or(t.Created==first.Created and t.Id<first.Id)then first=t end end end
@@ -240,8 +292,8 @@ function Service:assemble(mode)
   end end
   local code,privateId="studio","studio"
   if not self.Studio then code,privateId=TP:ReserveServerAsync(game.PlaceId)end
-  local room={Id=id,Protocol=33,Status="Preparing",Mode=mode,Difficulty=first.Difficulty,Guided=first.Guided==true,Campaign=first.Campaign,Place=game.PlaceId,Universe=game.GameId,PrivateId=privateId,AccessCode=code,Nonce=Http:GenerateGUID(false),Created=os.time(),Expires=os.time()+240,Users={},Groups={},Arrived={},Perks={},QueuedAt={}}
-  for _,entry in selected do for _,uid in entry.Ticket.Users do
+  local room={Id=id,Protocol=33,Status="Preparing",Mode=mode,Difficulty=first.Difficulty,Guided=first.Guided==true,Campaign=first.Campaign,Place=game.PlaceId,Universe=game.GameId,PrivateId=privateId,AccessCode=code,Nonce=Http:GenerateGUID(false),Created=os.time(),Expires=os.time()+240,Users={},Groups={},Arrived={},Perks={},QueuedAt={},Leaders={}}
+  for _,entry in selected do room.Leaders[entry.Ticket.Id]=entry.Ticket.Leader;for _,uid in entry.Ticket.Users do
    table.insert(room.Users,uid);room.QueuedAt[tostring(uid)]=entry.Ticket.Created;room.Groups[tostring(uid)]=entry.Ticket.Id;room.Perks[tostring(uid)]=entry.Ticket.Perks and entry.Ticket.Perks[tostring(uid)]or "WarDrums"
   end end
   self.Store:putRoom(room)
@@ -262,7 +314,7 @@ function Service:assemble(mode)
   assert(result and result.Status=="Ready","Room cancelled");committed=true
   if self.Studio then
    local roster={};for _,uid in room.Users do local p=Players:GetPlayerByUserId(uid);assert(p,"Local player left");table.insert(roster,p)end
-   assert(self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,nil,room.Campaign))
+   assert(self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,room.QueuedAt,room.Campaign))
    for _,entry in selected do local t=self.Tickets[entry.Ticket.Id];if t then self:clear(t,room.Guided and "Easy 1v1 found. Preparing Pine Highlands." or "Studio match found. Ready up.")end end
   end
  end)
@@ -323,6 +375,8 @@ function Service:travelPlayer(p,room)
  if self.Travel[p]or p.Parent~=Players then return end
  local opts=Instance.new("TeleportOptions");local token=Http:GenerateGUID(false)
  local data={TravelToken=token}
+ local requeue=not room and self.RequeueMode[p];self.RequeueMode[p]=nil
+ if requeue then data.Requeue=requeue end
  if room then opts.ReservedServerAccessCode=room.AccessCode;data.MatchId=room.Id;data.Nonce=room.Nonce;data.Protocol=33 end
  opts:SetTeleportData(data)
  local travel={Token=token,Room=room,Options=opts,Attempts=0,Started=os.clock(),Released=false,Preparing=true}
@@ -339,6 +393,56 @@ end
 function Service:returnLobby(p)
  if self.Studio then self.Options.EnterLobby(p);return end
  self:travelPlayer(p,nil)
+end
+-- The party members who travel together when p leaves a battle: p plus teammates of the same
+-- queued group who are on the results screen. A teammate still fighting stays in the match.
+function Service:partyReturners(p)
+ local room=self.Room;local gid=room and room.Groups and room.Groups[tostring(p.UserId)]
+ local members={p}
+ if not gid or self.RequeueMode[p]then return members,nil end
+ for _,uid in room.Users do
+  local m=uid~=p.UserId and room.Groups[tostring(uid)]==gid and Players:GetPlayerByUserId(uid)
+  if m and not self.Travel[m]and(not self.Match:isParticipant(m)or self.Match.Phase=="Results")then members[#members+1]=m end
+ end
+ local ids={};for _,m in members do ids[#ids+1]=m.UserId end
+ local leader=room.Leaders and room.Leaders[gid]
+ return members,{Id="party_"..string.sub(gid,1,64),Leader=table.find(ids,leader)and leader or ids[1],Members=ids}
+end
+function Service:returnFromBattle(p)
+ local members,party=self:partyReturners(p)
+ if #members<2 then self:returnLobby(p);return end
+ for _,m in members do
+  if m~=p and self.Match:isParticipant(m)then self.Grouping[m]=true;self.Match:remove(m,false);self.Grouping[m]=nil end
+ end
+ self:travelGroup(members,party)
+end
+-- One teleport for the whole party so it lands in one lobby (RTSLobbyServer rebuilds it from
+-- TeleportData.Party). Every profile is saved first; a member that fails retries alone.
+function Service:travelGroup(players,party)
+ local opts=Instance.new("TeleportOptions");local token=Http:GenerateGUID(false)
+ opts:SetTeleportData({TravelToken=token,Party=party})
+ local list={}
+ for _,p in players do
+  if not self.Travel[p]and p.Parent==Players then
+   self.Travel[p]={Token=token,Options=opts,Attempts=0,Started=os.clock(),Released=false,Preparing=true}
+   list[#list+1]=p;self:notify(p,"Returning to the courtyard with your party…")
+  end
+ end
+ local pending,ready=#list,{}
+ for _,p in list do task.spawn(function()
+  local travel=self.Travel[p];local released=self.Profiles:prepareTravel(p);travel.Preparing=false
+  if self.Travel[p]~=travel or travel.Cancelled then
+   if released and p.Parent==Players then task.spawn(function()self.Profiles:load(p)end)end
+  elseif not released then self:travelFailed(p,travel,"your profile could not be saved safely")
+  else travel.Released=true;ready[#ready+1]=p end
+  pending-=1
+ end)end
+ while pending>0 do task.wait(.1)end
+ local going={};for _,p in ready do if p.Parent==Players and self.Travel[p]and not self.Travel[p].Cancelled then going[#going+1]=p end end
+ if #going==0 then return end
+ for _,p in going do self.Travel[p].Attempts+=1;FirstMatch.handoff(p)end
+ local ok,err=pcall(function()TP:TeleportAsync(game.PlaceId,going,opts)end)
+ if not ok then for _,p in going do FirstMatch.resume(p);self:retry(p,self.Travel[p],tostring(err))end end
 end
 function Service:admitArrival(p)
  local join=p:GetJoinData();local data=join.TeleportData

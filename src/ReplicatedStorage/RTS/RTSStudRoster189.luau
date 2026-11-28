@@ -47,7 +47,7 @@ function Art.seatShield(model,rider,map)
  return true
 end
 -- Ships and flyers keep their native rig (vessel bob, flyer root); stud art is laid over it after it is built.
-local overlayKinds={Gryphon="Artist93_Flyer",Wyvern="Artist93_Flyer",FishingBoat="Artist93_Vessel",RiverScout="Artist93_Vessel",Ferry="Artist93_Vessel",
+local overlayKinds={Gryphon="Artist93_Flyer",Wyvern="Artist93_Flyer",FishingBoat="Artist93_Vessel",WorkBoat="Artist93_Vessel",FireShip="Artist93_Vessel",RiverScout="Artist93_Vessel",Ferry="Artist93_Vessel",
  ArrowGalley="Artist93_Vessel",FireBarge="Artist93_Vessel",PatrolShip="Artist93_Vessel",Destroyer="Artist93_Vessel",Cruiser="Artist93_Vessel",
  Battleship="Artist93_Vessel",AdmiralShip="Artist93_Vessel"}
 Art.OverlayKinds=overlayKinds

@@ -5,8 +5,8 @@ local foot={Infantry=true,HeavyInfantry=true,ShieldInfantry=true,Spearman=true,H
 local levy={Swordsman=true,Spearman=true,Bowman=true}
 local elite={Knight=true,Shieldman=true}
 local raiders={Scout=true,Bandit=true,Thief=true}
-local defenses={Castle=true,Keep=true,WallTower=true,Watchtower=true,SentryTower=true,Outpost=true,WizardTower=true,SkywardTower=true}
-local fortifications={Castle=true,Keep=true,WallTower=true,Watchtower=true,SentryTower=true,Outpost=true,WizardTower=true,SkywardTower=true,Gatehouse=true,LinkedWall=true}
+local defenses={Castle=true,Keep=true,WallTower=true,Watchtower=true,SentryTower=true,Outpost=true,WizardTower=true,SkywardTower=true,IronboltTower=true,CoastalBattery=true}
+local additionalFortifications={Gatehouse=true,LinkedWall=true,Wall=true}
 function R.identity(subject)
  if typeof(subject)=="Instance"then return subject:GetAttribute("RTS_UnitType"),subject:GetAttribute("RTS_BuildingType"),subject:GetAttribute("RTS_OutpostGuard")==true end
  if typeof(subject)=="table"then return subject.UnitType,subject.BuildingType,subject.Guard==true end
@@ -15,7 +15,7 @@ end
 function R.matches(C,group,subject)
  local id,kind,guard=R.identity(subject);if guard then return false end
  local u=id and C.Units[id]
- local military=u and id~="King"and not u.Companion and u.CombatClass~="Worker"and u.CombatClass~="Support"and((u.AttackDamage or 0)>0 or id=="Thief")
+ local military=u and id~="King"and not u.Companion and u.CombatClass~="Worker"and u.CombatClass~="Support"and((u.AttackDamage or 0)>0 or id=="Thief"or u.CombatClass=="ShieldInfantry")
  if group=="Navy76"then return u~=nil and u.MovementLayer=="Sea"
  elseif group=="ArmedNavy76"then return u~=nil and u.MovementLayer=="Sea"and(u.AttackDamage or 0)>0
  elseif group=="LandMilitary76"then return military==true and not u.MovementLayer
@@ -39,7 +39,7 @@ local function targetMatches(group,target)
  local id,kind=R.identity(target)
  if group=="Unit"then return id~=nil
  elseif group=="Building"then return kind~=nil
- elseif group=="Fortification"then return fortifications[kind]==true end
+ elseif group=="Fortification"then return defenses[kind]==true or additionalFortifications[kind]==true end
  return false
 end
 function R.modifier(C,id,subject,effect,near,context)

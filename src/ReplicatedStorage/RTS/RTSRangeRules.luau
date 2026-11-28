@@ -41,6 +41,8 @@ function R.support(C,o,context)
  elseif kind=="Repairman"then radius=C.Repair.Range;label="Repair"
  elseif kind=="Hornbearer"then radius=C.Army.HornRadius;label="Horn"
  elseif kind=="Warhorn"then radius=C.Army.WarhornRadius;label=o:GetAttribute("RTS_HornActive")==true and"Defense"or"Silent"
+ elseif kind=="Dock"and C.Buildings.Dock.ShipRepairRadius then
+  result[#result+1]={Key="Repair",Radius=C.Buildings.Dock.ShipRepairRadius,Label="Ship repair"}
  elseif kind=="Well"then radius=C.Buildings.Well.HealingRadius;label="Healing"
  elseif kind=="Keep"or kind=="TrainingYard"or kind=="StableYard"then radius=C.Buildings[kind].Radius;label="Muster"end
  if radius and radius>0 then result[#result+1]={Key=kind=="Repairman"and"Repair"or"Support",Radius=radius,Label=label}end

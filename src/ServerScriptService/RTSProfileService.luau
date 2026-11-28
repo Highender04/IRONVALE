@@ -306,14 +306,14 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
  local qualified=allowChallengeCompletion~=false and round and round.Key==roundKey and self.Clock()-round.Started>=Challenges.Definitions.MinimumMatchSeconds and round.Actions>=Challenges.Definitions.MinimumActions
  if allowChallengeCompletion~=false then self:finishChallenges(p,roundKey)end
  if qualified then
-  local gold,medals=Progression.match(d.Progression,won,MatchModes.isSolo(mode),round.Metrics,self.Now(),{Mode=MatchModes.battlefield(mode),Seconds=self.Clock()-round.Started,Playstyle=round.Playstyle})
+  local gold,medals=Progression.match(d.Progression,won,MatchModes.hasBots(mode),round.Metrics,self.Now(),{Mode=MatchModes.battlefield(mode),Seconds=self.Clock()-round.Started,Playstyle=round.Playstyle})
   profile.LastProgressionReward={Round=roundKey,Gold=gold,Medals=medals,At=self.Now()}
   d.Season=d.Season or Season.normalize(nil)
-  local sxp,boosted=Season.matchXPBoosted(d.Season,won,MatchModes.isSolo(mode));profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
+  local sxp,boosted=Season.matchXPBoosted(d.Season,won,MatchModes.hasBots(mode));profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
   if self.Referral then self.Referral:matchQualified(p)end
  else d.Progression.Stats.CurrentStreak=0;profile.LastProgressionReward={Round=roundKey,Gold=0,Medals={},At=self.Now(),Reason="Finish an active match lasting at least three minutes. Leaving or surrendering grants no Royal Gold."}end
  d.Matches+=1;if won then d.Wins+=1 else d.Losses+=1 end
-	d.XP+=MatchModes.isSolo(mode)and (won and 25 or 10) or (won and 75 or 35)
+	d.XP+=MatchModes.hasBots(mode)and (won and 25 or 10) or (won and 75 or 35)
 	self:publish(p)
 	if not profile.Closing then task.spawn(function() self:save(p,false) end)end
 end

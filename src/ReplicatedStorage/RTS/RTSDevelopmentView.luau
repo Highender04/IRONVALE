@@ -38,7 +38,7 @@ function View:row(label,detail,callback,height,spellId,disabled)
  if b:IsA("GuiButton")then b.Active=not disabled end
  return b
 end
-function View:open(b,tab)if self.O.SpellsOpen and(tab=="Spells"or b:GetAttribute("RTS_BuildingType")=="SpellFactory"and not tab)then self.Shade.Visible=false;self.O.SpellsOpen(b);return end;self.Building=b;self.Tree:openBuilding(b);local kind=b:GetAttribute("RTS_BuildingType");self.Tab=tab or((kind=="Market"or kind=="Bank")and"Economy"or kind=="SpellFactory"and"Spells"or(kind=="Blacksmith"or kind=="NavalResearch"or kind=="Dock"or kind=="OceanDock"or kind=="Keep"or kind=="Aviary")and"Research"or"Overview");self.Signature=nil;self.Shade.Visible=true;self:refresh()end
+function View:open(b,tab)if self.O.SpellsOpen and(tab=="Spells"or b:GetAttribute("RTS_BuildingType")=="SpellFactory"and not tab)then self.Shade.Visible=false;self.O.SpellsOpen(b);return end;self.Building=b;self.Tree:openBuilding(b);local kind=b:GetAttribute("RTS_BuildingType");self.Tab=tab or((kind=="Market"or kind=="Bank")and"Economy"or kind=="SpellFactory"and"Spells"or(kind=="Blacksmith"or kind=="NavalResearch"or kind=="OceanDock"or kind=="Keep"or kind=="Aviary")and"Research"or"Overview");self.Signature=nil;self.Shade.Visible=true;self:refresh()end
 function View:send(action,value)self.O.Remote:FireServer(action,self.Building:GetAttribute("RTS_NetworkId"),value)end
 function View:refresh()
  local b=self.Building;if not b or not b.Parent or not self.O.Playing()then self.Shade.Visible=false;return end

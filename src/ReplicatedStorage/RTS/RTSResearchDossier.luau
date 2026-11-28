@@ -20,10 +20,11 @@ local technique = {
  InvestmentRefund="Refunds investment",
 }
 local capabilities = {
+ ExpandedTransportDecks="Carry 16 foot troops",
  ObsidianHulls="Sail through lava",WarArrows="Burning crossbow bolts",BodkinPractice="Pierces one extra target",
- RiverPatrolPlans76="Unlocks River Patrol Boats",NavalGunnery76="Unlocks Gunboats & Destroyers",
+ RiverPatrolPlans76="Foundation for Naval Gunnery",NavalGunnery76="Unlocks Destroyers",
  CruiserDesign76="Unlocks Cruisers",BattleshipDesign76="Unlocks Battleships & Admiral",
- RiverLightRigs160="+8% river sailing speed",OceanQuickfuse160="+8% ocean attack rate",OceanBluewater160="+10% ocean sailing speed",
+ RiverLightRigs160="+8% compact-boat speed",OceanQuickfuse160="+8% ocean attack rate",OceanBluewater160="+10% ocean sailing speed",
 }
 
 local damageModes={Fire=true,Poison=true,Bleed=true,Lightning=true,Cleave=true,Pierce=true,Charge=true,
@@ -56,7 +57,10 @@ function Dossier.describe(C,id)
  local function fact(value,label)
   if #data.Facts<4 then data.Facts[#data.Facts+1]={Value=value,Label=label} end
  end
- if id=="BolaStorm145" then
+ if id=="ExpandedTransportDecks"then
+  data.Summary="Ordinary Transport Ships carry 16 foot troops instead of six."
+  fact("6 → 16","Foot troop capacity");fact("40G","One-time research")
+ elseif id=="BolaStorm145" then
   data.Summary="A bola hit sends lightning to nearby ground enemies. The original target is still immobilized."
  elseif id=="CropRotation" then
   data.Summary="Farms heal nearby wounded allies while they are out of combat."

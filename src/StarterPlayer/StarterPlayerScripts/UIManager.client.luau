@@ -108,6 +108,7 @@ homePresentation=require(RTS:WaitForChild("RTSHomeScreen83")).new({
  end,
  RefreshProfile=function()task.spawn(function()local result=request("GetProfile");if result then profile=result;redraw()end end)end,
  CancelQueue=function()if busy then return end;busy=true;redraw();task.spawn(function()request("QueueAction","Cancel");busy=false;redraw()end)end,
+ SwitchToAI=function()if busy then return end;busy=true;redraw();task.spawn(function()request("QueueAction","SwitchToAI");busy=false;redraw()end)end,
  ChoosePerk=function(id)events.DevelopmentAction:FireServer("ChoosePerk",nil,id)end,
  ViewProfile=function(id)
   if busy then return end
@@ -271,7 +272,7 @@ local revisions={Profile=0,Lobby=0,Queue=0,Match=0,Formats=0}
 events:WaitForChild("QueueState").OnClientEvent:Connect(function(s)
  revisions.Queue+=1
  local changed=s.Status~=queue.Status or s.Mode~=queue.Mode or s.Since~=queue.Since
-  or s.Message~=queue.Message or s.CanCancel~=queue.CanCancel
+  or s.Message~=queue.Message or s.CanCancel~=queue.CanCancel or s.Waiting~=queue.Waiting or s.CanSwitchToAI~=queue.CanSwitchToAI
  queue=s
  if not changed then return end
  message(s.Message)

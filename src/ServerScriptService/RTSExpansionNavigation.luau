@@ -83,6 +83,14 @@ local function harborPart(part)
  end
  return false
 end
+local function bridgePart(part,map)
+ local at=part
+ while at and at~=map do
+  if at:GetAttribute("RTS_BridgeWalkable")==true or at:GetAttribute("RTS_MapObjectType")=="Bridge"then return true end
+  at=at.Parent
+ end
+ return false
+end
 function N:point(layer,p,allowLava,profile,heading,waterClass)
  self:refresh();local radius=layer=="Sea"and Rules.radius(profile)or 2
  if not self:inside(p,layer=="Sea"and 0 or radius)then return end
@@ -93,17 +101,17 @@ function N:point(layer,p,allowLava,profile,heading,waterClass)
   y=self.FlightY -- fixed cruise plane avoids snapping vertically at cliff and cave boundaries
  end
  local result=V(p.X,y,p.Z)
- local height=profile and profile.NavalClearance or 3
  local diameter=sailingRadius(profile)*2
- local size=layer=="Sea"and V(diameter,height+.55,diameter)or V(4,4,4)
- local queryCF=CFrame.new(result+V(0,layer=="Sea"and (height-.55)/2+.08 or 0,0))
+ -- Sea collision follows the waterline; mast/sail height never gates a passage.
+ local size=layer=="Sea"and V(diameter,.5,diameter)or V(4,4,4)
+ local queryCF=CFrame.new(result+V(0,layer=="Sea"and -.30 or 0,0))
  if layer=="Sea"and heading and heading.Magnitude>.001 then queryCF=CFrame.lookAt(queryCF.Position,queryCF.Position+V(heading.X,0,heading.Z))end
- -- Boats use low-profile hulls. Low bridges and occupied channels are real obstacles.
+ -- Authored bridges remain walkable above and navigable on the water below.
  local world=self.O.World or workspace
  for _,part in world:GetPartBoundsInBox(queryCF,size,self.Overlap)do
   if not part.CanCollide or part.Transparency>=1 then continue end
   -- Pier geometry extends over the berth. The real dry bank still blocks sailing.
-  if layer=="Sea"and harborPart(part)then continue end
+  if layer=="Sea"and(harborPart(part)or bridgePart(part,self.Map))then continue end
   if layer=="Sea" and part==self.Ground and self.BasinRay then
    -- A carved ground union overlaps its basin in broad-phase bounds.
    local lift=math.max(1,self.BasinTop-queryCF.Y+size.Y/2+1)
@@ -283,6 +291,9 @@ function N:move(unit,destination,token,tolerance,arrival,timeout)
     last=os.clock();continue
    end
    waitingSince=nil
+   if d.MovementLayer=="Sea"and require(script.Parent.RTSHarborChain).blocks(self.O,unit,current,safe)then
+    unit:SetAttribute("RTS_NavigationState","Blocked by an enemy Harbor Chain");break
+   end
    unit:SetAttribute("RTS_NavigationState","Moving")
    unit:PivotTo(CFrame.lookAt(safe,safe+delta.Unit))
   end

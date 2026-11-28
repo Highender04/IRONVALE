@@ -120,20 +120,43 @@ function Planner:plan(units,anchor,offset,options)
   pool[#pool+1]=base+Vector3.new(math.cos(angle)*r*spacing,0,math.sin(angle)*r*spacing)
  end end
  local nextFallback={} -- Large bodies cannot consume the small troops' fallback search.
- -- Match nearby troops to nearby formation slots instead of crossing the whole army.
- local desiredSlots={};local assigned={}
- for slot=1,#units do
+ -- Commander ranks use fixed destinations. Match nearby troops only among unassigned slots.
+ local preferred = options.PreferredPositions
+ local desiredSlots, assigned, placementOrder = {}, {}, {}
+ local freeSlots = #units
+ if preferred then
+  local byRank = {{}, {}, {}, {}, {}}
+  for index, unit in units do
+   local slot = preferred[unit]
+   if slot then
+    desiredSlots[index] = slot.Position
+    assigned[index] = true
+    freeSlots -= 1
+    table.insert(byRank[slot.Rank], index)
+   end
+  end
+  for _, rank in byRank do
+   for _, index in rank do table.insert(placementOrder, index) end
+  end
+  for index = 1, #units do
+   if not assigned[index] then table.insert(placementOrder, index) end
+  end
+ else
+  for index = 1, #units do placementOrder[index] = index end
+ end
+ for slot=1,freeSlots do
   cooperate()
   local best,cost
   for index,unit in units do if not assigned[index]then
-   local goal=anchor+offset(slot,#units,unit:GetAttribute("RTS_Formation"))
+   local goal=anchor+offset(slot,freeSlots,unit:GetAttribute("RTS_Formation"))
    local root=unit.PrimaryPart;local at=root and root.Position or anchor
    local d=(Vector2.new(at.X-goal.X,at.Z-goal.Z)).Magnitude
    if not cost or d<cost then best,cost=index,d end
   end end
-  if best then assigned[best]=true;desiredSlots[best]=anchor+offset(slot,#units,units[best]:GetAttribute("RTS_Formation"))end
+  if best then assigned[best]=true;desiredSlots[best]=anchor+offset(slot,freeSlots,units[best]:GetAttribute("RTS_Formation"))end
  end
- for index,unit in units do
+ for _, index in placementOrder do
+  local unit = units[index]
   cooperate()
   if options.Valid and not options.Valid(unit)then continue end
   local body=bodyRadius(unit)

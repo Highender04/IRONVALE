@@ -88,6 +88,6 @@ function D.apply(C)
  C.Garrison.Buildings.Keep.Benefit="Shelter six foot troops; each adds 4% Keep fire rate, capped at 20%. Occupants cannot attack."
  C.Garrison.Buildings.Watchtower.Benefit="Two ordinary archers: +12% tower fire rate each. Wizards and siege excluded."
  C.Garrison.Buildings.Hospital.Benefit="Recover wounded non-siege troops out of combat; nearby enemies stop treatment."
- C.Buildings.Chapel.Description="Trains Wizards and researches Ember Lore. Extends the living King's aura; never unlocks another perk."
+ C.Buildings.Chapel.Description="Trains Wizards and extends your King's aura while he is alive. Wizard research is available at the Blacksmith."
 end
 return D

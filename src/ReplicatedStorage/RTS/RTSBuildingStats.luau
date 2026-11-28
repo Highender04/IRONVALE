@@ -38,6 +38,11 @@ function S.describe(C,kind,b)
  end
  if C.BuildingLimits[kind]then lines[#lines+1]="Limit: "..C.BuildingLimits[kind].." per player, including construction"end
  if d.GoldCost then lines[#lines+1]=string.format("%d gold · %ss construction",d.GoldCost,d.BuildTime or 0)end
+ if d.ShipRepairRadius then
+  lines[#lines+1]=string.format("Ship repair %g HP/s · range %g · %gs without damage or attacks",d.ShipRepairPerSecond,d.ShipRepairRadius,d.ShipRepairCombatLock)
+  lines[#lines+1]="Friendly ships only; does not stack; no recruitment or research"
+  if b then lines[#lines+1]=string.format("Repairing %d ships",b:GetAttribute("RTS_ShipsRepairing")or 0)end
+ end
  if d.Trains then
   local names={};for _,id in ipairs(d.Trains)do names[#names+1]=C.Units[id].DisplayName or id end
   lines[#lines+1]="Recruits: "..table.concat(names,", ")
@@ -57,8 +62,8 @@ function S.describe(C,kind,b)
   lines[#lines+1]="Level "..(b:GetAttribute("RTS_Level")or 1)..(d.MaxLevel and(" / "..d.MaxLevel)or"")
   if b:GetAttribute("RTS_RepairStatus")then lines[#lines+1]=b:GetAttribute("RTS_RepairStatus")end
  end
- lines[#lines+1]=string.format("Repair: Repairman %.1f HP/s; max %d workers; %.0fs without damage",C.Repair.RepairmanRate,C.Repair.MaxWorkers,C.Repair.DamageLock)
- if kind=="LinkedWall"then lines[#lines]=string.format("Wall repair: %.0f active seconds; one worker; %.0fs without damage",C.Repair.WallSeconds,C.Repair.DamageLock)end
+ lines[#lines+1]=string.format("Free repair · %.1f HP/s per Repairman · max %d workers · %.0fs without damage",C.Repair.RepairmanRate,C.Repair.MaxWorkers,C.Repair.DamageLock)
+ if kind=="LinkedWall"then lines[#lines]=string.format("Free wall repair · %.0f active seconds · one worker · %.0fs without damage",C.Repair.WallSeconds,C.Repair.DamageLock)end
  return table.concat(lines,"\n")
 end
 return S

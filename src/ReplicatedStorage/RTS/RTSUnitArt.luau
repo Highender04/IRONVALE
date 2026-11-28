@@ -40,6 +40,9 @@ Art.Roles.Bola={Hat="Hood",Cloth="Olive",Tool="Bola"}
 Art.Roles.Ballista={Siege=true}
 Art.Roles.BeastTamer={Hat="Hood",Cloth="Olive",Tool="Blowpipe",Cape=true}
 Art.Roles.WarHound={Beast=true}
+-- Marines reuse the Swordsman and Crossbowman rigs; their stud art is StudVoxel_Marine/_MarineGunner.
+Art.Roles.Marine=Art.Roles.Swordsman
+Art.Roles.MarineGunner=Art.Roles.Crossbowman
 local function material(p,m)
  p.Material=m or Enum.Material.SmoothPlastic
  Materials.apply(p,"Unit")

@@ -1,5 +1,6 @@
 -- One owner for loan transactions, fishing claims, ferry passengers and trap triggers.
 local S={};S.__index=S
+local Transport=require(game.ReplicatedStorage.RTS.RTSTransportRules)
 local navalRules=require(game.ReplicatedStorage.RTS.RTSNavalRules)
 local function now()return workspace:GetServerTimeNow()end
 local function alive(x)return x and x.Parent and(x:GetAttribute("RTS_Health")or 0)>0 end
@@ -19,11 +20,12 @@ function S.new(o)
  self.Shore=require(script.Parent.RTSFerryShore58).new(o,self.Nav)
  local remote=o.Events:FindFirstChild("ExpansionAction")or Instance.new("RemoteEvent");remote.Name="ExpansionAction";remote.Parent=o.Events;self.Remote=remote
  remote.OnServerEvent:Connect(function(p,action,id,value)
-  if typeof(action)~="string"or not({Board=true,Unload=true,PreviewUnload115=true,Borrow=true,Repay=true,Ledger=true})[action]or not o.Playing(p)then return end
+  if typeof(action)~="string"or not({Board=true,Unload=true,PreviewUnload115=true,Borrow=true,Repay=true,Ledger=true,ChainToggle=true})[action]or not o.Playing(p)then return end
   local t=now();local key=p.UserId..":"..action;if t-(self.Rates[key]or 0)<.3 then return end;self.Rates[key]=t
   local target=o.Resolve(id)
   if action=="Board"then self:board(p,target,value);return end
   if action=="PreviewUnload115"then self:previewUnload115(p,target);return end
+  if action=="ChainToggle"then require(script.Parent.RTSHarborChain).toggle(o,p,target);return end
   if action=="Unload"then if value~=nil and typeof(value)~="string"and typeof(value)~="number"then return end;self:unload(p,target,value);return end
   if not alive(target)or target:GetAttribute("RTS_OwnerUserId")~=p.UserId or target:GetAttribute("RTS_BuildingType")~="Bank"or target:GetAttribute("RTS_UnderConstruction")==true then return end
   if action=="Borrow"then self:borrow(p,value)
@@ -40,6 +42,8 @@ function S.new(o)
  return self
 end
 function S:attach(unit,def,producer)
+ unit:SetAttribute("RTS_ProducerType",producer and producer:GetAttribute("RTS_BuildingType")or nil)
+ if Transport.isTransport(self.O.C,unit)then unit:SetAttribute("RTS_TransportCapacity",self:capacity(unit))end
  if not def.MovementLayer then return end
  unit:SetAttribute("RTS_MovementLayer",def.MovementLayer);unit:SetAttribute("RTS_NavalClass73",productionNavalClass(def,unit:GetAttribute("RTS_UnitType"),producer));unit:SetAttribute("RTS_NavalRadius73",def.MovementLayer=="Sea"and require(game.ReplicatedStorage.RTS.RTSNavalRules).radius(def)or nil);unit:SetAttribute("RTS_Flying",def.MovementLayer=="Air")
  if def.MovementLayer=="Air"then local at=self.Nav:nearest("Air",pos(unit),12);if at then unit:PivotTo(CFrame.new(at)*unit:GetPivot().Rotation)end end
@@ -115,6 +119,10 @@ function S:canBuild(kind,cf)
    if navalRules.shoreAccess(map,cf.Position,28,"Lava") then return true,nil,true end
    return false,"Choose a low, dry shore by water or lava."
   end
+  if def.ShipRepairRadius then
+   local map=self.O.Map()
+   return navalRules.shoreAccess(map,cf.Position,18,waterClass)or navalRules.shoreAccess(map,cf.Position,18,"Lava"),"Choose a supported shore beside water or lava."
+  end
   local profile=self.O.C.Units.RiverScout
   if self.Nav:launch(cf.Position,18,profile,waterClass,false) then return true end
   if kind=="Dock" and self.Nav:launch(cf.Position,18,profile,"Lava",false) then
@@ -124,6 +132,10 @@ function S:canBuild(kind,cf)
  end
  return true
 end
+function S:capacity(ferry)
+ local owner=self.O.Owner(ferry)
+ return Transport.capacity(self.O.C,ferry,function(id)return owner and self.O.HasUpgrade(owner,id)or false end)
+end
 function S:passengerCount(ferry)
  local n=0;local manifest={}
  for u in self.Passengers[ferry]or{}do if alive(u)then n+=1;manifest[#manifest+1]={Id=u:GetAttribute("RTS_NetworkId"),Kind=u:GetAttribute("RTS_UnitType")}end end
@@ -131,26 +143,26 @@ function S:passengerCount(ferry)
  return n
 end
 function S:previewUnload115(p,ferry)
- if not alive(ferry)or ferry:GetAttribute("RTS_UnitType")~="Ferry"or ferry:GetAttribute("RTS_OwnerUserId")~=p.UserId then return end
+ if not alive(ferry)or not Transport.isTransport(self.O.C,ferry)or ferry:GetAttribute("RTS_OwnerUserId")~=p.UserId then return end
  local shore=self.Shore:context(ferry);local points,reserved={},{}
  if shore then for u in self.Passengers[ferry]or{}do if alive(u)then
   local at=self.Shore:slot(u,shore,reserved)
   if at then reserved[#reserved+1]=at;points[#points+1]={at.X,at.Y,at.Z}end
-  if #points>=self.O.C.Expansion.FerryCapacity then break end
+  if #points>=self:capacity(ferry) then break end
  end end end
  self.Remote:FireClient(p,"LandingPreview115",{Ferry=ferry:GetAttribute("RTS_NetworkId"),Positions=points})
 end
 function S:board(p,ferry,ids)
- if not alive(ferry)or ferry:GetAttribute("RTS_UnitType")~="Ferry"or self.O.Team(ferry)~=self.O.State(p).TeamId or typeof(ids)~="table"or #ids>128 then return false end
+ if not alive(ferry)or not Transport.isTransport(self.O.C,ferry)or self.O.Team(ferry)~=self.O.State(p).TeamId or typeof(ids)~="table"or #ids>128 then return false end
  local shore=self.Shore:context(ferry)
  if not shore then self.O.Info(p,"Move the ferry close to a clear, low shore before boarding.");return false end
  self.Passengers[ferry]=self.Passengers[ferry]or{};local list=self.Passengers[ferry]
  local reserved=self:passengerCount(ferry);for _,claim in self.Boarding do if claim.Ferry==ferry then reserved+=1 end end
  local sent=0;local slots={}
  for _,id in ids do
-  if reserved>=self.O.C.Expansion.FerryCapacity then break end
+  if reserved>=self:capacity(ferry) then break end
   local u=self.O.Resolve(id);local d=u and self.O.C.Units[u:GetAttribute("RTS_UnitType")]
-  if not alive(u)or not d or u:GetAttribute("RTS_OwnerUserId")~=p.UserId or u:GetAttribute("RTS_Garrisoned")==true or self.Boarding[u]or d.MovementLayer or d.Companion or d.Companions or d.CombatClass=="Siege"or d.CombatClass=="Cavalry"or d.CombatClass=="RangedCavalry"or u:GetAttribute("RTS_UnitType")=="King"or u:GetAttribute("RTS_OutpostGuard")==true then continue end
+  if not alive(u)or not d or u:GetAttribute("RTS_OwnerUserId")~=p.UserId or u:GetAttribute("RTS_Garrisoned")==true or self.Boarding[u]or not Transport.accepts(self.O.C,ferry,u)or u:GetAttribute("RTS_OutpostGuard")==true then continue end
   if flat(pos(u),shore.Origin)>55 then continue end
   local at=self.Shore:slot(u,shore,slots,pos(u))
   if not at then continue end
@@ -160,7 +172,7 @@ function S:board(p,ferry,ids)
    local reached=self.O.MoveGround(p,u,at,token,1.5)
    if self.Boarding[u]~=claim then return end;self.Boarding[u]=nil
    if self.O.Valid(u,token)and u.Parent then u:SetAttribute("RTS_Busy",false)end
-   if not reached or not alive(u)or not alive(ferry)or claim.Epoch~=self.O.Epoch()or not self.O.Playing(p)or not self.O.Valid(u,token)or flat(pos(u),at)>2.5 or self:passengerCount(ferry)>=self.O.C.Expansion.FerryCapacity then return end
+   if not reached or not alive(u)or not alive(ferry)or claim.Epoch~=self.O.Epoch()or not self.O.Playing(p)or not self.O.Valid(u,token)or flat(pos(u),at)>2.5 or self:passengerCount(ferry)>=self:capacity(ferry) then return end
    local current=self.Shore:context(ferry)
    if not current or not self.Shore:safe(u,at,current,{})then
     self.O.Info(p,"Boarding stopped: the ferry moved or the shore became blocked.");return
@@ -170,11 +182,12 @@ function S:board(p,ferry,ids)
    u:SetAttribute("RTS_Busy",false);ferry:SetAttribute("RTS_Passengers",self:passengerCount(ferry));self.O.Send()
   end)
  end
- self.O.Info(p,sent>0 and("Boarding "..sent.." troops. Passengers die if the ferry sinks.")or"Select eligible nearby foot troops and move the ferry beside a clear, low shore.")
+ local siege=Transport.definition(self.O.C,ferry).SiegeTransport
+ self.O.Info(p,sent>0 and("Boarding "..sent..(siege and " siege engines."or " troops.").." Passengers die if the ferry sinks.")or(siege and "Select up to two nearby siege engines and move the ferry beside a clear, wide shore."or "Select eligible nearby foot troops and move the transport beside a clear, low shore."))
  return sent>0
 end
 function S:unload(p,ferry,passengerId)
- if not alive(ferry)or ferry:GetAttribute("RTS_UnitType")~="Ferry"or ferry:GetAttribute("RTS_OwnerUserId")~=p.UserId then return false end
+ if not alive(ferry)or not Transport.isTransport(self.O.C,ferry)or ferry:GetAttribute("RTS_OwnerUserId")~=p.UserId then return false end
  local shore=self.Shore:context(ferry)
  if not shore then
   ferry:SetAttribute("RTS_UnloadStatus","Move close to a clear, low shore.")
@@ -292,14 +305,20 @@ function S:tick()
  for ferry,list in self.Passengers do if not alive(ferry)then self:lost(ferry,list)end end
  self:tickLava(dt)
  self:tickTraps()
+ require(script.Parent.RTSShipyardRepair).tick(self.O,dt,os.clock(),t)
+ require(script.Parent.RTSMarineFleet).tick(self.O,os.clock())
+ require(script.Parent.RTSHarborChain).tick(self.O,os.clock(),self.Nav)
+ require(script.Parent.RTSFireShip).tick(self.O,os.clock(),require(script.Parent.RTSHarborChain))
  for _,u in self.O.Units:GetChildren()do
   local d=self.O.C.Units[u:GetAttribute("RTS_UnitType")]
   if d and d.MovementLayer=="Sea"then
+   if d.TransportCapacity then local capacity=self:capacity(u);if u:GetAttribute("RTS_TransportCapacity")~=capacity then u:SetAttribute("RTS_TransportCapacity",capacity)end end
    local buff=alive(u)and d.CanAttackUnits and require(game.ReplicatedStorage.RTS.RTSNavalFeatures107).admiralMultiplier(u,u,self.O.Units)>1 or false
    if u:GetAttribute("RTS_AdmiralBuffed107")~=buff then u:SetAttribute("RTS_AdmiralBuffed107",buff)end
   end
  end
  local sites=self.O.Map():FindFirstChild("NavalSites");local claimed={};self.Fishing={}
+ local Harbor=require(script.Parent.RTSFishingHarbor);local harbors=Harbor.list(self.O)
  local boats={};for _,u in self.O.Units:GetChildren()do if alive(u)and u:GetAttribute("RTS_UnitType")=="FishingBoat"then boats[#boats+1]=u end end
  table.sort(boats,function(a,b)return tostring(a:GetAttribute("RTS_NetworkId"))<tostring(b:GetAttribute("RTS_NetworkId"))end)
  for _,u in boats do
@@ -308,9 +327,10 @@ function S:tick()
    for _,spot in sites and sites:GetChildren()or{}do if spot:GetAttribute("RTS_FishingSpot")==true and not(self.Nav:waterAt(spot.Position,0)and self.Nav:waterAt(spot.Position,0):GetAttribute("RTS_Lava63"))and not claimed[spot]and flat(pos(u),spot.Position)<=5 then chosen=spot;break end end
   end
   if chosen then
-   claimed[chosen]=u;local rate=self.O.C.Expansion.FishingPerSecond
+   local bonus=Harbor.multiplier(self.O,u,harbors)
+   claimed[chosen]=u;local rate=self.O.C.Expansion.FishingPerSecond*bonus
    self.Fishing[owner.UserId]=(self.Fishing[owner.UserId]or 0)+rate
-   u:SetAttribute("RTS_FishingIncome",rate);u:SetAttribute("RTS_FishingStatus",string.format("Gathering · %.1f gold/min",rate*60))
+   u:SetAttribute("RTS_FishingIncome",rate);u:SetAttribute("RTS_FishingStatus",string.format("Gathering · %.1f gold/min%s",rate*60,bonus>1 and" · harbor bonus"or""))
   else u:SetAttribute("RTS_FishingIncome",0);u:SetAttribute("RTS_FishingStatus",u:GetAttribute("RTS_Busy")and"Sailing"or"Move beside an unoccupied shoal")end
  end
  if t-self.LastLedger>=1 then self.LastLedger=t;for _,p in game.Players:GetPlayers()do if self.O.Playing(p)then self:ledger(p)end end end

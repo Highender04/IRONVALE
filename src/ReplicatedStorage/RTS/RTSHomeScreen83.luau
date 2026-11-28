@@ -3,6 +3,7 @@ local UI=require(script.Parent.IronvaleUI)
 local Tween=game:GetService("TweenService")
 local TextService=game:GetService("TextService")
 local Home={};Home.__index=Home
+Home.AIOfferSeconds=30 -- a solo 1v1 search offers the bot match after this wait
 local Modes=require(script.Parent.RTSMatchModes86)
 local Progression=require(script.Parent.RTSProgressionRules87)
 local Appearance=require(script.Parent.RTSProfileAppearance88)
@@ -195,17 +196,18 @@ local STORY_LOOK={C1={Color3.fromRGB(96,140,62),"Wheat"},C2={Color3.fromRGB(92,1
  C4={Color3.fromRGB(176,136,56),"Flag"},C5={Color3.fromRGB(196,94,36),"Flame"},C6={Color3.fromRGB(116,78,150),"Crown"},
  C7={Color3.fromRGB(70,74,90),"Tower"},C8={Color3.fromRGB(70,128,150),"Wheat"},C9={Color3.fromRGB(120,150,176),"Flag"},
  C10={Color3.fromRGB(60,54,96),"Crown"},C11={Color3.fromRGB(110,140,70),"Castle"},C12={Color3.fromRGB(60,110,140),"Anchor"},
- C13={Color3.fromRGB(150,90,50),"Flame"},C14={Color3.fromRGB(170,170,190),"Tower"},C15={Color3.fromRGB(150,40,36),"Crown"}}
+ C13={Color3.fromRGB(150,90,50),"Flame"},C14={Color3.fromRGB(170,170,190),"Tower"},C15={Color3.fromRGB(150,40,36),"Crown"},S1={Color3.fromRGB(52,120,140),"Anchor"}}
 local PIPS={Easy=1,Normal=2,Hard=3,Boss=3}
 function Home:renderStory()
  local Campaign=require(script.Parent.RTSCampaign)
  local done=self.Data.Profile and self.Data.Profile.Campaign or{}
- local won=0;for _,c in Campaign.Chapters do if done[c.Id]then won+=1 end end
+ local main=#Campaign.main() -- side stories are extra; progress counts the main story
+ local won=0;for _,c in Campaign.main()do if done[c.Id]then won+=1 end end
  self:section(string.format("Story · %s",Campaign.Name))
  -- default pick: the next chapter to win, else the last one
  local pick=Campaign.ById[self.StoryPick or""]
  if not pick or not Campaign.unlocked(done,pick.Id)then
-  pick=Campaign.Chapters[#Campaign.Chapters]
+  pick=Campaign.main()[#Campaign.main()] -- everything won: the final chapter, not a side story
   for _,c in Campaign.Chapters do if Campaign.unlocked(done,c.Id)and not done[c.Id]then pick=c;break end end
  end
  self.StoryPick=pick.Id
@@ -216,10 +218,10 @@ function Home:renderStory()
  local rows=math.ceil(#Campaign.Chapters/cols)
  local board=make("Frame",self.Content,{Name="StoryBoard",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,30+rows*(tileH+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
  -- progress: "2 of 6 chapters won" with a gold bar
- text(board,"Progress",string.format("%d of %d chapters won%s",won,#Campaign.Chapters,won==#Campaign.Chapters and" · Hero of Ironvale"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.5,0,0,18)})
+ text(board,"Progress",string.format("%d of %d chapters won%s",won,main,won==main and" · Hero of Ironvale"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.5,0,0,18)})
  local track=make("Frame",board,{Name="Track",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,0,0,6),Size=UDim2.new(.5,-8,0,6),BackgroundColor3=Color3.fromRGB(40,36,30),BorderSizePixel=0,ZIndex=13})
  make("UICorner",track,{CornerRadius=UDim.new(1,0)})
- local fill=make("Frame",track,{Size=UDim2.fromScale(won/#Campaign.Chapters,1),BackgroundColor3=T.Gold,BorderSizePixel=0,ZIndex=14});make("UICorner",fill,{CornerRadius=UDim.new(1,0)})
+ local fill=make("Frame",track,{Size=UDim2.fromScale(won/main,1),BackgroundColor3=T.Gold,BorderSizePixel=0,ZIndex=14});make("UICorner",fill,{CornerRadius=UDim.new(1,0)})
  for i,c in Campaign.Chapters do
   local open=Campaign.unlocked(done,c.Id);local beaten=done[c.Id]==true;local chosen=c==pick
   local look=STORY_LOOK[c.Id]or{T.Raised,"Star"}
@@ -230,7 +232,7 @@ function Home:renderStory()
   if not open then enable(tile,false)end
   local stroke=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile)
   stroke.Color=chosen and T.Gold or(open and look[1]or T.Line);stroke.Thickness=chosen and 3 or 1;stroke.Transparency=chosen and 0 or .35
-  text(tile,"Numeral",ROMAN[i]or tostring(i),30,{Font=Enum.Font.LuckiestGuy,TextColor3=open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
+  text(tile,"Numeral",c.Side and"+"or ROMAN[i]or tostring(i),30,{Font=Enum.Font.LuckiestGuy,TextColor3=open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
   local icon=UI.icon(tile,open and look[2]or"Hourglass",30);icon.Position=UDim2.new(1,-40,0,10);icon.ZIndex=tile.ZIndex+1
   if not open and icon:IsA("ImageLabel")then icon.ImageTransparency=.6 end
   text(tile,"Name",open and c.Title or"Locked",15,{Font=Enum.Font.BuilderSansBold,TextColor3=open and T.Text or T.Muted,Position=UDim2.new(0,12,1,-58),Size=UDim2.new(1,-20,0,36),TextYAlignment=Enum.TextYAlignment.Bottom})
@@ -251,14 +253,14 @@ function Home:renderStory()
  make("UICorner",card,{CornerRadius=UDim.new(0,12)});edge(card,(STORY_LOOK[pick.Id]or{T.Line})[1],.2)
  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
- text(card,"Kicker","CHAPTER "..(ROMAN[pick.Number]or pick.Number),12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
+ text(card,"Kicker",string.upper(Campaign.label(pick)),12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
  text(card,"Title",pick.Title,30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=2})
  text(card,"Story",pick.Story,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
  text(card,"Goal","Goal · "..pick.Goal,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Text,LayoutOrder=4})
  if pick.Boss then text(card,"Boss","☠ BOSS · "..pick.Boss.Name..", "..pick.Boss.Title.." · "..pick.Boss.Style,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,110,92),LayoutOrder=5})end
  local facts={pick.Boss and"Boss"or pick.Difficulty,pick.Mode=="Singleplayer3v3"and"3v3 with two allies"or pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
  text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,16),TextColor3=T.Muted,LayoutOrder=6})
- local go=button(card,"BeginChapter",(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
+ local go=button(card,"BeginChapter",pick.Side and(beaten and"Replay side story"or"Begin side story")or(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=7
  if self.Data.Busy then enable(go,false)end
  self:section("Skirmish")
@@ -270,6 +272,16 @@ function Home:renderPlay(solo)
   self:row(Modes.label(q.Mode),q.Message or(Modes.isSolo(q.Mode)and"Preparing your battle with bots."or"Searching for commanders across servers."))
   local joining=q.Status=="Joining"
   self.QueueTime=self:row(joining and "Sending your request…" or "Preparing…","You can browse your profile and orders while matchmaking runs.")
+  if q.Waiting and not Modes.hasBots(q.Mode)then
+   self:row("Searching now",q.Waiting<=1 and"Only you are searching right now. A match forms as soon as one more commander queues, from any lobby."
+    or q.Waiting.." commanders are searching across all lobbies, including you.")
+  end
+  -- quiet hours: after a short wait, one clear way into a bot match instead
+  local waited=os.time()-(q.Since or os.time())
+  if q.CanSwitchToAI and waited>=Home.AIOfferSeconds then
+   self:row("Play 1v1 vs AI instead","Nobody has joined yet. Start now against one Easy bot, labelled AI. This leaves the human queue; if a player is found at the same moment, you stay for that match.",
+    not d.Busy and self.O.SwitchToAI or nil,{Primary=true,Name="SwitchToAI"})
+  end
   self:row("Your playstyle is locked","Leave the queue before choosing a different playstyle.",function()self.O.Navigate("Perks")end)
   local canCancel=q.CanCancel==true
   self.CTA.Text=joining and "Joining queue…" or canCancel and "Leave queue" or "Connecting…"
@@ -293,6 +305,17 @@ function Home:renderPlay(solo)
  end
  if not solo and partyLeads and partySize>Modes.teamSize(self.Mode) then
   self.Mode=partySize==2 and "2v2" or "3v3"
+ end
+ -- quiet hours: one recommended human queue for a solo player. 1v1 Swiftplay needs only one other
+ -- commander and starts everyone with a small army, so the wait and the opening are both short.
+ if not solo and partySize<=1 and partyLeads and(profileStatus=="Ready"or profileStatus=="Guest")then
+  local swiftReady=not d.BattleFormats or d.BattleFormats.Swift1v1 and d.BattleFormats.Swift1v1.Available
+  if swiftReady then
+   self:section("Recommended")
+   self:row("Find a human opponent · 1v1 Swiftplay","Needs just one other commander from any lobby. Faster economy and a small starting army. If nobody joins soon, you can switch to a bot match.",
+    not d.Busy and function()self.O.Join("Swift1v1",false,self.Difficulty)end or nil,{Primary=true,Name="RecommendedSwift1v1"})
+   self:section("All formats")
+  end
  end
  local swift=not solo and self.Speed=="Swift"
  if swift and partyLeads and partySize>(Modes.teamSize(self.SwiftMode or"Swift1v1")or 1)then
@@ -524,7 +547,7 @@ function Home:renderParty()
  make("UIListLayout",band,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,12)})
  text(band,"Title",party and(party.LeaderDisplayName.."'s war band")or"Your war band",30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=1})
  text(band,"Subtitle",party and(string.format("%d of %d seats filled · ",party.MemberCount or 1,maximum)..(lobby.MyPartyLeader and"you lead: pick the battle"or"the leader picks the battle"))
-  or"Fill your seats with friends, then fight 2v2 or 3v3 together.",14,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,18),LayoutOrder=2})
+  or"Bring one friend for 2v2 vs AI, or fill your seats for 2v2 and 3v3 against players.",14,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,18),LayoutOrder=2})
  -- seats
  local seats=make("Frame",band,{Name="Seats",BackgroundTransparency=1,Size=UDim2.new(1,0,0,150),LayoutOrder=3,ZIndex=13})
  local gap=12;local seatW=math.floor((width-36-gap*(maximum-1))/maximum)
@@ -562,7 +585,20 @@ function Home:renderParty()
   act("FindTeamMatch",lobby.MyPartyLeader and"Pick a team battle"or"Waiting for "..party.LeaderDisplayName,function()self.Mode=(party.MemberCount or 1)>2 and"3v3"or"2v2";self.O.Navigate("Play")end,true,0,.67,lobby.MyPartyLeader and not locked)
   act("LeaveParty","Leave",function()self.O.Party("Leave")end,false,.67,.33,not locked)
  end
- if locked then text(band,"Locked","You're in the matchmaking queue: leave it to change your war band.",13,{TextColor3=T.Gold,Size=UDim2.new(1,0,0,18),LayoutOrder=5})end
+ -- two friends are enough for a team battle: both on one side against two bots
+ if party and(party.MemberCount or 1)==2 then
+  local leads=lobby.MyPartyLeader and not locked
+  local diff=self.CoopDifficulty or"Normal"
+  local coop=make("Frame",band,{Name="CoopVsAI",BackgroundTransparency=1,Size=UDim2.new(1,0,0,48),LayoutOrder=5,ZIndex=13})
+  local start=button(coop,"StartCoopVsAI",lobby.MyPartyLeader and("Start 2v2 vs AI · "..diff)or("2v2 vs AI: "..party.LeaderDisplayName.." starts"),function()self.O.Join("Coop2v2",false,self.CoopDifficulty or"Normal")end,true)
+  start.Size=UDim2.new(.55,-6,1,0);start.TextSize=16;enable(start,leads and not(self.Data.BattleFormats and not(self.Data.BattleFormats["2v2"]and self.Data.BattleFormats["2v2"].Available)))
+  for i,id in{"Easy","Normal","Hard"}do
+   local b=button(coop,"Coop"..id,id,function()self.CoopDifficulty=id;self.O.Refresh()end,id==diff)
+   b.Position=UDim2.new(.55+(i-1)*.15,0,0,0);b.Size=UDim2.new(.15,-6,1,0);b.TextSize=14;enable(b,leads)
+  end
+  text(band,"CoopHint","2v2 vs AI: you two on one team against two bots named Bot. The leader picks the difficulty. Rewards match Singleplayer.",12,{TextColor3=T.Muted,Size=UDim2.new(1,0,0,32),LayoutOrder=6})
+ end
+ if locked then text(band,"Locked","You're in the matchmaking queue: leave it to change your war band.",13,{TextColor3=T.Gold,Size=UDim2.new(1,0,0,18),LayoutOrder=7})end
  -- invitations (only when there are some)
  if #(lobby.Invites or{})>0 then
   self:section("Invitations")
@@ -1075,6 +1111,8 @@ function Home:update(force)
   local elapsed=math.max(0,os.time()-(q.Since or os.time()))
   self.Status.Text=string.format("%s · %02d:%02d",Modes.label(q.Mode),math.floor(elapsed/60),elapsed%60)
   if self.QueueTime then local label=self.QueueTime:FindFirstChild("Title");if label then label.Text=string.format("Searching · %02d:%02d",math.floor(elapsed/60),elapsed%60)end end
+  -- redraw once when the bot-match offer becomes available
+  if q.CanSwitchToAI and elapsed>=Home.AIOfferSeconds and self.AIOfferShown~=q.Since then self.AIOfferShown=q.Since;self.O.Refresh()end
  else self.Status.Text=self.Message or""end
  if self.Shell then self.Shell:update(data)end
  if self.PendingPerk and os.clock()-(self.PendingAt or 0)>6 then self.PendingPerk=nil;self:message("No confirmation received. Review your selected playstyle before retrying.");self.O.Refresh()end

@@ -128,19 +128,16 @@ function Service:repairWall(player,target,seconds)
  self.WallJobs=self.WallJobs or setmetatable({},{__mode="k"})
  local hp,max=target:GetAttribute("RTS_Health")or 0,target:GetAttribute("RTS_MaxHealth")or 0
  if not alive(target)or max<=hp then self.WallJobs[target]=nil;return end
- local state=self.O.State(player);local cost=(max-hp)*self.C.Repair.GoldPerHP
- if state.Gold<cost then target:SetAttribute("RTS_RepairStatus","Needs "..math.ceil(cost).." gold");return end
  local damage=target:GetAttribute("RTS_LastDamagedAt")
  local job=self.WallJobs[target]
  if not job or job.Damage~=damage then job={Work=0,Damage=damage};self.WallJobs[target]=job end
  job.LastAt=workspace:GetServerTimeNow();job.Work+=math.clamp(seconds,0,.5);target:SetAttribute("RTS_WallRepairProgress",math.min(1,job.Work/self.C.Army.WallRepairSeconds))
  target:SetAttribute("RTS_RepairStatus","Repairing wall")
  if job.Work>=self.C.Army.WallRepairSeconds then
-  state.Gold-=cost;target:SetAttribute("RTS_Health",max);target:SetAttribute("RTS_WallRepairProgress",nil);target:SetAttribute("RTS_RepairStatus",nil);self.WallJobs[target]=nil
+  target:SetAttribute("RTS_Health",max);target:SetAttribute("RTS_WallRepairProgress",nil);target:SetAttribute("RTS_RepairStatus",nil);self.WallJobs[target]=nil
  end
 end
--- Pass 201: a Commander's squad is one army. Members copy his stance, and idle members march to their slot in a
--- block behind him (rows of six, facing his way) whenever they drift away, so moving him moves the army.
+-- Air and naval followers keep their existing layer-specific movement and offset.
 Service.SlotColumns,Service.SlotSpacing,Service.SlotBehind,Service.FollowSlack=6,3.4,5,8
 function Service.slot(index)
  local col=(index-1)%Service.SlotColumns;local row=math.floor((index-1)/Service.SlotColumns)
@@ -150,6 +147,114 @@ do -- self-check: first row is centred behind the leader, the seventh troop star
  local a,b,g=Service.slot(1),Service.slot(6),Service.slot(7)
  assert(math.abs(a.X+b.X)<1e-6 and a.Z==Service.SlotBehind and g.Z>a.Z and g.X==a.X)
 end
+-- Slots are local to the Commander's facing. Forward is negative local Z.
+local RANK_GAP = 5
+local RANK_SPACING = 3.4
+local FOLLOW_SLACK = 2.75
+
+local function facing(pivot, direction)
+ local forward = Vector3.new(direction.X, 0, direction.Z)
+ if forward.Magnitude < 1 then
+  forward = Vector3.new(pivot.LookVector.X, 0, pivot.LookVector.Z)
+ end
+ return forward.Magnitude > .01 and forward.Unit or -Vector3.zAxis
+end
+
+function Service:rankSlots(members, formation)
+ local ranks = {{}, {}, {}, {}}
+ for _, unit in members do
+  if unit:GetAttribute("RTS_Garrisoned") == true or unit:GetAttribute("RTS_MovementLayer") then continue end
+  local kind = unit:GetAttribute("RTS_UnitType")
+  local def = self.C.Units[kind]
+  local rank = 4 -- Non-attacking support travels just ahead of the Commander.
+  if kind == "Shieldman" then
+   rank = 1
+  elseif def and def.Ranged then
+   rank = 3
+  elseif def and (def.AttackDamage or 0) > 0 then
+   rank = 2
+  end
+  table.insert(ranks[rank], unit)
+ end
+
+ local style = self.C.Formations[formation or "Box"] or self.C.Formations.Box
+ local columns = style.Columns
+ if columns <= 0 then columns = math.ceil(math.sqrt(#members + 1)) end
+ local spacing = math.max(RANK_SPACING, self.C.Pathfinding.FormationSpacing * (style.SpacingMultiplier or 1))
+ local depth, width = 0, 0
+ local slots = {}
+ for rank = #ranks, 1, -1 do
+  local troops = ranks[rank]
+  table.sort(troops, function(a, b)
+   return tostring(a:GetAttribute("RTS_NetworkId") or "") < tostring(b:GetAttribute("RTS_NetworkId") or "")
+  end)
+  -- Keep the beginning of each rank in front of its own overflow rows.
+  local rows = math.ceil(#troops / columns)
+  local rear = depth
+  for index, unit in troops do
+   local row = math.floor((index - 1) / columns)
+   local rowCount = math.min(columns, #troops - row * columns)
+   local x = ((index - 1) % columns - (rowCount - 1) / 2) * spacing
+   local front = RANK_GAP + (rear + rows - 1 - row) * spacing
+   slots[unit] = {Offset = Vector3.new(x, 0, -front), Rank = rank}
+   width = math.max(width, math.abs(x) * 2)
+  end
+  depth += rows
+ end
+ return slots, depth > 0 and RANK_GAP + (depth - 1) * spacing or 0, width
+end
+
+function Service:moveRankPositions(units, destination, regroupCommander, originForLeader)
+ local groups, ordered = {}, {}
+ for _, unit in units do
+  if unit:GetAttribute("RTS_UnitType") == "Commander" then
+   local id = unit:GetAttribute("RTS_NetworkId")
+   if id then
+    local group = {Leader = unit, Members = {}}
+    groups[id] = group
+    table.insert(ordered, group)
+   end
+  end
+ end
+ if #ordered == 0 then return nil end
+ for _, unit in units do
+  local group = groups[unit:GetAttribute("RTS_CommanderId")]
+  if group and unit ~= group.Leader then table.insert(group.Members, unit) end
+ end
+
+ local formations, totalWidth = {}, 0
+ for _, group in ordered do
+  local leader = group.Leader
+  local slots, depth, width = self:rankSlots(group.Members, leader:GetAttribute("RTS_Formation"))
+  if depth > 0 then
+   local pivot = leader:GetPivot()
+   local origin = originForLeader and originForLeader(leader) or pivot.Position
+   local direction = regroupCommander == leader and pivot.LookVector or destination - origin
+   local lane = width + RANK_SPACING * 2
+   table.insert(formations, {Leader = leader, Slots = slots, Depth = depth, Lane = lane, Direction = facing(pivot, direction), Advance = Vector2.new(direction.X, direction.Z).Magnitude})
+   totalWidth += lane
+  end
+ end
+ if #formations == 0 then return nil end
+
+ local preferred = {}
+ local side = -totalWidth / 2
+ local lateral = formations[1].Direction:Cross(Vector3.yAxis)
+ for _, group in formations do
+  local front = destination + lateral * (side + group.Lane / 2)
+  side += group.Lane
+  -- A long march puts the front near the destination. A short move never backs the leader up.
+  local setback = math.min(group.Depth, group.Advance * .65)
+  local rear = regroupCommander == group.Leader and destination or front - group.Direction * setback
+  local frame = CFrame.lookAt(rear, rear + group.Direction)
+  preferred[group.Leader] = {Position = rear, Rank = 5}
+  for unit, slot in group.Slots do
+   preferred[unit] = {Position = frame:PointToWorldSpace(slot.Offset), Rank = slot.Rank}
+  end
+ end
+ return preferred
+end
+
 function Service:lead(commanders,units)
  if not self.O.Follow then return end
  self.NextFollow=self.NextFollow or setmetatable({},{__mode="k"})
@@ -160,17 +265,21 @@ function Service:lead(commanders,units)
   local commander=commanders[id]
   if commander:GetAttribute("RTS_Garrisoned")==true then continue end
   local stance=commander:GetAttribute("RTS_Stance")or"Defensive"
-  table.sort(members,function(a,b)return(a:GetAttribute("RTS_NetworkId")or 0)<(b:GetAttribute("RTS_NetworkId")or 0)end)
-  local pivot=commander:GetPivot();local look=Vector3.new(pivot.LookVector.X,0,pivot.LookVector.Z)
-  look=look.Magnitude>.1 and look.Unit or Vector3.new(0,0,-1)
-  local frame=CFrame.lookAt(pivot.Position,pivot.Position+look)
+  local slots = self:rankSlots(members, commander:GetAttribute("RTS_Formation"))
+  table.sort(members, function(a, b)
+   return tostring(a:GetAttribute("RTS_NetworkId") or "") < tostring(b:GetAttribute("RTS_NetworkId") or "")
+  end)
+  local pivot = commander:GetPivot()
+  local frame = CFrame.lookAt(pivot.Position, pivot.Position + facing(pivot, pivot.LookVector))
   for i,u in members do
    attr(u,"RTS_Stance",stance)
    attr(u,"RTS_DeliberateDefense115",stance=="Hold"or nil)
    if stance=="Hold"or u:GetAttribute("RTS_Busy")==true or u:GetAttribute("RTS_Garrisoned")==true or now<(self.NextFollow[u]or 0)then continue end
-   local o=Service.slot(i);local goal=frame:PointToWorldSpace(Vector3.new(o.X,0,o.Z))
-   local at=u:GetPivot().Position
-   if Vector3.new(at.X-goal.X,0,at.Z-goal.Z).Magnitude>Service.FollowSlack then
+   local slot = slots[u]
+   local goal = frame:PointToWorldSpace(slot and slot.Offset or Service.slot(i))
+   local slack = slot and FOLLOW_SLACK or Service.FollowSlack
+   local at = u:GetPivot().Position
+   if Vector2.new(at.X-goal.X, at.Z-goal.Z).Magnitude > slack then
     self.NextFollow[u]=now+1.5
     self.O.Follow(u,goal)
    end

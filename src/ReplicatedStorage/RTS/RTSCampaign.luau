@@ -1,26 +1,35 @@
 -- Story mode: "The Ironvale Chronicle". Each chapter is a Singleplayer battle against bots with a
 -- fixed map, difficulty and twist. Chapters unlock in order; the first win pays Royal Gold.
 -- Progress lives in profile Data.Campaign as {[chapterId]=true}.
--- Pass 209: three acts of five chapters. Every fifth chapter is a boss battle (Difficulty="Boss"): the enemy bots
--- play at the Boss level (Constants.SingleplayerAI.Difficulties.Boss) with the boss's own playstyle,
--- while the player's allies stay at Hard.
 local K={}
 K.Name="The Ironvale Chronicle"
 K.FinalTitle="StoryHero" -- medal granted by the last chapter (RTSEarnedTitles / RTSProgressionRules87)
 K.RewardSkin="HeroKing" -- King skin granted once every chapter is won (RTSCosmetics189)
-K.Acts={"Act I · The Orc War","Act II · The Raven Conspiracy","Act III · The Ashen King"}
--- Map: the chapter's battlefield by name (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
+-- Pass 209: three acts of five main chapters. Every fifth main chapter is a boss battle (Difficulty="Boss"): the enemy
+-- bots play at the Boss level (Constants.SingleplayerAI.Difficulties.Boss) with the boss's own playstyle; allies stay Hard.
 -- Boss: {Name,Title,Style,Covenant (playstyle id)}.
+K.Acts={"Act I · The Orc War","Act II · The Raven Conspiracy","Act III · The Ashen King"}
+-- Map: the chapter's own story-only battlefield, built in Studio by tools/maps/story_maps.lua (falls back to any map of the mode). EnemyUnits: free head start for enemy bots.
+-- PlayerUnits: free force for the player ({Type,Count}). Role: enemy bot plan ("Guard" holds its approach for bigger waves).
+-- Beat: one warned event At seconds after control (Warn seconds of notice): Units spawn as a raid, or the EnemyUnits
+-- vanguard charges when Units is nil; Target "Field" = the central farmland, else the player's Castle.
 K.Chapters={
- -- Act I · The Orc War
  {Id="C1",Title="The Border Farms",Mode="Singleplayer",Difficulty="Easy",Map="Story: The Border Farms",Reward=40,
   Story="Raiders from the north are burning the border farms. Raise a Builder, plant your fields and drive them back.",
-  Goal="Destroy the raiders' Castle."},
+  Goal="Destroy the raiders' Castle.",
+  Beat={At=80,Warn=25,Units={"Swordsman","Swordsman","Spearman"},Target="Field",
+   Warning="Scouts report three raiders heading for the central farmland. Hold the crossing with troops, or plant a second Farm at home while they pass. Either works.",
+   Launch="The raiders are marching on the central farmland."}},
  {Id="C2",Title="Snowbound Watch",Mode="Singleplayer",Difficulty="Normal",Map="Story: Snowbound Watch",Reward=60,
-  Story="The raiders fled into the mountains. Their winter camp hides in the snow valley. Follow them before the passes close.",
-  Goal="Destroy the winter camp's Castle."},
+  Role="Guard",EnemyUnits={"Spearman","Spearman","Shieldman","Bowman","Bowman"},
+  PlayerUnits={{Type="BatteringRam",Count=1},{Type="Swordsman",Count=2},{Type="Spearman",Count=1}},
+  Story="The raiders fled into the mountains and hold the only pass to their winter camp. You march with a battering ram and a small escort.",
+  Goal="Break the guarded pass and destroy the winter camp's Castle."},
  {Id="C3",Title="The Orc Vanguard",Mode="Singleplayer",Difficulty="Normal",Map="Story: The Orc Vanguard",Reward=80,
-  EnemyUnits={"Swordsman","Swordsman","Swordsman","Bowman","Bowman"},
+  EnemyUnits={"Knight","Knight","Swordsman","Swordsman","Bowman"},PlayerUnits={{Type="Spearman",Count=2}},
+  Beat={At=120,Warn=35,
+   Warning="The orc vanguard charges your Castle in 35 seconds, with Knights in front. Spearmen beat cavalry: keep yours at home and train more.",
+   Launch="The orc vanguard is charging!"},
   Story="The raiders were scouts. An orc warband marches behind them, and its vanguard is already on the field.",
   Goal="Survive the vanguard's first push, then take their Castle."},
  {Id="C4",Title="Brothers in Arms",Mode="Singleplayer2v2",Difficulty="Normal",Map="Story: Brothers in Arms",Reward=100,
@@ -34,7 +43,6 @@ K.Chapters={
   EnemyUnits={"Swordsman","Swordsman","Swordsman","Swordsman","Spearman","Spearman","Bowman","Bowman","Bowman"},
   Story="The orc king waits behind his walls with his royal guard. Break him and the warbands scatter.",
   Goal="Break the royal guard and destroy the orc king's Castle."},
- -- Act II · The Raven Conspiracy
  {Id="C7",Title="Ravens over the Moor",Mode="Singleplayer2v2",Difficulty="Hard",Map="Ravenmoor",Reward=150,
   Story="The orc king's crown bore a raven seal: Duke Morvane, a lord of our own kingdom, armed the orcs. His soldiers hold the fen.",
   Goal="With your ally, destroy both of the Duke's moorland Castles."},
@@ -48,7 +56,6 @@ K.Chapters={
   Boss={Name="Duke Morvane",Title="The Raven Duke",Style="raids every unguarded field, steals the middle and hits with fast cavalry",Covenant="MarchingOrders"},
   Story="Cornered in his own hunting grounds, the Raven Duke fights like no orc ever did: fast, cruel and everywhere at once.",
   Goal="Defeat Duke Morvane and destroy his Castle."},
- -- Act III · The Ashen King
  {Id="C11",Title="Banners of Kingsreach",Mode="Singleplayer3v3",Difficulty="Hard",Map="Kingsreach Plains",Reward=180,
   Story="Morvane's last words named his master: the Ashen King, waking in the burnt east. Rally the lords of Kingsreach to your banner.",
   Goal="Lead two allied lords and destroy all three enemy Castles."},
@@ -65,21 +72,30 @@ K.Chapters={
   Boss={Name="Vhar",Title="the Ashen King",Style="wizards and siege behind an elite guard, with two marshals who fight just as well",Covenant="EmberCovenant"},
   Story="On the burnt steppe the Ashen King waits with his two marshals. Everything you built and every battle you won led here.",
   Goal="Defeat the Ashen King and destroy all three enemy Castles.",Final=true},
+ -- Side story: optional, opens after chapter III, outside the Hero of Ironvale count (Side=true).
+ -- After: the chapter that unlocks it. AltMaps: fallbacks when Map is missing. PlayerGold/EnemyGold: extra
+ -- starting gold. NavalFocus: the enemy bot goes navy first (Dockyard, chain, coastal guns).
+ {Id="S1",Title="The Harbour of Ironvale",Mode="Singleplayer",Difficulty="Normal",Map="Pine Highlands",AltMaps={"Map by quinten200411"},Reward=70,
+  Side=true,After="C3",PlayerGold=150,EnemyGold=180,NavalFocus=true,Role="Guard",
+  Beat={At=180,Warn=30,Units={"PatrolShip","PatrolShip"},Target="Harbour",
+   Warning="The enemy fleet sails on your harbour in 30 seconds. A Fire Ship burns through a chain or a packed fleet; a Coastal Battery guards your shore.",
+   Launch="Enemy warships are sailing on your harbour!"},
+  Story="Raiders have chained off the bay and their warships rule the water. Build a Dockyard, launch your own fleet and take the harbour back.",
+  Goal="Break their harbour chain, win the bay and destroy the enemy Castle."},
 }
 -- Cutscenes (RTSCutscene): Intro plays as the chapter's battle opens, Outro after a win.
 -- Shots: Overview (whole field) | Enemy (their Castle) | Home (yours) | Front (between) | Ruins (their fallen Castle) | Rise (up from yours)
 local scenes={
- C1={Intro={
-   {Shot="Overview",Text="Ironvale. For a hundred years its border farms fed the kingdom in peace."},
-   {Shot="Enemy",Text="Then smoke rose in the north. Raiders built a camp on our own fields."},
-   {Shot="Home",Text="The old castle is yours now, commander. Plant the fields. Raise the levy. Drive them out."}},
+ C1={Intro={ -- two shots: the first chapter hands over control fast
+   {Shot="Enemy",Text="Smoke rises over Ironvale's border farms. Raiders have built a camp on our own fields."},
+   {Shot="Home",Text="The old castle is yours, commander. Plant the fields, raise the levy and drive them out."}},
   Outro={
    {Shot="Ruins",Text="The raiders' camp burns. The border farms are safe tonight."},
    {Shot="Rise",Text="But their tracks lead north, into the mountains. This was only the beginning."}}},
  C2={Intro={
    {Shot="Overview",Text="Snow closes the mountain passes. Somewhere in this valley, the raiders wait out the winter."},
-   {Shot="Enemy",Text="Our scouts found their camp. Warm fires, thick walls, and many more men than we thought."},
-   {Shot="Front",Text="Strike before the passes freeze shut. In spring they will come back twice as strong."}},
+   {Shot="Enemy",Text="Spears and shields hold the pass in front of their camp. Arrows do little against that wall."},
+   {Shot="Front",Text="Our ram can break their walls. Keep the escort close, crack the pass, then strike the camp."}},
   Outro={
    {Shot="Ruins",Text="The winter camp is ash. Among the ruins lie banners we have never seen: black iron and orc tusks."},
    {Shot="Rise",Text="The raiders were scouts. Something larger is marching behind them."}}},
@@ -178,7 +194,14 @@ local scenes={
    {Shot="Front",Text="From the border farms to the burnt steppe, every enemy of Ironvale is broken."},
    {Shot="Rise",Text="They speak one name across the kingdom. Hero of Ironvale."}}},
 }
-K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;c.Act=math.floor((i-1)/5)+1;K.ById[c.Id]=c;c.Intro=scenes[c.Id].Intro;c.Outro=scenes[c.Id].Outro end
+scenes.S1={Intro={
+   {Shot="Overview",Text="The bay of Ironvale. Whoever holds the water holds the coast."},
+   {Shot="Enemy",Text="The raiders stretched an iron chain across the harbour and moored their warships behind it."},
+   {Shot="Home",Text="Build a Dockyard. A Work Boat raises water works; a Fire Ship can burn their chain."}},
+  Outro={
+   {Shot="Ruins",Text="The chain sinks, the raiders' fleet burns and the bay is ours again."},
+   {Shot="Rise",Text="Fishing boats return to the harbour by morning."}}}
+K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;c.Act=not c.Side and math.floor((i-1)/5)+1 or nil;K.ById[c.Id]=c;c.Intro=scenes[c.Id].Intro;c.Outro=scenes[c.Id].Outro end
 
 -- Keeps only known chapter ids (profile data is untrusted after load).
 function K.normalize(raw)
@@ -188,7 +211,20 @@ function K.normalize(raw)
 end
 function K.unlocked(done,id)
  local c=K.ById[id];if not c then return false end
+ if c.After then return done[c.After]==true end
  return c.Number==1 or done[K.Chapters[c.Number-1].Id]==true
+end
+-- "Chapter III" or "Side story", for title cards and messages.
+local ROMAN={"I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV"}
+function K.label(c)
+ if c.Side then return "Side story" end
+ local n=0;for _,x in K.Chapters do if not x.Side then n+=1 end;if x==c then break end end
+ return "Chapter "..(ROMAN[n]or tostring(n))
+end
+-- The main story (side stories excluded): the board's progress and the Hero of Ironvale reward.
+function K.main()
+ local list={};for _,c in K.Chapters do if not c.Side then list[#list+1]=c end end
+ return list
 end
 -- Marks a chapter won. Returns true the first time only.
 function K.complete(done,id)
@@ -197,7 +233,7 @@ function K.complete(done,id)
 end
 
 function K.allWon(done)
- for _,c in K.Chapters do if done[c.Id]~=true then return false end end
+ for _,c in K.main()do if done[c.Id]~=true then return false end end
  return true
 end
 function K.test()
@@ -205,14 +241,32 @@ function K.test()
  assert(done.C1 and not done.Nope and not done.C2)
  assert(K.unlocked(done,"C1")and K.unlocked(done,"C2")and not K.unlocked(done,"C3")and not K.unlocked(done,"X"))
  assert(K.complete(done,"C2")and not K.complete(done,"C2")and K.unlocked(done,"C3"))
- assert(#K.Chapters==15 and K.Chapters[15].Final)
- local all={};for _,c in K.Chapters do all[c.Id]=true end
+ assert(#K.main()==15 and K.main()[15].Final)
+ local all={};for _,c in K.main()do all[c.Id]=true end
  assert(not K.allWon(done)and K.allWon(all))
- for i,c in K.Chapters do
-  assert(#c.Intro>=3 and #c.Outro>=2,c.Id)
+ for i,c in K.main()do
   assert((i%5==0)==(c.Boss~=nil)and(c.Boss==nil)==(c.Difficulty~="Boss"),c.Id.." boss every fifth chapter")
-  assert(c.Final==(i==#K.Chapters or nil),c.Id.." only the last chapter is final")
+  assert(c.Final==(i==15 or nil),c.Id.." only the last chapter is final")
  end
- return "RTSCampaign: 7/7 checks passed"
+ for _,c in K.Chapters do assert(#c.Intro>=(c.Id=="C1"and 2 or 3)and #c.Outro>=2,c.Id)end
+ -- side story: opens after chapter III, does not gate chapter IV or the Hero reward
+ assert(not K.unlocked({C1=true,C2=true},"S1")and K.unlocked({C1=true,C2=true,C3=true},"S1"))
+ assert(K.unlocked({C1=true,C2=true,C3=true},"C4"))
+ return "RTSCampaign: 10/10 checks passed"
+end
+-- Story data refers to real units (pass the assembled Constants).
+function K.validate(C)
+ for _,c in K.Chapters do
+  for _,kind in c.EnemyUnits or{}do assert(C.Units[kind],c.Id.." enemy "..kind)end
+  for _,e in c.PlayerUnits or{}do assert(C.Units[e.Type]and e.Count>0,c.Id.." player "..tostring(e.Type))end
+  local b=c.Beat
+  if b then
+   assert(b.At>b.Warn and b.Warn>0 and typeof(b.Warning)=="string",c.Id.." beat timing")
+   assert(b.Units or c.EnemyUnits,c.Id.." beat needs units")
+   for _,kind in b.Units or{}do assert(C.Units[kind],c.Id.." beat "..kind)end
+  end
+  assert(c.Role==nil or c.Role=="Guard"or c.Role=="Raider",c.Id.." role")
+ end
+ return "RTSCampaign: story units valid"
 end
 return K

@@ -206,6 +206,7 @@ local recipes={
  Leadership=banner,Naval=fleet,Aviation=wing,
 }
 local recipeByUpgrade={
+ ExpandedTransportDecks=function(m,t)fleet(m,t,false);for i=-1,1 do part(m,"Passenger",V(.22,.36,.22),CF(i*.32,-.02,-.56),parchment)end end,
  BolaStorm145=bolas,SpearDrill=function(m,t)arrows(m,t,true)end,
  PikeOrder78=function(m,t)arrows(m,t,true)end,MasonTools=tower,SupplyDepots=tower,
  EmergencyWithdrawal=book,TradeRoutes=book,HullBracing=shield,NavalHullMastery76=shield,

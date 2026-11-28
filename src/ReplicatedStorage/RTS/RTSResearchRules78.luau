@@ -15,7 +15,7 @@ function R.allowed(C,id,has,pending)
  return true,"Available"
 end
 function R.modifier(C,has,def,effect)
- if not def then return 1 end
+ if not def or def.NoResearchUpgrades then return 1 end
  local byC=cache[C];if not byC then byC=setmetatable({},{__mode="k"});cache[C]=byC end
  local byDef=byC[def];if not byDef then byDef={};byC[def]=byDef end
  local entries=byDef[effect]
@@ -60,7 +60,7 @@ function R.effects(C,id)
 end
 function R.preview(C,has,kind,base)
  if not base then return nil end
- local q=table.clone(base);local d=C.Units[kind];local class=d.CombatClass
+ local q=table.clone(base);local d=C.Units[kind];if d.NoResearchUpgrades then return q end;local class=d.CombatClass
  local E=require(script.Parent.RTSGameplayRules)
  local infantry=class=="HeavyInfantry"or class=="ShieldInfantry"or class=="Spearman"or class=="HeavyPolearm"or class=="Ranged"
  if infantry and has("InfantryArmor1")then q.MaxHealth*=E.effect(C,has,"InfantryHealthMultiplier",1)end

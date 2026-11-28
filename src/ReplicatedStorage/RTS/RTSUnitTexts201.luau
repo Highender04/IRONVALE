@@ -13,14 +13,17 @@ function T.apply(C)
  U.King.Tooltip=string.format("Your royal leader (%d HP). Does not fight. Keep him alive near your troops to power your playstyle's aura.",U.King.MaxHealth or 0)
  U.Trebuchet.Tooltip=string.format("Long-range siege for buildings only. Range %g (minimum %g), one shot every %gs. Must deploy before firing; guard it from raids.",U.Trebuchet.AttackRange or 0,U.Trebuchet.MinAttackRange or 0,U.Trebuchet.AttackCooldown or 0)
  U.BatteringRam.Tooltip=string.format("Tough siege engine (%d HP) that smashes gates, walls and castles up close. Slow; needs an escort against infantry and cavalry.",U.BatteringRam.MaxHealth or 0)
- U.Shieldman.Tooltip="Carries a tower shield and cannot attack. Takes far less arrow and sword damage and screens the troops behind it. Wizard and siege splash hurts it badly."
+ U.Shieldman.Tooltip="Screens the troops behind him. Blocks most direct hits. Crossbow bolts deal normal damage, and Wizard splash is his biggest threat. Cannot attack."
+ U.Wizard.Tooltip="The main counter to Shieldmen. His spells deal extra splash damage to shields and can hit several troops at once. Keep him behind your front line."
  U.Surgeon.Tooltip="Heals wounded friendly troops nearby once they are out of combat."
- U.Repairman.Tooltip=string.format("Repairs friendly buildings and walls (%g HP/s, %g gold per HP) once they have gone 10 seconds without being hit. Four maximum; a wall takes 30 seconds of work.",C.Repair.RepairmanRate,C.Repair.GoldPerHP)
+ U.Repairman.Tooltip=string.format("Repairs friendly buildings for free at %g HP/s after %g seconds without damage. Linked walls take %g seconds of active work. Four Repairmen maximum.",C.Repair.RepairmanRate,C.Repair.DamageLock,C.Repair.WallSeconds)
  U.BeastTamer.Tooltip="Needs a Stable and an Archery Range. Comes with two War Hounds (3 housing for the pack). Blowdarts mark an enemy for 8 seconds and the hounds hunt it within 42 studs. Move or Stop calls them back; lost hounds are not replaced."
  if U.WarHound then U.WarHound.Tooltip="Comes with a Beast Tamer and hunts the enemy he marks. Ordering a hound orders its handler. Not replaced when lost."end
  if U.Gryphon then U.Gryphon.Tooltip="Flying interceptor that hunts Wyverns and exposed support troops. Not a siege weapon; cannot enter caves or shoot through roofs."end
  if U.Wyvern then U.Wyvern.Tooltip="Flying beast that breathes splash fire on ground and sea units. Fragile and expensive; cannot hit other flyers. Troops under cover are safe."end
- U.Commander.Tooltip="Leads up to 24 troops as one army: they march in formation around him, copy his stance and fight what he fights. Select him alone to command the whole army."
+ U.Commander.Tooltip="Leads up to 24 troops. Shieldmen take the front, then other melee, then ranged. The Commander leads from the rear. Select him to order the whole squad."
+ role(C,"Shieldman","Screening allies from most direct hits","Wizard splash first, then siege splash and flanks")
+ role(C,"Wizard","Shieldmen and tightly packed troops","Spread formations, archers and flanking cavalry")
  role(C,"Bola","Cavalry and fast raiders: a hit roots them for 3 seconds","Ranged focus fire and spread attacks")
  role(C,"Hornbearer","Boosting a nearby army in a big fight (+8% damage for 6s)",nil)
  role(C,"Commander","Leading a large army as one group",nil)

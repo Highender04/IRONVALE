@@ -9,7 +9,8 @@ local GameplayRules=require(script.Parent.RTSGameplayRules)
 local WallRules=require(script.Parent.RTSWallRules108)
 local CompactDock=require(script.Parent.RTSCompactDock110)
 local Modes=require(script.Parent.RTSMatchModes86)
-local groups={Navy={Dock=true,OceanDock=true,NavalResearch=true,SeaMine=true},Economy={Farm=true,House=true,BuildHut=true,Market=true,Well=true,Bank=true},Army={Aviary=true,Barracks=true,ArcheryRange=true,Stable=true,SiegeWorkshop=true,TrebuchetWorkshop=true,Blacksmith=true,Armory=true,TrainingYard=true,StableYard=true}}
+local Workers=require(script.Parent.RTSWorkerRules)
+local groups={Navy={Dock=true,OceanDock=true,NavalResearch=true,SeaMine=true,CoastalBattery=true,FishingHarbor=true,HarborChainPost=true,MarineBarracks=true},Economy={Farm=true,House=true,BuildHut=true,Market=true,Well=true,Bank=true},Army={Aviary=true,Barracks=true,ArcheryRange=true,Stable=true,SiegeWorkshop=true,TrebuchetWorkshop=true,Blacksmith=true,Armory=true,TrainingYard=true,StableYard=true,Chapel=true}}
 local function make(class,parent,props)local o=Instance.new(class);for k,v in props do o[k]=v end;o.Parent=parent;return o end
 local function style(o)
  if o:IsA("TextButton")then UI.button(o)end
@@ -96,7 +97,7 @@ function Hud.new(options)
  self.QuickActions=make("ScrollingFrame",r.Action,{Name="BuildingActions",Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,1,-16),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,Visible=false})
  self.QuickGrid=make("UIGridLayout",self.QuickActions,{CellPadding=UDim2.fromOffset(6,6),CellSize=UDim2.new(.5,-3,0,44),SortOrder=Enum.SortOrder.LayoutOrder})
  self.QuickButtons={}
- for i,id in {"Research","Spells","Invest","Garrison","Connect","Disconnect","Sell"}do
+ for i,id in {"Research","Spells","Invest","Garrison","Connect","Disconnect","Chain","Sell"}do
   local b=button(self.QuickActions,id,id,function()
    local state=options.State();local building=state.Building;if not building then return end
    if id=="Research"then options.Manage(building,"Research")
@@ -104,6 +105,9 @@ function Hud.new(options)
    elseif id=="Invest"then options.Manage(building,"Economy")
    elseif id=="Garrison"then options.Unload(building)
    elseif id=="Connect"or id=="Disconnect"then options.WallAction(id,building)
+   elseif id=="Chain"then -- Harbor Chain Post: lower or raise the chain (RTSHarborChain.toggle)
+    local events=script.Parent:FindFirstChild("Events");local remote=events and events:FindFirstChild("ExpansionAction")
+    if remote then remote:FireServer("ChainToggle",building:GetAttribute("RTS_NetworkId"))end
    elseif id=="Sell"then
     self:confirmDemolition(building)
    end
@@ -129,6 +133,9 @@ function Hud.new(options)
  return self
 end
 function Hud:filterBuild()
+ -- A selected worker only sees what it can build; a Work Boat opens the Navy tab.
+ local worker=self.Options.State and self.Options.State().WorkerKind
+ if worker=="WorkBoat"and self.Category~="Navy"then self.Category="Navy"end
  for _,b in self.Refs.Build:GetChildren()do if b:IsA("TextButton")then
   local id=b:GetAttribute("BuildingType")
   local category=groups.Navy[id]and"Navy"or(groups.Economy[id]and"Economy"or(groups.Army[id]and"Army"or"Defenses"))
@@ -141,6 +148,7 @@ function Hud:filterBuild()
   else
    b.Visible=(query=="" and category==self.Category) or matches
   end
+  if worker and not Workers.canBuild(self.Options.Constants,worker,id)then b.Visible=false end
   -- Keep naval construction discoverable. Availability supplies the map restriction.
  end end
  if self.LastCategory~=self.Category then self.LastCategory=self.Category;self.Refs.Build.CanvasPosition=Vector2.zero end
@@ -413,7 +421,7 @@ function Hud:updateBuildingActions(state)
  local node=WallRules.isNode(kind);local pair=self.Options.WallPair();local linked=pair and self.Options.WallLinked(b,pair)
  local count=node and self.Options.WallCount(b)or 0
  local occupancy=b:GetAttribute("RTS_GarrisonCount")or 0
- local visible={Research=research,Spells=kind=="SpellFactory",Invest=kind=="Market"or kind=="Bank",Garrison=C.Garrison.Buildings[kind]~=nil,Connect=node and not linked,Disconnect=node and((pair~=nil and linked)or(pair==nil and count>0)),Sell=not state.BuildMode and GameplayRules.canDemolish(C,b,self.Options.Player.UserId)}
+ local visible={Research=research,Spells=kind=="SpellFactory",Invest=kind=="Market"or kind=="Bank",Garrison=C.Garrison.Buildings[kind]~=nil,Connect=node and not linked,Disconnect=node and((pair~=nil and linked)or(pair==nil and count>0)),Chain=kind=="HarborChainPost",Sell=not state.BuildMode and GameplayRules.canDemolish(C,b,self.Options.Player.UserId)}
  for id,button in self.QuickButtons do
   button.Visible=ready and visible[id]==true
   local enabled=id~="Garrison"or occupancy>0
@@ -426,6 +434,7 @@ function Hud:updateBuildingActions(state)
  self.QuickButtons.Garrison.Text="Unload · "..occupancy
  self.QuickButtons.Connect.Text=pair and"Connect pair"or"Connect…"
  self.QuickButtons.Disconnect.Text=pair and"Disconnect pair"or(kind=="LinkedWall"and"Disconnect wall"or"Disconnect walls")
+ self.QuickButtons.Chain.Text=b:GetAttribute("RTS_ChainLowered")==true and"Raise chain"or"Lower chain"
  self.QuickButtons.Sell.Text=self:demolitionLabel(b)
 end
 return Hud

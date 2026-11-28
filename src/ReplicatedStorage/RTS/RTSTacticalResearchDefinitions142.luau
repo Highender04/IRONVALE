@@ -23,8 +23,8 @@ function D.apply(C)
   if r then for i,need in r.RequiresUpgrades or{}do if need=="WarArrows"or need=="BodkinPractice"then r.RequiresUpgrades[i]="Fletching"end end end
  end
  local u=C.Units.Crossbowman
- u.Tooltip="Heavy-target ranged support. Choose incendiary or penetrating ammunition at the Blacksmith. Shieldmen resist direct bolts; use splash against shield walls."
- u.CounterHint="Strong: Armored cavalry and exposed heavy targets; ammunition changes the firing role\nWeakness: Flanks, longbows and splash; Shieldmen resist direct bolts"
+ u.NeutralDirectAgainstShields = true
+ u.Tooltip="Deals bonus damage to exposed armored troops. Deals normal damage to Shieldmen. Choose incendiary or penetrating bolts at the Blacksmith."
  C.ResearchRevision142="Tactical crossbow ammunition; instant, exclusive, server-authoritative"
  C.Version="10.2.142"
 end

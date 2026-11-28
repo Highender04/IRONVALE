@@ -361,7 +361,7 @@ end
 
 local function getSelectedBuilder()
 	for _, u in ipairs(selectedUnits) do
-		if u.Parent and u:GetAttribute("RTS_UnitType") == "Builder" and isOwned(u) then return u end
+		if u.Parent and require(RTS.RTSWorkerRules).isWorker(u:GetAttribute("RTS_UnitType")) and isOwned(u) then return u end
 	end
 	return nil
 end
@@ -1408,7 +1408,8 @@ local function updateSelectionText()
   local q=tonumber(selectedBuilding:GetAttribute("RTS_QueueCount"))or 0
   if q>0 then line..="  ·  Queue "..q end
    if kind=="Gatehouse"and selectedBuilding:GetAttribute("RTS_UnderConstruction")~=true then line..="  ·  "..(selectedBuilding:GetAttribute("RTS_GateStatus")or"Closed")end
-  selectionLabel.Text=displayBuildingName(kind,selectedBuilding).."\n"..line
+  local count=0;for _,b in V9.BuildingGroup do if b.Parent then count+=1 end end
+  selectionLabel.Text=(count>1 and(count.." × ")or"")..displayBuildingName(kind,selectedBuilding).."\n"..line
  else
   selectionFrame.Visible=false;selectionLabel.Text=""
  end
@@ -1423,6 +1424,12 @@ function V9.isWallNode(o)
  local kind=o:GetAttribute("RTS_BuildingType")
  return (kind=="WallTower"or kind=="Gatehouse")and o:GetAttribute("RTS_UnderConstruction")~=true
 end
+-- Same-type buildings picked by double-click. selectedBuilding stays the primary one the panels use.
+V9.BuildingGroup={}
+function V9.clearBuildingGroup()
+ for _,b in V9.BuildingGroup do if b~=selectedBuilding and b.Parent then setHighlight(b,false)end end
+ V9.BuildingGroup={}
+end
 local function clearSelections()
  V9.clearWallPair()
  if V9.BuilderRepairRing then V9.BuilderRepairRing:Destroy();V9.BuilderRepairRing=nil end
@@ -1431,6 +1438,7 @@ local function clearSelections()
 	selectedUnits = {}
 	if selectedBuilding and selectedBuilding.Parent then setHighlight(selectedBuilding, false) end
 	selectedBuilding = nil
+	V9.clearBuildingGroup()
 	updateSelectionText()
  if V9.FarmGuideOutline149 then V9.FarmGuideOutline149.Adornee=nil end
 end
@@ -1440,6 +1448,7 @@ local function setUnitSelection(list, additive)
  local limit=Constants.Selection.MaxUnitsPerOrder
 	if not additive then clearSelections() end
 	if selectedBuilding then setHighlight(selectedBuilding, false); selectedBuilding = nil end
+	V9.clearBuildingGroup()
 	local existing = {}
 	for _, u in ipairs(selectedUnits) do existing[u] = true end
 	for _, u in ipairs(list) do
@@ -1513,6 +1522,26 @@ function V9.selectSameTypeEverywhere(unitType)
 		if unit:GetAttribute("RTS_UnitType") == unitType then table.insert(list, unit) end
 	end
 	setUnitSelection(list, false)
+end
+
+-- Double-click a building: select every owned building of that type (built ones; the clicked one stays primary).
+function V9.selectSameBuildings(building,onScreenOnly)
+ selectBuilding(building)
+ if selectedBuilding~=building or not isOwned(building)then return end
+ local kind=building:GetAttribute("RTS_BuildingType")
+ local group={building}
+ for _,b in buildingsFolder:GetChildren()do
+  if b~=building and isOwned(b)and b:GetAttribute("RTS_BuildingType")==kind and b:GetAttribute("RTS_UnderConstruction")~=true then
+   local keep=true
+   if onScreenOnly then
+    local p=objectPosition(b);keep=false
+    if p then local screen,visible=camera:WorldToViewportPoint(p);keep=visible and screen.Z>0 end
+   end
+   if keep then group[#group+1]=b;setHighlight(b,true)end
+  end
+ end
+ V9.BuildingGroup=group
+ updateSelectionText()
 end
 
 -- =========================================================
@@ -1940,7 +1969,12 @@ local function showFloatingTrainMenu(building,list)
 				if buildingNow and buildingNow.Parent and isOwned(buildingNow) then
 					local allowed,message=require(RTS.RTSArmyRules).allowed(Constants,V9.UnitCounts or{},unitType)
      local ready,reason=V9.recruitmentState(unitType)
-     if allowed and ready then CommandRequested:FireServer("RecruitBatch",{buildingNow},nil,{Kind=unitType,Count=V9.isShiftDown()and 5 or 1})else showMessage("INFO",message or reason)end
+     -- With a double-clicked group, the server spreads recruits over the least busy building.
+     local producers={buildingNow}
+     if buildingNow==selectedBuilding and table.find(V9.BuildingGroup,buildingNow)then
+      for _,b in V9.BuildingGroup do if b~=buildingNow and b.Parent and isOwned(b)and #producers<Constants.Selection.MaxUnitsPerOrder then producers[#producers+1]=b end end
+     end
+     if allowed and ready then CommandRequested:FireServer("RecruitBatch",producers,nil,{Kind=unitType,Count=V9.isShiftDown()and 5 or 1})else showMessage("INFO",message or reason)end
 				end
 			end)
 		end
@@ -2057,7 +2091,8 @@ local function localAreaClear(cf,size,buildingType,support,supportChecked)
  overlap.FilterDescendantsInstances=ignored
  local parts = V9.Placement130.parts(buildingType,teamId,cf,size,overlap)
 	for _, p in ipairs(parts) do
-  if (Constants.Buildings[buildingType]or{}).WaterTrap107 and p:GetAttribute("RTS_MapObjectType")=="Water"then continue end
+  local placeDef=Constants.Buildings[buildingType]or{}
+  if(placeDef.WaterTrap107 or placeDef.WaterPlacement)and p:GetAttribute("RTS_MapObjectType")=="Water"then continue end
   if p==support or Surface.belowSupport(p,cf,support) or V9.ConstructionTrees.root(map,p) then continue end
 		local wall=p:FindFirstAncestorOfClass("Model")
 		if buildingType=="Gatehouse" and wall and wall:GetAttribute("RTS_BuildingType")=="LinkedWall" and isOwned(wall) then continue end
@@ -2203,7 +2238,7 @@ local function updateBuildGhost()
    cf,V9.PlacementAnchored=V9.TerrainPlacement.snapTower(map,cf,def.Size,buildMode,teamId,{buildingsFolder},player.UserId);pos=cf.Position
 		end
 		local supported,supportReason
-  if def.WaterTrap107 then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
+  if def.WaterTrap107 or def.WaterPlacement then supported,supportReason=require(RTS.RTSNavalFeatures107).waterPlacement(map,cf,def.Size)
   else supported,supportReason=V9.Placement130.resolve(map,buildMode,teamId,cf,def.Size)end
   if supported then cf=supported;pos=cf.Position else V9.PlacementReason=V9.PlacementReason or supportReason end
   V9.Placement130.positionPreview(buildGhost,buildMode,teamId,cf,def.Size,def.PlacementPivotHeight)
@@ -2214,7 +2249,7 @@ local function updateBuildGhost()
     V9.PlacementReason="PLACE NEAR A FRIENDLY UNIT"
  			elseif def.NavalOnly and not require(RTS.RTSExpansionDefinitions).nearWater(map,pos,buildMode=="OceanDock"and 28 or 18,buildMode)then
     V9.PlacementReason="CHOOSE A DRY SHORE BY WATER OR LAVA"
-   elseif not localAreaClear(cf,def.Size,buildMode,supportReason,not def.WaterTrap107) then
+   elseif not localAreaClear(cf,def.Size,buildMode,supportReason,not(def.WaterTrap107 or def.WaterPlacement)) then
 				V9.PlacementReason = Constants.PlacementFeedback and Constants.PlacementFeedback.Reasons.Blocked or "AREA BLOCKED"
 			else
 				placementValid = true
@@ -2362,18 +2397,32 @@ local function clickSelect()
 		local unitType = object:GetAttribute("RTS_UnitType")
   local toggle=shift or(V9.Mobile and V9.TouchToggle101)
 		local now = os.clock()
-		if not toggle and unitType == lastClickedUnitType and now - lastClickAt <= ((Constants.Controls and Constants.Controls.DoubleClickWindow) or 0.30) then
-			if V9.isControlDown() then
-				V9.selectSameTypeEverywhere(unitType)
-			else
+		if not toggle and unitType == lastClickedUnitType and now - lastClickAt <= ((Constants.Controls and Constants.Controls.DoubleClickWindow) or 0.40) then
+			-- Ctrl flips the default scope (Constants.Controls.DoubleClickVisibleOnly).
+			if V9.isControlDown() ~= (Constants.Controls.DoubleClickVisibleOnly == true) then
 				selectSameTypeOnScreen(unitType)
+			else
+				V9.selectSameTypeEverywhere(unitType)
 			end
+			if #selectedUnits > 1 then showMessage("INFO", "Selected "..#selectedUnits.." × "..tostring((Constants.Units[unitType] or {}).DisplayName or unitType)..".") end
   elseif toggle then
    setUnitSelection(V9.SelectionTools101.toggle(Constants,selectedUnits,object,player.UserId),false)
   else setUnitSelection({object},false)end
   if toggle then lastClickedUnitType,lastClickAt=nil,0 else lastClickedUnitType,lastClickAt=unitType,now end
+  V9.LastClickedBuilding=nil
 	elseif object:GetAttribute("RTS_ObjectType") == "Building" and isFriendly(object) then
-		selectBuilding(object)
+  local kind=object:GetAttribute("RTS_BuildingType")
+  local now=os.clock()
+  local last=V9.LastClickedBuilding
+  if not shift and last and last.Kind==kind and now-last.At<=((Constants.Controls and Constants.Controls.DoubleClickWindow) or 0.40) then
+   V9.selectSameBuildings(object,V9.isControlDown()~=(Constants.Controls.DoubleClickVisibleOnly==true))
+   if #V9.BuildingGroup>1 then showMessage("INFO","Selected "..#V9.BuildingGroup.." × "..displayBuildingName(kind,object)..". Recruits are spread over all of them.")end
+   V9.LastClickedBuilding=nil
+  else
+   selectBuilding(object)
+   V9.LastClickedBuilding={Kind=kind,At=now}
+  end
+  lastClickedUnitType=nil
 	else
 		if not shift then clearSelections() end
 	end
@@ -2742,6 +2791,9 @@ function V9.refreshContextPanel()
 	if buildingType == "Hospital" then
 		hasContent = true
 		V9.contextLabel(string.format("Healing: %g HP/s inside", def.HealPerSecond or 0), 28, 50)
+	elseif def.ShipRepairRadius then
+  hasContent=true
+  V9.contextLabel(string.format("Ship repair: %g HP/s · %g-stud range\nBegins after %gs without damage or attacks. No recruitment.",def.ShipRepairPerSecond,def.ShipRepairRadius,def.ShipRepairCombatLock),64,50)
 	elseif buildingType == "Market" then
 		hasContent = true
 		V9.contextLabel("No passive income. Manage contracts: 3.5 minutes, principal +20% profit.", 48, 50)
@@ -2777,7 +2829,7 @@ function V9.refreshActionAvailability()
    local available,reason=V9.recruitmentState(id)
    available=available and building~=nil and building.Parent~=nil
    button.Active=available
-   button.Text=(def.DisplayName or id).."\n"..reason
+   button.Text=require(RTS.RTSTransportRules).displayName(Constants,id,building).."\n"..reason
    button.TextColor3=available and V9.Theme90.Text or V9.Theme90.Muted
   end
  end end
@@ -3387,7 +3439,7 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
  if V9.WallLinkTarget and not V9.WallLinkTarget.Parent then V9.clearWallPair();V9.LastContextSignature=nil end
- if selectedBuilding and not selectedBuilding.Parent then V9.clearWallPair();selectedBuilding = nil;selectionChanged=true end
+ if selectedBuilding and not selectedBuilding.Parent then V9.clearWallPair();selectedBuilding = nil;V9.clearBuildingGroup();selectionChanged=true end
  if selectionChanged then refreshActionPanels()end
 	updateAttackRangeIndicator()
 
@@ -3610,7 +3662,7 @@ UserInputService.TouchTapInWorld:Connect(function(position,processed)
  if V9.BattleFeedback and V9.BattleFeedback:tap(position,processed)then return end
  if processed or not rtsUIIsActive()or V9.WorldInput139.at(player,position)then return end
  V9.TouchPoint=position
- -- pass 190: double-tap a troop to select every unit of that type on screen
+ -- pass 190: double-tap a troop to select every unit of that type (screen-only when DoubleClickVisibleOnly)
  local now=os.clock();local last=V9.LastTap190
  V9.LastTap190={At=now,Pos=position}
  if not buildMode and not V9.CommandMode and last and now-last.At<.38 and(position-last.Pos).Magnitude<48 and selectedUnits[1]and selectedUnits[1].Parent then
@@ -3619,10 +3671,10 @@ UserInputService.TouchTapInWorld:Connect(function(position,processed)
   for _,u in ipairs(allOwnedUnits())do
    if u:GetAttribute("RTS_UnitType")==kind then
     local pos=u:GetPivot().Position;local sp,on=cam:WorldToViewportPoint(pos)
-    if on and sp.Z>0 then list[#list+1]=u end
+    if Constants.Controls.DoubleClickVisibleOnly~=true or(on and sp.Z>0)then list[#list+1]=u end
    end
   end
-  if #list>0 then setUnitSelection(list,false);refreshActionPanels();showMessage("INFO","Selected "..#list.." "..tostring((Constants.Units[kind]or{}).DisplayName or kind)..(#list==1 and""or"s").." on screen.")end
+  if #list>0 then setUnitSelection(list,false);refreshActionPanels();showMessage("INFO","Selected "..#list.." "..tostring((Constants.Units[kind]or{}).DisplayName or kind)..(#list==1 and""or"s")..(Constants.Controls.DoubleClickVisibleOnly==true and" on screen."or"."))end
   V9.LastTap190=nil
   return
  end
@@ -3676,7 +3728,7 @@ V9.Hud=require(RTS:WaitForChild("RTSHud")).new({
   local kind=b and b:GetAttribute("RTS_BuildingType")
   local list=b and productionList(b)
   return {UnitCount=#selectedUnits,FirstUnit=selectedUnits[1],Building=b,BuildingType=kind,
-   Builder=getSelectedBuilder()~=nil,BuildMode=buildMode~=nil,Details=V9.MobileDetails==true,
+   Builder=getSelectedBuilder()~=nil,WorkerKind=getSelectedBuilder()and getSelectedBuilder():GetAttribute("RTS_UnitType")or nil,BuildMode=buildMode~=nil,Details=V9.MobileDetails==true,
    Production=list~=nil and #list>0 and b:GetAttribute("RTS_UnderConstruction")~=true}
  end,
  SetDetails=function(value)
@@ -3803,9 +3855,37 @@ V9.QOL115=require(RTS.RTSQOLView115).new({
   if Constants.Buildings[kind]and not Constants.Buildings[kind].Hidden then enterBuildMode(kind)end
  end,
 })
+-- Tiles above the dock: one per selected type with its count; clicking a tile drops that type.
+V9.SelectionStrip=require(RTS:WaitForChild("RTSSelectionStrip")).new({
+ Gui=gui,Dock=bottomBar,Icons=V9.Icons,Constants=Constants,Tooltip=V9.attachTooltip,
+ Visible=function()return rtsUIIsActive()and not buildMode end,
+ Groups=function()
+  local list,index={},{}
+  for _,u in selectedUnits do if u.Parent then
+   local kind=u:GetAttribute("RTS_UnitType")or"Unit"
+   local g=index[kind]
+   if not g then g={Kind=kind,Count=0,Team=u:GetAttribute("RTS_TeamId")};index[kind]=g;list[#list+1]=g end
+   g.Count+=1
+  end end
+  if #list==0 and selectedBuilding and selectedBuilding.Parent then
+   local n=0;for _,b in V9.BuildingGroup do if b.Parent then n+=1 end end
+   list[1]={Kind=selectedBuilding:GetAttribute("RTS_BuildingType"),Count=math.max(1,n),Building=true,Team=selectedBuilding:GetAttribute("RTS_TeamId")}
+  end
+  return list
+ end,
+ Remove=function(g)
+  if g.Building then clearSelections()
+  else
+   local keep={};for _,u in selectedUnits do if u:GetAttribute("RTS_UnitType")~=g.Kind then keep[#keep+1]=u end end
+   setUnitSelection(keep,false)
+  end
+  refreshActionPanels()
+ end,
+})
 function V9.layoutHUD()
  V9.Hud:update()
  V9.ArmyView:update(V9.Hud.More);if V9.QOL115 then V9.QOL115:update()end
+ V9.SelectionStrip:update()
 end
 refreshActionPanels()
 print("[RTS] Client KINGDOMS v9.0.1 READY • combat performance fix: cached fog/minimap + reduced UI churn")

@@ -9,12 +9,12 @@ function G.apply(C)
  for id,price in pairs(prices)do if C.Buildings[id]then C.Buildings[id].GoldCost=math.max(price,C.Buildings[id].GoldCost+15)end end
  C.Buildings.Farm.Description="15 / 25 gold/min before bonuses and kingdom yield. Maximum level 2."
  C.Building.QueueLimit=nil;if C.Production then C.Production.QueueLimit=nil end
- C.Repair={DamageLock=10,BuilderRate=5,RepairmanRate=8,GoldPerHP=.08,MaxWorkers=2,WallSeconds=30,Range=7,AutoRadius=28}
+ C.Repair={DamageLock=10,BuilderRate=5,RepairmanRate=8,MaxWorkers=2,WallSeconds=30,Range=7,AutoRadius=28}
  C.Units.Builder.CanRepair=false -- pass 201: repairs belong to the Repairman; Builders only construct
- C.Units.Repairman.RepairPerSecond=8;C.Units.Repairman.RepairRange=7;C.Units.Repairman.AutoRepairRadius=28;C.Units.Repairman.RepairGoldPerHealth=.08
+ C.Units.Repairman.RepairPerSecond=8;C.Units.Repairman.RepairRange=7;C.Units.Repairman.AutoRepairRadius=28
  C.Units.Builder.Tooltip="Builds farms, houses and every other structure. Cannot repair: train a Repairman at the Castle or a Keep for that."
  C.Garrison.Exit={SearchRadii={12,20,28,36},Directions=8,MaxSurfaceProbes=192,HeightOffset=3}
- C.Units.Repairman.Tooltip="Repairs friendly buildings after 10 seconds without damage: 8 HP/s at 0.08 gold/HP. Four Repairmen maximum. Linked walls need 30 active seconds; extra workers cannot accelerate them."
+ C.Units.Repairman.Tooltip="Repairs friendly buildings for free after 10 seconds without damage. Four Repairmen maximum. Linked walls take 30 seconds of active work."
  C.Selling={Refund=.5,DamageLock=10};C.Avatar.MinWalkSpeed=10;C.Avatar.MaxWalkSpeed=28;C.Avatar.DefaultWalkSpeed=18;C.Avatar.Step=1
  for id,u in pairs(C.Units)do if id~="King"then u.TrainTime=math.max(6,math.floor(u.TrainTime*.85+.5))end end
  C.Units.Longbowman.AttackRange=30;C.Units.Bowman.AttackRange=25;C.Units.Crossbowman.AttackRange=24

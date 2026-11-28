@@ -48,8 +48,17 @@ function Shore:safe(unit,at,context,reserved)
  if not hit then return end
  local floor=hit.Position
  if flat(floor,context.Origin)>context.Radius+.01 then return end
+ local siege=(self.O.C.Units[unit:GetAttribute("RTS_UnitType")]or{}).CombatClass=="Siege"
+ local root=unit.PrimaryPart
+ local humanoid=unit:FindFirstChildOfClass("Humanoid")
  local body=math.max(2.2,(self.O.C.Pathfinding or{}).AgentRadius or 2.2)
  local height=(self.O.C.Pathfinding or{}).AgentHeight or 5
+ local standHeight=4
+ if siege and root then
+  body=math.max(body,root.Size.X/2+.15,root.Size.Z/2+.15,unit:GetAttribute("RTS_NavigationRadius99")or 0)
+  height=math.max(height,unit:GetAttribute("RTS_NavigationHeight99")or root.Size.Y+1)
+  standHeight=root.Size.Y/2+(humanoid and humanoid.HipHeight or .2)
+ end
  local support={[hit.Instance]=true}
  -- Full foot support excludes cliff edges, tiny ledges and points above deep water.
  for _,offset in {V(body*.7,0,0),V(-body*.7,0,0),V(0,0,body*.7),V(0,0,-body*.7)}do
@@ -58,11 +67,11 @@ function Shore:safe(unit,at,context,reserved)
   support[edge.Instance]=true
  end
  local separation=math.max(body*2,(self.O.C.TerrainControls or{}).FormationSeparation or 3.6)
- for _,other in reserved or{}do if math.abs(other.Y-(floor.Y+4))<height and flat(other,floor)<separation then return end end
+ for _,other in reserved or{}do if math.abs(other.Y-(floor.Y+standHeight))<height and flat(other,floor)<separation then return end end
  for _,other in context.Nearby do
   if other~=unit and alive(other)and other:GetAttribute("RTS_Garrisoned")~=true then
    local p=other:GetPivot().Position
-   if math.abs(p.Y-(floor.Y+4))<height and flat(p,floor)<separation then return end
+   if math.abs(p.Y-(floor.Y+standHeight))<height and flat(p,floor)<separation then return end
   end
  end
  for _,part in workspace:GetPartBoundsInBox(CFrame.new(floor+V(0,height/2+.18,0)),V(body*2,height-.15,body*2),context.Overlap)do
@@ -82,8 +91,10 @@ function Shore:safe(unit,at,context,reserved)
  end
  local a=V(context.Origin.X,context.WaterY+height/2+.3,context.Origin.Z)
  local b=floor+V(0,height/2+.3,0)
- if workspace:Spherecast(a,body,b-a,context.Ray)then return end
- return floor+V(0,4,0)
+ if siege then
+  if workspace:Blockcast(CFrame.new(a),V(body*2,height-.2,body*2),b-a,context.Ray)then return end
+ elseif workspace:Spherecast(a,body,b-a,context.Ray)then return end
+ return floor+V(0,standHeight,0)
 end
 function Shore:slot(unit,context,reserved,preferred)
  local candidates=context.Candidates

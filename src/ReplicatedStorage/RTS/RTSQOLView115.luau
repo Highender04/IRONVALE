@@ -231,7 +231,7 @@ function View:render(page)
   end
   row("Order lines", "Gold: current destination · blue: future destinations.",{{o.Player:GetAttribute("RTS_QOLShowPaths")==false and"Show lines"or"Hide lines",function()self:saveSettings({QOLShowPaths=o.Player:GetAttribute("RTS_QOLShowPaths")==false})end}})
   row("Repeated construction","Free placement is preserved. Shift-place repeats on desktop; this switch also works on touch.",{{self.RepeatBuild and"Repeat: ON"or"Repeat: OFF",function()self.RepeatBuild=not self.RepeatBuild;self.Key=nil;roster:refresh()end}})
-  row("Useful controls","Shift: queue/add selection · Alt: insert next · Ctrl-drag: remove from selection · double-click: same type.")
+  row("Useful controls","Shift: queue/add selection · Alt: insert next · Ctrl-drag: remove from selection · double-click: all of that unit or building (Ctrl: only on screen).")
  elseif page=="Alerts"then
   roster.Summary.Text="Recent operational warnings · locating is always your choice."
   for _,alert in self.Alerts do row(alert.Text,"Select the affected owned object; your camera stays under your control.",{{"Select",function()local b=alert.Object;if live(b)then if b:GetAttribute("RTS_ObjectType")=="Building"then o.SelectBuilding(b)else o.Select({b})end;roster.Panel.Visible=false end end}})end
