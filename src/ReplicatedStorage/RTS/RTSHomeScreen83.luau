@@ -190,10 +190,13 @@ function Home:perkLocked()
 end
 -- Story mode: a campaign board. Six chapter tiles (own colour, numeral and icon; locked / open / won)
 -- on a progress track, and a detail card for the picked chapter with its story, goal and a Begin button.
-local ROMAN={"I","II","III","IV","V","VI","VII","VIII","IX","X"}
+local ROMAN={"I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV"}
 local STORY_LOOK={C1={Color3.fromRGB(96,140,62),"Wheat"},C2={Color3.fromRGB(92,132,170),"Tower"},C3={Color3.fromRGB(150,62,50),"Sword"},
- C4={Color3.fromRGB(176,136,56),"Flag"},C5={Color3.fromRGB(196,94,36),"Flame"},C6={Color3.fromRGB(116,78,150),"Crown"}}
-local PIPS={Easy=1,Normal=2,Hard=3}
+ C4={Color3.fromRGB(176,136,56),"Flag"},C5={Color3.fromRGB(196,94,36),"Flame"},C6={Color3.fromRGB(116,78,150),"Crown"},
+ C7={Color3.fromRGB(70,74,90),"Tower"},C8={Color3.fromRGB(70,128,150),"Wheat"},C9={Color3.fromRGB(120,150,176),"Flag"},
+ C10={Color3.fromRGB(60,54,96),"Crown"},C11={Color3.fromRGB(110,140,70),"Castle"},C12={Color3.fromRGB(60,110,140),"Anchor"},
+ C13={Color3.fromRGB(150,90,50),"Flame"},C14={Color3.fromRGB(170,170,190),"Tower"},C15={Color3.fromRGB(150,40,36),"Crown"}}
+local PIPS={Easy=1,Normal=2,Hard=3,Boss=3}
 function Home:renderStory()
  local Campaign=require(script.Parent.RTSCampaign)
  local done=self.Data.Profile and self.Data.Profile.Campaign or{}
@@ -207,7 +210,7 @@ function Home:renderStory()
  end
  self.StoryPick=pick.Id
  local width=math.max(300,self.PagePanel.Size.X.Offset-96)
- local cols=width>=620 and #Campaign.Chapters or 3
+ local cols=width>=620 and math.min(5,#Campaign.Chapters)or 3 -- pass 209: five chapters (one act) per row
  local gap=10
  local tileW=math.floor((width-gap*(cols-1))/cols);local tileH=cols>3 and 132 or 112
  local rows=math.ceil(#Campaign.Chapters/cols)
@@ -234,6 +237,8 @@ function Home:renderStory()
   -- difficulty pips, or the won stamp
   if beaten then
    text(tile,"Won","✓ WON",12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Position=UDim2.new(0,12,1,-20),Size=UDim2.new(1,-20,0,14)})
+  elseif open and c.Boss then
+   text(tile,"Boss","☠ BOSS",12,{Font=Enum.Font.BuilderSansBold,TextColor3=Color3.fromRGB(236,96,80),Position=UDim2.new(0,12,1,-20),Size=UDim2.new(1,-20,0,14)})
   elseif open then
    for p=1,3 do make("Frame",tile,{Name="Pip"..p,Position=UDim2.new(0,12+(p-1)*12,1,-17),Size=UDim2.fromOffset(8,8),BorderSizePixel=0,ZIndex=tile.ZIndex+1,
     BackgroundColor3=p<=(PIPS[c.Difficulty]or 1)and T.Gold or Color3.fromRGB(70,64,56)})end
@@ -250,10 +255,11 @@ function Home:renderStory()
  text(card,"Title",pick.Title,30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=2})
  text(card,"Story",pick.Story,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
  text(card,"Goal","Goal · "..pick.Goal,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Text,LayoutOrder=4})
- local facts={pick.Difficulty,pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
- text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,16),TextColor3=T.Muted,LayoutOrder=5})
+ if pick.Boss then text(card,"Boss","☠ BOSS · "..pick.Boss.Name..", "..pick.Boss.Title.." · "..pick.Boss.Style,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,110,92),LayoutOrder=5})end
+ local facts={pick.Boss and"Boss"or pick.Difficulty,pick.Mode=="Singleplayer3v3"and"3v3 with two allies"or pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
+ text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,16),TextColor3=T.Muted,LayoutOrder=6})
  local go=button(card,"BeginChapter",(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
- go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=6
+ go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=7
  if self.Data.Busy then enable(go,false)end
  self:section("Skirmish")
 end
@@ -467,6 +473,23 @@ function Home:renderPerks()
   text(tile,"Name",def.Name,15,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,98),Size=UDim2.new(1,-20,0,20),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
   text(tile,"State",id==chosen and"✓ In use"or a.Owned and"Owned"or((a.Cost or Progression.Prices[id]or 0).." Royal Gold"),12,
    {Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,121),Size=UDim2.new(1,-20,0,18),TextColor3=id==chosen and T.Green or a.Owned and h.Charge:Lerp(Color3.new(1,1,1),.3)or T.Gold})
+ end
+ -- pass 209: the opening plan, chosen beside the playstyle: how the first 100 gold is committed
+ local Openings=require(script.Parent.RTSOpenings)
+ local plan=p.Settings and Openings.valid(p.Settings.Opening)and p.Settings.Opening or Openings.Default
+ self:section("Opening plan · how you spend your first 100 gold")
+ local ocols=width>=900 and 4 or 2;local oh=158
+ local og=make("Frame",self.Content,{Name="OpeningPlans",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,math.ceil(#Openings.Order/ocols)*(oh+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
+ for i,id in Openings.Order do
+  local def=Openings.Defs[id];local on=id==plan
+  local tile=button(og,"Opening_"..id,"",not on and not locked and not busy and function()self.O.ProfileAction("Settings",{Opening=id})end or nil,on)
+  local cp,cs=column((i-1)%ocols+1,ocols,gap);tile.Position=cp+UDim2.fromOffset(0,math.floor((i-1)/ocols)*(oh+gap));tile.Size=cs+UDim2.fromOffset(0,oh)
+  local st=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile);st.Color=on and T.Gold or T.Line;st.Thickness=on and 3 or 1;st.Transparency=on and 0 or .4
+  local ic=UI.icon(tile,def.Icon,28);ic.Position=UDim2.fromOffset(12,12);ic.ZIndex=tile.ZIndex+1
+  text(tile,"Name",def.Name,16,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(48,10),Size=UDim2.new(1,-60,0,20)})
+  text(tile,"State",on and"✓ Your opening"or def.Short,12,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(48,31),Size=UDim2.new(1,-60,0,16),TextColor3=on and T.Green or T.Gold})
+  text(tile,"Summary",def.Summary,12,{Position=UDim2.fromOffset(12,54),Size=UDim2.new(1,-24,0,48),TextYAlignment=Enum.TextYAlignment.Top,TextColor3=T.Text})
+  text(tile,"Edge","▲ "..def.Strong.."\n▼ "..def.Weak,11,{Position=UDim2.fromOffset(12,104),Size=UDim2.new(1,-24,0,48),TextYAlignment=Enum.TextYAlignment.Top,TextColor3=T.Muted})
  end
 end
 function Home:renderPerkDetail()

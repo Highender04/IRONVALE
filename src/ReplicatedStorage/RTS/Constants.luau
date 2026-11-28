@@ -1784,6 +1784,18 @@ C.SingleplayerAI.Difficulties = {
  Normal = { ThinkInterval = 0.6, AssaultDelay = 240, AttackSize = 10, WaveGrowth = 2, RetreatAt = 0.4, RaidAfter = 300, CentreRush = true, TechBeforeAttack = 2, TechWaitCap = 600, StrengthMargin = 1.25, StartingUnits = {} },
  Hard = { ThinkInterval = 0.35, AssaultDelay = 180, AttackSize = 12, WaveGrowth = 3, RetreatAt = 0.45, RaidAfter = 180, CentreRush = true, TechBeforeAttack = 3, TechWaitCap = 540, StrengthMargin = 1.4, StartingUnits = {} },
 }
+-- pass 209: CentreGuard = troops a bot keeps on the middle farms all game (defend, retake, claim).
+-- Boss = the story boss (every fifth chapter): thinks fastest, keeps a big middle guard, fights for every plot,
+-- starts with a free army and earns IncomeBonus times the normal farm income (story-only; allies stay Hard).
+C.SingleplayerAI.Difficulties.Easy.CentreGuard=0
+C.SingleplayerAI.Difficulties.Normal.CentreGuard=3
+C.SingleplayerAI.Difficulties.Hard.CentreGuard=4
+C.SingleplayerAI.Difficulties.Boss={ThinkInterval=.25,AssaultDelay=150,AttackSize=12,WaveGrowth=4,RetreatAt=.5,RaidAfter=120,CentreRush=true,
+ TechBeforeAttack=2,TechWaitCap=420,StrengthMargin=1.1,CentreGuard=6,IncomeBonus=1.6,FreeStart=true,
+ StartingUnits={"Swordsman","Swordsman","Spearman","Bowman","Bowman"}}
+-- pass 209: attacking pays. Killing enemy troops plunders a share of their gold cost and razing buildings a bigger
+-- share; a Castle or tower facing a large army under its walls shoots weaker (it cannot hold off everyone at once).
+C.Assault={PlunderUnit=.25,PlunderBuilding=.5,OverwhelmFrom=6,OverwhelmStep=.035,OverwhelmFloor=.55}
 C.SingleplayerAI.PlanTimes={EarlyUntil=240,MidUntil=720}
 C.SingleplayerAI.Mid.Farms=4
 C.SingleplayerAI.Late.Farms=6

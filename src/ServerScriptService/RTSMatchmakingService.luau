@@ -131,7 +131,8 @@ function Service:join(p,value)
   mode,difficulty=chapter.Mode,chapter.Difficulty
  end
  local size=Planner.teamSize(mode)
- if not size or(difficulty~="Easy"and difficulty~="Normal"and difficulty~="Hard")then return {Ok=false,Message="Invalid mode."}end
+ -- pass 209: "Boss" only comes from a story chapter (every fifth one), never from the client
+ if not size or(difficulty~="Easy"and difficulty~="Normal"and difficulty~="Hard"and not(chapter and difficulty=="Boss"))then return {Ok=false,Message="Invalid mode."}end
  local group,party=Registry:group(p)
  if party and party.LeaderUserId~=p.UserId then return {Ok=false,Message="Your party leader starts the queue."}end
  if Modes.isSolo(mode)and #group~=1 then return {Ok=false,Message="Singleplayer is one player with bots. Leave your party, or choose Multiplayer."}end

@@ -120,6 +120,18 @@ function T.focusTarget(list,reach)
  end end
  return best
 end
+-- Pass 209: the middle farms are fought over all game. plots = {{Ours,Theirs,Empty,Threat,Guard,Distance}}
+-- (Threat/Guard = enemy/our strength near the plot). Returns the plot index and the job, in this order:
+-- defend a middle farm we hold that is under attack, take back one the enemy holds (only when the guard can win
+-- that fight; otherwise wait for it), claim an empty one, else stand on one of ours. Nearest plot first in each tier.
+function T.centreTask(plots,guard)
+ local best,bestTier,bestD
+ for i,p in plots do
+  local tier=p.Ours and(p.Threat or 0)>0 and 1 or p.Theirs and(guard or 0)>=(p.Threat or 0)*1.1 and 2 or p.Empty and 3 or p.Ours and 4 or nil
+  if tier and(not bestTier or tier<bestTier or tier==bestTier and(p.Distance or 0)<bestD)then best,bestTier,bestD=i,tier,p.Distance or 0 end
+ end
+ return best,best and({"Defend","Contest","Claim","Hold"})[bestTier]or nil
+end
 
 -- Self-check, run from the Studio command bar: require(game.ReplicatedStorage.RTS.RTSBotTactics).test()
 function T.test()
@@ -147,6 +159,13 @@ function T.test()
  assert(T.shouldKite(4,true,30)and not T.shouldKite(4,false,30)and not T.shouldKite(12,true,30)and not T.shouldKite(nil,true,30))
  assert(T.focusTarget({{Distance=10,Health=90,MaxHealth=100},{Distance=20,Health=20,MaxHealth=100},{Distance=50,Health=1,MaxHealth=100,Countered=true}},30)==2)
  assert(T.focusTarget({{Distance=10,Health=90,MaxHealth=100},{Distance=25,Health=90,MaxHealth=100,Countered=true}},30)==2 and T.focusTarget({{Distance=40}},30)==nil)
- return "RTSBotTactics: 16/16 checks passed"
+ -- pass 209
+ local P={{Ours=true,Distance=50},{Theirs=true,Threat=100,Distance=30},{Empty=true,Distance=80}}
+ local i,job=T.centreTask(P,200);assert(i==2 and job=="Contest")
+ i,job=T.centreTask(P,50);assert(i==3 and job=="Claim") -- too weak to retake: claim the free plot instead
+ P[1].Threat=40;i,job=T.centreTask(P,200);assert(i==1 and job=="Defend")
+ i,job=T.centreTask({{Ours=true,Distance=9},{Ours=true,Distance=3}},0);assert(i==2 and job=="Hold")
+ assert(T.centreTask({},10)==nil)
+ return "RTSBotTactics: 21/21 checks passed"
 end
 return T

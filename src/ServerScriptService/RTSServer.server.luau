@@ -2978,6 +2978,33 @@ function V9.counterHit190(attacker,target,attackDef,targetDef)
   end
  end
 end
+-- pass 209: attacking pays. Killing enemy troops and razing enemy buildings plunders gold for the attacker's owner;
+-- a Castle or tower with a large army under its walls shoots weaker (RTSAssaultRules, Constants.Assault).
+local Assault=require(RTS.RTSAssaultRules)
+function V9.plunder(target,attacker)
+ if not attacker or target:GetAttribute("RTS_OutpostGuard")==true then return end
+ local at,tt=attacker:GetAttribute("RTS_TeamId"),target:GetAttribute("RTS_TeamId")
+ if not at or not tt or at==tt then return end
+ local owner=V9.ownerPlayerForObject(attacker);if not owner then return end
+ local b=target:GetAttribute("RTS_BuildingType")
+ local def=b and Constants.Buildings[b]or Constants.Units[target:GetAttribute("RTS_UnitType")]
+ if not def or b=="Castle"then return end -- a fallen Castle ends that player's game; it pays in victory instead
+ local gold=Assault.plunder(Constants.Assault,def.GoldCost,b~=nil);if gold<=0 then return end
+ ensurePlayerState(owner).Gold+=gold
+ if b and typeof(owner)~="table"then sendInfo(owner,string.format("Plunder! +%d gold from the enemy %s.",gold,def.DisplayName or b))end
+end
+V9.OverwhelmCache=setmetatable({},{__mode="k"})
+function V9.overwhelm(defense,range)
+ local now=os.clock();local hit=V9.OverwhelmCache[defense]
+ if hit and now-hit.At<1 then return hit.Mult end -- counted once a second per defense, not per arrow
+ local team,pos=defense:GetAttribute("RTS_TeamId"),getObjectPosition(defense);local n=0
+ if pos then for _,u in unitsFolder:GetChildren()do
+  local ut=u:GetAttribute("RTS_TeamId")
+  if ut and ut~=team and(tonumber(u:GetAttribute("RTS_Health"))or 1)>0 then local p=getObjectPosition(u);if p and distanceXZ(p,pos)<=range+6 then n+=1 end end
+ end end
+ local mult=Assault.overwhelm(Constants.Assault,n);V9.OverwhelmCache[defense]={At=now,Mult=mult}
+ return mult
+end
 local function damageObject(target, amount, attacker, category, researchSecondary145)
 	if matchEnded then return end
 	if not target or not target.Parent or amount <= 0 then return end
@@ -2989,6 +3016,11 @@ local function damageObject(target, amount, attacker, category, researchSecondar
  category=category or(attackDef and attackDef.DamageCategory)or "Direct"
  amount*=V9.CombatRules.takenMultiplier(attackDef or {Ranged=true},targetDef,category)
  if attacker and attackDef and targetDef and attacker:GetAttribute("RTS_ObjectType")=="Unit"then pcall(V9.counterHit190,attacker,target,attackDef,targetDef)end
+ if attacker and targetDef and attacker:GetAttribute("RTS_BuildingType")and(attackDef and attackDef.AttackRange or 0)>0 then
+  amount*=V9.overwhelm(attacker,attackDef.AttackRange) -- pass 209
+  local bulwark=attacker:GetAttribute("RTS_OpeningDamage") -- pass 209: Bulwark opening, first minutes only
+  if bulwark and workspace:GetServerTimeNow()<(attacker:GetAttribute("RTS_OpeningUntil")or 0)then amount*=bulwark end
+ end
  local targetOwner=V9.ownerPlayerForObject(target)
  if targetOwner and target:GetAttribute("RTS_ObjectType")=="Building"and attackDef and attackDef.CombatClass=="Siege"then amount*=V9.effect(targetOwner,"DefenseSiegeTaken",1,true)end
  if V9.Army then amount*=V9.Army:damageTaken(target)*V9.Army:damageMultiplier(attacker);if category=="Direct"and not researchSecondary145 then V9.Army:bola(attacker,target)end end
@@ -3010,6 +3042,7 @@ local function damageObject(target, amount, attacker, category, researchSecondar
 
 		if before > 0 and before - amount <= 0 and target:GetAttribute("RTS_OutpostGuard")~=true then
 			V9.recordKill(attacker)
+   V9.plunder(target,attacker)
 		end
 		return
 	end
@@ -3028,6 +3061,7 @@ local function damageObject(target, amount, attacker, category, researchSecondar
 		if target:GetAttribute("RTS_ObjectType") == "Unit"and target:GetAttribute("RTS_OutpostGuard")~=true then
 			V9.recordKill(attacker)
 		end
+  V9.plunder(target,attacker)
 
 		if target:GetAttribute("RTS_BuildingType") == "Castle" then
 			castleEverDestroyed = true
@@ -5011,6 +5045,12 @@ function AI.createBrain(botSlot)
 		AttackWave = 0,
 		BuildSerial = 0,
 	}
+ -- pass 209: this bot's difficulty. In a boss chapter only the enemy bots are the Boss; allies play at Hard.
+ function AI.level()
+  local id=V9.Difficulty or"Normal"
+  if id=="Boss"and aiBrain.Ally then id="Hard"end
+  return Constants.SingleplayerAI.Difficulties[id]or Constants.SingleplayerAI.Difficulties.Normal
+ end
 
 	function AI.hasOwnedUnitType(ownerUserId, unitType)
 		for _, unit in ipairs(unitsFolder:GetChildren()) do
@@ -5559,7 +5599,7 @@ function AI.createBrain(botSlot)
 		end
 
 		-- pass 193: research is part of the attack plan, so a Blacksmith follows the first producers while tech is missing
-		local level193=Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"]
+		local level193=AI.level()
 		local needTech=aiBrain.AttackWave==0 and (level193.TechBeforeAttack or 0)>AI.techDone()
 		local roomShort=needTech and AI.aiCountBuilding("Blacksmith")<1
 			and currentBuildWeight(aiController)+(Constants.Buildings.Blacksmith.BuildWeight or 0)>buildCapacityCap(aiController)+0.001
@@ -5798,7 +5838,7 @@ function AI.createBrain(botSlot)
 
 		if #AI.aiUnits("Builder") < 2 then return "Builder" end
 		do -- pass 193: with the core army built and tech missing, bank gold for research instead of more troops
-			local level=Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"]
+			local level=AI.level()
 			if aiBrain.AttackWave==0 and require(RTS.RTSBotTactics).saveForTech(AI.techDone(),level.TechBeforeAttack,#combat,math.ceil((level.AttackSize or 6)*.6),ensurePlayerState(aiController).Gold,250)then return nil end
 		end
 		-- pass 190: the AI used to spend every coin on Swordsmen and never afford the production buildings
@@ -6582,7 +6622,7 @@ function AI.aiDevelopment()
   table.sort(list,function(a,b)return a.Distance<b.Distance end)
   return list
  end
- local function inWave(unit)return aiBrain.Wave and aiBrain.Wave.Units[unit]or aiBrain.Raid and aiBrain.Raid.Units[unit]end
+ local function inWave(unit)return aiBrain.Wave and aiBrain.Wave.Units[unit]or aiBrain.Raid and aiBrain.Raid.Units[unit]or aiBrain.Guard and aiBrain.Guard[unit]end
  -- pass 200: battle sense. A wave keeps a formation (shields in front, archers behind, horses on the wings),
  -- sizes up every fight with counters before it commits, holds or falls back when it would lose,
  -- and its ranged troops step back from melee and focus the enemies they counter.
@@ -6681,6 +6721,63 @@ function AI.aiDevelopment()
   end
   AI.formationOrders(alive,wave.Anchor,facing,true,handled)
   return true
+ end
+-- pass 209: the middle farms are fought over all game. A guard squad (level.CentreGuard troops, kept out of the
+ -- waves) defends a middle farm we hold, retakes one the enemy holds when it can win that fight, claims a free one
+ -- (the build order then plants it, see aiFindEmptyFarmSpot), or stands on ours.
+ function AI.centrePlots()
+  if aiBrain.CentrePlots then return aiBrain.CentrePlots end
+  local list={}
+  local ownC,foeC=AI.aiCastle(),AI.humanCastle();local own,foe=ownC and getObjectPosition(ownC),foeC and getObjectPosition(foeC)
+  if farmSpots and own then for _,spot in farmSpots:GetChildren()do if spot:IsA("BasePart")then
+   -- tagged central plots, or (untagged maps) any plot about as far from both Castles
+   local middle=spot:GetAttribute("RTS_CentralContested")==true or spot:GetAttribute("RTS_FarmPlanRole153")=="central"
+   if not middle and foe and spot:GetAttribute("RTS_HomePlayerSlot")==nil then
+    middle=math.abs(distanceXZ(spot.Position,own)-distanceXZ(spot.Position,foe))<=distanceXZ(own,foe)*.15
+   end
+   if middle then list[#list+1]=spot end
+  end end end
+  aiBrain.CentrePlots=list
+  return list
+ end
+ function AI.runCentre(combat,level)
+  local want=level.CentreGuard or 0
+  local plots=want>0 and AI.centrePlots()or{}
+  local own=AI.aiCastle();local op=own and getObjectPosition(own)
+  if #plots==0 or #combat<want+2 or not op then aiBrain.Guard=nil;return end -- a small army fights as one
+  aiBrain.Guard=aiBrain.Guard or{}
+  local guard={}
+  for u in aiBrain.Guard do if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then guard[#guard+1]=u else aiBrain.Guard[u]=nil end end
+  for _,u in combat do
+   if #guard>=want then break end
+   if not inWave(u)and u:GetAttribute("RTS_UnitType")~="King"then aiBrain.Guard[u]=true;guard[#guard+1]=u end
+  end
+  local info={}
+  for i,spot in plots do
+   local ours,theirs=false,false
+   for _,b in buildingsFolder:GetChildren()do if b:GetAttribute("RTS_BuildingType")=="Farm"and distanceXZ(b:GetPivot().Position,spot.Position)<8 then
+    if isOwnedByPlayer(aiController,b)then ours=true elseif b:GetAttribute("RTS_TeamId")~=aiBrain.TeamId then theirs=true end
+   end end
+   local near={}
+   for _,e in AI.aiEnemyUnits()do local d,p=unitDef(e),getObjectPosition(e)
+    if d and not d.CanBuild and p and distanceXZ(p,spot.Position)<=32 and AI.canSee(e)then near[#near+1]=e end
+   end
+   info[i]={Ours=ours,Theirs=theirs,Empty=not ours and not theirs and V9.FarmOccupancy[spot]~=true,Threat=Tactics.strength(facts(near)),Distance=distanceXZ(spot.Position,op)}
+  end
+  local i,job=Tactics.centreTask(info,Tactics.strength(facts(guard)))
+  if not i then return end
+  local spot=plots[i]
+  if job=="Claim"and(not aiBrain.CentreClaim or aiBrain.CentreClaim.Spot~=spot or aiBrain.CentreClaim.Done)then aiBrain.CentreClaim={Spot=spot}end
+  if job~=aiBrain.GuardJob or spot~=aiBrain.GuardSpot then
+   aiBrain.GuardJob,aiBrain.GuardSpot=job,spot
+   print(string.format("[RTS AI] Middle farms: %s with %d troops.",job,#guard))
+  end
+  local now=os.clock()
+  for _,u in guard do local p=getObjectPosition(u)
+   if p and u:GetAttribute("RTS_Busy")~=true and now>=(u:GetAttribute("RTS_AIRetryAfter")or 0)and distanceXZ(p,spot.Position)>(job=="Hold"and 14 or 6)then
+    send(u,spot.Position,true,"Centre"..job)
+   end
+  end
  end
  function AI.runRaid(combat,elapsed,level)
   local raid=aiBrain.Raid
@@ -6808,7 +6905,8 @@ function AI.aiDevelopment()
 		local defending = AI.aiDefendIfNeeded()
 		local elapsed = os.clock() - aiBrain.StartedAt
   if AI.guidedOpening149(combat,elapsed,defending) then return end
-		local level = Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"]
+		local level = AI.level()
+  AI.runCentre(combat,level) -- pass 209
   if not defending then AI.runWave(combat,elapsed,level) end
 
 		-- King follows the combat group but is not counted as an attacking unit.
@@ -6896,7 +6994,7 @@ function AI.aiDevelopment()
 	function AI.aiEconomyTick(elapsedSeconds)
   if not singleplayerStarted or matchEnded then return end
 		local state = ensurePlayerState(aiController)
-		local income = farmIncomeForPlayer(aiController)
+		local income = farmIncomeForPlayer(aiController)*(AI.level().IncomeBonus or 1) -- pass 209: the story boss out-earns you
 		state.Gold += income*(elapsedSeconds or Constants.Economy.IncomeInterval)
 	end
 
@@ -6928,6 +7026,7 @@ function AI.aiDevelopment()
 		aiBrain.StartedAt = os.clock()
 		aiBrain.Slot = aiSlot
 		aiBrain.TeamId = aiTeamId
+		aiBrain.Ally = aiTeamId==humanState.TeamId
 		aiBrain.HumanPlayer = humanPlayer
 		aiBrain.BuildBusy = false
 		aiBrain.LastBuildDecision = 0
@@ -6947,8 +7046,12 @@ function AI.aiDevelopment()
   -- story chapters give enemy bots a free vanguard; normal bots pay for their starting units
   local chapter=V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
   local vanguard=chapter and chapter.EnemyUnits and aiTeamId~=humanState.TeamId and chapter.EnemyUnits or nil
-  local startingUnits=vanguard or Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].StartingUnits
-  if not vanguard then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
+  if chapter and chapter.Boss and chapter.Boss.Covenant and aiTeamId~=humanState.TeamId then V9.setSecret(aiController,"RTS_KingPerk_1",chapter.Boss.Covenant)end -- pass 209
+  local startingUnits=vanguard or AI.level().StartingUnits
+  -- pass 209: bots pick an opening plan too; a boss uses its chapter's plan and gets its army for free
+  local plan=aiTeamId~=humanState.TeamId and chapter and chapter.Boss and chapter.Boss.Opening or({"Steady","Vanguard","Settlers"})[math.random(1,3)]
+  V9.applyOpening(aiController,aiSlot,aiState.Gold,plan)
+  if not vanguard and not AI.level().FreeStart then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
   -- story cutscenes film the enemy Castle, which fog hides from the client; its authored spot is public map layout
   if chapter and aiTeamId~=humanState.TeamId and aiCastleObject and not RTS:GetAttribute("RTS_StoryEnemyCastle")then
    RTS:SetAttribute("RTS_StoryEnemyCastle",getObjectPosition(aiCastleObject))
@@ -6959,18 +7062,10 @@ function AI.aiDevelopment()
 
 		slotPlayers[aiSlot] = aiController
 		AI.configureAICastle(aiSlot, aiTeamId)
-  aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil;aiBrain.Seen=nil;aiBrain.CentreClaim=nil
-  if Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].CentreRush and farmSpots and aiCastleObject then
+  aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil;aiBrain.Seen=nil;aiBrain.CentreClaim=nil;aiBrain.Guard=nil;aiBrain.CentrePlots=nil;aiBrain.GuardJob=nil;aiBrain.GuardSpot=nil
+  if AI.level().CentreRush and farmSpots and aiCastleObject then
    local plots={}
-   local own=getObjectPosition(aiCastleObject);local enemyCastle=AI.humanCastle();local foe=enemyCastle and getObjectPosition(enemyCastle)
-   for _,spot in farmSpots:GetChildren()do if spot:IsA("BasePart")then
-    -- tagged central plots, or (untagged maps) any plot about as far from both Castles
-    local middle=spot:GetAttribute("RTS_CentralContested")==true or spot:GetAttribute("RTS_FarmPlanRole153")=="central"
-    if not middle and foe and spot:GetAttribute("RTS_HomePlayerSlot")==nil then
-     middle=math.abs(distanceXZ(spot.Position,own)-distanceXZ(spot.Position,foe))<=distanceXZ(own,foe)*.15
-    end
-    if middle then plots[#plots+1]={Position=spot.Position,Spot=spot,Taken=V9.FarmOccupancy[spot]==true}end
-   end end
+   for _,spot in AI.centrePlots()do plots[#plots+1]={Position=spot.Position,Spot=spot,Taken=V9.FarmOccupancy[spot]==true}end
    local pick=require(RTS.RTSBotTactics).centrePlot(plots,getObjectPosition(aiCastleObject))
    if pick then aiBrain.CentreClaim={Spot=pick.Spot};print("[RTS AI] Opening: the King escorts a Builder to claim the central farm.")end
   end
@@ -7020,7 +7115,7 @@ function AI.aiDevelopment()
 		end
 
 		-- Do not wait for an economy/build cycle before the first military order.
-		task.delay(Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].AssaultDelay, function()
+		task.delay(AI.level().AssaultDelay, function()
 			if singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) then
 				AI.aiCommandArmy()
 			end
@@ -7030,7 +7125,7 @@ function AI.aiDevelopment()
    -- story chapters open with a cutscene: bots wait it out so the player loses no time
    if chapter and chapter.Intro then task.wait(require(RTS.RTSCutscene).length(#chapter.Intro))end
 			while singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) do
-				local think = Constants.SingleplayerAI.Difficulties[V9.Difficulty or "Normal"].ThinkInterval
+				local think = AI.level().ThinkInterval
 				task.wait(think)
 
 				local castle = AI.aiCastle()
@@ -7617,6 +7712,32 @@ function V9.resetRound()
 	for _, player in ipairs(Players:GetPlayers()) do V9.enterLobby(player) end
 end
 
+-- pass 209: the opening plan chosen before the match (RTSOpenings): how the starting gold is committed.
+function V9.applyOpening(owner,slot,startingGold,id)
+ local Openings=require(RTS.RTSOpenings);local def=Openings.get(id)
+ ensurePlayerState(owner).Gold=Openings.gold(id,startingGold)
+ local spawn=slotSpawns[slot];local n=0
+ for _,entry in def.Units or{}do for _=1,entry[2]do
+  local cf=spawn and spawn.CFrame*CFrame.new((n%5-2)*4,2.5,-11-math.floor(n/5)*4.5);n+=1
+  local unit=cf and createUnit(owner,entry[1],cf)
+  if unit and typeof(owner)=="table"then unit:SetAttribute("RTS_AIControlled",true)end
+ end end
+ local castle=slotCastles[slot]
+ if def.Castle and castle then
+  local max=tonumber(castle:GetAttribute("RTS_MaxHealth"))or 0
+  castle:SetAttribute("RTS_MaxHealth",max*def.Castle.Health)
+  castle:SetAttribute("RTS_Health",(tonumber(castle:GetAttribute("RTS_Health"))or max)*def.Castle.Health)
+  castle:SetAttribute("RTS_OpeningDamage",def.Castle.Damage);castle:SetAttribute("RTS_OpeningUntil",workspace:GetServerTimeNow()+def.Castle.Seconds)
+  local epoch=V9.RoundEpoch
+  task.delay(def.Castle.Seconds,function() -- the fortification fades: back to the normal Castle
+   if V9.RoundEpoch~=epoch or not castle.Parent then return end
+   castle:SetAttribute("RTS_MaxHealth",max);castle:SetAttribute("RTS_Health",math.min(tonumber(castle:GetAttribute("RTS_Health"))or max,max))
+   castle:SetAttribute("RTS_OpeningDamage",nil)
+  end)
+ end
+ if typeof(owner)~="table"then owner:SetAttribute("RTS_MatchOpening",Openings.valid(id)and id or Openings.Default)end
+end
+
 -- Swiftplay: a small army in rows in front of the spawn, beside the King.
 function V9.spawnStartingArmy(player, slot)
 	local rules = V9.ModeRules
@@ -7671,6 +7792,7 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
   end
 		AI.ensureStartingKing(player)
 		V9.spawnStartingArmy(player, slot)
+  V9.applyOpening(player,slot,startingGold,player:GetAttribute("RTS_LobbyOpening"))
   V9.Development:lock(player)
 	end
 	castleEverDestroyed = false
