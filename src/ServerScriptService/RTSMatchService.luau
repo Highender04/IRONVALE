@@ -70,7 +70,7 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,ca
  for _,p in roster do p:SetAttribute("RTS_SelectedMode",mode);p:SetAttribute("RTS_LobbyReady",false)end
  if self.Guided or chapter then
   self.Ready[roster[1].UserId] = true
-  self:publish(chapter and(chapter.Siege and string.format("Beat This Siege · %s\n%s",chapter.Title,chapter.Pitch)or string.format("%s · %s\n%s\nGoal: %s",Campaign.label(chapter),chapter.Title,chapter.Story,chapter.Goal))or"Starting your guided battle against Easy AI.")
+  self:publish(chapter and(chapter.Siege and(chapter.Sandbox and chapter.Title.."\n"..chapter.Pitch or string.format("Beat This Siege · %s\n%s",chapter.Title,chapter.Pitch))or string.format("%s · %s\n%s\nGoal: %s",Campaign.label(chapter),chapter.Title,chapter.Story,chapter.Goal))or"Starting your guided battle against Easy AI.")
   task.defer(function()
    if(self.Guided or self.Campaign)and self.Phase == "Ready" and self.Participants[1] == roster[1] then self:startVoting() end
   end)
@@ -220,8 +220,8 @@ end
 function MatchService:startVoting()
  if self.Busy or not self:allReady()then return end
  self.Busy=true
- local catalog=self:mapOptions(self.Mode,self.Campaign~=nil)
  local chapter=self.Campaign and(require(game.ReplicatedStorage.RTS.RTSCampaign).ById[self.Campaign]or require(game.ReplicatedStorage.RTS.RTSSieges).ById[self.Campaign])
+ local catalog=self:mapOptions(self.Mode,self.Campaign~=nil and not(chapter and chapter.Sandbox)) -- pass 211: the sandbox uses a launch-ready map
  if chapter and #catalog>0 then
   -- the chapter's own battlefield when it is playable, else any map of this mode
   local selected=catalog[self.Random:NextInteger(1,#catalog)]

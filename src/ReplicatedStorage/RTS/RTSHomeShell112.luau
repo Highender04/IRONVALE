@@ -91,6 +91,16 @@ function Shell.new(h)
   studs(card,.6,Color3.fromRGB(236,170,130))
   self.Cards[3]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
  end
+ -- pass 211: Army Sandbox, ready to play: the preset battle opens at once and either army can be edited there
+ do
+  local card=panel(self.Hero,"SandboxCard");card.BackgroundColor3=Color3.fromRGB(38,56,44);card.BackgroundTransparency=.08
+  local open=action(card,"OpenSandbox",function()h.O.StartSiege("SANDBOX")end);open.ZIndex=15
+  local title=label(card,"Name","Army Sandbox",24,{Font=Theme.Heading,TextColor3=C.Text})
+  local desc=label(card,"Description","Set up two armies · watch them fight · change one thing",12,{TextColor3=C.Muted})
+  local icon=UI.icon(card,"Army",30);icon.Name="Arrow";icon.ZIndex=card.ZIndex+2
+  studs(card,.6,Color3.fromRGB(150,214,160))
+  self.Cards[4]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
+ end
  -- pass 210: live leaderboards beside the ways to play
  self.Ranks=panel(root,"LobbyLeaderboards");self.Ranks.ZIndex=9;self.Ranks.BackgroundTransparency=.12
  studs(self.Ranks,.7,Color3.fromRGB(236,210,150))
@@ -182,7 +192,7 @@ function Shell:layout()
   card.Button.Position=UDim2.fromOffset(0,0);card.Button.Size=UDim2.fromScale(1,1)
   card.Index.Visible=false;card.Index.Position=UDim2.fromOffset(18,16);card.Index.Size=UDim2.fromOffset(26,20)
   local x=row and 14 or 20
-  card.Title.Position=UDim2.fromOffset(x,10);card.Title.Size=UDim2.new(1,-x-36,0,34);card.Title.TextSize=row and 22 or 29
+  card.Title.Position=UDim2.fromOffset(x,10);card.Title.Size=UDim2.new(1,-x-36,0,34);card.Title.TextSize=row and(#self.Cards>3 and 15 or 22)or 29
   card.Description.Position=UDim2.fromOffset(x,row and 43 or 49);card.Description.Size=UDim2.new(1,-x-20,0,20);card.Description.TextSize=row and 10 or 12
   card.Arrow.Position=UDim2.new(1,-58,.5,-24);card.Arrow.Size=UDim2.fromOffset(48,48)
   if card.Guided then

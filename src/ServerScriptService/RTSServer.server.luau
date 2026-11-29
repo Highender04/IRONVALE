@@ -4927,7 +4927,7 @@ task.spawn(function()
 			end
 		end
 		-- Castles use the same authoritative targeting and projectile path, including aircraft.
-		for _, castle in pairs(slotCastles) do
+		for _, castle in pairs(V9.SandboxRun and {} or slotCastles) do -- pass 211: castles hold fire in the sandbox
 			local effective=castle and castle.Parent and V9.defenseStats(castle)
 			if effective and now - (defenseLastShot[castle] or 0) >= effective.Cooldown then
 				local target = nearestEnemyUnit(castle, effective.Range)
@@ -8005,17 +8005,24 @@ end
 -- gold; a scripted attacker (no bot brain) sends timed waves at the player's Castle. Hold until the clock runs out.
 V9.Sieges=require(RTS.RTSSieges)
 V9.Leaderboards=require(script.Parent.RTSLeaderboards).new()
-function V9.siege()return V9.Match and V9.Match.Campaign and V9.Sieges.ById[V9.Match.Campaign]or nil end
-function V9.startSiege(player,siege)
+function V9.siege()local s=V9.Match and V9.Match.Campaign and V9.Sieges.ById[V9.Match.Campaign];return s and not s.Sandbox and s or nil end
+-- A scripted opponent for a solo challenge: the free slot gets a controller with a Castle and vision, but no bot brain
+-- thinking for it (sieges and the sandbox give its troops their orders). Returns brain, controller, slot.
+function V9.soloEnemy(player)
  AI.stopSingleplayerAI()
- local state=ensurePlayerState(player);state.Gold=0
  local enemySlot;for slot=1,requiredSlots do if not slotPlayers[slot]then enemySlot=slot;break end end
- local castle=slotCastles[state.PlayerSlot];local cpos=castle and getObjectPosition(castle)
- if not enemySlot or not cpos then warn("[RTS SIEGE] map has no free enemy slot or Castle");return end
+ if not enemySlot then return end
  local brain,ctrl=AI.createBrain(enemySlot)
  AI.Brains[ctrl.UserId]=brain;V9.AIControllers[ctrl.UserId]=ctrl;RTS:SetAttribute("RTS_BotCount",1)
  local es=ensurePlayerState(ctrl);es.Gold,es.PlayerSlot,es.TeamId=0,enemySlot,modeInfo.Teams[enemySlot];V9.Secrets[ctrl.UserId]={}
  slotPlayers[enemySlot]=ctrl;brain.configureAICastle(enemySlot,es.TeamId);brain.bindTeam(enemySlot,es.TeamId,player)
+ return brain,ctrl,enemySlot
+end
+function V9.startSiege(player,siege)
+ local state=ensurePlayerState(player);state.Gold=0
+ local castle=slotCastles[state.PlayerSlot];local cpos=castle and getObjectPosition(castle)
+ local brain,ctrl,enemySlot=V9.soloEnemy(player)
+ if not ctrl or not cpos then warn("[RTS SIEGE] map has no free enemy slot or Castle");return end
  local foe=slotCastles[enemySlot]and getObjectPosition(slotCastles[enemySlot])
  local dir=foe and Vector3.new(foe.X-cpos.X,0,foe.Z-cpos.Z).Unit or Vector3.new(1,0,0)
  local run={Id=siege.Id,Player=player,Army={},Enemy={},Spawned=0,Epoch=V9.RoundEpoch,Released={},WaveAt={}}
@@ -8118,9 +8125,111 @@ function V9.finishSiege(winner)
   Saved=saved,Army=V9.Sieges.armySize(siege),Castle=math.floor(share*100+.5),Kills=kills,Enemies=V9.Sieges.enemyCount(siege),Round=V9.Match.Round}))
 end
 
+-- pass 211: Army Sandbox (RTSSandbox). Army A is the player's, army B the scripted opponent's; both are ordinary troops
+-- (createUnit), so targeting, movement, damage, counters and research are the normal ones. Nothing is recorded.
+V9.Sandbox=require(RTS.RTSSandbox)
+function V9.sandbox()return V9.Match and V9.Match.Campaign==V9.Sandbox.Def.Id end
+local function sandboxAlive(u)return u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 end
+local function sandboxCount(set)local n=0;for u in set do if sandboxAlive(u)then n+=1 end end;return n end
+function V9.publishSandbox(run)
+ run.Alive={A=sandboxCount(run.Units.A),B=sandboxCount(run.Units.B)}
+ RTS:SetAttribute("RTS_Sandbox",game:GetService("HttpService"):JSONEncode({Phase=run.Phase,Setup=run.Setup,Alive=run.Alive,Army={A=V9.Sandbox.count(run.Setup.A),B=V9.Sandbox.count(run.Setup.B)},Winner=run.Winner,Serial=run.Serial}))
+end
+-- Clears both armies and every combat effect, then lines the selected setup up again.
+function V9.resetSandbox(run)
+ run.Serial+=1;run.Phase,run.Winner="Setup",nil
+ for _,u in unitsFolder:GetChildren()do
+  local owner=u:GetAttribute("RTS_OwnerUserId")
+  if(owner==run.Player.UserId or owner==run.Ctrl.UserId)and u:GetAttribute("RTS_UnitType")~="King"then V9.OrderQueues[u]=nil;nextToken(u);u:Destroy()end
+ end
+ effectsFolder:ClearAllChildren()
+ run.Units={A={},B={}}
+ local layout=V9.Sandbox.Layouts[run.Setup.Layout]
+ for _,side in {"A","B"}do
+  local s=layout[side];local owner=side=="A"and run.Player or run.Ctrl
+  local face=Vector3.new(s[3],0,s[4]).Unit;local right=face:Cross(Vector3.yAxis)
+  local center=Vector3.new(s[1],run.GroundY,s[2])
+  for _,slot in V9.Sandbox.place(run.Setup[side])do
+   local at=center+right*slot.X+face*slot.Z+Vector3.new(0,2.5,0)
+   local u=createUnit(owner,slot.Type,CFrame.lookAt(at,at+face))
+   if u then if side=="B"then u:SetAttribute("RTS_AIControlled",true)end;run.Units[side][u]=true end
+  end
+ end
+ -- a new layout: walk the player's avatar behind their own army, where both armies are in view
+ local root=run.Player.Character and run.Player.Character:FindFirstChild("HumanoidRootPart")
+ if root and run.ViewLayout~=run.Setup.Layout then
+  run.ViewLayout=run.Setup.Layout
+  local s=layout.A;local back=Vector3.new(s[1],run.GroundY+4,s[2])-Vector3.new(s[3],0,s[4]).Unit*24
+  local target=CFrame.lookAt(back,back+Vector3.new(s[3],0,s[4]))
+  root.AssemblyLinearVelocity=Vector3.zero;root.CFrame=target -- moved the way the spawn pad moves avatars
+  avatarLastSafeCFrame[run.Player.UserId]=target
+  if V9.AvatarMotion then V9.AvatarMotion:reset(run.Player,target)end
+ end
+ V9.publishSandbox(run)
+end
+-- Both armies march on each other; every troop that is not already fighting heads for its nearest enemy.
+function V9.fightSandbox(run)
+ if run.Phase~="Setup"or sandboxCount(run.Units.A)==0 or sandboxCount(run.Units.B)==0 then return end
+ run.Serial+=1;run.Phase="Fighting";local serial,start,nextOrder=run.Serial,os.clock(),{}
+ V9.publishSandbox(run)
+ task.spawn(function()
+  while V9.SandboxRun==run and run.Serial==serial and not matchEnded do
+   local a,b=sandboxCount(run.Units.A),sandboxCount(run.Units.B)
+   if a==0 or b==0 or os.clock()-start>=V9.Sandbox.TimeLimit then
+    run.Phase,run.Winner="Done",a>0 and b==0 and"A"or b>0 and a==0 and"B"or"Draw"
+    V9.publishSandbox(run);return
+   end
+   for side,set in run.Units do
+    local foes=run.Units[side=="A"and"B"or"A"];local owner=side=="A"and run.Player or run.Ctrl
+    for u in set do
+     if sandboxAlive(u)and u:GetAttribute("RTS_Busy")~=true and os.clock()>=(nextOrder[u]or 0)then
+      local up,best,bestD=getObjectPosition(u),nil,math.huge
+      for f in foes do local fp=sandboxAlive(f)and getObjectPosition(f);if up and fp and distanceXZ(up,fp)<bestD then best,bestD=fp,distanceXZ(up,fp)end end
+      -- a fresh order cancels a route still being planned, so a troop keeps its order a few seconds
+      if best then nextOrder[u]=os.clock()+4;V9.attackMove(owner,u,best,nextToken(u))end
+     end
+    end
+   end
+   V9.publishSandbox(run)
+   task.wait(.5)
+  end
+ end)
+end
+function V9.startSandbox(player)
+ local state=ensurePlayerState(player);state.Gold=0;V9.NextIncomeAt=math.huge -- no economy in the sandbox
+ local castle=slotCastles[state.PlayerSlot];local cpos=castle and getObjectPosition(castle)
+ local _,ctrl=V9.soloEnemy(player)
+ if not ctrl or not cpos then warn("[RTS SANDBOX] map has no free enemy slot or Castle");return end
+ for _,u in unitsFolder:GetChildren()do -- the starting army stays home: only the sandbox armies fight
+  if u:GetAttribute("RTS_OwnerUserId")==player.UserId and u:GetAttribute("RTS_UnitType")~="King"then nextToken(u);u:Destroy()end
+ end
+ local run={Player=player,Ctrl=ctrl,Setup=V9.Sandbox.clean(V9.Sandbox.Preset),Units={A={},B={}},Serial=0,GroundY=cpos.Y}
+ V9.SandboxRun=run
+ V9.resetSandbox(run)
+ print(string.format("[RTS SANDBOX] ready on %s: %d vs %d",tostring(map:GetAttribute("RTS_MapName")),V9.Sandbox.count(run.Setup.A),V9.Sandbox.count(run.Setup.B)))
+end
+V9.SandboxAction=eventsFolder:FindFirstChild("SandboxAction")or Instance.new("RemoteFunction")
+V9.SandboxAction.Name="SandboxAction";V9.SandboxAction.Parent=eventsFolder
+V9.SandboxAction.OnServerInvoke=function(player,action,value)
+ local run=V9.SandboxRun
+ if not run or run.Player~=player or matchEnded or not V9.CanPlay(player)then return {Ok=false,Message="No sandbox is running."}end
+ if os.clock()-(run.LastAction or 0)<.25 then return {Ok=false,Message="One moment…"}end
+ run.LastAction=os.clock()
+ if action=="Set"then
+  local setup,err=V9.Sandbox.clean(value);if not setup then return {Ok=false,Message=err}end
+  run.Setup=setup;V9.resetSandbox(run)
+ elseif action=="Start"then
+  if V9.Sandbox.count(run.Setup.A)==0 or V9.Sandbox.count(run.Setup.B)==0 then return {Ok=false,Message="Both armies need at least one troop."}end
+  if run.Phase~="Setup"then V9.resetSandbox(run)end
+  V9.fightSandbox(run)
+ elseif action=="Reset"then V9.resetSandbox(run)
+ else return {Ok=false,Message="Unknown action."}end
+ return {Ok=true}
+end
+
 function V9.startMatch(participants, requestedMode)
 	matchEnded = false
- V9.Profiles:beginChallenges(participants,V9.Profiles.Session..":"..V9.Match.Round)
+ if not V9.sandbox()then V9.Profiles:beginChallenges(participants,V9.Profiles.Session..":"..V9.Match.Round)end -- pass 211: sandbox battles count for nothing
 	V9.NextIncomeAt = os.clock() + Constants.Economy.IncomeInterval
 	for _,player in ipairs(participants)do if player.Character then
   local root=player.Character:FindFirstChild("HumanoidRootPart");if root then root.Anchored=false end
@@ -8128,13 +8237,14 @@ function V9.startMatch(participants, requestedMode)
  end end
 	local siege=V9.siege() -- pass 210
 	if siege then V9.startSiege(participants[1],siege)
+	elseif V9.sandbox()then V9.startSandbox(participants[1])
 	elseif MatchModes.hasBots(requestedMode)then AI.startSingleplayerAI(participants[1],MatchModes.isCoop(requestedMode)and participants or nil)end
 	sendAllStates()
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end
 
 function V9.eliminatePlayer(player)
-	V9.Profiles:addMatch(player, false, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,false)
+	if not V9.sandbox()then V9.Profiles:addMatch(player, false, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,false)end
 	local state = ensurePlayerState(player)
 	for _, unit in ipairs(unitsFolder:GetChildren()) do
 		if isOwnedByPlayer(player, unit) then nextToken(unit); unit:Destroy() end
@@ -8152,6 +8262,7 @@ end
 function V9.finishMatch(winner, participants)
 	matchEnded = true
  V9.finishSiege(winner) -- pass 210: score the siege before the field is frozen
+ local sandbox=V9.sandbox();V9.SandboxRun=nil;RTS:SetAttribute("RTS_Sandbox",nil) -- pass 211: leaving the sandbox records nothing
 	V9.RoundEpoch += 1
 	AI.stopSingleplayerAI()
 	for _, unit in ipairs(unitsFolder:GetChildren()) do
@@ -8164,7 +8275,7 @@ function V9.finishMatch(winner, participants)
 		end
 	end
 	for _, player in ipairs(participants) do
-		if player.Parent == Players then
+		if player.Parent == Players and not sandbox then
 			local won = ensurePlayerState(player).TeamId == winner
    local resultReason=V9.Match.ResultReason or""
    local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
@@ -8301,7 +8412,7 @@ V9.Expansion=require(script.Parent.RTSExpansionService).new({
  Effect=function(at,r,col,time)V9.Development:effect(at,r,col,time)end,
 })
 V9.Profiles = require(script.Parent.RTSProfileService).new({RTS=RTS,BeforeClose=function(p)
- if V9.Match and V9.Match.Phase=="Playing"and V9.Match:isParticipant(p)then
+ if V9.Match and V9.Match.Phase=="Playing"and V9.Match:isParticipant(p)and not V9.sandbox()then
   V9.Profiles:addMatch(p,false,V9.Match.Mode,V9.Profiles.Session..":"..V9.Match.Round,false)
  end
 end})

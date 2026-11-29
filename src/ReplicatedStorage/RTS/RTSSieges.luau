@@ -21,6 +21,7 @@ S.List={
   }},
 }
 S.ById={};for i,s in S.List do s.Number=i;S.ById[s.Id]=s end
+S.ById.SANDBOX=require(script.Parent.RTSSandbox).Def -- pass 211: queues and loads like a siege; not listed, never scored
 S.Points={Saved=100,Castle=500,Kill=20}
 -- Score: every troop saved, the Castle's remaining health and every enemy defeated. A fallen Castle keeps only kills.
 function S.score(won,saved,castleShare,kills)

@@ -75,7 +75,7 @@ local function join(mode,tutorial,campaign)
  if homePresentation then redraw() end
  task.spawn(function()
   local r=request("QueueAction","Join",{Mode=mode,Difficulty=tutorial and "Easy" or difficulty,Guided=tutorial==true,Campaign=campaign})
-  if r and r.Ok and not tutorial and selected=="Home" then
+  if r and r.Ok and not tutorial and selected=="Home" and not(campaign and require(RTS.RTSSieges).ById[campaign])then -- pass 211: a siege or the sandbox comes back to Home
    selected=MatchModes.isSolo(mode)and"Practice"or"Play"
   end
   busy=false;redraw()
