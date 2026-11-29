@@ -638,10 +638,29 @@ B.T1=function()
  c.Fill={N=10,Ids={"Pine tree","Cherry tree"}} c.Skirmish=nil
  return c:finish("1v1","Beat This Siege: hold the last bridge for three minutes.","Grassland")
 end
+-- Army Sandbox (RTSSandbox): a completely open plain (no trees, props or farms) and, behind a rock band, a narrow
+-- 16-stud pass between two small staging hollows. Story-only, so matchmaking never offers it.
+B.X1=function()
+ local c=new("X1","Sandbox: Proving Grounds",400,300,"Greenlands",811,"Pine Highlands") c.NoMirror=true
+ c:castle(1,1,-160,0) c:castle(2,2,160,0)
+ for _,s in {1,-1} do
+  c:pocket(-160*s,0,40,.85)                                    -- each castle's bowl
+  c:pocket(-48*s,-45,52,.95)                                   -- the open plain: two wide, smooth carves that overlap
+  c:valley({{-128*s,-8},{-92*s,-34}},28,true)                  -- bowl to plain
+  c:pocket(-72*s,95,26,.9)                                     -- the staging hollows at each end of the pass
+  c:valley({{-150*s,34},{-92*s,82}},20,true)                   -- bowl to hollow
+ end
+ c:pocket(0,-45,52,.95)
+ c:valley({{-48,95},{48,95}},16,true)                         -- the narrow pass
+ c.RockColor=Color3.fromRGB(104,96,86)
+ c:carve()
+ c:farm("home",1,-160,32) c:farm("home",2,160,-32) -- one plot per bowl: nothing on the plain
+ return c:finish("1v1","Army Sandbox: an open plain, and a narrow pass behind the ridge.","Grassland")
+end
 function M.build(id) return B[id]() end
 function M.validate(id)
  local names={C1="Story: The Border Farms",C2="Story: Snowbound Watch",C3="Story: The Orc Vanguard",C4="Story: Brothers in Arms",C5="Story: Fire Mountain",C6="Story: The Iron Crown",
-  T1="Siege: The Last Bridge",S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
+  T1="Siege: The Last Bridge",X1="Sandbox: Proving Grounds",S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
  local map=SS.RTSMaps:FindFirstChild(names[id]) if not map then return id.." missing" end
  local ok,errs=require(game.ServerScriptService.RTSMapValidation).check(map,map:GetAttribute("RTS_GameMode"),require(game.ReplicatedStorage.RTS.Constants))
  local d={} for _,e in errs do d[e]=(d[e] or 0)+1 end local t={} for e,c in pairs(d) do t[#t+1]=e.." x"..c end

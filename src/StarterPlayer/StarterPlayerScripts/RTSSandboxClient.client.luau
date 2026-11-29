@@ -101,16 +101,21 @@ function refresh()
  end
  UI.enabled(startButton,s.Phase~="Fighting",s.Phase=="Done"and"Run again"or"Start")
 end
-local opened
+local opened,viewed
 local function apply()
  local raw=RTS:GetAttribute("RTS_Sandbox")
  local ok,s=pcall(function()return typeof(raw)=="string"and HttpService:JSONDecode(raw)end)
  state=ok and typeof(s)=="table"and s or nil
  panel.Visible=state~=nil and player:GetAttribute("RTS_MatchPhase")=="Playing"
- if not state then draft,opened=nil,nil;return end
+ if not state then draft,opened,viewed=nil,nil,nil;return end
  -- the field shows the server's setup; keep local edits only while they are still waiting to be sent
  if state.Phase~="Setup"or not draft or not dirty then draft=copy(state.Setup)end
  if panel.Visible and not opened then opened=true;kicker.Text="ARMY SANDBOX";matchAction:FireServer("SkipOpeningHelp","Battle")end -- no economy: the first-match build steps do not apply
+ -- a new layout: the server walked the avatar behind your army; bring the camera with it
+ if panel.Visible and state.Setup.Layout~=viewed then
+  viewed=state.Setup.Layout
+  task.delay(.4,function()local cam=require(RTS.RTSCamera).Current;if cam then cam:restore();cam:establishView()end end)
+ end
  refresh()
 end
 -- phones: the panel and the troop list shrink to the screen

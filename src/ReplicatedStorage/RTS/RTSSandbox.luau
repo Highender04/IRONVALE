@@ -1,12 +1,12 @@
 -- Pass 211: Army Sandbox. Set up two armies on one battlefield, watch them fight with the real combat rules, then
--- Reset (the same setup comes back), change one thing and run it again. A sandbox is a solo match on Pine Highlands
+-- Reset (the same setup comes back), change one thing and run it again. A sandbox is a solo match on its own map
 -- that never ends on its own and records nothing: no progression, challenges, rewards or leaderboards.
 local C=require(script.Parent.Constants)
 local Tactics=require(script.Parent.RTSBotTactics)
 local S={}
 -- travels like a siege challenge (MatchService/MatchmakingService look it up through RTSSieges.ById)
 S.Def={Id="SANDBOX",Siege=true,Sandbox=true,Title="Army Sandbox",Kicker="Army Sandbox",Mode="Singleplayer",Difficulty="Normal",
- Map="Pine Highlands",Pitch="Set up two armies, watch them fight, then change one thing and run it again."}
+ Map="Sandbox: Proving Grounds",Pitch="Set up two armies, watch them fight, then change one thing and run it again."}
 S.Max=C.SingleplayerAI.MaxArmySize or 28 -- per army: the bots' own army cap keeps the battle responsive
 S.TimeLimit=180
 -- land troops that fight other troops (Trebuchets and naval units cannot)
@@ -15,12 +15,12 @@ for _,id in {"Swordsman","Shieldman","Spearman","Halberdier","Bowman","Crossbowm
  if C.Units[id]then table.insert(S.Units,id)end
 end
 S.Allowed={};for _,id in S.Units do S.Allowed[id]=true end
--- Starting spots on Pine Highlands: {x, z, facing x, facing z}. Pass: the armies meet in the gap between the two rock
--- masses. Field: they meet on the open meadow south of it. Both stay out of reach of either Castle.
-S.Map="Pine Highlands"
+-- Starting spots on Sandbox: Proving Grounds (tools/maps/story_maps.lua X1): {x, z, facing x, facing z}. Pass: the
+-- staging hollows at both ends of the 16-stud pass. Field: either side of the completely open plain.
+S.Map="Sandbox: Proving Grounds"
 S.Layouts={
- Pass={Name="Narrow pass",A={30,-50,-30,22},B={-36,44,36,-16}},
- Field={Name="Open field",A={8,52,-1,0},B={-62,48,1,0}},
+ Pass={Name="Narrow pass",A={-74,95,1,0},B={74,95,-1,0}},
+ Field={Name="Open field",A={-50,-45,1,0},B={50,-45,-1,0}},
 }
 S.LayoutOrder={"Pass","Field"}
 S.Preset={Layout="Pass",A={Shieldman=4,Swordsman=4,Crossbowman=4},B={Spearman=4,Knight=3,Bowman=5}}

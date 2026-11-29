@@ -221,7 +221,7 @@ function MatchService:startVoting()
  if self.Busy or not self:allReady()then return end
  self.Busy=true
  local chapter=self.Campaign and(require(game.ReplicatedStorage.RTS.RTSCampaign).ById[self.Campaign]or require(game.ReplicatedStorage.RTS.RTSSieges).ById[self.Campaign])
- local catalog=self:mapOptions(self.Mode,self.Campaign~=nil and not(chapter and chapter.Sandbox)) -- pass 211: the sandbox uses a launch-ready map
+ local catalog=self:mapOptions(self.Mode,self.Campaign~=nil)
  if chapter and #catalog>0 then
   -- the chapter's own battlefield when it is playable, else any map of this mode
   local selected=catalog[self.Random:NextInteger(1,#catalog)]
