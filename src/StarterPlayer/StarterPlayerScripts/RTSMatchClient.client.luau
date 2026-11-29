@@ -315,7 +315,7 @@ function apply(state)
  sizeConstraint.MaxSize=Vector2.new(900,state.Phase=="Results"and(gui.AbsoluteSize.X<560 and 450 or 380)or 650)
 	local participating=state.Participant==true
 	backdrop.Visible=participating and state.Phase~="Playing" and state.Phase~="Lobby"
-	tutorial.Visible=participating and state.Phase=="Playing" and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true
+	tutorial.Visible=participating and state.Phase=="Playing" and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and game.ReplicatedStorage.RTS:GetAttribute("RTS_Sandbox")==nil -- pass 211: no build steps in the sandbox
 	surrender.Visible=participating and state.Phase=="Playing" and surrender.Parent.Name=="RTSHudMenu"
 	local names={}
 	for _,p in ipairs(state.Participants or {}) do table.insert(names,require(game.ReplicatedStorage.RTS.RTSTeamColors).name(p.Team).." · "..p.Name.."  —  "..(p.Ready and"Ready"or"Waiting"))end
@@ -501,7 +501,7 @@ RunService.Heartbeat:Connect(function(dt)
  surrender.Visible=menu~=nil and latest.Participant and latest.Phase=="Playing"
  tutorial.Position=UDim2.fromOffset(12,viewport.Y<440 and 58 or 104)
  tutorial.Size=UDim2.fromOffset(math.min(phone and 320 or 400,viewport.X-24),phone and 112 or 124)
- tutorial.Visible=latest.Participant and latest.Phase=="Playing"and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and player:GetAttribute("RTS_OverlayOpen")~=true
+ tutorial.Visible=latest.Participant and latest.Phase=="Playing"and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and player:GetAttribute("RTS_OverlayOpen")~=true and game.ReplicatedStorage.RTS:GetAttribute("RTS_Sandbox")==nil
  local placement=hud and hud:FindFirstChild("BuildPlacementStatus",true)
  local details=hud and hud:FindFirstChild("BuildingContextPanel",true)
  local tray = hud and hud:FindFirstChild("ConstructionTray",true)
