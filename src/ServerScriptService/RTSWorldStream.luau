@@ -196,6 +196,7 @@ function Stream:canSee(p,model)
 	if self.Options.TrapVisible and not self.Options.TrapVisible(p,model)then return false end
 	if team>0 and model:GetAttribute("RTS_TeamId")==team then return true end
 	if self.Options.Phase()=="Results" then return true end
+ if self.Options.RTS:GetAttribute("RTS_Sandbox")~=nil then return true end -- pass 214: the Army Sandbox is watched, so both armies are in view
  -- story intro: the camera films the enemy Castle; its spot is public map layout, so lift the fog on it alone
  if model:GetAttribute("RTS_BuildingType")=="Castle"and(self.Options.RTS:GetAttribute("RTS_StoryRevealUntil")or 0)>workspace:GetServerTimeNow()then return true end
 	if Territory.contains(self.Options.Map(),team,position(model))then return true end
