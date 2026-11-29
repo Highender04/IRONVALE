@@ -217,6 +217,7 @@ end
 local OpeningGuide=require(game.ReplicatedStorage.RTS:WaitForChild("RTSOpeningGuide"))
 local kingGuideStatus;local openingState101={};local openingCompleteAt101
 local lastGuideStep149, guideStepAt149
+local lastLesson212
 local stalledOpeningHints149 = {
  ["Guide:Train:Builder"]="Select your Castle and choose Builder in recruitment.",
  ["Guide:Build:Farm"]="Select your Builder to see a suggested plot. Move closer if needed.",
@@ -277,9 +278,20 @@ local storyIntro,storyOutro,storyEnemy
 local apply -- defined below; a cutscene re-applies the state because hiding the screen closed its modal panels
 local function storyScenes(state)
  local chapter=state.Campaign and state.Participant and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[state.Campaign]
- if not chapter then return end
  local Cutscene=require(game.ReplicatedStorage.RTS.RTSCutscene)
  local key=tostring(state.Round)
+ -- pass 212: the guided first match is the Chronicle's prologue, taught by Captain Brenna
+ if not chapter and state.Guided and state.Participant then
+  local Cast=require(game.ReplicatedStorage.RTS.RTSStoryCast);local P=Cast.Prologue
+  if state.Phase=="Playing"and storyIntro~=key then
+   storyIntro=key
+   task.delay(.8,function()Cutscene.play({Kicker=P.Kicker,Title=P.Title,Kind="Intro",Shots=P.Intro,Goal=P.Goal});if latest then apply(latest)end end)
+  elseif state.Phase=="Results"and state.Won and storyOutro~=key then
+   storyOutro=key;require(game.ReplicatedStorage.RTS.RTSStoryDialogue).say("Brenna",Cast.Lessons.Won)
+  end
+  return
+ end
+ if not chapter then return end
  if state.Phase=="Playing"and storyIntro~=key then
   storyIntro=key
   -- after the camera's own Playing reset (0.4 s) so the flight is not overwritten
@@ -522,7 +534,16 @@ RunService.Heartbeat:Connect(function(dt)
   snapshot.ResearchReviewed=player:GetAttribute("RTS_GuideResearch149")==latest.StartedAt
   local nextStep=OpeningGuide.evaluate(snapshot,Constants)
   local stepKey = tostring(latest.Round).."/"..tostring(nextStep.Step).."/"..tostring(nextStep.Action)
-  if lastGuideStep149~=stepKey then lastGuideStep149, guideStepAt149 = stepKey, os.clock() end
+  if lastGuideStep149~=stepKey then lastGuideStep149, guideStepAt149 = stepKey, os.clock()
+   -- pass 212: in the prologue Captain Brenna says why each step matters (once per step)
+   local lessonKey=nextStep.Complete and"Complete"or nextStep.Action
+   if latest.Guided and lessonKey and lastLesson212~=lessonKey then
+    lastLesson212=lessonKey
+    local Cast=require(game.ReplicatedStorage.RTS.RTSStoryCast)
+    local text=lessonKey=="Complete"and Cast.Lessons.Complete or Cast.lesson(lessonKey)
+    if text then require(game.ReplicatedStorage.RTS.RTSStoryDialogue).say("Brenna",text,true)end
+   end
+  end
   local hint = nextStep.Text
   if latest.Guided and os.clock()-guideStepAt149>22 then
    hint = stalledOpeningHints149[nextStep.Action] or hint

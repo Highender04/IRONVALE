@@ -65,7 +65,11 @@ function Cutscene.play(scene,enemyMemory)
  local top=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,Size=UDim2.new(1,0,0,0)})
  local bottom=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,0)})
  local fade=make("Frame",gui,{BackgroundColor3=Color3.new(0,0,0),BorderSizePixel=0,Size=UDim2.fromScale(1,1),BackgroundTransparency=0,ZIndex=5})
- local sub=make("TextLabel",bottom,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(.8,0,.8,0),Font=Theme.Body,TextSize=26,TextColor3=Color3.fromRGB(245,236,214),TextWrapped=true,Text="",ZIndex=3})
+ local sub=make("TextLabel",bottom,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.58),Size=UDim2.new(.8,0,.66,0),Font=Theme.Body,TextSize=26,TextColor3=Color3.fromRGB(245,236,214),TextWrapped=true,Text="",ZIndex=3})
+ -- pass 212: who is speaking (RTSStoryCast), above the subtitle in their colour
+ local speakerLabel=make("TextLabel",bottom,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(.5,.04),Size=UDim2.new(.8,0,.26,0),Font=Theme.Strong,TextScaled=true,TextColor3=Theme.C.Gold,Text="",ZIndex=3})
+ make("UITextSizeConstraint",speakerLabel,{MaxTextSize=20,MinTextSize=11})
+ local Cast=require(script.Parent.RTSStoryCast)
  local kicker=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.40),Size=UDim2.new(1,0,0,30),Font=Theme.Strong,TextSize=22,TextColor3=Theme.C.Gold,TextTransparency=1,ZIndex=6,Text=""})
  local title=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1,0,0,90),Font=Theme.Heading,TextSize=72,TextColor3=Color3.fromRGB(250,240,214),TextTransparency=1,TextStrokeTransparency=1,TextStrokeColor3=Color3.new(0,0,0),ZIndex=6,Text=""})
  local rule=make("Frame",gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.585),Size=UDim2.fromOffset(0,2),BackgroundColor3=Theme.C.Gold,BorderSizePixel=0,ZIndex=6})
@@ -113,7 +117,9 @@ function Cutscene.play(scene,enemyMemory)
   local a,b=frames(shot.Shot,home,enemy)
   camera.CFrame=a
   tw(fade,.45,{BackgroundTransparency=1})
-  say(shot.Text or"")
+  local who=Cast.get(shot.Speaker)
+  speakerLabel.Text=who and string.upper(who.Name.."  ·  "..who.Title)or"";speakerLabel.TextColor3=who and who.Color or Theme.C.Gold
+  say(who and("“"..(shot.Text or"").."”")or shot.Text or"")
   -- slow dolly plus a gentle push-in (narrowing field of view) so every shot breathes
   camera.FieldOfView=52
   local move=Tween:Create(camera,TweenInfo.new(Cutscene.ShotSeconds,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{CFrame=b,FieldOfView=44});move:Play()
@@ -125,7 +131,7 @@ function Cutscene.play(scene,enemyMemory)
  typing+=1
  tw(fade,.35,{BackgroundTransparency=0});task.wait(.38)
  if scene.Goal and not skipped then
-  sub.Text=""
+  sub.Text="";speakerLabel.Text=""
   kicker.Text="YOUR GOAL";title.Text=scene.Goal;title.TextSize=40;title.Size=UDim2.new(.8,0,0,110);title.TextWrapped=true
   tw(kicker,.5,{TextTransparency=0});tw(title,.6,{TextTransparency=0,TextStrokeTransparency=.5});tw(rule,.6,{Size=UDim2.fromOffset(220,2)})
   waitFor(Cutscene.GoalSeconds)

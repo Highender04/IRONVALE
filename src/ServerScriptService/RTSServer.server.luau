@@ -46,6 +46,7 @@ local GameMessage = ensureRemote("GameMessage")
 local StateUpdate = ensureRemote("StateUpdate")
 local StartPrototypeMatch = ensureRemote("StartPrototypeMatch")
 local AvatarSpeedRequested = ensureRemote("AvatarSpeedRequested")
+local StoryLine = ensureRemote("StoryLine") -- pass 212: a story character speaks (speaker id, text)
 
 require(script.Parent.RTSLobbyWorld).ensure(RTS)
 local V9 = {
@@ -668,6 +669,9 @@ end
 
 local function sendInfo(player, text)
 	if player and player.Parent == Players then GameMessage:FireClient(player, "INFO", text) end
+end
+function V9.storyLine(player,speaker,text)
+ if player and player.Parent==Players and typeof(text)=="string"then StoryLine:FireClient(player,speaker,text)end
 end
 
 function V9.patrolHousing(player)
@@ -7051,7 +7055,9 @@ function AI.aiDevelopment()
   local beat=chapter and chapter.Beat;local human=aiBrain.HumanPlayer
   if not beat or aiBrain.BeatDone or not human or aiBrain.TeamId==ensurePlayerState(human).TeamId then return end
   local elapsed=os.clock()-(aiBrain.ControlAt or os.clock())
-  if not aiBrain.BeatWarned and elapsed>=beat.At-beat.Warn then aiBrain.BeatWarned=true;sendInfo(human,beat.Warning)end
+  if not aiBrain.BeatWarned and elapsed>=beat.At-beat.Warn then aiBrain.BeatWarned=true
+   if beat.Speaker then V9.storyLine(human,beat.Speaker,beat.Warning)else sendInfo(human,beat.Warning)end -- pass 212: a character warns you
+  end
   if elapsed<beat.At then return end
   aiBrain.BeatDone=true
   if aiBrain.Wave then return end
@@ -7089,7 +7095,7 @@ function AI.aiDevelopment()
   end
   aiBrain.Wave={Units={},Start=Tactics.strength(facts(units)),Stage="Assault",At=os.clock(),Plots=route,PlotIndex=1}
   for _,u in units do aiBrain.Wave.Units[u]=true;u:SetAttribute("RTS_AIRetryAfter",0);if route then send(u,route[1],true,"Sweep")else AI.runCastleAssault(u)end end
-  if beat.Launch then sendInfo(human,beat.Launch)end
+  if beat.Launch then if beat.LaunchSpeaker or beat.Speaker then V9.storyLine(human,beat.LaunchSpeaker or beat.Speaker,beat.Launch)else sendInfo(human,beat.Launch)end end
   print(string.format("[RTS AI] Story beat: %d troops -> %s.",#units,beat.Target=="Harbour"and"the harbour"or route and"the field"or"the Castle"))
  end
 
@@ -7258,10 +7264,11 @@ function AI.aiDevelopment()
   -- pass 209: a boss gets its starting army for free
   if not vanguard and not AI.level().FreeStart then for _,kind in ipairs(startingUnits) do aiState.Gold-=V9.unitQuote(aiController,kind).GoldCost end end
   -- story cutscenes film the enemy Castle, which fog hides from the client; its authored spot is public map layout
-  if chapter and aiTeamId~=humanState.TeamId and aiCastleObject and not RTS:GetAttribute("RTS_StoryEnemyCastle")then
+  local intro=chapter and chapter.Intro or V9.Match.Guided and require(RTS.RTSStoryCast).Prologue.Intro -- pass 212: the tutorial's prologue films it too
+  if intro and aiTeamId~=humanState.TeamId and aiCastleObject and not RTS:GetAttribute("RTS_StoryEnemyCastle")then
    RTS:SetAttribute("RTS_StoryEnemyCastle",getObjectPosition(aiCastleObject))
    -- show the real Castle (not a placeholder) while the intro films it
-   RTS:SetAttribute("RTS_StoryRevealUntil",workspace:GetServerTimeNow()+require(RTS.RTSCutscene).length(#chapter.Intro)+8)
+   RTS:SetAttribute("RTS_StoryRevealUntil",workspace:GetServerTimeNow()+require(RTS.RTSCutscene).length(#intro)+8)
   end
 		aiState.PendingHousing = 0
 
@@ -7329,7 +7336,7 @@ function AI.aiDevelopment()
 
 		task.spawn(function()
    -- story chapters open with a cutscene: bots wait it out so the player loses no time
-   if chapter and chapter.Intro then task.wait(require(RTS.RTSCutscene).length(#chapter.Intro))end
+   if intro then task.wait(require(RTS.RTSCutscene).length(#intro))end -- the tutorial's prologue too (pass 212)
    aiBrain.ControlAt=os.clock()
 			while singleplayerStarted and not matchEnded and generation == (aiBrain.Generation or 0) do
 				local think = AI.level().ThinkInterval
@@ -7412,7 +7419,12 @@ function AI.startSingleplayerAI(humanPlayer,humans)
    AI.Brains[controller.UserId]=brain;V9.AIControllers[controller.UserId]=controller
    local enemy=modeInfo.Teams[slot]~=humanTeam
    local role=enemy and(#humans>1 and(enemies==0 and"Guard"or"Raider")or chapter and chapter.Role)or nil
+   -- pass 212: in a story chapter each bot is a character (RTSStoryCast): their name, and an ally's own Covenant
+   local who=chapter and(enemy and chapter.Foes or chapter.Allies or{})[(enemy and enemies or allies)+1]
+   local person=require(RTS.RTSStoryCast).get(who)
+   if person then controller.Character=who;controller.Name=person.Name;controller.DisplayName=person.Name end
    brain.startSingleplayerAI(enemy and humans[enemies%#humans+1]or humanPlayer,slot,role)
+   if person and person.Covenant and not enemy then V9.setSecret(controller,"RTS_KingPerk_1",person.Covenant)end
    if enemy then enemies+=1 else allies+=1 end
   end
  end
@@ -8118,6 +8130,34 @@ function V9.finishSiege(winner)
   Saved=saved,Army=V9.Sieges.armySize(siege),Castle=math.floor(share*100+.5),Kills=kills,Enemies=V9.Sieges.enemyCount(siege),Round=V9.Match.Round}))
 end
 
+-- pass 212: the characters speak during a story battle. Start lines once the intro hands back control, then
+-- RTSStoryDirector watches every Castle and picks the moment (an ally under attack, an enemy Castle falling...).
+V9.StoryDirector=require(script.Parent.RTSStoryDirector)
+function V9.directStory(player,chapter)
+ local Campaign=require(RTS.RTSCampaign)
+ local epoch,state=V9.RoundEpoch,V9.StoryDirector.new()
+ local function say(list)for _,l in list or{}do V9.storyLine(player,l[1],l[2])end end
+ task.spawn(function()
+  task.wait(require(RTS.RTSCutscene).length(#chapter.Intro)+1.5)
+  if V9.RoundEpoch~=epoch or matchEnded then return end
+  say(chapter.Lines and chapter.Lines.Start)
+  local team=ensurePlayerState(player).TeamId
+  while V9.RoundEpoch==epoch and not matchEnded and player.Parent==Players do
+   local list={}
+   for _,castle in slotCastles do
+    local owner=tonumber(castle:GetAttribute("RTS_OwnerUserId"));local hp=tonumber(castle:GetAttribute("RTS_Health"))or 0
+    local ctrl=owner and V9.AIControllers[owner]
+    list[#list+1]={Side=owner==player.UserId and"Mine"or castle:GetAttribute("RTS_TeamId")==team and"Ally"or"Enemy",
+     Share=hp/math.max(1,tonumber(castle:GetAttribute("RTS_MaxHealth"))or 1),Alive=castle.Parent~=nil and hp>0,Who=ctrl and ctrl.Character}
+   end
+   for _,e in V9.StoryDirector.events(state,list)do
+    say(Campaign.lines(chapter,e.Key,e.Who or e.Key=="EnemyDown"and chapter.Allies and chapter.Allies[1]or"Brenna"))
+   end
+   task.wait(1.5)
+  end
+ end)
+end
+
 function V9.startMatch(participants, requestedMode)
 	matchEnded = false
  V9.Profiles:beginChallenges(participants,V9.Profiles.Session..":"..V9.Match.Round)
@@ -8129,6 +8169,8 @@ function V9.startMatch(participants, requestedMode)
 	local siege=V9.siege() -- pass 210
 	if siege then V9.startSiege(participants[1],siege)
 	elseif MatchModes.hasBots(requestedMode)then AI.startSingleplayerAI(participants[1],MatchModes.isCoop(requestedMode)and participants or nil)end
+	local chapter=not siege and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
+	if chapter then V9.directStory(participants[1],chapter)end
 	sendAllStates()
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end

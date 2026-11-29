@@ -258,8 +258,11 @@ function Home:renderStory()
  text(card,"Story",pick.Story,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
  text(card,"Goal","Goal · "..pick.Goal,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Text,LayoutOrder=4})
  if pick.Boss then text(card,"Boss","☠ BOSS · "..pick.Boss.Name..", "..pick.Boss.Title.." · "..pick.Boss.Style,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,110,92),LayoutOrder=5})end
- local facts={pick.Boss and"Boss"or pick.Difficulty,pick.Mode=="Singleplayer3v3"and"3v3 with two allies"or pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
- text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,16),TextColor3=T.Muted,LayoutOrder=6})
+ -- pass 212: who fights beside you (the allied bots are these characters)
+ local Cast=require(script.Parent.RTSStoryCast);local names={}
+ for _,id in pick.Allies or{}do local p=Cast.get(id);if p then names[#names+1]=p.Name end end
+ local facts={pick.Boss and"Boss"or pick.Difficulty,#names>0 and("With "..table.concat(names," and "))or pick.Mode=="Singleplayer3v3"and"3v3 with two allies"or pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
+ text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Muted,LayoutOrder=6})
  local go=button(card,"BeginChapter",pick.Side and(beaten and"Replay side story"or"Begin side story")or(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=7
  if self.Data.Busy then enable(go,false)end
