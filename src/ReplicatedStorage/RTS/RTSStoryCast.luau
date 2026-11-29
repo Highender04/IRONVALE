@@ -23,11 +23,15 @@ Cast.People={
  Vhar={Name="Vhar",Title="The Ashen King",Color=Color3.fromRGB(236,96,44),Icon="Magic"},
 }
 -- The tutorial (the guided first match) is the Chronicle's prologue: Brenna teaches the new commander.
+-- Pass 213: what is on the line. The old king died without an heir; the lords will crown whoever holds the realm
+-- together. Every chapter won brings a pledge (RTSCampaign Pledge) to your claim; the last one brings the crown.
+Cast.Premise="Last winter King Aldwin died without an heir. The crown of Ironvale lies in the old castle, and the council of lords will give it to whoever holds the realm together. Raiders, orcs and traitors have smelled the empty throne."
 Cast.Prologue={Kicker="PROLOGUE",Title="The Levy",Goal="Build your kingdom and destroy the raiders' Castle.",
  Intro={
-  {Shot="Home",Speaker="Brenna",Text="So you're the new commander. Ironvale has had worse. Not many, but some."},
+  {Shot="Overview",Text="Last winter, King Aldwin died without an heir. His crown lies in the old castle, and no one wears it."},
+  {Shot="Home",Speaker="Brenna",Text="So you're the commander the council sent. The lords will crown whoever holds this realm together. Raiders and worse have smelled the empty throne."},
   {Shot="Enemy",Speaker="Tamsin",Text="Raider camp across the field, Captain. A small one. They're burning our hay."},
-  {Shot="Front",Speaker="Brenna",Text="Good. A small enemy is the best teacher. Do as I say and we'll have them gone by supper."}}}
+  {Shot="Front",Speaker="Brenna",Text="A small enemy is the best teacher. Do as I say, commander, and we'll have them gone by supper."}}}
 -- Brenna's reason for each opening step (RTSOpeningGuide actions). The step card keeps the exact instruction.
 Cast.Lessons={
  ["Guide:Train:Builder"]="A kingdom is built by hands, not banners. Select your Castle and train a Builder.",
@@ -47,7 +51,8 @@ function Cast.get(id)return id and Cast.People[id]end
 function Cast.lesson(action)return action and Cast.Lessons[action]end
 function Cast.test()
  for id,p in Cast.People do assert(p.Name and p.Title and typeof(p.Color)=="Color3"and p.Icon,id)end
- for _,s in Cast.Prologue.Intro do assert(Cast.get(s.Speaker),s.Speaker)end
+ for _,s in Cast.Prologue.Intro do assert(s.Speaker==nil or Cast.get(s.Speaker),s.Speaker)end
+ assert(#Cast.Premise>40)
  assert(Cast.People.Aldric.Ally and Cast.People.Isolde.Ally and Cast.People.Aldric.Barks.AllyHurt)
  assert(Cast.lesson("Guide:Train:Builder")and not Cast.lesson(nil))
  return "RTSStoryCast: 4/4 checks passed"

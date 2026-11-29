@@ -73,16 +73,39 @@ function Cutscene.play(scene,enemyMemory)
  local kicker=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.40),Size=UDim2.new(1,0,0,30),Font=Theme.Strong,TextSize=22,TextColor3=Theme.C.Gold,TextTransparency=1,ZIndex=6,Text=""})
  local title=make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1,0,0,90),Font=Theme.Heading,TextSize=72,TextColor3=Color3.fromRGB(250,240,214),TextTransparency=1,TextStrokeTransparency=1,TextStrokeColor3=Color3.new(0,0,0),ZIndex=6,Text=""})
  local rule=make("Frame",gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.585),Size=UDim2.fromOffset(0,2),BackgroundColor3=Theme.C.Gold,BorderSizePixel=0,ZIndex=6})
- local skip=make("TextButton",gui,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-24,0,18),Size=UDim2.fromOffset(110,36),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.4,Font=Theme.Strong,TextSize=16,TextColor3=Color3.fromRGB(230,220,200),Text="Skip  ›",ZIndex=7,AutoButtonColor=true})
- make("UICorner",skip,{CornerRadius=UDim.new(0,8)})
+ -- pass 213: a click or tap anywhere moves to the next line; the Skip button (or Escape) ends the whole scene
+ local advanceArea=make("TextButton",gui,{Name="Advance",BackgroundTransparency=1,Text="",Size=UDim2.fromScale(1,1),ZIndex=4,AutoButtonColor=false})
+ local skip=make("TextButton",gui,{Name="SkipCutscene",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-20,0,16),Size=UDim2.fromOffset(190,44),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.25,Font=Theme.Strong,TextSize=18,TextColor3=Color3.fromRGB(245,236,214),Text="Skip cutscene  ⏭",ZIndex=8,AutoButtonColor=true})
+ make("UICorner",skip,{CornerRadius=UDim.new(0,10)});make("UIStroke",skip,{Color=Theme.C.Gold,Transparency=.35,Thickness=1.5})
+ local hint=make("TextLabel",gui,{AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,-24,1,-10),Size=UDim2.fromOffset(260,22),BackgroundTransparency=1,Font=Theme.Body,TextSize=14,TextXAlignment=Enum.TextXAlignment.Right,TextColor3=Color3.fromRGB(200,190,170),Text="Click or tap to continue",ZIndex=8})
+ local advance=false
+ advanceArea.Activated:Connect(function()advance=true end)
+ -- interludes: the speaker's crest, large, beside the subtitle
+ local portrait=make("Frame",gui,{Name="Portrait",AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,40,.84,-12),Size=UDim2.fromOffset(120,120),Visible=false,ZIndex=6})
+ make("UICorner",portrait,{CornerRadius=UDim.new(1,0)})
+ local portraitRing=make("UIStroke",portrait,{Thickness=4})
+ local portraitLetter=make("TextLabel",portrait,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Font=Theme.Heading,TextSize=64,TextColor3=Color3.new(1,1,1),Text="",ZIndex=7})
  local grade=make("ColorCorrectionEffect",Lighting,{Name="RTSCutsceneGrade",Contrast=.12,Saturation=-.08,TintColor=Color3.fromRGB(255,238,214),Brightness=.02})
  local dof=make("DepthOfFieldEffect",Lighting,{Name="RTSCutsceneFocus",FarIntensity=.35,FocusDistance=60,InFocusRadius=45,NearIntensity=.2})
  local bloom=make("BloomEffect",Lighting,{Name="RTSCutsceneBloom",Intensity=.6,Size=28,Threshold=1.6})
  local typing=0
  local function stop()skipped=true end
  skip.Activated:Connect(stop)
- local key=UIS.InputBegan:Connect(function(i,processed)if not processed and(i.KeyCode==Enum.KeyCode.Space or i.KeyCode==Enum.KeyCode.Escape)then stop()end end)
+ local key=UIS.InputBegan:Connect(function(i,processed)
+  if processed then return end
+  if i.KeyCode==Enum.KeyCode.Escape then stop()elseif i.KeyCode==Enum.KeyCode.Space or i.KeyCode==Enum.KeyCode.Return then advance=true end
+ end)
  local function waitFor(seconds)local t=os.clock()+seconds;while os.clock()<t and not skipped do hideScreens();task.wait()end end
+ -- a line's wait: ends early on a click/tap (the first click finishes the typing, the second moves on)
+ local function hold(seconds,text)
+  advance=false;local t=os.clock()+seconds
+  while os.clock()<t and not skipped do
+   hideScreens();task.wait()
+   if advance then advance=false
+    if sub.MaxVisibleGraphemes~=-1 and sub.MaxVisibleGraphemes<#(text or"")then typing+=1;sub.MaxVisibleGraphemes=-1 else break end
+   end
+  end
+ end
  local function say(text)
   typing+=1;local id=typing;sub.Text=text;sub.MaxVisibleGraphemes=0
   task.spawn(function()for i=1,#text do if typing~=id or skipped then return end;sub.MaxVisibleGraphemes=i;task.wait(.028)end end)
@@ -104,7 +127,8 @@ function Cutscene.play(scene,enemyMemory)
  tw(top,.6,{Size=UDim2.new(1,0,.12,0)});tw(bottom,.6,{Size=UDim2.new(1,0,.16,0)})
  -- title card over black
  local outro=scene.Kind=="Outro"
- kicker.Text=outro and(scene.Final and"THE WAR IS WON"or"VICTORY")or((scene.Boss and"BOSS BATTLE · "or"")..(scene.Kicker or("CHAPTER "..(ROMAN[scene.Number]or tostring(scene.Number)))))
+ local interlude=scene.Kind=="Interlude"
+ kicker.Text=interlude and"INTERLUDE"or outro and(scene.Final and"THE WAR IS WON"or"VICTORY")or((scene.Boss and"BOSS BATTLE · "or"")..(scene.Kicker or("CHAPTER "..(ROMAN[scene.Number]or tostring(scene.Number)))))
  title.Text=outro and(scene.Final and"Hero of Ironvale"or scene.Title)or scene.Title
  title.Size=UDim2.new(1,0,0,90);title.TextSize=60
  tw(kicker,.7,{TextTransparency=0});tw(title,1.1,{TextTransparency=0,TextStrokeTransparency=.4,TextSize=72},Enum.EasingStyle.Quart)
@@ -112,29 +136,58 @@ function Cutscene.play(scene,enemyMemory)
  pcall(function()local s=make("Sound",gui,{SoundId="rbxasset://sounds/swordslash.wav",Volume=.45});s:Play()end)
  waitFor(Cutscene.TitleSeconds-.8)
  tw(kicker,.6,{TextTransparency=1});tw(title,.6,{TextTransparency=1,TextStrokeTransparency=1});tw(rule,.6,{Size=UDim2.fromOffset(0,2)})
- for index,shot in scene.Shots do
+ -- interlude: a slow circle round your Castle at dusk while the cast talks, each line with its speaker's crest
+ if interlude then
+  local center=(home or Vector3.zero)+Vector3.new(0,10,0)
+  local spin=make("NumberValue",gui,{Value=0})
+  local conn=spin.Changed:Connect(function(a)camera.CFrame=CFrame.lookAt(center+Vector3.new(math.cos(a)*70,34,math.sin(a)*70),center)end)
+  camera.CFrame=CFrame.lookAt(center+Vector3.new(70,34,0),center);camera.FieldOfView=46
+  Tween:Create(spin,TweenInfo.new(80,Enum.EasingStyle.Linear),{Value=math.pi*1.2}):Play()
+  grade.TintColor=Color3.fromRGB(255,214,180);grade.Brightness=-.06
+  tw(fade,.6,{BackgroundTransparency=.25});sub.ZIndex=7;speakerLabel.ZIndex=7 -- dusk dims the field, not the words
+  for _,line in scene.Lines do
+   if skipped then break end
+   local who=Cast.get(line[1])
+   portrait.Visible=who~=nil
+   if who then
+    portrait.BackgroundColor3=who.Color:Lerp(Color3.new(0,0,0),.35);portraitRing.Color=who.Color
+    portraitLetter.Text=require(script.Parent.RTSStoryDialogue).initial(who.Name)
+    speakerLabel.Text=string.upper(who.Name.."  ·  "..who.Title);speakerLabel.TextColor3=who.Color
+   end
+   local text="“"..line[2].."”";say(text)
+   hold(math.clamp(2.5+#line[2]*.045,4,10),text)
+  end
+  portrait.Visible=false;conn:Disconnect()
+ end
+ for index,shot in(not interlude and scene.Shots or{})do
   if skipped then break end
   local a,b=frames(shot.Shot,home,enemy)
   camera.CFrame=a
   tw(fade,.45,{BackgroundTransparency=1})
   local who=Cast.get(shot.Speaker)
   speakerLabel.Text=who and string.upper(who.Name.."  ·  "..who.Title)or"";speakerLabel.TextColor3=who and who.Color or Theme.C.Gold
-  say(who and("“"..(shot.Text or"").."”")or shot.Text or"")
+  local text=who and("“"..(shot.Text or"").."”")or shot.Text or""
+  say(text)
   -- slow dolly plus a gentle push-in (narrowing field of view) so every shot breathes
   camera.FieldOfView=52
   local move=Tween:Create(camera,TweenInfo.new(Cutscene.ShotSeconds,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{CFrame=b,FieldOfView=44});move:Play()
-  waitFor(Cutscene.ShotSeconds-.45)
+  hold(Cutscene.ShotSeconds-.45,text)
   move:Cancel()
   if index<#scene.Shots and not skipped then tw(fade,.4,{BackgroundTransparency=0});waitFor(.42)end
  end
  -- intros end on the chapter goal over black, so the player knows what to do when control returns
  typing+=1
  tw(fade,.35,{BackgroundTransparency=0});task.wait(.38)
- if scene.Goal and not skipped then
-  sub.Text="";speakerLabel.Text=""
-  kicker.Text="YOUR GOAL";title.Text=scene.Goal;title.TextSize=40;title.Size=UDim2.new(.8,0,0,110);title.TextWrapped=true
+ -- pass 213: intros end on the goal and what is at stake; outros on what the win brought to your claim
+ local card=scene.Goal or scene.Pledge
+ if card and not skipped then
+  sub.Text="";speakerLabel.Text="";hint.Visible=false
+  kicker.Text=scene.Goal and"YOUR GOAL"or scene.Final and"YOURS AT LAST"or"PLEDGED TO YOUR CLAIM"
+  title.Text=card;title.TextSize=40;title.Size=UDim2.new(.8,0,0,110);title.TextWrapped=true
+  local stakes=scene.Goal and scene.Stakes and make("TextLabel",gui,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(.5,.63),Size=UDim2.new(.7,0,0,60),Font=Theme.Strong,TextSize=22,TextWrapped=true,TextColor3=Color3.fromRGB(236,120,96),TextTransparency=1,ZIndex=6,Text="IF YOU FAIL: "..string.upper(scene.Stakes)})
   tw(kicker,.5,{TextTransparency=0});tw(title,.6,{TextTransparency=0,TextStrokeTransparency=.5});tw(rule,.6,{Size=UDim2.fromOffset(220,2)})
-  waitFor(Cutscene.GoalSeconds)
+  if stakes then tw(stakes,.6,{TextTransparency=0})end
+  waitFor(Cutscene.GoalSeconds+(stakes and 1 or 0))
  end
  key:Disconnect();gui:Destroy();grade:Destroy();dof:Destroy();bloom:Destroy();if beacon then beacon:Destroy()end
  camera.FieldOfView=prevFov;camera.CameraType=prevType==Enum.CameraType.Scriptable and Enum.CameraType.Custom or prevType
@@ -147,6 +200,6 @@ function Cutscene.play(scene,enemyMemory)
 end
 -- Length of an unskipped scene, so the server can hold the bots during an intro.
 function Cutscene.length(shotCount)
- return Cutscene.TitleSeconds+shotCount*(Cutscene.ShotSeconds+.42)+.4+Cutscene.GoalSeconds
+ return Cutscene.TitleSeconds+shotCount*(Cutscene.ShotSeconds+.42)+.4+Cutscene.GoalSeconds+1 -- +1: the stakes line
 end
 return Cutscene

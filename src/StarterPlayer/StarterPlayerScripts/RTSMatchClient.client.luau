@@ -295,12 +295,14 @@ local function storyScenes(state)
  if state.Phase=="Playing"and storyIntro~=key then
   storyIntro=key
   -- after the camera's own Playing reset (0.4 s) so the flight is not overwritten
-  task.delay(.8,function()storyEnemy=Cutscene.play({Number=chapter.Number,Kicker=string.upper(require(game.ReplicatedStorage.RTS.RTSCampaign).label(chapter)),Title=chapter.Title,Kind="Intro",Shots=chapter.Intro,Goal=chapter.Goal,Boss=chapter.Boss~=nil});if latest then apply(latest)end end)
+  task.delay(.8,function()storyEnemy=Cutscene.play({Number=chapter.Number,Kicker=string.upper(require(game.ReplicatedStorage.RTS.RTSCampaign).label(chapter)),Title=chapter.Title,Kind="Intro",Shots=chapter.Intro,Goal=chapter.Goal,Stakes=chapter.Stakes,Boss=chapter.Boss~=nil});if latest then apply(latest)end end)
  elseif state.Phase=="Results"and state.Won and storyOutro~=key then
   storyOutro=key
   task.spawn(function()
    while player:GetAttribute("RTS_CutscenePlaying")==true do task.wait(.2)end
-   Cutscene.play({Number=chapter.Number,Title=chapter.Title,Kind="Outro",Shots=chapter.Outro,Final=chapter.Final},storyEnemy)
+   Cutscene.play({Number=chapter.Number,Title=chapter.Title,Kind="Outro",Shots=chapter.Outro,Final=chapter.Final,Pledge=chapter.Pledge},storyEnemy)
+   -- pass 213: then a quiet scene with the cast (not every chapter has one)
+   if chapter.Interlude then Cutscene.play({Kind="Interlude",Title=chapter.Interlude.Title,Lines=chapter.Interlude.Lines})end
    if latest then apply(latest)end
   end)
  end

@@ -216,9 +216,11 @@ function Home:renderStory()
  local gap=10
  local tileW=math.floor((width-gap*(cols-1))/cols);local tileH=cols>3 and 132 or 112
  local rows=math.ceil(#Campaign.Chapters/cols)
+ -- pass 213: what the whole story is for
+ text(self.Content,"Premise",require(script.Parent.RTSStoryCast).Premise,14,{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=self:nextOrder()})
  local board=make("Frame",self.Content,{Name="StoryBoard",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,30+rows*(tileH+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
  -- progress: "2 of 6 chapters won" with a gold bar
- text(board,"Progress",string.format("%d of %d chapters won%s",won,main,won==main and" · Hero of Ironvale"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.5,0,0,18)})
+ text(board,"Progress",string.format("%d of %d banners pledged to your claim%s",won,main,won==main and" · crowned"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.5,0,0,18)})
  local track=make("Frame",board,{Name="Track",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,0,0,6),Size=UDim2.new(.5,-8,0,6),BackgroundColor3=Color3.fromRGB(40,36,30),BorderSizePixel=0,ZIndex=13})
  make("UICorner",track,{CornerRadius=UDim.new(1,0)})
  local fill=make("Frame",track,{Size=UDim2.fromScale(won/main,1),BackgroundColor3=T.Gold,BorderSizePixel=0,ZIndex=14});make("UICorner",fill,{CornerRadius=UDim.new(1,0)})
@@ -257,14 +259,17 @@ function Home:renderStory()
  text(card,"Title",pick.Title,30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=2})
  text(card,"Story",pick.Story,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
  text(card,"Goal","Goal · "..pick.Goal,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Text,LayoutOrder=4})
- if pick.Boss then text(card,"Boss","☠ BOSS · "..pick.Boss.Name..", "..pick.Boss.Title.." · "..pick.Boss.Style,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,110,92),LayoutOrder=5})end
+ -- pass 213: what is on the line, and what winning brings to your claim
+ text(card,"Stakes","At stake · "..pick.Stakes,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,120,96),LayoutOrder=5})
+ text(card,"Pledge",(beaten and"Pledged · "or"Win it for your claim · ")..pick.Pledge,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Gold,LayoutOrder=6})
+ if pick.Boss then text(card,"Boss","☠ BOSS · "..pick.Boss.Name..", "..pick.Boss.Title.." · "..pick.Boss.Style,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,110,92),LayoutOrder=7})end
  -- pass 212: who fights beside you (the allied bots are these characters)
  local Cast=require(script.Parent.RTSStoryCast);local names={}
  for _,id in pick.Allies or{}do local p=Cast.get(id);if p then names[#names+1]=p.Name end end
  local facts={pick.Boss and"Boss"or pick.Difficulty,#names>0 and("With "..table.concat(names," and "))or pick.Mode=="Singleplayer3v3"and"3v3 with two allies"or pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
- text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Muted,LayoutOrder=6})
+ text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Muted,LayoutOrder=8})
  local go=button(card,"BeginChapter",pick.Side and(beaten and"Replay side story"or"Begin side story")or(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
- go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=7
+ go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=9
  if self.Data.Busy then enable(go,false)end
  self:section("Skirmish")
 end

@@ -239,7 +239,77 @@ scenes.S1={Intro={
   Outro={
    S("Ruins","Brenna","The chain sinks, their fleet burns and the bay is ours again."),
    S("Rise","Tamsin","The fishing boats will be back in the harbour by morning!")}}
-K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;c.Act=not c.Side and math.floor((i-1)/5)+1 or nil;K.ById[c.Id]=c;c.Intro=scenes[c.Id].Intro;c.Outro=scenes[c.Id].Outro end
+-- Pass 213: what is on the line. Stakes: what is lost if this battle is lost. Pledge: what joins your claim to the
+-- empty throne when it is won (the Story page counts them; the last one is the crown).
+local stakes={
+ C1={"The border farms that feed half of Ironvale.","The border villages rally to your banner."},
+ C2={"Grask escapes to raid again before spring.","The mountain watchmen swear to you."},
+ C3={"The orcs break through to the old castle and the crown inside it.","Lord Aldric of Eastmarch and his riders."},
+ C4={"Two traitor lords hand the orcs the eastern roads.","The soldiers of Hollis and Vane kneel to you."},
+ C5={"Gorza's forge arms every orc in the north.","The free smiths of the mountain forge for you."},
+ C6={"Urzag's warbands raid until the crown has no kingdom left.","The north is free of orcs."},
+ C7={"Duke Morvane's spies see every move the realm makes.","The fenfolk of Ravenmoor."},
+ C8={"The capital starves this winter if the mills burn.","Lady Isolde Wren and the banners of Kingsreach."},
+ C9={"The Duke's last army marches if his orders arrive.","The Duke's secret letters."},
+ C10={"Duke Morvane seizes the empty throne.","The Duke's lands and banners."},
+ C11={"The lords of Kingsreach die before they can choose a ruler.","Every lord of Kingsreach backs your claim."},
+ C12={"The Ashen King gains a harbour and an endless army.","The coast towns light their beacons for you."},
+ C13={"The road east stays shut while the ash spreads west.","The road to the steppe."},
+ C14={"Edric Hale stays a puppet of the ash forever.","Edric Hale, free again, and the valley of Last Light."},
+ C15={"Ironvale burns to ash.","The crown of Ironvale."},
+ S1={"The fishing towns starve behind the raiders' chain.","The harbour masters build you a fleet."},
+}
+-- Interludes: a quiet scene after the chapter's outro, to get to know the people fighting beside you.
+local interludes={
+ C1={Title="The Old Castle, Night",Lines={
+  {"Tamsin","I counted the raiders' tents, Captain. Twenty. And they had maps of every farm we own."},
+  {"Brenna","Raiders don't draw maps, Tamsin. Somebody drew them one."},
+  {"Tamsin","Someone wants us burned? Why?"},
+  {"Brenna","Because the king is dead, and when a king dies the crows come early. Get some sleep, both of you."}}},
+ C2={Title="Fire in the Snow",Lines={
+  {"Brenna","You did well up there, commander. My brother Edric would have liked you."},
+  {"Tamsin","The Warden of Last Light? You never talk about him, Captain."},
+  {"Brenna","Twenty years he's guarded the far east valley. He sends me one letter every winter."},
+  {"Brenna","This winter, he didn't."}}},
+ C3={Title="The Eastmarch Riders",Lines={
+  {"Aldric","So this is the border commander everyone whispers about. Shorter than the songs."},
+  {"Brenna","There are songs already?"},
+  {"Aldric","There will be. I'm a terrible singer, but a loyal friend. Eastmarch rides with you, commander."},
+  {"Aldric","My uncle the Duke says the crown should go to someone experienced. I say it should go to someone who shows up."}}},
+ C4={Title="Spoils of Treason",Lines={
+  {"Aldric","Hollis kept saying 'he promised us lands'. He wouldn't say who."},
+  {"Brenna","Someone is buying lords with a crown they don't own yet."},
+  {"Aldric","Then they'll have to outbid all of us. Starting with me."}}},
+ C6={Title="The Raven Seal",Lines={
+  {"Aldric","My uncle taught me to ride. He paid for my first sword. And he paid for those orcs."},
+  {"Brenna","You can stay behind, my lord. No one would blame you."},
+  {"Aldric","I would. If Morvane wants the crown, he'll have to take it through Eastmarch. Through me."}}},
+ C8={Title="Two Wardens",Lines={
+  {"Isolde","Kingsreach has backed three claimants to the throne in my lifetime. All three are dead."},
+  {"Aldric","Cheerful, isn't she?"},
+  {"Isolde","Practical. Win the lakes and you win the lords. Win the lords and the council crowns you, commander."},
+  {"Isolde","This time I intend to back someone who lives."}}},
+ C10={Title="Ashes of a Raven",Lines={
+  {"Aldric","He was my family. Whatever else he was."},
+  {"Brenna","Grieve tomorrow, my lord. Tonight we read his letters."},
+  {"Tamsin","Captain... the Duke's letters are addressed to Last Light. To your brother."},
+  {"Brenna","...Edric."}}},
+ C13={Title="Before Last Light",Lines={
+  {"Brenna","Tomorrow we march on my brother's valley. If the ash has him, commander, don't spare him for my sake."},
+  {"Isolde","And if he can be saved?"},
+  {"Brenna","Then I'll owe this commander more than I can ever repay."}}},
+ C14={Title="Brother and Sister",Lines={
+  {"Edric","I heard his voice for months, Brenna. Vhar. He promised the realm peace, if it would burn first."},
+  {"Brenna","You're home now. That's all that matters."},
+  {"Edric","No. He's marching west. End it on the steppe, commander, or there won't be a throne left to crown anyone on."}}},
+ C15={Title="The Crowning",Lines={
+  {"Brenna","The council has chosen, commander. Every banner in the realm stands behind you."},
+  {"Aldric","I told them you'd show up. You always did."},
+  {"Isolde","Long may you reign."},
+  {"Tamsin","I'm writing all of this down. Somebody has to tell the story right."}}},
+}
+K.ById={};for i,c in ipairs(K.Chapters)do c.Number=i;c.Act=not c.Side and math.floor((i-1)/5)+1 or nil;K.ById[c.Id]=c;c.Intro=scenes[c.Id].Intro;c.Outro=scenes[c.Id].Outro
+ c.Stakes,c.Pledge=stakes[c.Id][1],stakes[c.Id][2];c.Interlude=interludes[c.Id]end
 
 -- Keeps only known chapter ids (profile data is untrusted after load).
 function K.normalize(raw)
@@ -274,6 +344,9 @@ function K.allWon(done)
  for _,c in K.main()do if done[c.Id]~=true then return false end end
  return true
 end
+-- Pass 213: banners pledged to your claim (main chapters won) and what they are, in story order.
+function K.pledges(done)local n=0;for _,c in K.main()do if done[c.Id]then n+=1 end end;return n end
+function K.pledgeList(done)local t={};for _,c in K.Chapters do if done[c.Id]then t[#t+1]=c.Pledge end end;return t end
 -- Pass 212: the lines for a story event, or the speaker's own bark ({{speaker,text}} or nil).
 function K.lines(chapter,event,speaker)
  local list=chapter and chapter.Lines and chapter.Lines[event]
@@ -309,9 +382,14 @@ function K.test()
   assert(#(c.Allies or{})==allies,c.Id.." allies for "..c.Mode)
   for _,id in c.Allies or{}do assert(Cast.get(id)and Cast.get(id).Ally,c.Id.." ally "..id)end
   if c.Beat then assert(Cast.get(c.Beat.Speaker)and(c.Beat.LaunchSpeaker==nil or Cast.get(c.Beat.LaunchSpeaker)),c.Id.." beat speaker")end
+  -- pass 213: every chapter says what is at stake and what it wins; interludes are spoken by the cast
+  assert(typeof(c.Stakes)=="string"and typeof(c.Pledge)=="string",c.Id.." stakes")
+  if c.Interlude then assert(c.Interlude.Title and #c.Interlude.Lines>=3,c.Id.." interlude");for _,l in c.Interlude.Lines do assert(Cast.get(l[1]),c.Id.." interlude "..l[1])end end
  end
+ local n=0;for _,c in K.Chapters do if c.Interlude then n+=1 end end;assert(n>=10,"interludes")
+ assert(K.pledges({C1=true,C3=true,S1=true})==2 and #K.pledgeList({C3=true})==1)
  assert(K.lines(K.ById.C4,"AllyHurt","Aldric")[1][1]=="Aldric"and K.lines(K.ById.C1,"Start")[1][1]=="Grask"and K.lines(K.ById.C1,"AllyHurt","Nobody")==nil)
- return "RTSCampaign: 12/12 checks passed"
+ return "RTSCampaign: 14/14 checks passed"
 end
 -- Story data refers to real units (pass the assembled Constants).
 function K.validate(C)
