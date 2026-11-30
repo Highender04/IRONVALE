@@ -54,13 +54,16 @@ local function render()
  if not screens[1]then return end
  -- pass 193: middle = ranked (cycles 1v1, 2v2, 3v3), left = most wins, right = this week's siege
  local wins,ranked,week=nil,{},Sieges.current(workspace:GetServerTimeNow())
- local siege
+ local siege,clans
  for _,b in boards or{}do
-  if b.Id=="Wins"then wins=b elseif b.Ranked then ranked[#ranked+1]=b elseif b.Siege==week.Id then siege=b end
+  if b.Id=="Wins"then wins=b elseif b.Id=="ClanWins"then clans=b elseif b.Ranked then ranked[#ranked+1]=b elseif b.Siege==week.Id then siege=b end
  end
  local r=#ranked>0 and ranked[cycle%#ranked+1]or nil
  draw(screens[1],boards and(r or{Title="Ranked",Rows={}}))
- if screens[2]then draw(screens[2],boards and(wins or{Title="Most multiplayer wins",Rows={}}))end
+ if screens[2]then -- pass 197: most wins and top clans take turns (clans only once a clan has a win)
+  local showClans=cycle%2==1 and clans and #(clans.Rows or{})>0
+  draw(screens[2],boards and(showClans and clans or wins or{Title="Most multiplayer wins",Rows={}}))
+ end
  if screens[3]then
   local b=siege and{Title="This week · "..week.Title,Rows=siege.Rows}or{Title="This week · "..week.Title,Rows={}}
   draw(screens[3],boards and b)

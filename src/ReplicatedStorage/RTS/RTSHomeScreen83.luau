@@ -871,6 +871,50 @@ function Home:renderProfile()
   text(ranks,"Rating_"..f,e.R.." rating  ·  "..e.W.."-"..e.L,12,{TextColor3=T.Text,Position=x+UDim2.fromOffset(0,52),Size=UDim2.new(1/3,-6,0,18),TextXAlignment=Enum.TextXAlignment.Center})
  end
  if own then self:row("How ranked works","Every 1v1, 2v2 and 3v3 multiplayer match is ranked. Beat stronger teams to climb faster. Bronze, Silver 1100, Gold 1250, Platinum 1400, Diamond 1550, Champion 1700.")end
+ -- pass 197: clans. Found one with a tag and a name, or join one by its tag; multiplayer wins count for the clan.
+ if own then
+  self:section("Clan")
+  local remote=game.ReplicatedStorage.RTS.Events:FindFirstChild("ClanAction")
+  local function call(action,a,b)
+   if not remote then return end
+   task.spawn(function()
+    local ok,r=pcall(function()return remote:InvokeServer(action,a,b)end)
+    if not ok or typeof(r)~="table"then self:message("Clans are not available right now.");return end
+    if r.Message then self:message(r.Message)end
+    if r.Ok then self.ClanInfo=r.Clan or false;self.O.Refresh()end
+   end)
+  end
+  if self.ClanInfo==nil and remote and not self.ClanLoading then
+   self.ClanLoading=true
+   task.spawn(function()
+    local ok,r=pcall(function()return remote:InvokeServer("Mine")end)
+    self.ClanLoading=false;self.ClanInfo=ok and typeof(r)=="table"and r.Clan or false
+    if self.Page=="Profile"then self.O.Refresh()end
+   end)
+  end
+  local c=self.ClanInfo
+  if c then
+   self:row("["..c.Tag.."] "..c.Name,string.format("%d / %d members  ·  %d multiplayer wins. Your tag shows above your head; friends join with the tag %s.",c.Count,c.Max,c.Wins,c.Tag))
+   local bar=make("Frame",self.Content,{Name="ClanLeave",Size=UDim2.new(1,-6,0,50),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+   local leave=button(bar,"LeaveClan","Leave clan",function()call("Leave")end);leave.Size=UDim2.new(.4,0,0,46)
+  elseif c==false then
+   local function box(parent,name,placeholder,x,w)
+    local t=make("TextBox",parent,{Name=name,Text="",PlaceholderText=placeholder,ClearTextOnFocus=false,Font=Enum.Font.BuilderSansBold,TextSize=16,TextColor3=T.Text,TextXAlignment=Enum.TextXAlignment.Left,Position=UDim2.new(x,0,0,4),Size=UDim2.new(w,-6,0,46),ZIndex=13})
+    Visual.glass(t);make("UIPadding",t,{PaddingLeft=UDim.new(0,14)});return t
+   end
+   self:row("Join a clan","Ask a friend for their clan's tag. Clan members' multiplayer wins add up on the Top clans board.")
+   local join=make("Frame",self.Content,{Name="ClanJoin",Size=UDim2.new(1,-6,0,58),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+   local jt=box(join,"JoinTag","Clan tag, e.g. WOLF",0,.6)
+   local jb=button(join,"JoinClan","Join",function()call("Join",jt.Text)end,true);jb.Position=UDim2.new(.6,0,0,4);jb.Size=UDim2.new(.4,-6,0,46)
+   self:row("Found a clan","A tag of 2 to 5 letters or digits, and a name of 3 to 24 characters.")
+   local make1=make("Frame",self.Content,{Name="ClanCreate",Size=UDim2.new(1,-6,0,58),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+   local ct=box(make1,"CreateTag","Tag",0,.25)
+   local cn=box(make1,"CreateName","Clan name",.25,.45)
+   local cb=button(make1,"CreateClan","Found",function()call("Create",ct.Text,cn.Text)end);cb.Position=UDim2.new(.7,0,0,4);cb.Size=UDim2.new(.3,-6,0,46)
+  else
+   self:row("Loading your clan","One moment.")
+  end
+ end
  if own then
   self:row((progress.Gold or 0).." Royal Gold","Multiplayer: 45 for a win, 25 for a loss. Singleplayer: 25 for a win, 15 for a loss. Daily orders: 5 each plus a 5-gold sweep; weekly campaign: 15. Finish an active match lasting at least three minutes; leaving or surrendering grants none.")
   local reward=p.ProgressionReward
@@ -998,6 +1042,24 @@ function Home:renderSieges()
  local Sieges=require(script.Parent.RTSSieges);local C=self.O.C
  local best=self.Data.Profile and self.Data.Profile.Sieges or{}
  local boards=self:leaderboards()or{}
+ -- pass 197: Survival, always open: endless waves, score = waves cleared
+ do
+  local def=Sieges.Survival
+  local card=panel(self,"Survival",nil,Color3.fromRGB(46,26,26))
+  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
+  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
+  text(card,"Kicker","SURVIVAL  ·  ALWAYS OPEN",12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
+  text(card,"Title","Endless Waves",32,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,36),LayoutOrder=2})
+  text(card,"Pitch",def.Pitch,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
+  text(card,"Best",best.SURVIVAL and("Your best: "..best.SURVIVAL.." waves")or"Not played yet",14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,18),TextColor3=T.Text,LayoutOrder=4})
+  local go=button(card,"StartSurvival","Start Survival",not self.Data.Busy and function()self.O.StartSiege(def.Id)end or nil,true)
+  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=5
+  if self.Data.Busy then enable(go,false)end
+  local board;for _,b in boards do if b.Id=="Survival"then board=b end end
+  self:section("Top survivors")
+  local holder=make("Frame",self.Content,{Name="Top_Survival",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
+  self:boardRows(holder,board,5)
+ end
  -- pass 193: one siege is open each week; it comes first, the others show when they return
  local now=workspace:GetServerTimeNow();local open=Sieges.current(now);local order={open}
  for _,def in Sieges.List do if def~=open then order[#order+1]=def end end

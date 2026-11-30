@@ -143,7 +143,7 @@ function Service:join(p,value)
  if typeof(value)=="table"and value.Campaign~=nil then
   if not chapter then return {Ok=false,Message="Unknown story chapter."}end
   if not chapter.Siege and not self.Profiles:campaignUnlocked(p,chapter.Id)then return {Ok=false,Message="Win the previous chapter first."}end
-  if chapter.Siege and not chapter.Sandbox and not require(game.ReplicatedStorage.RTS.RTSSieges).isOpen(chapter.Id,os.time())then return {Ok=false,Message="That siege is not open this week."}end -- pass 193
+  if chapter.Siege and not chapter.Sandbox and not chapter.Survival and not require(game.ReplicatedStorage.RTS.RTSSieges).isOpen(chapter.Id,os.time())then return {Ok=false,Message="That siege is not open this week."}end -- pass 193
   mode,difficulty=chapter.Mode,chapter.Difficulty
  end
  local size=Planner.teamSize(mode)

@@ -6,6 +6,8 @@ local Players=game:GetService("Players")
 local Sieges=require(game.ReplicatedStorage.RTS.RTSSieges)
 local L={};L.__index=L
 L.Boards={{Id="Wins",Title="Most multiplayer wins",Unit="wins"}}
+table.insert(L.Boards,{Id="Survival",Title="Survival · most waves",Unit="waves"}) -- pass 197
+table.insert(L.Boards,{Id="ClanWins",Title="Top clans",Unit="wins",Clan=true}) -- pass 197: keys are clan tags
 for _,f in require(game.ReplicatedStorage.RTS.RTSRanked193).Formats do table.insert(L.Boards,{Id="Ranked_"..f,Title="Ranked "..f,Unit="rating",Ranked=f})end -- pass 193
 for _,s in Sieges.List do table.insert(L.Boards,1,{Id="Siege_"..s.Id,Title="Beat This Siege · "..s.Title,Unit="points",Siege=s.Id})end
 L.TTL=60
@@ -43,6 +45,18 @@ function L:set(board,userId,value)
  end)end
  self.Cache[board]=nil
 end
+-- pass 197: a clan win (keys are clan tags, not user ids)
+function L:addClanWin(tag)
+ if typeof(tag)~="string"or not tag:match("^[A-Z0-9]+$")then return end
+ local mem=self.Memory.ClanWins;if not mem then return end
+ mem[tag]=(mem[tag]or 0)+1
+ local store=self.Stores.ClanWins
+ if store then task.spawn(function()
+  local ok=pcall(function()store:IncrementAsync(tag,1)end)
+  if not ok then self.Stores.ClanWins=nil end
+ end)end
+ self.Cache.ClanWins=nil
+end
 function L:name(userId)
  local p=Players:GetPlayerByUserId(userId);if p then return p.DisplayName end
  if self.Names[userId]then return self.Names[userId]end
@@ -54,14 +68,18 @@ function L:top(board,n)
  local raw={}
  local store=self.Stores[board]
  local ok=store and pcall(function()
-  for _,e in store:GetSortedAsync(false,n or 10):GetCurrentPage()do raw[#raw+1]={UserId=tonumber(e.key),Score=e.value}end
+  for _,e in store:GetSortedAsync(false,n or 10):GetCurrentPage()do raw[#raw+1]={UserId=tonumber(e.key),Key=e.key,Score=e.value}end
  end)
  if not ok then
-  raw={};for k,v in self.Memory[board]or{}do raw[#raw+1]={UserId=tonumber(k),Score=v}end
+  raw={};for k,v in self.Memory[board]or{}do raw[#raw+1]={UserId=tonumber(k),Key=k,Score=v}end
   table.sort(raw,function(a,b)return a.Score>b.Score end)
  end
  local rows={}
- for i=1,math.min(n or 10,#raw)do local r=raw[i];if r.UserId then rows[#rows+1]={Rank=i,UserId=r.UserId,Name=self:name(r.UserId),Score=r.Score}end end
+ local clan=board=="ClanWins"
+ for i=1,math.min(n or 10,#raw)do local r=raw[i]
+  if clan then local mod=script.Parent:FindFirstChild("RTSClans197");local names=mod and require(mod).Names or{};rows[#rows+1]={Rank=i,Name="["..r.Key.."] "..(names[r.Key]or""),Score=r.Score}
+  elseif r.UserId then rows[#rows+1]={Rank=i,UserId=r.UserId,Name=self:name(r.UserId),Score=r.Score}end
+ end
  self.Cache[board]={At=os.clock(),Rows=rows}
  return rows
 end
@@ -79,6 +97,8 @@ function L.test()
  assert(lb:top("Wins",10)[1].Score==2 and #lb:top("Wins",10)==1)
  lb.Memory.Ranked_1v1={};lb:set("Ranked_1v1",1,1100);lb:set("Ranked_1v1",1,1050);lb:set("Ranked_1v1",2,1200)
  local r=lb:top("Ranked_1v1",10);assert(r[1].Score==1200 and r[2].Score==1050) -- set lowers a rating too
- return "RTSLeaderboards: 3/3 checks passed"
+ lb.Memory.ClanWins={};lb:addClanWin("WOLF");lb:addClanWin("WOLF");lb:addClanWin("BEAR");lb:addClanWin("bad tag")
+ local c=lb:top("ClanWins",10);assert(#c==2 and c[1].Name:sub(1,6)=="[WOLF]"and c[1].Score==2)
+ return "RTSLeaderboards: 4/4 checks passed"
 end
 return L
