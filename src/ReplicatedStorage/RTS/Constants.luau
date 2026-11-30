@@ -2126,4 +2126,5 @@ C.Army.WallRepairSeconds=C.Repair.WallSeconds
 require(script.Parent.RTSShipyardDefinitions).apply(C)
 require(script.Parent.RTSMarineDefinitions).apply(C)
 require(script.Parent.RTSHarborDefinitions).apply(C)
+require(script.Parent.RTSBalance196).apply(C) -- pass 196: faster training, more housing, lighter buildings
 return C
