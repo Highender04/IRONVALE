@@ -8031,7 +8031,7 @@ function V9.soloEnemy(player)
  return brain,ctrl,enemySlot
 end
 function V9.startSiege(player,siege)
- local state=ensurePlayerState(player);state.Gold=0
+ local state=ensurePlayerState(player);state.Gold=siege.StartGold or 0 -- pass 197: Survival starts with gold to recruit at the Castle
  local castle=slotCastles[state.PlayerSlot];local cpos=castle and getObjectPosition(castle)
  local brain,ctrl,enemySlot=V9.soloEnemy(player)
  if not ctrl or not cpos then warn("[RTS SIEGE] map has no free enemy slot or Castle");return end
@@ -8060,13 +8060,13 @@ function V9.startSiege(player,siege)
   maker:SetAttribute("RTS_SpellPreparedAt",now);maker:SetAttribute("RTS_PreparedSpell",siege.Spell);maker:SetAttribute("RTS_SpellReadyAt",now)
  end
  local start=workspace:GetServerTimeNow()
- RTS:SetAttribute("RTS_SiegeId",siege.Id);RTS:SetAttribute("RTS_SiegeEndsAt",start+siege.Seconds);RTS:SetAttribute("RTS_SiegeKills",0);RTS:SetAttribute("RTS_SiegeWave",0)
+ RTS:SetAttribute("RTS_SiegeId",siege.Id);RTS:SetAttribute("RTS_SiegeEndsAt",siege.Survival and start or start+siege.Seconds);RTS:SetAttribute("RTS_SiegeKills",0);RTS:SetAttribute("RTS_SiegeWave",0)
  local espawn=slotSpawns[enemySlot]
  task.spawn(function()
   local nextWave=1
   while V9.SiegeRun==run and V9.RoundEpoch==run.Epoch and not matchEnded do
    local t=workspace:GetServerTimeNow()-start
-   local w=siege.Waves[nextWave]
+   local w=siege.Survival and V9.Sieges.survivalWave(nextWave)or siege.Waves[nextWave] -- pass 197: Survival never runs out
    if w and t>=w.At and espawn then
     local i=0
     for _,entry in w.Units do for _=1,entry[2]do
@@ -8075,7 +8075,7 @@ function V9.startSiege(player,siege)
      if u then u:SetAttribute("RTS_AIControlled",true);u:SetAttribute("RTS_SiegeWaveNo",nextWave);run.Enemy[u]=true;run.Spawned+=1 end
     end end
     RTS:SetAttribute("RTS_SiegeWave",nextWave);run.WaveAt[nextWave]=t
-    sendInfo(player,string.format("Wave %d of %d is coming!",nextWave,#siege.Waves))
+    sendInfo(player,siege.Survival and string.format("Wave %d is coming!",nextWave)or string.format("Wave %d of %d is coming!",nextWave,#siege.Waves))
     nextWave+=1
    end
    -- muster: a wave waits at the far bridgehead until most of it is there (or 35 s passed), then crosses together
@@ -8090,10 +8090,10 @@ function V9.startSiege(player,siege)
      if not run.Released[w]and((waiting[w]or 0)>=math.ceil(n*.8)or t-(run.WaveAt[w]or t)>=35)then run.Released[w]=true end
     end
    end
-   local alive=0
+   local alive,byWave=0,{}
    for u in run.Enemy do
     if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then
-     alive+=1
+     alive+=1;local wn=u:GetAttribute("RTS_SiegeWaveNo")or 0;byWave[wn]=(byWave[wn]or 0)+1
      if u:GetAttribute("RTS_Busy")~=true then
       -- follow the siege's route leg by leg (each leg is a clear straight line), then a reachable point beside the
       -- Castle (its centre is inside the building, which no path can reach)
@@ -8112,11 +8112,20 @@ function V9.startSiege(player,siege)
     end
    end
    RTS:SetAttribute("RTS_SiegeKills",run.Spawned-alive)
-   if t>=siege.Seconds then V9.Match:finish(state.TeamId,"You held "..siege.Title.."!");break end
+   -- pass 197: Survival pays gold for each wave wiped out, in order; cleared waves are the score
+   if siege.Survival then
+    run.Cleared=run.Cleared or 0
+    while run.Cleared<nextWave-1 and not byWave[run.Cleared+1]do
+     run.Cleared+=1;local g=V9.Sieges.survivalGold(run.Cleared);state.Gold+=g
+     RTS:SetAttribute("RTS_SurvivalCleared",run.Cleared)
+     sendInfo(player,string.format("Wave %d cleared! +%d gold: train more troops at your Castle.",run.Cleared,g))
+    end
+   end
+   if not siege.Survival and t>=siege.Seconds then V9.Match:finish(state.TeamId,"You held "..siege.Title.."!");break end
    task.wait(.5)
   end
  end)
- print(string.format("[RTS SIEGE] %s started: %d troops, %s ready, %d waves",siege.Title,V9.Sieges.armySize(siege),siege.Spell,#siege.Waves))
+ print(string.format("[RTS SIEGE] %s started: %d troops, %s ready, %s",siege.Title,V9.Sieges.armySize(siege),siege.Spell,siege.Survival and"endless waves"or(#siege.Waves.." waves")))
 end
 -- The finished run: score, best, leaderboard, and the result card for the player (RTS_SiegeResult).
 function V9.finishSiege(winner)
@@ -8130,11 +8139,11 @@ function V9.finishSiege(winner)
  for u in run.Enemy do if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then alive+=1 end end
  local c=playerCastle(p);local share=c and(tonumber(c:GetAttribute("RTS_Health"))or 0)/math.max(1,tonumber(c:GetAttribute("RTS_MaxHealth"))or 1)or 0
  local kills=run.Spawned-alive
- local score=V9.Sieges.score(won,saved,share,kills)
+ local score=siege.Survival and(run.Cleared or 0)or V9.Sieges.score(won,saved,share,kills) -- pass 197: Survival scores waves cleared
  local best,newBest=V9.Profiles:recordSiege(p,run.Id,score)
- V9.Leaderboards:submit("Siege_"..run.Id,p.UserId,score)
+ V9.Leaderboards:submit(siege.Survival and"Survival"or"Siege_"..run.Id,p.UserId,score)
  p:SetAttribute("RTS_SiegeResult",game:GetService("HttpService"):JSONEncode({Id=run.Id,Title=siege.Title,Won=won,Score=score,Best=best,NewBest=newBest,
-  Saved=saved,Army=V9.Sieges.armySize(siege),Castle=math.floor(share*100+.5),Kills=kills,Enemies=V9.Sieges.enemyCount(siege),Round=V9.Match.Round}))
+  Saved=saved,Army=V9.Sieges.armySize(siege),Castle=math.floor(share*100+.5),Kills=kills,Enemies=V9.Sieges.enemyCount(siege),Round=V9.Match.Round,Survival=siege.Survival}))
 end
 
 -- pass 211: Army Sandbox (RTSSandbox). Army A is the player's, army B the scripted opponent's; both are ordinary troops
@@ -8350,6 +8359,8 @@ function V9.finishMatch(winner, participants)
    local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
 			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,not quit)
    if won and not quit and not MatchModes.isSolo(V9.Match.Mode)then V9.Leaderboards:submit("Wins",player.UserId,1,true)end -- pass 210
+   local clanTag=player:GetAttribute("RTS_ClanTag") -- pass 197: multiplayer wins count for the player's clan
+   if won and not quit and clanTag and not MatchModes.hasBots(V9.Match.Mode)then V9.Leaderboards:addClanWin(clanTag);task.spawn(function()require(script.Parent.RTSClans197).shared():addWin(clanTag)end)end
    if won and not quit and V9.Match.Campaign then
     local note=V9.Profiles:completeChapter(player,V9.Match.Campaign)
     if note then sendInfo(player,note) end

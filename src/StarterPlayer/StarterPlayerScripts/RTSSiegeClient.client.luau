@@ -61,9 +61,15 @@ local function refresh()
  local id=RTS:GetAttribute("RTS_SiegeId");local def=id and Sieges.ById[id];local ends=RTS:GetAttribute("RTS_SiegeEndsAt")
  hud.Visible=def~=nil and ends~=nil and playing()
  if def and ends then
-  hudTitle.Text=string.upper("Hold "..def.Title)
-  hudTime.Text=Sieges.clock(ends-workspace:GetServerTimeNow())
-  hudLine.Text=string.format("Wave %d of %d  ·  %d enemies defeated",RTS:GetAttribute("RTS_SiegeWave")or 0,#def.Waves,RTS:GetAttribute("RTS_SiegeKills")or 0)
+  if def.Survival then -- pass 197: Survival counts up and never ends on the clock
+   hudTitle.Text="SURVIVAL"
+   hudTime.Text=Sieges.clock(workspace:GetServerTimeNow()-ends)
+   hudLine.Text=string.format("Wave %d  ·  %d cleared  ·  %d enemies defeated",RTS:GetAttribute("RTS_SiegeWave")or 0,RTS:GetAttribute("RTS_SurvivalCleared")or 0,RTS:GetAttribute("RTS_SiegeKills")or 0)
+  else
+   hudTitle.Text=string.upper("Hold "..def.Title)
+   hudTime.Text=Sieges.clock(ends-workspace:GetServerTimeNow())
+   hudLine.Text=string.format("Wave %d of %d  ·  %d enemies defeated",RTS:GetAttribute("RTS_SiegeWave")or 0,#def.Waves,RTS:GetAttribute("RTS_SiegeKills")or 0)
+  end
   local key=id..":"..tostring(ends)
   if shownIntro~=key and playing()then
    shownIntro=key
@@ -71,7 +77,7 @@ local function refresh()
    local spell=Spells[def.Spell]
    introPlans.Text=def.Plans.."\nYour Spell Maker holds a ready "..(spell and spell.Name or def.Spell)..": select it and aim."
    intro.Visible=true
-   action:FireServer("SkipOpeningHelp","Battle") -- a siege has no economy: the first-match build steps do not apply
+   if not def.Survival then action:FireServer("SkipOpeningHelp","Battle")end -- a siege has no economy: the first-match build steps do not apply
    task.delay(12,function()if shownIntro==key then intro.Visible=false end end)
   end
  else intro.Visible=false end
@@ -81,6 +87,15 @@ end
 local function showResult()
  local raw=player:GetAttribute("RTS_SiegeResult");if typeof(raw)~="string"then return end
  local ok,r=pcall(function()return HttpService:JSONDecode(raw)end);if not ok or typeof(r)~="table"then return end
+ if r.Survival then -- pass 197
+  rKicker.Text="SURVIVAL";rVerdict.Text="THE CASTLE FELL";rVerdict.TextColor3=C.Red
+  rScore.Text=tostring(r.Score or 0).." WAVES"
+  rBest.Text=r.NewBest and"★ NEW PERSONAL BEST"or("Your best: "..tostring(r.Best or 0).." waves")
+  rRows.Text=string.format("Waves cleared  %d\nEnemies defeated  %d",r.Score or 0,r.Kills or 0)
+  rShare.Text=string.format("Can your friends survive %d waves?\nIRONVALE on Roblox  ·  Survival",r.Score or 0)
+  card.Visible=true;shade.Visible=true;intro.Visible=false;hud.Visible=false
+  return
+ end
  rKicker.Text="BEAT THIS SIEGE  ·  "..string.upper(r.Title or"")
  rVerdict.Text=r.Won and"THE BRIDGE HELD"or"THE CASTLE FELL";rVerdict.TextColor3=r.Won and C.Green or C.Red
  rScore.Text=tostring(r.Score or 0)
