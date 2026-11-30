@@ -6,9 +6,10 @@ R.Definitions={
  LobbyParty={Name="Party table",Description="Opens the existing party controls. Moving this marker moves the interaction.",Action="Party"},
  LobbyPerks={Name="Covenant shrine",Description="Opens lobby perk selection. Existing match locking remains authoritative.",Action="Perks"},
  LobbyInfo={Name="Information board",Description="Opens the existing field manual.",Action="Info"},
+ LobbyRanks={Name="Hall of Champions",Description="Optional. Opens the leaderboards; RTSLobbyRanks192 draws the top commanders on the Hall's screens.",Action="Ranks",Optional=true},
  LobbyView={Name="Council camera",Description="Optional menu camera. Move up and rotate its arrow to frame your lobby. The first camera is used.",Camera=true}
 }
-R.Order={"LobbySpawn","LobbyParty","LobbyPerks","LobbyInfo","LobbyView"}
+R.Order={"LobbySpawn","LobbyParty","LobbyPerks","LobbyInfo","LobbyRanks","LobbyView"}
 local legacyQueue={LobbyQueue1v1=true,LobbyQueue2v2=true,LobbyQueue3v3=true,LobbyPractice=true}
 
 function R.clearQueueStations(scene)
@@ -78,7 +79,8 @@ function R.check(m,paths)
  for _,id in R.Order do local d=R.Definitions[id]
   if d.Action then
    local list=R.markers(m,id)
-   if #list~=1 then out.Errors[#out.Errors+1]=d.Name..": place exactly one marker."else
+   if d.Optional and #list==0 then -- optional interaction not placed
+   elseif #list~=1 then out.Errors[#out.Errors+1]=d.Name..": place exactly one marker."else
     local cf,why=R.safePose(m,list[1]);if not cf then out.Errors[#out.Errors+1]=d.Name..": "..why else routes[#routes+1]={Name=d.Name,Pose=cf};out.Interactions+=1 end
    end
   end

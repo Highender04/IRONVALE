@@ -285,7 +285,8 @@ events:WaitForChild("LobbyInteraction74").OnClientEvent:Connect(function(action)
  player:SetAttribute("RTS_LobbyWalking",false)
  if action=="Perks"then selected="Home";redraw();local e=player.PlayerScripts:FindFirstChild("RTSOpenCovenant");if e then e:Fire()end
  elseif action=="Party"then selected="Party";redraw()
- elseif action=="Info"then selected="Guide";redraw()end
+ elseif action=="Info"then selected="Guide";redraw()
+ elseif action=="Ranks"then selected="Ranks";redraw()end -- pass 192: the Hall of Champions in the lobby
 end)
 events:WaitForChild("MatchState").OnClientEvent:Connect(function(s)
  if match and match.Guided and not s.Guided and profile and profile.Settings then
