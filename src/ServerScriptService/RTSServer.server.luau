@@ -486,8 +486,9 @@ V9.ModeRules=nil
 function V9.unitQuote(player,unitType)
  local quote=V9.Covenants.unit(Constants,V9.getSecret(player,"RTS_KingPerk_1"),unitType)
  local rules=V9.ModeRules
- if quote and rules and rules.TrainTimeMultiplier and(quote.TrainTime or 0)>0 then
-  quote.TrainTime=math.max(1,math.floor(quote.TrainTime*rules.TrainTimeMultiplier*10+.5)/10)
+ local mult=rules and rules.TrainTimeMultiplier or V9.Pacing and V9.Pacing.TrainTime -- pass 195: battles train faster too
+ if quote and mult and(quote.TrainTime or 0)>0 then
+  quote.TrainTime=math.max(1,math.floor(quote.TrainTime*mult*10+.5)/10)
  end
  return quote
 end
@@ -648,7 +649,7 @@ function V9.economyBreakdown(player)
 	local keepIncome=#getCompletedOwnedBuildings(player,"Keep")*Constants.Economy.KeepIncome
  local marketIncome = V9.CombatRules.marketIncome(Constants,#markets,V9.hasUpgrade(player,"TradeRoutes"))
  local fishing=V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0
- local boost=V9.ModeRules and V9.ModeRules.IncomeMultiplier or 1 -- Swiftplay doubles every source
+ local boost=(V9.ModeRules and V9.ModeRules.IncomeMultiplier or 1)*(V9.Pacing and not V9.ModeRules and V9.Pacing.Income or 1) -- Swiftplay doubles every source; pass 195 pacing speeds up normal battles
  castleIncome,keepIncome,farmIncome,marketIncome,fishing=castleIncome*boost,keepIncome*boost,farmIncome*boost,marketIncome*boost,fishing*boost
 	return {
 		Castle = castleIncome,
@@ -3028,6 +3029,7 @@ local function damageObject(target, amount, attacker, category, researchSecondar
  if targetOwner and target:GetAttribute("RTS_ObjectType")=="Building"and attackDef and attackDef.CombatClass=="Siege"then amount*=V9.effect(targetOwner,"DefenseSiegeTaken",1,true)end
  if V9.Army then amount*=V9.Army:damageTaken(target)*V9.Army:damageMultiplier(attacker);if category=="Direct"and not researchSecondary145 then V9.Army:bola(attacker,target)end end
  amount *= V9.Kings:modifier(target,"DamageTaken",{Category=category,Target=attacker})
+ if V9.Pacing and attacker and target:GetAttribute("RTS_ObjectType")=="Building"then amount*=V9.Pacing:multiplier(V9.paceTeam(attacker),V9.paceTeam(target),os.clock())end -- pass 195: momentum and siege fatigue
  if V9.FocusResearch145 then amount=V9.FocusResearch145:beforeDamage(target,amount,attacker,category)end
 	target:SetAttribute("RTS_LastDamagedAt", os.clock())
  if target:GetAttribute("RTS_ObjectType")=="Building"then
@@ -7980,7 +7982,9 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
 	for _, team in ipairs(modeInfo.Teams) do
 		if team > 2 then V9.warmTeamBlueprints(team) end
 	end
-	local startingGold = Constants.Economy.StartingGold * (V9.ModeRules and V9.ModeRules.StartingGoldMultiplier or 1)
+	V9.Pacing=(not V9.siege() and not V9.sandbox())and require(script.Parent.RTSPacing195).new(os.clock())or nil -- pass 195: battles only
+	if V9.Pacing and not V9.ModeRules then RTS:SetAttribute("RTS_TrainTimeMultiplier",V9.Pacing.TrainTime)end -- the client shows the same training times
+	local startingGold = Constants.Economy.StartingGold * (V9.ModeRules and V9.ModeRules.StartingGoldMultiplier or 1) * (V9.Pacing and not V9.ModeRules and V9.Pacing.StartingGold or 1)
 	local storyChapter = V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
 	startingGold += storyChapter and storyChapter.PlayerGold or 0 -- a story chapter may fund a fleet
 	for slot, player in ipairs(participants) do
@@ -8282,6 +8286,7 @@ function V9.startMatch(participants, requestedMode)
 	local chapter=not siege and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
 	if chapter then V9.directStory(participants[1],chapter)end
 	sendAllStates()
+	if V9.Pacing then V9.Pacing.Start=os.clock()end -- pass 195: the clock starts when the battle does
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end
 
@@ -8301,6 +8306,42 @@ function V9.eliminatePlayer(player)
 	checkVictory()
 end
 
+-- pass 195: pacing (RTSPacing195). Every 3 s each team's army value is measured; a team 1.5x / 2x / 3x stronger hits
+-- buildings harder, and from minute 24 siege fatigue grows. Players are told when either starts or ends.
+function V9.paceTeam(object)
+ local owner=object and V9.ownerPlayerForObject(object)
+ return owner and ensurePlayerState(owner).TeamId or nil
+end
+task.spawn(function()
+ local fatigueSaid
+ while true do
+  task.wait(3)
+  local pace=V9.Pacing
+  if pace and not matchEnded then
+   local powers={}
+   for _,u in unitsFolder:GetChildren()do
+    local kind=u:GetAttribute("RTS_UnitType");local def=kind and Constants.Units[kind]
+    if def and kind~="King"and(def.AttackDamage or 0)>0 and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 then
+     local team=V9.paceTeam(u)
+     if team then powers[team]=(powers[team]or 0)+(def.GoldCost or def.Cost or 0)end
+    end
+   end
+   pace:setPowers(powers)
+   RTS:SetAttribute("RTS_PacePowers",game:GetService("HttpService"):JSONEncode(powers)) -- army value per team, for HUD and checks
+   for team,m in pace:changes()do
+    for _,p in Players:GetPlayers()do
+     local mine=ensurePlayerState(p).TeamId
+     if mine==team then sendInfo(p,m>1 and string.format("Momentum: your army is far stronger. Your troops hit buildings %gx as hard.",m)or"Momentum lost: the armies are even again.")
+     elseif mine and m>1 then sendInfo(p,"Their army is far stronger: their troops hit your buildings harder. Rebuild or defend!")end
+    end
+   end
+   if pace:elapsed(os.clock())>=pace.FatigueStart and fatigueSaid~=pace then
+    fatigueSaid=pace
+    for _,p in Players:GetPlayers()do if ensurePlayerState(p).TeamId then sendInfo(p,"Siege fatigue: from now on every building takes more damage each minute. Finish it!")end end
+   end
+  end
+ end
+end)
 -- pass 193: ranked 1v1/2v2/3v3. Each player moves by Elo against the other team's average rating; the board keeps
 -- the current rating. A player who left is scored too while their profile is still loaded (a loss for the losing side).
 V9.Ranked=require(RTS.RTSRanked193)
@@ -8329,6 +8370,7 @@ function V9.scoreRanked(winner,participants,sandbox)
 end
 function V9.finishMatch(winner, participants)
 	matchEnded = true
+ V9.Pacing=nil -- pass 195
  V9.finishSiege(winner) -- pass 210: score the siege before the field is frozen
  local sandbox=V9.sandbox();V9.SandboxRun=nil;RTS:SetAttribute("RTS_Sandbox",nil) -- pass 211: leaving the sandbox records nothing
 	V9.RoundEpoch += 1
