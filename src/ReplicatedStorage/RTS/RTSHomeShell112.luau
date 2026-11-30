@@ -87,7 +87,8 @@ function Shell.new(h)
   local card=panel(self.Hero,"SiegeCard");card.BackgroundColor3=Color3.fromRGB(70,40,30);card.BackgroundTransparency=.08
   local open=action(card,"OpenSieges",function()h.O.Navigate("Sieges")end);open.ZIndex=15
   local title=label(card,"Name","Beat This Siege",24,{Font=Theme.Heading,TextColor3=C.Text})
-  local desc=label(card,"Description","Hold the Last Bridge · 3 minutes · beat your friends",12,{TextColor3=C.Muted})
+  local Sieges=require(script.Parent.RTSSieges);local week=Sieges.current(workspace:GetServerTimeNow()) -- pass 193: the weekly siege
+  local desc=label(card,"Description","This week: "..week.Title.." · 3 minutes · beat your friends",12,{TextColor3=C.Muted})
   local icon=UI.icon(card,"Castle",30);icon.Name="Arrow";icon.ZIndex=card.ZIndex+2
   studs(card,.6,Color3.fromRGB(236,170,130))
   self.Cards[3]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}

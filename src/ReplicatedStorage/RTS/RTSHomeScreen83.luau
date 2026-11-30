@@ -859,6 +859,18 @@ function Home:renderProfile()
   text(stats,"Stat_"..i,tostring(v[2]),34,{Font=Enum.Font.LuckiestGuy,TextColor3=T.Accent,Position=UDim2.new((i-1)/3,0,0,2),Size=UDim2.new(1/3,-6,0,48),TextXAlignment=Enum.TextXAlignment.Center})
   text(stats,"Caption_"..i,v[1],10,{TextColor3=T.Muted,Position=UDim2.new((i-1)/3,0,0,58),Size=UDim2.new(1/3,-6,0,22),TextXAlignment=Enum.TextXAlignment.Center})
  end
+ -- pass 193: ranked tier and rating per format (everyone starts at 1000, Bronze)
+ local Ranked=require(script.Parent.RTSRanked193)
+ self:section("Ranked")
+ local ranks=make("Frame",self.Content,{Name="RankedRecord",Size=UDim2.new(1,-6,0,96),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+ for i,f in Ranked.Formats do
+  local e=Ranked.entry(p.Ranked,f);local tier,colour=Ranked.tier(e.R)
+  local x=UDim2.new((i-1)/3,0,0,0)
+  text(ranks,"Format_"..f,f,12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Muted,Position=x,Size=UDim2.new(1/3,-6,0,16),TextXAlignment=Enum.TextXAlignment.Center})
+  text(ranks,"Tier_"..f,string.upper(tier),24,{Font=Enum.Font.LuckiestGuy,TextColor3=colour,Position=x+UDim2.fromOffset(0,18),Size=UDim2.new(1/3,-6,0,30),TextXAlignment=Enum.TextXAlignment.Center})
+  text(ranks,"Rating_"..f,e.R.." rating  ·  "..e.W.."-"..e.L,12,{TextColor3=T.Text,Position=x+UDim2.fromOffset(0,52),Size=UDim2.new(1/3,-6,0,18),TextXAlignment=Enum.TextXAlignment.Center})
+ end
+ if own then self:row("How ranked works","Every 1v1, 2v2 and 3v3 multiplayer match is ranked. Beat stronger teams to climb faster. Bronze, Silver 1100, Gold 1250, Platinum 1400, Diamond 1550, Champion 1700.")end
  if own then
   self:row((progress.Gold or 0).." Royal Gold","Multiplayer: 45 for a win, 25 for a loss. Singleplayer: 25 for a win, 15 for a loss. Daily orders: 5 each plus a 5-gold sweep; weekly campaign: 15. Finish an active match lasting at least three minutes; leaving or surrendering grants none.")
   local reward=p.ProgressionReward
@@ -980,17 +992,22 @@ function Home:renderRanks()
   local holder=make("Frame",self.Content,{Name="Holder_"..b.Id,BackgroundTransparency=1,Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
   self:boardRows(holder,b,10)
  end
- self:row("How boards work","Beat This Siege keeps your best score on each challenge. Wins count multiplayer victories. Boards refresh every minute.")
+ self:row("How boards work","Ranked boards show each player's current rating in 1v1, 2v2 and 3v3. Beat This Siege keeps your best score on each challenge; a new siege opens every Monday. Wins count multiplayer victories. Boards refresh every minute.")
 end
 function Home:renderSieges()
  local Sieges=require(script.Parent.RTSSieges);local C=self.O.C
  local best=self.Data.Profile and self.Data.Profile.Sieges or{}
  local boards=self:leaderboards()or{}
- for _,def in Sieges.List do
-  local card=panel(self,"Siege_"..def.Id,nil,Color3.fromRGB(40,34,26))
+ -- pass 193: one siege is open each week; it comes first, the others show when they return
+ local now=workspace:GetServerTimeNow();local open=Sieges.current(now);local order={open}
+ for _,def in Sieges.List do if def~=open then order[#order+1]=def end end
+ for _,def in order do
+  local isOpen=def==open
+  local weeksAway=0;if not isOpen then for k=1,#Sieges.List do if Sieges.current(now+k*Sieges.Week)==def then weeksAway=k;break end end end
+  local card=panel(self,"Siege_"..def.Id,nil,isOpen and Color3.fromRGB(40,34,26)or Color3.fromRGB(30,30,30))
   make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
   make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
-  text(card,"Kicker","BEAT THIS SIEGE  ·  CHALLENGE "..def.Number,12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
+  text(card,"Kicker",isOpen and("THIS WEEK'S SIEGE  ·  NEW SIEGE IN "..string.upper(Sieges.timeLeft(now)))or("RETURNS IN "..weeksAway..(weeksAway==1 and" WEEK"or" WEEKS")),12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
   text(card,"Title",def.Title,32,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,36),LayoutOrder=2})
   text(card,"Pitch",def.Pitch,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
   text(card,"Question",def.Question,18,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=4})
@@ -998,9 +1015,11 @@ function Home:renderSieges()
   local spell=C.Spells[def.Spell]
   text(card,"Army","You get: "..table.concat(army," · ").." · one ready "..(spell and spell.Name or def.Spell).."   ·   Hold for "..Sieges.clock(def.Seconds).." against "..#def.Waves.." waves",13,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Muted,LayoutOrder=5})
   text(card,"Best",best[def.Id]and("Your best: "..best[def.Id].." points")or"Not played yet",14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,18),TextColor3=T.Text,LayoutOrder=6})
-  local go=button(card,"StartSiege","Start "..def.Title,not self.Data.Busy and function()self.O.StartSiege(def.Id)end or nil,true)
-  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=7
-  if self.Data.Busy then enable(go,false)end
+  if isOpen then
+   local go=button(card,"StartSiege","Start "..def.Title,not self.Data.Busy and function()self.O.StartSiege(def.Id)end or nil,true)
+   go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=7
+   if self.Data.Busy then enable(go,false)end
+  end
   local board;for _,b in boards do if b.Siege==def.Id then board=b end end
   self:section("Top scores · "..def.Title)
   local holder=make("Frame",self.Content,{Name="Top_"..def.Id,BackgroundTransparency=1,Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})

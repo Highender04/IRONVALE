@@ -15,6 +15,7 @@ local Season=require(game.ReplicatedStorage.RTS.RTSSeason189)
 local Referral=require(game.ReplicatedStorage.RTS.RTSReferral190)
 local Campaign=require(game.ReplicatedStorage.RTS.RTSCampaign)
 local Sieges=require(game.ReplicatedStorage.RTS.RTSSieges)
+local Ranked=require(game.ReplicatedStorage.RTS.RTSRanked193) -- pass 193
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
@@ -25,7 +26,7 @@ local function copy(value)
 	local result={};for k,v in pairs(value) do result[k]=copy(v) end;return result
 end
 local function defaults()
-	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil),Referral=Referral.normalize(nil),Campaign={},Sieges={}}
+	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil),Referral=Referral.normalize(nil),Campaign={},Sieges={},Ranked={}}
 end
 local function normalize(raw)
 	local d=defaults()
@@ -51,6 +52,7 @@ local function normalize(raw)
  d.Campaign=Campaign.normalize(typeof(raw)=="table"and raw.Campaign)
  -- pass 210: best score per siege challenge (RTSSieges); only known ids, whole numbers
  d.Sieges={};if typeof(raw)=="table"and typeof(raw.Sieges)=="table"then for id,v in raw.Sieges do if Sieges.ById[id]and typeof(v)=="number"and v==v then d.Sieges[id]=math.clamp(math.floor(v),0,1000000)end end end
+ d.Ranked=Ranked.normalize(typeof(raw)=="table"and raw.Ranked or nil) -- pass 193: ranked ratings per format
  if Campaign.allWon(d.Campaign)then d.Cosmetics.Owned[Campaign.RewardSkin]=true end -- pass 201: story King skin, also for earlier winners
  d.Receipts={} -- pass 190: processed Robux purchase ids (last 60)
  if typeof(raw)=="table"and typeof(raw.Receipts)=="table"then for i=math.max(1,#raw.Receipts-59),#raw.Receipts do if typeof(raw.Receipts[i])=="string"then table.insert(d.Receipts,raw.Receipts[i])end end end
@@ -134,7 +136,7 @@ function ProfileService:snapshot(p)
  local orders=Challenges.snapshot(d.Challenges,self.Now(),d.Progression)
  local banners={}
 	for _,b in ipairs(BANNERS) do table.insert(banners,{Name=b.Name,RequiredXP=b.XP,Unlocked=d.XP>=b.XP}) end
-	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now()),Referral=Referral.snapshot(d.Referral or Referral.normalize(nil)),Campaign=copy(d.Campaign or{}),Sieges=copy(d.Sieges or{})}
+	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now()),Referral=Referral.snapshot(d.Referral or Referral.normalize(nil)),Campaign=copy(d.Campaign or{}),Sieges=copy(d.Sieges or{}),Ranked=copy(d.Ranked or{})}
 end
 
 function ProfileService:publish(p)
@@ -342,6 +344,22 @@ function ProfileService:completeChapter(p,id)
   hero and" New King skin unlocked: Hero of Ironvale. Equip it in your Skin Locker."or"")
 end
 
+-- pass 193: ranked ratings. ranked() reads a player's entry for a format (default 1000, 0-0); setRanked stores a result.
+function ProfileService:ranked(p,format)
+ local profile=self.Profiles[p.UserId]
+ return Ranked.entry(profile and profile.Data.Ranked,format)
+end
+function ProfileService:setRanked(p,format,rating,won)
+ local profile=self.Profiles[p.UserId]
+ if not profile or profile.Released or not Ranked.isRanked(format)then return nil end
+ local d=profile.Data;d.Ranked=d.Ranked or{}
+ local e=Ranked.entry(d.Ranked,format)
+ d.Ranked[format]={R=math.max(0,math.floor(rating)),W=e.W+(won and 1 or 0),L=e.L+(won and 0 or 1)}
+ profile.Revision=(profile.Revision or 0)+1
+ self:publish(p)
+ if not profile.Closing then task.spawn(function()self:save(p,false)end)end
+ return d.Ranked[format]
+end
 -- pass 210: a finished siege. Keeps the best score; returns best, whether this run set it.
 function ProfileService:recordSiege(p,id,score)
  local profile=self.Profiles[p.UserId]

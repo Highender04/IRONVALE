@@ -6,6 +6,7 @@ local Players=game:GetService("Players")
 local Sieges=require(game.ReplicatedStorage.RTS.RTSSieges)
 local L={};L.__index=L
 L.Boards={{Id="Wins",Title="Most multiplayer wins",Unit="wins"}}
+for _,f in require(game.ReplicatedStorage.RTS.RTSRanked193).Formats do table.insert(L.Boards,{Id="Ranked_"..f,Title="Ranked "..f,Unit="rating",Ranked=f})end -- pass 193
 for _,s in Sieges.List do table.insert(L.Boards,1,{Id="Siege_"..s.Id,Title="Beat This Siege · "..s.Title,Unit="points",Siege=s.Id})end
 L.TTL=60
 function L.new()
@@ -27,6 +28,18 @@ function L:submit(board,userId,value,add)
  if store then task.spawn(function()
   local ok=pcall(function()store:UpdateAsync(key,function(old)old=tonumber(old)or 0;local new=add and old+value or math.max(old,value);return new~=old and new or nil end)end)
   if not ok then self.Stores[board]=nil end -- no DataStore (Studio): memory from now on
+ end)end
+ self.Cache[board]=nil
+end
+-- pass 193: ratings go up and down, so a ranked board stores the exact current value
+function L:set(board,userId,value)
+ if typeof(userId)~="number"or userId<=0 or typeof(value)~="number"or value~=value then return end
+ value=math.max(0,math.floor(value));local mem=self.Memory[board];if not mem then return end
+ mem[tostring(userId)]=value
+ local store=self.Stores[board]
+ if store then task.spawn(function()
+  local ok=pcall(function()store:SetAsync(tostring(userId),value)end)
+  if not ok then self.Stores[board]=nil end
  end)end
  self.Cache[board]=nil
 end
@@ -55,7 +68,7 @@ end
 -- Everything the lobby shows: every board's top ten.
 function L:snapshot()
  local out={}
- for _,b in L.Boards do out[#out+1]={Id=b.Id,Title=b.Title,Unit=b.Unit,Siege=b.Siege,Rows=self:top(b.Id,10)}end
+ for _,b in L.Boards do out[#out+1]={Id=b.Id,Title=b.Title,Unit=b.Unit,Siege=b.Siege,Ranked=b.Ranked,Rows=self:top(b.Id,10)}end
  return out
 end
 function L.test()
@@ -64,6 +77,8 @@ function L.test()
  lb:submit("Wins",1,1,true);lb:submit("Wins",1,1,true);lb:submit("Wins",-5,1,true)
  local t=lb:top("Siege_T1",10);assert(#t==2 and t[1].Name=="B"and t[1].Score==900 and t[2].Score==500)
  assert(lb:top("Wins",10)[1].Score==2 and #lb:top("Wins",10)==1)
- return "RTSLeaderboards: 2/2 checks passed"
+ lb.Memory.Ranked_1v1={};lb:set("Ranked_1v1",1,1100);lb:set("Ranked_1v1",1,1050);lb:set("Ranked_1v1",2,1200)
+ local r=lb:top("Ranked_1v1",10);assert(r[1].Score==1200 and r[2].Score==1050) -- set lowers a rating too
+ return "RTSLeaderboards: 3/3 checks passed"
 end
 return L

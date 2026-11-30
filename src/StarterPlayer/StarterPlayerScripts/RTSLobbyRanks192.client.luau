@@ -1,8 +1,9 @@
 -- Pass 192: draws the leaderboards on the Hall of Champions in the walkable lobby (scenery from RTSLobbyDressing192).
--- Screens are parts tagged RTS_RanksScreen192 = 1..3. Screen 1 shows multiplayer wins; screens 2-3 show the siege
--- boards, cycling when there are more than two. Data comes from GetLeaderboards (cached on the server for a minute).
+-- Screens are parts tagged RTS_RanksScreen192 = 1..3: 1 (middle) the ranked boards in turn, 2 most wins, 3 this
+-- week's siege (pass 193). Data comes from GetLeaderboards (cached on the server for a minute).
 local Players=game:GetService("Players")
 local RTS=game.ReplicatedStorage:WaitForChild("RTS")
+local Sieges=require(RTS:WaitForChild("RTSSieges"))
 local player=Players.LocalPlayer
 local GOLD,TEXT,MUTED,INK=Color3.fromRGB(240,196,84),Color3.fromRGB(244,238,224),Color3.fromRGB(176,168,150),Color3.fromRGB(22,28,32)
 local MEDAL={Color3.fromRGB(240,196,84),Color3.fromRGB(206,212,220),Color3.fromRGB(214,146,92)}
@@ -34,18 +35,6 @@ local function draw(part,board)
   new("TextLabel",row,{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-8,0,0),Size=UDim2.new(0,100,1,0),BackgroundTransparency=1,Font=Enum.Font.BuilderSansBold,TextScaled=true,TextXAlignment=Enum.TextXAlignment.Right,TextColor3=GOLD,Text=tostring(r.Score)})
  end
 end
--- screen 3 when there is only one siege board: how to get onto the boards
-local function howTo(part)
- local gui=surface(part,"Ranks192")
- for _,c in gui:GetChildren()do c:Destroy()end
- local frame=new("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=INK,BorderSizePixel=0})
- new("UIPadding",frame,{PaddingLeft=UDim.new(0,22),PaddingRight=UDim.new(0,22),PaddingTop=UDim.new(0,16),PaddingBottom=UDim.new(0,16)})
- new("UIListLayout",frame,{Padding=UDim.new(0,14),SortOrder=Enum.SortOrder.LayoutOrder})
- new("TextLabel",frame,{LayoutOrder=0,Size=UDim2.new(1,0,0,52),BackgroundTransparency=1,Font=Enum.Font.LuckiestGuy,TextScaled=true,TextColor3=GOLD,Text="GET ON THE BOARD"})
- for i,line in {"Win multiplayer matches to climb Most Wins.","Score points in Beat This Siege.","Walk up and open the Hall to see every board."}do
-  new("TextLabel",frame,{LayoutOrder=i,Size=UDim2.new(1,0,0,86),BackgroundTransparency=1,Font=Enum.Font.BuilderSansBold,TextSize=30,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=TEXT,Text=line})
- end
-end
 local function title(part)
  local gui=surface(part,"Title192");gui.PixelsPerStud=30
  if #gui:GetChildren()>0 then return end
@@ -63,14 +52,18 @@ local function render()
   end
  end
  if not screens[1]then return end
- local wins,sieges=nil,{}
- for _,b in boards or{}do if b.Id=="Wins"then wins=b elseif b.Siege then sieges[#sieges+1]=b end end
- draw(screens[1],boards and(wins or{Title="Most multiplayer wins",Rows={}}))
- for slot=2,3 do
-  if screens[slot]then
-   local n=#sieges;local shift=n>2 and cycle or 0;local b=n>0 and sieges[((shift+slot-2)%n)+1]or nil
-   if slot>n+1 and n>0 then howTo(screens[slot])else draw(screens[slot],boards and(b or{Title="Beat This Siege",Rows={}}))end
-  end
+ -- pass 193: middle = ranked (cycles 1v1, 2v2, 3v3), left = most wins, right = this week's siege
+ local wins,ranked,week=nil,{},Sieges.current(workspace:GetServerTimeNow())
+ local siege
+ for _,b in boards or{}do
+  if b.Id=="Wins"then wins=b elseif b.Ranked then ranked[#ranked+1]=b elseif b.Siege==week.Id then siege=b end
+ end
+ local r=#ranked>0 and ranked[cycle%#ranked+1]or nil
+ draw(screens[1],boards and(r or{Title="Ranked",Rows={}}))
+ if screens[2]then draw(screens[2],boards and(wins or{Title="Most multiplayer wins",Rows={}}))end
+ if screens[3]then
+  local b=siege and{Title="This week · "..week.Title,Rows=siege.Rows}or{Title="This week · "..week.Title,Rows={}}
+  draw(screens[3],boards and b)
  end
 end
 

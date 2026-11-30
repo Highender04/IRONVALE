@@ -8301,6 +8301,32 @@ function V9.eliminatePlayer(player)
 	checkVictory()
 end
 
+-- pass 193: ranked 1v1/2v2/3v3. Each player moves by Elo against the other team's average rating; the board keeps
+-- the current rating. A player who left is scored too while their profile is still loaded (a loss for the losing side).
+V9.Ranked=require(RTS.RTSRanked193)
+function V9.scoreRanked(winner,participants,sandbox)
+ local mode=V9.Match and V9.Match.Mode
+ if sandbox or not V9.Ranked.isRanked(mode)or not winner then return end
+ local teams={}
+ for _,p in participants do
+  local team=ensurePlayerState(p).TeamId
+  if team then local e=V9.Profiles:ranked(p,mode);teams[team]=teams[team]or{Sum=0,N=0};teams[team].Sum+=e.R;teams[team].N+=1 end
+ end
+ local avg={};for team,t in teams do avg[team]=t.Sum/t.N end
+ for _,p in participants do
+  local team=ensurePlayerState(p).TeamId
+  local other;for t,a in avg do if t~=team then other=other and math.max(other,a)or a end end
+  if team and other then
+   local e=V9.Profiles:ranked(p,mode);local won=team==winner
+   local d=V9.Ranked.delta(e.R,e.W+e.L,avg[team],other,won)
+   local saved=V9.Profiles:setRanked(p,mode,e.R+d,won)
+   if saved then
+    V9.Leaderboards:set("Ranked_"..mode,p.UserId,saved.R)
+    if p.Parent==Players then sendInfo(p,string.format("Ranked %s: %s%d  →  %s",mode,d>=0 and"+"or"",d,V9.Ranked.label(saved)))end
+   end
+  end
+ end
+end
 function V9.finishMatch(winner, participants)
 	matchEnded = true
  V9.finishSiege(winner) -- pass 210: score the siege before the field is frozen
@@ -8316,6 +8342,7 @@ function V9.finishMatch(winner, participants)
 			if humanoid then humanoid.WalkSpeed = 0; if root then humanoid:MoveTo(root.Position) end end
 		end
 	end
+	V9.scoreRanked(winner,participants,sandbox) -- pass 193
 	for _, player in ipairs(participants) do
 		if player.Parent == Players and not sandbox then
 			local won = ensurePlayerState(player).TeamId == winner

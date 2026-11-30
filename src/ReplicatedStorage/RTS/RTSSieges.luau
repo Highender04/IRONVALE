@@ -19,6 +19,44 @@ S.List={
    {At=100,Units={{"Swordsman",12},{"Crossbowman",6},{"BatteringRam",2}}},
    {At=145,Units={{"Knight",6},{"Swordsman",8},{"BatteringRam",2}}},
   }},
+ -- pass 193: weekly rotation. T2-T4 reuse the Last Bridge (its route, spell ledge and gate) with new armies, spells
+ -- and attackers, so each week asks a different question on a battlefield players already know.
+ {Id="T2",Siege=true,Title="Cavalry Storm",Mode="Singleplayer",Difficulty="Normal",Map="Siege: The Last Bridge",Seconds=180,
+  Pitch="Horsemen are coming over the bridge, wave after wave. Spears stop horses. Can you hold the line?",
+  Question="Do you hold the bridge, or the gate?",
+  Plans="Plant spears on the bridge so the charge stops in the narrow, freeze the big wave, or pull back to the gate and let them come to you.",
+  Army={{"Spearman",6},{"Halberdier",4},{"Crossbowman",2}},Spell="FrostNova",MakerAt={-72,26},
+  Route={{84,8},{64,-22},{30,-34},{8,-2},{-24,0},{-50,0},{-74,-4},{-90,4}},Muster=4,
+  Waves={
+   {At=6,Units={{"LightCavalry",8},{"MountedArcher",4}}},
+   {At=50,Units={{"Knight",8},{"LightCavalry",4}}},
+   {At=100,Units={{"MountedArcher",8},{"Knight",6}}},
+   {At=145,Units={{"Knight",10},{"LightCavalry",6}}},
+  }},
+ {Id="T3",Siege=true,Title="Wall of Arrows",Mode="Singleplayer",Difficulty="Normal",Map="Siege: The Last Bridge",Seconds=180,
+  Pitch="You have archers and almost nothing else. The enemy has shields. Make every volley count.",
+  Question="Where do your archers stand?",
+  Plans="Shoot them on the bridge, call lightning on the shield wall, or keep your two shields at the gate and fire over them.",
+  Army={{"Shieldman",2},{"Longbowman",6},{"Crossbowman",4}},Spell="Lightning",MakerAt={-72,26},
+  Route={{84,8},{64,-22},{30,-34},{8,-2},{-24,0},{-50,0},{-74,-4},{-90,4}},Muster=4,
+  Waves={
+   {At=6,Units={{"Swordsman",8},{"Shieldman",4}}},
+   {At=50,Units={{"Shieldman",8},{"Spearman",6}}},
+   {At=100,Units={{"Swordsman",10},{"Shieldman",6},{"Bowman",4}}},
+   {At=145,Units={{"Knight",6},{"Shieldman",8}}},
+  }},
+ {Id="T4",Siege=true,Title="Rams at the Gate",Mode="Singleplayer",Difficulty="Normal",Map="Siege: The Last Bridge",Seconds=180,
+  Pitch="They brought battering rams. Every ram that reaches your Castle hurts. Knights can catch them on the road.",
+  Question="Do you chase the rams, or guard the Castle?",
+  Plans="Ride out and hit the rams on the bridge, rally your army with a battle cry, or hold at the gate and let the crossbows work.",
+  Army={{"Knight",4},{"Swordsman",6},{"Crossbowman",4}},Spell="BattleCry",MakerAt={-72,26},
+  Route={{84,8},{64,-22},{30,-34},{8,-2},{-24,0},{-50,0},{-74,-4},{-90,4}},Muster=4,
+  Waves={
+   {At=6,Units={{"BatteringRam",2},{"Swordsman",8}}},
+   {At=50,Units={{"BatteringRam",3},{"Spearman",6},{"Bowman",4}}},
+   {At=100,Units={{"BatteringRam",3},{"Knight",4},{"Crossbowman",6}}},
+   {At=145,Units={{"BatteringRam",4},{"Swordsman",10},{"Knight",4}}},
+  }},
 }
 S.ById={};for i,s in S.List do s.Number=i;S.ById[s.Id]=s end
 S.ById.SANDBOX=require(script.Parent.RTSSandbox).Def -- pass 211: queues and loads like a siege; not listed, never scored
@@ -27,6 +65,16 @@ S.Points={Saved=100,Castle=500,Kill=20}
 function S.score(won,saved,castleShare,kills)
  if not won then return kills*S.Points.Kill end
  return saved*S.Points.Saved+math.floor(math.clamp(castleShare,0,1)*S.Points.Castle+.5)+kills*S.Points.Kill
+end
+-- pass 193: one challenge is open each week (UTC, from Monday 30 November 2026). Week 0 opens T2: T1 came first.
+S.WeekStart=1795996800;S.Week=7*24*3600
+function S.week(now)return math.floor(((now or os.time())-S.WeekStart)/S.Week)end
+function S.current(now)return S.List[(S.week(now)+1)%#S.List+1]end
+function S.isOpen(id,now)local c=S.current(now);return c~=nil and c.Id==id end
+function S.secondsLeft(now)now=now or os.time();return S.WeekStart+(S.week(now)+1)*S.Week-now end
+function S.timeLeft(now)
+ local s=math.max(0,S.secondsLeft(now));local d,h=s//86400,(s%86400)//3600
+ return d>0 and string.format("%dd %dh",d,h)or string.format("%dh %dm",h,(s%3600)//60)
 end
 function S.armySize(def)local n=0;for _,u in def.Army do n+=u[2]end;return n end
 function S.enemyCount(def)local n=0;for _,w in def.Waves do for _,u in w.Units do n+=u[2]end end;return n end
@@ -37,6 +85,11 @@ function S.test()
  for i=2,#t.Waves do assert(t.Waves[i].At>t.Waves[i-1].At and t.Waves[i].At<t.Seconds)end
  assert(S.score(true,10,1,68)==10*100+500+68*20 and S.score(false,10,1,5)==100 and S.score(true,0,.5,0)==250)
  assert(S.clock(180)=="3:00"and S.clock(61.2)=="1:02"and S.clock(-3)=="0:00")
- return "RTSSieges: 4/4 checks passed"
+ -- weekly rotation: T2 this week, then T3, T4, T1, T2...; exactly one open; the countdown ends at the next Monday
+ assert(S.current(S.WeekStart+5).Id=="T2"and S.current(S.WeekStart+S.Week).Id=="T3"and S.current(S.WeekStart+3*S.Week).Id=="T1"and S.current(S.WeekStart+4*S.Week+1).Id=="T2")
+ local open=0;for _,d in S.List do if S.isOpen(d.Id,S.WeekStart+100)then open+=1 end end;assert(open==1)
+ assert(S.secondsLeft(S.WeekStart+S.Week-60)==60 and S.timeLeft(S.WeekStart)=="7d 0h")
+ for _,d in S.List do assert(S.armySize(d)>0 and #d.Waves==4 and d.Waves[4].At<d.Seconds)end
+ return "RTSSieges: 8/8 checks passed"
 end
 return S
