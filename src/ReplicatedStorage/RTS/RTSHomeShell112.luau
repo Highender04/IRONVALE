@@ -103,6 +103,16 @@ function Shell.new(h)
   studs(card,.6,Color3.fromRGB(150,214,160))
   self.Cards[4]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
  end
+ -- pass 198: Survival, its own mode: endless waves on three maps
+ do
+  local card=panel(self.Hero,"SurvivalCard");card.BackgroundColor3=Color3.fromRGB(70,30,30);card.BackgroundTransparency=.08
+  local open=action(card,"OpenSurvival",function()h.O.Navigate("Survival")end);open.ZIndex=15
+  local title=label(card,"Name","Survival",24,{Font=Theme.Heading,TextColor3=C.Text})
+  local desc=label(card,"Description","Endless waves · 3 maps · how long can you hold?",12,{TextColor3=C.Muted})
+  local icon=UI.icon(card,"Castle",30);icon.Name="Arrow";icon.ZIndex=card.ZIndex+2
+  studs(card,.6,Color3.fromRGB(236,140,130))
+  self.Cards[5]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
+ end
  self.Banner=panel(self.Hero,"SwornPlaystyle");self.Banner.BackgroundTransparency=.16
  studs(self.Banner,.7,Color3.fromRGB(170,186,230))
  self.BannerLabel=label(self.Banner,"Eyebrow","YOUR PLAYSTYLE",11,{TextColor3=C.Muted,Font=Theme.Strong})

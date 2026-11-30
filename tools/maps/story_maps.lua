@@ -638,6 +638,50 @@ B.T1=function()
  c.Fill={N=10,Ids={"Pine tree","Cherry tree"}} c.Skirmish=nil
  return c:finish("1v1","Beat This Siege: hold the last bridge for three minutes.","Grassland")
 end
+-- pass 198: Survival maps (RTSSieges.Survival). The player's Castle in the west with farm meadows and a tower ledge
+-- to build up; the enemy camp in the east; one long road between them that every wave walks (RTSSieges Route).
+local function survivalBase(c,ledgeZ)
+ c:castle(1,1,-140,0) c:castle(2,2,150,0)
+ c:pocket(-140,0,46,.85)                                      -- the player's bowl: room for houses, barracks and towers
+ c:pocket(-140,72,18,.85) c:valley({{-140,40},{-140,62}},14)  -- north meadow (farms)
+ c:pocket(-140,-72,18,.85) c:valley({{-140,-40},{-140,-62}},14) -- south meadow (farms)
+ c:pocket(-100,ledgeZ,13,.85) c:valley({{-110,ledgeZ*.4},{-100,ledgeZ*.8}},12) -- the spell ledge (MakerAt)
+ c:pocket(150,0,36,.85)                                       -- the enemy camp
+end
+local function survivalFinish(c,desc)
+ c.RockColor=c.RockColor or Color3.fromRGB(96,90,82)
+ c:carve()
+ c:farmRing(1,-140,0,1,1) c:farmRing(2,150,0,-1,1)
+ c:farm("expansion",1,-140,72) c:farm("expansion",1,-140,-72)
+ c.Fill={N=10,Ids=c.FillIds or{"Pine tree","Cherry tree"}} c.Skirmish=nil
+ return c:finish("1v1",desc,c.Profile or"Grassland")
+end
+B.V1=function() -- The Crossroads: green farmland; the road winds past a crossroads in the middle
+ local c=new("V1","Survival: The Crossroads",360,240,"Greenlands",821,"Pine Highlands") c.NoMirror=true
+ survivalBase(c,34)
+ c:valley({{-104,0},{-60,-30},{-10,-40},{30,0},{60,40},{100,30},{130,0}},22)
+ c:pocket(30,0,22,.85) c:pocket(-60,-30,14,.85)
+ for _,g in {{-60,40,12,6},{20,-70,12,6},{90,-50,10,5},{100,80,10,5}} do c:grove(g[1],g[2],g[3],g[4],{"Pine tree","Cherry tree"},.9,1.4) end
+ return survivalFinish(c,"Survival: hold the crossroads farmland against endless waves.")
+end
+B.V2=function() -- Frostfang Gate: a narrow snow canyon that switches back twice before the Castle
+ local c=new("V2","Survival: Frostfang Gate",360,240,"WinterMarch",822,"Snowy Valley") c.NoMirror=true
+ survivalBase(c,-34)
+ c:valley({{-104,0},{-70,40},{-20,50},{10,-10},{50,-50},{100,-30},{130,0}},18)
+ c:pocket(-20,50,16,.85) c:pocket(50,-50,16,.85)
+ c.RockColor=Color3.fromRGB(190,198,210);c.FillIds={"Pine tree","Dead tree"};c.Profile="Snow"
+ return survivalFinish(c,"Survival: a frozen canyon road that switches back twice before your gate.")
+end
+B.V3=function() -- Ravenmoor Fen: a black mere across the map; one causeway carries the road over it
+ local c=new("V3","Survival: Ravenmoor Fen",360,240,"RavenMarsh",823,"Pine Highlands") c.NoMirror=true
+ survivalBase(c,34)
+ c:lake(10,0,22,118,{{-14,0,34,0,16}})
+ c:valley({{-104,0},{-60,10},{-14,0}},22) c:valley({{-14,0},{34,0}},20,true)
+ c:valley({{34,0},{70,-30},{110,-10},{130,0}},22)
+ c:pocket(-14,0,12,.8) c:pocket(36,0,12,.8)
+ c.FillIds={"Dead tree","Pine tree"};c.Profile="Highlands"
+ return survivalFinish(c,"Survival: one causeway over the black mere is the only way in.")
+end
 -- Army Sandbox (RTSSandbox): a completely open plain (no trees, props or farms) and, behind a rock band, a narrow
 -- 16-stud pass between two small staging hollows. Story-only, so matchmaking never offers it.
 B.X1=function()
@@ -660,7 +704,7 @@ end
 function M.build(id) return B[id]() end
 function M.validate(id)
  local names={C1="Story: The Border Farms",C2="Story: Snowbound Watch",C3="Story: The Orc Vanguard",C4="Story: Brothers in Arms",C5="Story: Fire Mountain",C6="Story: The Iron Crown",
-  T1="Siege: The Last Bridge",X1="Sandbox: Proving Grounds",S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
+  T1="Siege: The Last Bridge",X1="Sandbox: Proving Grounds",V1="Survival: The Crossroads",V2="Survival: Frostfang Gate",V3="Survival: Ravenmoor Fen",S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
  local map=SS.RTSMaps:FindFirstChild(names[id]) if not map then return id.." missing" end
  local ok,errs=require(game.ServerScriptService.RTSMapValidation).check(map,map:GetAttribute("RTS_GameMode"),require(game.ReplicatedStorage.RTS.Constants))
  local d={} for _,e in errs do d[e]=(d[e] or 0)+1 end local t={} for e,c in pairs(d) do t[#t+1]=e.." x"..c end

@@ -6,7 +6,7 @@ local Players=game:GetService("Players")
 local Sieges=require(game.ReplicatedStorage.RTS.RTSSieges)
 local L={};L.__index=L
 L.Boards={{Id="Wins",Title="Most multiplayer wins",Unit="wins"}}
-table.insert(L.Boards,{Id="Survival",Title="Survival · most waves",Unit="waves"}) -- pass 197
+for _,d in Sieges.SurvivalMaps do table.insert(L.Boards,{Id="Survival_"..d.Id,Title="Survival · "..d.Title,Unit="waves",Survival=d.Id})end -- pass 198
 table.insert(L.Boards,{Id="ClanWins",Title="Top clans",Unit="wins",Clan=true}) -- pass 197: keys are clan tags
 for _,f in require(game.ReplicatedStorage.RTS.RTSRanked193).Formats do table.insert(L.Boards,{Id="Ranked_"..f,Title="Ranked "..f,Unit="rating",Ranked=f})end -- pass 193
 for _,s in Sieges.List do table.insert(L.Boards,1,{Id="Siege_"..s.Id,Title="Beat This Siege · "..s.Title,Unit="points",Siege=s.Id})end

@@ -88,7 +88,7 @@ local function showResult()
  local raw=player:GetAttribute("RTS_SiegeResult");if typeof(raw)~="string"then return end
  local ok,r=pcall(function()return HttpService:JSONDecode(raw)end);if not ok or typeof(r)~="table"then return end
  if r.Survival then -- pass 197
-  rKicker.Text="SURVIVAL";rVerdict.Text="THE CASTLE FELL";rVerdict.TextColor3=C.Red
+  rKicker.Text="SURVIVAL  ·  "..string.upper(r.Title or"");rVerdict.Text="THE CASTLE FELL";rVerdict.TextColor3=C.Red
   rScore.Text=tostring(r.Score or 0).." WAVES"
   rBest.Text=r.NewBest and"★ NEW PERSONAL BEST"or("Your best: "..tostring(r.Best or 0).." waves")
   rRows.Text=string.format("Waves cleared  %d\nEnemies defeated  %d",r.Score or 0,r.Kills or 0)

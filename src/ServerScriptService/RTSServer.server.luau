@@ -8142,7 +8142,7 @@ function V9.finishSiege(winner)
  local kills=run.Spawned-alive
  local score=siege.Survival and(run.Cleared or 0)or V9.Sieges.score(won,saved,share,kills) -- pass 197: Survival scores waves cleared
  local best,newBest=V9.Profiles:recordSiege(p,run.Id,score)
- V9.Leaderboards:submit(siege.Survival and"Survival"or"Siege_"..run.Id,p.UserId,score)
+ V9.Leaderboards:submit(siege.Survival and"Survival_"..run.Id or"Siege_"..run.Id,p.UserId,score)
  p:SetAttribute("RTS_SiegeResult",game:GetService("HttpService"):JSONEncode({Id=run.Id,Title=siege.Title,Won=won,Score=score,Best=best,NewBest=newBest,
   Saved=saved,Army=V9.Sieges.armySize(siege),Castle=math.floor(share*100+.5),Kills=kills,Enemies=V9.Sieges.enemyCount(siege),Round=V9.Match.Round,Survival=siege.Survival}))
 end

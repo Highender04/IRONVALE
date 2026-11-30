@@ -1038,28 +1038,33 @@ function Home:renderRanks()
  end
  self:row("How boards work","Ranked boards show each player's current rating in 1v1, 2v2 and 3v3. Beat This Siege keeps your best score on each challenge; a new siege opens every Monday. Wins count multiplayer victories. Boards refresh every minute.")
 end
+-- pass 198: Survival, its own mode: three maps, endless waves, score = waves cleared
+function Home:renderSurvival()
+ local Sieges=require(script.Parent.RTSSieges)
+ local best=self.Data.Profile and self.Data.Profile.Sieges or{}
+ local boards=self:leaderboards()or{}
+ self:row("How Survival works","Waves walk the road to your Castle, each bigger than the last. Build farms, barracks and towers, and train troops with the gold every cleared wave pays. How many waves can you hold?")
+ for i,def in Sieges.SurvivalMaps do
+  local card=panel(self,"Survival_"..def.Id,nil,Color3.fromRGB(46,26,26))
+  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
+  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
+  text(card,"Kicker","SURVIVAL  ·  MAP "..i,12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
+  text(card,"Title",def.Title,32,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,36),LayoutOrder=2})
+  text(card,"Pitch",def.Pitch,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
+  text(card,"Best",best[def.Id]and("Your best: "..best[def.Id].." waves")or"Not played yet",14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,18),TextColor3=T.Text,LayoutOrder=4})
+  local go=button(card,"StartSurvival","Start "..def.Title,not self.Data.Busy and function()self.O.StartSiege(def.Id)end or nil,true)
+  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=5
+  if self.Data.Busy then enable(go,false)end
+  local board;for _,b in boards do if b.Survival==def.Id then board=b end end
+  self:section("Top survivors · "..def.Title)
+  local holder=make("Frame",self.Content,{Name="Top_"..def.Id,BackgroundTransparency=1,Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
+  self:boardRows(holder,board,5)
+ end
+end
 function Home:renderSieges()
  local Sieges=require(script.Parent.RTSSieges);local C=self.O.C
  local best=self.Data.Profile and self.Data.Profile.Sieges or{}
  local boards=self:leaderboards()or{}
- -- pass 197: Survival, always open: endless waves, score = waves cleared
- do
-  local def=Sieges.Survival
-  local card=panel(self,"Survival",nil,Color3.fromRGB(46,26,26))
-  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
-  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
-  text(card,"Kicker","SURVIVAL  ·  ALWAYS OPEN",12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
-  text(card,"Title","Endless Waves",32,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,36),LayoutOrder=2})
-  text(card,"Pitch",def.Pitch,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
-  text(card,"Best",best.SURVIVAL and("Your best: "..best.SURVIVAL.." waves")or"Not played yet",14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,18),TextColor3=T.Text,LayoutOrder=4})
-  local go=button(card,"StartSurvival","Start Survival",not self.Data.Busy and function()self.O.StartSiege(def.Id)end or nil,true)
-  go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=5
-  if self.Data.Busy then enable(go,false)end
-  local board;for _,b in boards do if b.Id=="Survival"then board=b end end
-  self:section("Top survivors")
-  local holder=make("Frame",self.Content,{Name="Top_Survival",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
-  self:boardRows(holder,board,5)
- end
  -- pass 193: one siege is open each week; it comes first, the others show when they return
  local now=workspace:GetServerTimeNow();local open=Sieges.current(now);local order={open}
  for _,def in Sieges.List do if def~=open then order[#order+1]=def end end
@@ -1095,7 +1100,7 @@ function Home:render(page,data)
  self.Page=page;self.Data=data or{};self.Primary=nil;self.Footer.Visible=false;self.QueueTime=nil
  self.O.Player:SetAttribute("RTS_HomePage",self.Root.Visible and page or"Home")
  clear(self.Content);self.Order=0
- local names={Credits="Artwork credits",Play="Multiplayer",Practice="Singleplayer",Party="Your party",Perks="Playstyles",PerkDetail="Playstyle details",People="Commanders",Customize="Make it yours",Contracts="Daily orders",Titles="Earned titles",Profile="Your profile",Settings="Settings",Guide="How to play",Sieges="Beat This Siege",Ranks="Leaderboards"}
+ local names={Credits="Artwork credits",Play="Multiplayer",Practice="Singleplayer",Party="Your party",Perks="Playstyles",PerkDetail="Playstyle details",People="Commanders",Customize="Make it yours",Contracts="Daily orders",Titles="Earned titles",Profile="Your profile",Settings="Settings",Guide="How to play",Sieges="Beat This Siege",Ranks="Leaderboards",Survival="Survival"}
  local hints={Sieges="Short tactical challenges: a fixed army, one spell and a clock. Beat your friends' scores.",Ranks="The best commanders in IRONVALE.",Credits="Artist-made models adapted for IRONVALE. Thank you to their creators.",Play="Play against other commanders. Choose your team size.",Practice="The same battlefields and rules, with bots filling both teams.",Party="Gather your allies, then let the leader choose a team battle.",Perks="Choose a card to explore its strengths, tradeoffs and unlocks.",PerkDetail="Your strategic identity for the coming battle.",People="Browse the profiles and medals of commanders in this server.",Customize="Preview your colours, banner and portrait frame before saving.",Contracts="Complete daily orders for Royal Gold, XP and Renown.",Titles="Earn titles through orders and medals. Equip one to show before your name.",Profile="Your record, medal collection and featured achievements.",Settings="Your saved preferences.",Guide="Learn the opening, then put it into practice."}
  self.PageTitle.Text=names[page]or"";self.PageHint.Text=hints[page]or""
  self:layout()
@@ -1108,6 +1113,7 @@ function Home:render(page,data)
  elseif page=="Party"then self:renderParty()
  elseif page=="Contracts"then self:renderOrders()
  elseif page=="Titles"then self:renderTitles()
+ elseif page=="Survival"then self:renderSurvival() -- pass 198
  elseif page=="Profile"then self:renderProfile()
  elseif page=="Credits"then self:renderCredits()
  elseif page=="Settings"then self:renderSettings()

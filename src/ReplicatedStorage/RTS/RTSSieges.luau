@@ -60,15 +60,24 @@ S.List={
 }
 S.ById={};for i,s in S.List do s.Number=i;S.ById[s.Id]=s end
 S.ById.SANDBOX=require(script.Parent.RTSSandbox).Def -- pass 211: queues and loads like a siege; not listed, never scored
--- pass 197: Survival. Always open (not in the weekly rotation): endless waves on the Last Bridge, each bigger than the
--- last; every cleared wave pays gold, which trains troops at the Castle. The score is the number of waves cleared.
-S.Survival={Id="SURVIVAL",Siege=true,Survival=true,Title="Survival",Mode="Singleplayer",Difficulty="Normal",Map="Siege: The Last Bridge",Seconds=0,
- Pitch="Endless waves cross the bridge, each one bigger than the last. Every wave you clear pays gold: train more troops at your Castle.",
- Question="How many waves can you hold?",
- Plans="Spend wave gold on Swordsmen and Bowmen at your Castle, keep your Meteor for the big waves, and do not let the Castle fall.",
- Army={{"Shieldman",4},{"Swordsman",4},{"Crossbowman",4}},Spell="Meteor",MakerAt={-72,26},StartGold=150,
- Route={{84,8},{64,-22},{30,-34},{8,-2},{-24,0},{-50,0},{-74,-4},{-90,4}},Muster=4,Waves={}}
-S.ById.SURVIVAL=S.Survival
+-- pass 197/198: Survival, its own mode on its own maps (tools/maps/story_maps.lua V1-V3). Always open: endless waves
+-- walk one long road to the player's Castle, each wave bigger than the last; every cleared wave pays gold to build and
+-- train. The score is the number of waves cleared, with a leaderboard per map.
+local function survival(id,title,map,pitch,route,muster,maker)
+ return {Id=id,Siege=true,Survival=true,Title=title,Mode="Singleplayer",Difficulty="Normal",Map=map,Seconds=0,Pitch=pitch,
+  Question="How many waves can you hold?",
+  Plans="Build farms, barracks and towers with your gold, keep your Meteor for the big waves, and do not let the Castle fall.",
+  Army={{"Shieldman",4},{"Swordsman",4},{"Crossbowman",4}},Spell="Meteor",MakerAt=maker,StartGold=150,Route=route,Muster=muster,Waves={}}
+end
+S.SurvivalMaps={
+ survival("SV1","The Crossroads","Survival: The Crossroads","Green farmland. The road winds past a crossroads to your gate: plenty of room to build.",
+  {{130,0},{100,30},{60,40},{30,0},{-10,-40},{-60,-30},{-104,0}},3,{-100,34}),
+ survival("SV2","Frostfang Gate","Survival: Frostfang Gate","A frozen canyon that switches back twice. Narrow, slow and perfect for towers.",
+  {{130,0},{100,-30},{50,-50},{10,-10},{-20,50},{-70,40},{-104,0}},3,{-100,-34}),
+ survival("SV3","Ravenmoor Fen","Survival: Ravenmoor Fen","One causeway over a black mere is the only way in. Hold the far end, or the near one.",
+  {{130,0},{110,-10},{70,-30},{34,0},{-14,0},{-60,10},{-104,0}},4,{-100,34}),
+}
+for _,d in S.SurvivalMaps do S.ById[d.Id]=d end
 S.SurvivalPools={{"Swordsman","Bowman"},{"Spearman","Crossbowman"},{"Knight","Swordsman"},{"Shieldman","Longbowman"}}
 -- wave n: 45 s apart, 6 + 3n troops (at most 40), every fifth wave adds battering rams and knights
 function S.survivalWave(n)
@@ -109,7 +118,8 @@ function S.test()
  assert(S.secondsLeft(S.WeekStart+S.Week-60)==60 and S.timeLeft(S.WeekStart)=="7d 0h")
  for _,d in S.List do assert(S.armySize(d)>0 and #d.Waves==4 and d.Waves[4].At<d.Seconds)end
  -- survival: always outside the rotation, waves grow, every fifth brings rams, size is capped
- assert(not S.isOpen("SURVIVAL",S.WeekStart)and S.ById.SURVIVAL.Survival)
+ assert(#S.SurvivalMaps==3)
+ for _,d in S.SurvivalMaps do assert(S.ById[d.Id]==d and d.Survival and not S.isOpen(d.Id,S.WeekStart)and #d.Route>=4 and d.Route[d.Muster])end
  local w1,w2,w5,w60=S.survivalWave(1),S.survivalWave(2),S.survivalWave(5),S.survivalWave(60)
  local function n(w)local c=0;for _,u in w.Units do c+=u[2]end;return c end
  assert(w1.At==6 and w2.At==51 and n(w2)>n(w1)and w5.Units[3][1]=="BatteringRam"and n(w60)<=40+4+12 and S.survivalGold(3)==70)
