@@ -16,6 +16,8 @@ local Referral=require(game.ReplicatedStorage.RTS.RTSReferral190)
 local Campaign=require(game.ReplicatedStorage.RTS.RTSCampaign)
 local Sieges=require(game.ReplicatedStorage.RTS.RTSSieges)
 local Ranked=require(game.ReplicatedStorage.RTS.RTSRanked193) -- pass 193
+local Codes=require(script.Parent.RTSRedeemCodes211) -- pass 211
+local Analytics=game:GetService("AnalyticsService")
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
@@ -50,6 +52,7 @@ local function normalize(raw)
  d.Season=Season.normalize(typeof(raw)=="table"and raw.Season)
  d.Referral=Referral.normalize(typeof(raw)=="table"and raw.Referral) -- friend referrals (RTSReferralService)
  d.Campaign=Campaign.normalize(typeof(raw)=="table"and raw.Campaign)
+ d.Codes=Codes.normalize(typeof(raw)=="table"and raw.Codes) -- pass 211: redeemed codes
  -- pass 210: best score per siege challenge (RTSSieges); only known ids, whole numbers
  d.Sieges={};if typeof(raw)=="table"and typeof(raw.Sieges)=="table"then for id,v in raw.Sieges do if Sieges.ById[id]and typeof(v)=="number"and v==v then d.Sieges[id]=math.clamp(math.floor(v),0,1000000)end end end
  d.Ranked=Ranked.normalize(typeof(raw)=="table"and raw.Ranked or nil) -- pass 193: ranked ratings per format
@@ -373,6 +376,21 @@ function ProfileService:recordSiege(p,id,score)
  return d.Sieges[id],true
 end
 
+-- pass 211: redeem codes; the server owns the list and the once-per-player check
+function ProfileService:redeemCode(p,value)
+ local profile=self.Profiles[p.UserId];local d=profile.Data
+ if (profile.CodeFails or 0)>=Codes.MaxFails then return {Ok=false,Message="Too many wrong codes. Rejoin to try again.",Profile=self:snapshot(p)}end
+ local reward,why=Codes.redeem(d.Codes,d.Progression,d.Cosmetics,value,self.Now())
+ if not reward then
+  if why~="You already used this code."then profile.CodeFails=(profile.CodeFails or 0)+1 end
+  return {Ok=false,Message=why,Profile=self:snapshot(p)}
+ end
+ profile.Revision=(profile.Revision or 0)+1
+ self:publish(p)
+ task.spawn(function()self:save(p,false)end)
+ pcall(Analytics.LogCustomEvent,Analytics,p,"Code_"..reward.Code,reward.Gold)
+ return {Ok=true,Message="Code "..reward.Code.." redeemed: +"..reward.Gold.." Royal Gold!",Profile=self:snapshot(p)}
+end
 function ProfileService:request(p,action,value)
 	local profile=self.Profiles[p.UserId]
 	if not profile or profile.Closing or profile.Status=="Loading" or profile.Status=="Locked" then return {Ok=false,Message="Your profile is still loading.",Profile=self:snapshot(p)} end
@@ -380,6 +398,7 @@ function ProfileService:request(p,action,value)
 	self.Rates[p.UserId]=now
 	if profile.ProgressionBusy then return {Ok=false,Message="Your unlock is saving. Please wait.",Profile=self:snapshot(p)}end
  if action=="UnlockPlaystyle"then return self:unlockPlaystyle(p,value)
+ elseif action=="RedeemCode"then return self:redeemCode(p,value)
  elseif action=="ClaimDaily"or action=="BuySkin"or action=="EquipSkin"or action=="EquipSkinType"or action=="ClaimSeason"then return self:cosmeticAction(p,action,value)
  elseif action=="FeatureMedal"then
   local ok,why=Progression.feature(profile.Data.Progression,value)

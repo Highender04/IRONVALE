@@ -53,7 +53,7 @@ local function act(action,value,after)
   else say("Connection interrupted. Please try again.")end
  end)
 end
-local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,432),BackgroundTransparency=1})
+local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,506),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
 local function phoneHome()local vs=gui.AbsoluteSize;return game:GetService("UserInputService").TouchEnabled and vs.Y<440 end
 local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
@@ -514,7 +514,19 @@ local inviteSub=txt(inviteBtn,"+"..Referral.RecruitGold.." gold per friend",12,{
 local lockerBtn=btn(side,"");lockerBtn.Position=UDim2.fromOffset(0,370);lockerBtn.Size=UDim2.new(1,0,0,62)
 txt(lockerBtn,"Skin Locker",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(240,200,120),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
 local lockerSub=txt(lockerBtn,"Everything you own",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
-for b,kind in {[lockerBtn]="Crown"}do
+-- pass 211: redeem codes (TikTok, Discord). The server checks and pays (RTSRedeemCodes211).
+local codeBtn=btn(side,"");codeBtn.Position=UDim2.fromOffset(0,444);codeBtn.Size=UDim2.new(1,0,0,62)
+txt(codeBtn,"Codes",18,{Font=Theme.Heading,TextColor3=Color3.fromRGB(190,240,170),Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-20,0,24)})
+txt(codeBtn,"Redeem free rewards",12,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(16,33),Size=UDim2.new(1,-20,0,18)})
+local kShade,kPanel=modal("RedeemCode",520,196,"Redeem a Code")
+txt(kPanel,"Codes come from our TikTok (@ironvale_roblox) and Discord. Each code works once.",13,{TextColor3=C.Muted,Position=UDim2.fromOffset(26,68),Size=UDim2.new(1,-52,0,36),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=22})
+local codeBox=UI.make("TextBox",kPanel,{PlaceholderText="Enter code",Text="",ClearTextOnFocus=false,TextSize=20,Font=Theme.Strong,TextColor3=C.Text,PlaceholderColor3=C.Muted,Position=UDim2.fromOffset(26,116),Size=UDim2.new(1,-212,0,50),ZIndex=23})
+UI.input(codeBox)
+local function redeem()local code=codeBox.Text;if code:gsub("%s","")==""then return end;act("RedeemCode",code,function(r)if r.Ok then codeBox.Text=""end end)end
+local redeemBtn=btn(kPanel,"Redeem",true,redeem);redeemBtn.AnchorPoint=Vector2.new(1,0);redeemBtn.Position=UDim2.new(1,-26,0,116);redeemBtn.Size=UDim2.fromOffset(160,50);redeemBtn.ZIndex=23
+codeBox.FocusLost:Connect(function(enter)if enter then redeem()end end)
+codeBtn.Activated:Connect(function()kShade.Visible=true;fShade.Visible=false;dShade.Visible=false;sShade.Visible=false;pShade.Visible=false;rShade.Visible=false end)
+for b,kind in {[lockerBtn]="Crown",[codeBtn]="Magic"}do
  local ic=UI.icon(b,kind,44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=b.ZIndex+1
  for _,c in b:GetChildren()do if c:IsA("TextLabel")then c.Position+=UDim2.fromOffset(44,0);c.Size-=UDim2.fromOffset(44,0)end end
 end
@@ -524,13 +536,13 @@ do -- same icon treatment as the other home cards
 end
 -- phones: the home cards become a row of icon buttons under the profile card
 do
- local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222},{inviteBtn,"Army",296},{lockerBtn,"Crown",370}}
+ local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222},{inviteBtn,"Army",296},{lockerBtn,"Crown",370},{codeBtn,"Magic",444}}
  for _,c in cards do local i=UI.icon(c[1],c[2],30);i.AnchorPoint=Vector2.new(.5,.5);i.Position=UDim2.fromScale(.5,.5);i.Visible=false;c[4]=i end
  local function layoutSide()
   if gui.AbsoluteSize.X<1 then return end
   local phone=phoneHome()
   side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,10)
-  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,432);fitSide()
+  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,506);fitSide()
   for i,c in cards do
    c[1].Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(0,c[3]);c[1].Size=phone and UDim2.fromOffset(48,48)or UDim2.new(1,0,0,62)
    for _,t in c[1]:GetChildren()do if t:IsA("TextLabel")then t.Visible=not phone end end
@@ -624,7 +636,7 @@ task.spawn(function()
   local menu=pg:FindFirstChild("MainMenuGui")
   local home=(player:GetAttribute("RTS_MatchPhase")or"Lobby")=="Lobby"and menu and menu.Enabled and(player:GetAttribute("RTS_HomePage")or"Home")=="Home"
   side.Visible=home==true
-  if not home then dShade.Visible=false;sShade.Visible=false;pShade.Visible=false end
+  if not home then dShade.Visible=false;sShade.Visible=false;pShade.Visible=false;kShade.Visible=false end
   if home and not autoShown and cos()and cos().Daily.Available and profile.Status=="Ready"then autoShown=true;dShade.Visible=true;drawDaily()end
   if dShade.Visible and cos()then local d=cos().Daily;if not d.Available then claim.Text="Come back in "..fmt(resetIn())end end
   task.wait(.5)
