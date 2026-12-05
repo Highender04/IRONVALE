@@ -50,6 +50,44 @@ local function role(p,root)
   if p.Material==Enum.Material.Snow then return "Snow"end
  end
 end
+-- Voxel ground (visual audit fix 1): the pass-190 painted Slate/Grass reads photo-real under flat-colour
+-- stud art. On battlefields it becomes SmoothPlastic in a few close hues with per-block value jitter.
+local VOXEL={
+ Default={Grass={rgb(79,122,59),rgb(86,131,63),rgb(74,114,56)},Earth={rgb(122,104,88),rgb(112,95,78)},
+  Rock={rgb(122,104,88),rgb(110,94,80),rgb(134,116,96),rgb(104,98,92)},Sand={rgb(184,164,124),rgb(176,156,116)},
+  Road={rgb(150,136,112),rgb(140,128,106)},Snow={rgb(226,232,236),rgb(214,224,230)}},
+}
+VOXEL.Pine={Grass={rgb(68,108,58),rgb(74,116,62),rgb(64,101,55)}}
+VOXEL.Coast={Sand={rgb(196,180,140),rgb(188,170,130)}}
+VOXEL.Snow={Rock={rgb(118,126,138),rgb(104,112,124),rgb(132,138,146)},Grass={rgb(150,170,150),rgb(140,160,142)}}
+VOXEL.Desert={Rock={rgb(170,138,102),rgb(156,124,92),rgb(182,150,110)},Grass={rgb(132,136,82),rgb(122,128,76)}}
+VOXEL.Ash={Rock={rgb(104,96,90),rgb(92,86,82),rgb(116,106,98)},Earth={rgb(62,57,55),rgb(68,62,59),rgb(57,53,52)},Grass={rgb(104,108,80),rgb(96,100,74)}}
+local VOXEL_CLASS={Slate="Rock",Rock="Rock",Basalt="Rock",Granite="Rock",Grass="Grass",LeafyGrass="Grass",
+ Ground="Earth",Mud="Earth",Sand="Sand",Sandstone="Sand",Cobblestone="Road",Pavement="Road",Snow="Snow",Ice="Snow",Glacier="Snow"}
+function T.voxelColor(key,class,position,authored)
+ local set=(VOXEL[key]and VOXEL[key][class])or VOXEL.Default[class]
+ -- Deterministic per block, so every client sees the same map.
+ local h=math.abs(math.floor(position.X*7.13+position.Y*3.71+position.Z*11.37))
+ local c=set[h%#set+1]:Lerp(authored,.2)
+ local j=.94+(h%13)/100
+ return Color3.new(math.min(c.R*j,1),math.min(c.G*j,1),math.min(c.B*j,1))
+end
+local function voxelEligible(p,root)
+ if root:GetAttribute("RTS_RuntimeBattlefield")~=true or p:GetAttribute("RTS_WarTable190")~=true then return end
+ if p:IsA("MeshPart")or p.Transparency>=.95 or p:GetAttribute("RTS_Lava63")then return end
+ local kind=p:GetAttribute("RTS_MapObjectType")
+ if kind=="Water"or kind=="FarmPlot"or p:GetAttribute("RTS_ObjectType")=="FarmSpot"then return end
+ local a=p.Parent
+ while a and a~=root do
+  local k=a:GetAttribute("RTS_MapObjectType")
+  if k=="Castle"or k=="Tree"or k=="Water"or a:GetAttribute("RTS_BuildingType")or a:GetAttribute("RTS_StudArt189")or a:GetAttribute("RTS_ImportedTree73")or a:GetAttribute("RTS_ArtistAsset95")then return end
+  a=a.Parent
+ end
+ local class=VOXEL_CLASS[p.Material.Name]
+ -- Stone you walk on is floor, not cliff: keep it a different value from the rock around it.
+ if class=="Rock"and(kind=="Ground"or kind=="Road"or p:GetAttribute("RTS_WalkSurface")==true or p==root:FindFirstChild("Ground"))then return "Earth"end
+ return class
+end
 local function remember(state,p)
  if state.Parts[p]then return end
  state.Parts[p]={Color=p.Color,Material=p.Material,MaterialVariant=p.MaterialVariant,Reflectance=p.Reflectance,Transparency=p.Transparency}
@@ -259,7 +297,7 @@ local function finishPine(state,part)
  end
 end
 function T.style(root,key,palette)
- local state={Root=root,Parts={},Physics={},Textures={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
+ local state={Root=root,Parts={},Physics={},Textures={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
  local roads,waters,support,bases,plots={},{},{},{},{}
@@ -273,6 +311,13 @@ function T.style(root,key,palette)
    p.LocalTransparencyModifier=1
   end
   if p.CanQuery and(p==root:FindFirstChild("Ground")or p:GetAttribute("RTS_WalkSurface")==true or p:GetAttribute("RTS_MapObjectType")=="Ground"or p:GetAttribute("RTS_MapObjectType")=="Water")then support[#support+1]=p end
+  local class=voxelEligible(p,root)
+  if class then
+   remember(state,p);state.Metrics.Voxel+=1
+   p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
+   p.Color=T.voxelColor(key,class,p.Position,p.Color)
+   continue
+  end
   if T.protected(p,root)then state.Metrics.Protected+=1;continue end
   finishPine(state,p)
   if p:GetAttribute("RTS_MapObjectType")=="FarmPlot"or p:GetAttribute("RTS_ObjectType")=="FarmSpot"then plots[#plots+1]=p end
