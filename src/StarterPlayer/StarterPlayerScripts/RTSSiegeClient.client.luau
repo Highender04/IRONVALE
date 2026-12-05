@@ -73,6 +73,7 @@ local function refresh()
   local key=id..":"..tostring(ends)
   if shownIntro~=key and playing()then
    shownIntro=key
+   introKicker.Text=def.Survival and"SURVIVAL"or"BEAT THIS SIEGE" -- pass 198
    introTitle.Text=def.Title;introPitch.Text=def.Pitch;introQuestion.Text=def.Question
    local spell=Spells[def.Spell]
    introPlans.Text=def.Plans.."\nYour Spell Maker holds a ready "..(spell and spell.Name or def.Spell)..": select it and aim."

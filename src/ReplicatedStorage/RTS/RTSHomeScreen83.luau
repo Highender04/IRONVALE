@@ -42,6 +42,9 @@ end
 function Home.new(o)
  local self=setmetatable({O=o,Mode="1v1",SoloFormat="1v1",Difficulty="Normal",NavButtons={},PageScroll={}},Home)
  local root=make("Frame",o.Gui,{Name="IronvaleHome83",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,Active=false,ZIndex=5});self.Root=root
+ -- 14 px text floor for the whole menu (visual audit fix 9): 11-12 px labels were unreadable at phone size
+ -- and fit their 18-20 px rows at 14. Menus only, so the match HUD keeps its layout.
+ UI.textFloor(root,14)
  -- Backgrounds intentionally ignore insets; interactive controls keep their existing safe area.
  local previous=o.Gui.Parent:FindFirstChild("IRONVALEHomeBackdrop85");if previous then previous:Destroy()end
  local backdrop=make("ScreenGui",o.Gui.Parent,{Name="IRONVALEHomeBackdrop85",ResetOnSpawn=false,DisplayOrder=o.Gui.DisplayOrder-1,Enabled=false,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false});self.Backdrop=backdrop
@@ -235,8 +238,13 @@ function Home:renderStory()
   local stroke=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile)
   stroke.Color=chosen and T.Gold or(open and look[1]or T.Line);stroke.Thickness=chosen and 3 or 1;stroke.Transparency=chosen and 0 or .35
   text(tile,"Numeral",c.Side and"+"or ROMAN[i]or tostring(i),30,{Font=Enum.Font.LuckiestGuy,TextColor3=open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
-  local icon=UI.icon(tile,open and look[2]or"Hourglass",30);icon.Position=UDim2.new(1,-40,0,10);icon.ZIndex=tile.ZIndex+1
-  if not open and icon:IsA("ImageLabel")then icon.ImageTransparency=.6 end
+  -- Card art (visual audit fix 9): the chapter's sigil large on the right; a locked chapter shows it as a dark silhouette.
+  local art=UI.icon(tile,look[2],math.floor(tileH*.5));art.AnchorPoint=Vector2.new(1,.5);art.Position=UDim2.new(1,-12,.5,4);art.ZIndex=tile.ZIndex+1
+  local shade=not open and Color3.fromRGB(8,7,6)or nil
+  if art:IsA("ImageLabel")then art.ImageTransparency=open and .1 or .3;if shade then art.ImageColor3=shade end
+  elseif shade then for _,b in art:GetChildren()do if b:IsA("Frame")then b.BackgroundColor3=shade end end end
+  if not open then local icon=UI.icon(tile,"Hourglass",22);icon.Position=UDim2.new(1,-32,0,10);icon.ZIndex=tile.ZIndex+2
+   if icon:IsA("ImageLabel")then icon.ImageTransparency=.4 end end
   text(tile,"Name",open and c.Title or"Locked",15,{Font=Enum.Font.BuilderSansBold,TextColor3=open and T.Text or T.Muted,Position=UDim2.new(0,12,1,-58),Size=UDim2.new(1,-20,0,36),TextYAlignment=Enum.TextYAlignment.Bottom})
   -- difficulty pips, or the won stamp
   if beaten then
@@ -1154,7 +1162,7 @@ function Home:layout()
  for id,b in self.NavButtons do
   local yes=id==page or id=="Perks"and page=="PerkDetail"or id=="Profile"and page=="Customize"
   local mark=b:FindFirstChild("FocusMark");if mark then mark.BackgroundTransparency=yes and .1 or 1 end
-  b.TextColor3=yes and T.Accent or(id=="Play"and T.Gold or(id=="Profile"or id=="Guide"or id=="Settings")and T.Muted or T.Text)
+  b.TextColor3=yes and T.Accent or(id=="Play"and T.Gold or T.Text) -- no grey nav (visual audit fix 9)
   if id=="Play"or id=="Practice"then b.TextSize=compact and 28 or 32 end
  end
  self.PagePanel.Visible=not landing;self.PageField.Visible=not landing

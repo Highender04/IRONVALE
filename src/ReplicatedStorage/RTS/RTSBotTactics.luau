@@ -133,6 +133,11 @@ function T.centreTask(plots,guard)
  return best,best and({"Defend","Contest","Claim","Hold"})[bestTier]or nil
 end
 
+-- Right after beating off an attack, the enemy's army is spent: strike back with what is at hand.
+function T.counterAttack(ours,enemyLeft,count)
+ return count>=4 and ours>=enemyLeft*1.2
+end
+
 -- Self-check, run from the Studio command bar: require(game.ReplicatedStorage.RTS.RTSBotTactics).test()
 function T.test()
  local L={AttackSize=6,WaveGrowth=2}
@@ -166,6 +171,7 @@ function T.test()
  P[1].Threat=40;i,job=T.centreTask(P,200);assert(i==1 and job=="Defend")
  i,job=T.centreTask({{Ours=true,Distance=9},{Ours=true,Distance=3}},0);assert(i==2 and job=="Hold")
  assert(T.centreTask({},10)==nil)
- return "RTSBotTactics: 21/21 checks passed"
+ assert(T.counterAttack(130,100,4)and not T.counterAttack(110,100,4)and not T.counterAttack(999,0,3))
+ return "RTSBotTactics: 22/22 checks passed"
 end
 return T
