@@ -71,10 +71,10 @@ function T.voxelColor(key,class,position,authored)
  -- Grass keeps only the palette: authored map grass is often lime (86,168,64) and read neon under the afternoon sun.
  local c=set[h%#set+1]:Lerp(authored,class=="Grass"and 0 or .2)
  -- Grass strips are long, so strong per-block jitter reads as stripes: keep grass to one hue, +-2%.
- -- snow roads are trampled snow: one even tone, or the 8-stud road cells read as a checkerboard
- if class=="Grass"or key=="Snow"and class=="Road"then c=set[1]end
+ -- roads are one even tone, or the 8-stud road cells read as a checkerboard
+ if class=="Grass"or class=="Road"then c=set[1]end
  -- thin stacked rock plates striped at +-6%, so rock stays within +-3%
- local j=key=="Snow"and class=="Road"and 1 or class=="Grass"and .98+(h%5)/100 or class=="Rock"and .97+(h%7)/100 or .94+(h%13)/100
+ local j=class=="Road"and 1 or class=="Grass"and .98+(h%5)/100 or class=="Rock"and .97+(h%7)/100 or .94+(h%13)/100
  return Color3.new(math.min(c.R*j,1),math.min(c.G*j,1),math.min(c.B*j,1))
 end
 local function voxelEligible(p,root)
@@ -458,7 +458,9 @@ function T.style(root,key,palette)
    if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
    if class=="Rock"then rocks[#rocks+1]=p end
    -- walkable tops get the ground texture in their own style (ash floors are Earth, snow floors are Snow)
-   if p.CFrame.UpVector.Y>.999 and(class=="Grass"or class=="Snow"or class=="Sand"or key=="Ash"and class=="Earth"or key=="Snow"and class=="Road")then meadow(state,p,(class=="Snow"or class=="Road")and"Snow"or class=="Sand"and"Desert"or key)end
+   -- roads read as worn tracks in the map's style: packed dirt, trampled snow, or sand
+   if class=="Road"then p.Material=key=="Snow"and Enum.Material.Snow or key=="Desert"and Enum.Material.Sand or Enum.Material.Ground end
+   if p.CFrame.UpVector.Y>.999 and(class=="Grass"or class=="Snow"or class=="Sand"or key=="Ash"and class=="Earth")then meadow(state,p,class=="Snow"and"Snow"or class=="Sand"and"Desert"or key)end
    continue
   end
   if root:GetAttribute("RTS_RuntimeBattlefield")==true and p:GetAttribute("RTS_WarTable190")==true and p.CFrame.UpVector.Y>.999 and role(p,root)=="Water"then pools[#pools+1]=p;continue end
