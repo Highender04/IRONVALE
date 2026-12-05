@@ -5405,13 +5405,15 @@ function AI.createBrain(botSlot)
 		local enemyPos = enemyCastle and getObjectPosition(enemyCastle)
 
 		-- Defensive towers are deliberately placed toward the enemy approach.
-		if buildingType == "Watchtower" and enemyPos then
+		-- Shooting towers stand in a line across the enemy approach; Wall Towers a bit further out so they link into a wall.
+		local frontDistance = ({Watchtower=25,SentryTower=24,IronboltTower=20,WallTower=34})[buildingType]
+		if frontDistance and enemyPos then
 			local direction = Vector3.new(enemyPos.X - castlePos.X, 0, enemyPos.Z - castlePos.Z)
 			if direction.Magnitude > 1 then
 				direction = direction.Unit
-				for lateral = -10, 10, 10 do
+				for _, lateral in ipairs({0, 12, -12, 24, -24, 36, -36}) do
 					local right = Vector3.new(-direction.Z, 0, direction.X)
-					local raw = castlePos + direction * 25 + right * lateral
+					local raw = castlePos + direction * frontDistance + right * lateral
 					local ground = AI.aiGroundPoint(raw.X, raw.Z, castlePos.Y)
 					if not ground then continue end
 					local cf = CFrame.new(ground)
@@ -5649,10 +5651,15 @@ function AI.createBrain(botSlot)
 		local roomShort=needTech and AI.aiCountBuilding("Blacksmith")<1
 			and currentBuildWeight(aiController)+(Constants.Buildings.Blacksmith.BuildWeight or 0)>buildCapacityCap(aiController)+0.001
 		if needTech and AI.aiCompletedBuilding("Blacksmith")>0 then return end -- the forge stands: leave the gold to research
+		-- Ironbolt Towers answer siege the AI has actually seen.
+		local siegeSeen = false
+		for _, enemy in AI.aiEnemyUnits() do if enemy:GetAttribute("RTS_CombatClass") == "Siege" and AI.canSee(enemy) then siegeSeen = true; break end end
 		local ordered = {
    -- Affordable counter production takes priority over long-payback economic support.
 			{"Barracks", plan.Barracks or 0},
 			{"ArcheryRange", plan.ArcheryRanges or 0},
+			{"SentryTower", (AI.aiCountBuilding("Barracks") + AI.aiCountBuilding("ArcheryRange") > 0) and math.min(1, plan.SentryTowers or 0) or 0}, -- the first shooting tower comes right after the first producers
+			{"IronboltTower", siegeSeen and 1 or 0},
 			{"Blacksmith", AI.aiCountBuilding("Farm")>=2 and 1 or 0}, -- pass 201: every bot arms its troops, on every difficulty
 			{"BuildHut", roomShort and AI.aiCountBuilding("BuildHut")+1 or 0}, -- make room for the Blacksmith
 			{"Blacksmith", needTech and 1 or 0},
@@ -5673,6 +5680,8 @@ function AI.createBrain(botSlot)
 
 			{"Outpost", plan.Outposts or 0},
 			{"Watchtower", plan.Watchtowers or 0},
+			{"SentryTower", plan.SentryTowers or 0},
+			{"WallTower", plan.WallTowers or 0},
 			{"Keep", plan.Keeps or 0},
 		}
 

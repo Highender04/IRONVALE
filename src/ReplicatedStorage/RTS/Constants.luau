@@ -1606,6 +1606,8 @@ C.SingleplayerAI = {
 		Armories = 0,
 
 		Watchtowers = 1,
+		SentryTowers = 1,
+		WallTowers = 0,
 		Outposts = 1,
 	},
 
@@ -1624,7 +1626,9 @@ C.SingleplayerAI = {
 		Blacksmiths = 1,
 		Armories = 1,
 
-		Watchtowers = 2,
+		Watchtowers = 1, -- scouting only since the Watchtower stopped shooting
+		SentryTowers = 2,
+		WallTowers = 2, -- a linked pair forms a wall across the enemy approach
 		Outposts = 1,
 	},
 
@@ -1644,7 +1648,9 @@ C.SingleplayerAI = {
 		Blacksmiths = 1,
 		Armories = 1,
 
-		Watchtowers = 3,
+		Watchtowers = 1,
+		SentryTowers = 3,
+		WallTowers = 4,
 		Outposts = 1,
 		Keeps = 1,
 	},
