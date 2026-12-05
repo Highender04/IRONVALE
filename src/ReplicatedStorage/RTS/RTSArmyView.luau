@@ -36,6 +36,9 @@ function View.new(o)
   self.Buttons[id]=button(o.Commands,id,label,function()local list=Selection.filter(o.Constants,o.Selected(),filter,o.Player.UserId);if #list>0 then o.Select(list)else o.Info("No "..label:lower().." troops in this selection.")end end)
  end
  self.Buttons.ClearQueued=button(o.Commands,"ClearQueued","Clear queued orders",function()command("ClearQueue")end)
+ self.Buttons.UnloadWagon=button(o.Commands,"UnloadWagon","Unload troops",function()
+  for _,u in o.Selected()do if(u:GetAttribute("RTS_GarrisonCount")or 0)>0 then o.Garrison:FireServer("ExitAll",nil,u)end end
+ end)
  for _,b in self.Buttons do b.Visible=false end
  local panel=make("Frame",o.Gui,{Name="ArmyRoster",Size=UDim2.new(.9,0,.65,0),AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundColor3=UI.C.Panel,Visible=false,Active=true,ZIndex=150})
  local shade=make("Frame",o.Gui,{Name="ArmyOverlay",Size=UDim2.fromScale(1,1),BackgroundColor3=UI.C.Ink,BackgroundTransparency=.7,Active=true,Visible=false,ZIndex=149})
@@ -159,10 +162,11 @@ function View:update(more)
  local support=#Selection.filter(self.O.Constants,units,"Support",self.O.Player.UserId)
  local workers=#Selection.filter(self.O.Constants,units,"Workers",self.O.Player.UserId)
  local king=false;for _,u in units do if u:GetAttribute("RTS_UnitType")=="King"then king=true end end
+ local riders=0;for _,u in units do if(self.O.Constants.Units[u:GetAttribute("RTS_UnitType")]or{}).WagonCapacity then riders+=u:GetAttribute("RTS_GarrisonCount")or 0 end end
  local show={AddNearby=c,AssignSquad=c and #units>1,SelectSquad=c,RegroupSquad=c,DetachSquad=assigned,SoundHorn=horn,OperateHorn=horn,SelectionTools=#units>0,ClearQueued=#units>0,
- CombatOnly=combat>0 and combat<#units,SupportOnly=support>0 and support<#units,RemoveWorkers=workers>0 and workers<#units,RemoveKing=king and #units>1,RemoveSupport=support>0 and support<#units}
+ CombatOnly=combat>0 and combat<#units,SupportOnly=support>0 and support<#units,RemoveWorkers=workers>0 and workers<#units,RemoveKing=king and #units>1,RemoveSupport=support>0 and support<#units,UnloadWagon=riders>0}
  -- With a Commander selected the squad buttons sit next to the core orders, not behind More.
- local pinned={AddNearby=c,AssignSquad=c,SelectSquad=c}
+ local pinned={AddNearby=c,AssignSquad=c,SelectSquad=c,UnloadWagon=true}
  for name,b in self.Buttons do b.Visible=(more or pinned[name]==true)and show[name]==true;b:SetAttribute("RTS_Pinned",pinned[name]==true or nil)end
  if c then
   local leader;for _,u in units do if u:GetAttribute("RTS_UnitType")=="Commander"then leader=u;break end end
@@ -170,6 +174,7 @@ function View:update(more)
   self.Buttons.AddNearby.Text=n>=cap and("Squad full · "..n.."/"..cap)or("Add nearby troops · "..n.."/"..cap)
   self.Buttons.SelectSquad.Text="Select squad ("..n..")"
  end
+ self.Buttons.UnloadWagon.Text="Unload troops ("..riders..")"
  if not self.O.Playing()then self.Panel.Visible=false end
  local b=self.Buttons.SoundHorn
  if horn then local left=math.ceil(math.max(0,(units[1]:GetAttribute("RTS_HornCooldownUntil")or 0)-workspace:GetServerTimeNow()));b.Text=left>0 and("Horn · "..left.."s")or"Sound horn"end

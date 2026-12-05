@@ -2564,6 +2564,10 @@ local function issueRightClickCommand(capturedTargetPart, capturedHitPos)
     Events.ExpansionAction:FireServer("Board",object:GetAttribute("RTS_NetworkId"),ids)
     createOrderMarker(hitPos,Color3.fromRGB(218,185,109));return
    end
+   if(Constants.Units[object:GetAttribute("RTS_UnitType")]or{}).WagonCapacity then -- War Wagon: load the selected archers (server filters)
+    local riders={};for _,unit in selectedUnits do if unit~=object then riders[#riders+1]=unit end end
+    if #riders>0 then V9.GarrisonRequested:FireServer("EnterGroup",riders,object);createOrderMarker(hitPos,Color3.fromRGB(225,205,120));return end
+   end
 			local hp = tonumber(object:GetAttribute("RTS_Health")) or 0
 			local maxHP = tonumber(object:GetAttribute("RTS_MaxHealth")) or 0
 			if maxHP > 0 and hp < maxHP then
@@ -3893,7 +3897,7 @@ V9.OrderPaths=require(RTS.RTSOrderPathView).new({Gui=gui,Player=player,Map=funct
  V9.FormationPicker=require(RTS.RTSFormationPicker).new({Gui=gui,Player=player,C=Constants,Selected=function()return selectedUnits end,Command=CommandRequested})
  V9.Landscape=require(RTS:WaitForChild("RTSLandscapeView")).new({Map=function()return map end,Units=unitsFolder})
 V9.ArmyView=require(RTS.RTSArmyView).new({
- Gui=gui,Player=player,Constants=Constants,Units=unitsFolder,Buildings=buildingsFolder,Menu=V9.Hud.Menu,Commands=touchBar,Command=CommandRequested,
+ Gui=gui,Player=player,Constants=Constants,Units=unitsFolder,Buildings=buildingsFolder,Menu=V9.Hud.Menu,Commands=touchBar,Command=CommandRequested,Garrison=V9.GarrisonRequested,
  Selected=function()return selectedUnits end,Select=function(list)setUnitSelection(list,false);refreshActionPanels()end,
  Castles=V9.getMapCastles,SelectBuilding=function(b)selectBuilding(b);refreshActionPanels()end,
  Groups=function()local groups={}for i=1,9 do groups[i]={Units=V9.controlGroup101(i),Saved=#controlGroups[i]}end;return groups end,

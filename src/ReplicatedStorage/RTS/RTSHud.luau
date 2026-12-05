@@ -289,7 +289,7 @@ function Hud:update()
  local columns=mobile and(r.Action.AbsoluteSize.X<260 and 2 or 3)or(ordinary and not self.More and 3 or 5)
  self.CommandGrid.CellSize=UDim2.new(1/columns,-5,0,44)
  for _,b in r.Commands:GetChildren()do if b:IsA("TextButton")then
-  local order=({Move=1,Attack=2,Stop=3,Formation=4,More=5,Patrol=6,Follow=7,Stance=8,Cancel=9,Details=10,AddNearby=6,AssignSquad=11,SelectSquad=12,RegroupSquad=13,DetachSquad=14,SoundHorn=15,OperateHorn=16,Sell=17,SelectionTools=18,CombatOnly=19,SupportOnly=20,RemoveWorkers=21,RemoveKing=22,RemoveSupport=23,ClearQueued=24,OrderTools115=25,Behavior115=26})[b.Name]
+  local order=({Move=1,Attack=2,Stop=3,Formation=4,More=5,Patrol=6,Follow=7,Stance=8,Cancel=9,Details=10,AddNearby=6,AssignSquad=11,SelectSquad=12,RegroupSquad=13,DetachSquad=14,SoundHorn=15,OperateHorn=16,Sell=17,SelectionTools=18,CombatOnly=19,SupportOnly=20,RemoveWorkers=21,RemoveKing=22,RemoveSupport=23,ClearQueued=24,OrderTools115=25,Behavior115=26,UnloadWagon=6})[b.Name]
   b.Visible=order~=nil and(order<=5 or self.More or b:GetAttribute("RTS_Pinned")==true)and(b.Name~="Details"or state.UnitCount==1);if order then b.LayoutOrder=order end
   style(b);b.Text=({Move="Move",Attack=mobile and"Attack"or"Attack [Q]",Stop="Stop",More=self.More and"Less"or"More",Formation="Formation",Patrol="Patrol",Follow="Follow",Stance="Stance",Cancel="Cancel",Details="Details"})[b.Name]or b.Text
   if b.Name=="Attack"then b.TextColor3=P.Bright end

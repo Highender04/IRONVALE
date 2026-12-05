@@ -28,7 +28,7 @@ Art.Roles={
  Knight={Hat="Visor",Armor="Plate",Tool="Sword",Shield="Kite",Mounted=true,Coat="Bay"},
  MountedArcher={Hat="ArcherCap",Cloth="Olive",Tool="Bow",Quiver=true,Mounted=true,Coat="Bay"},
  King={Hat="Crown",Armor="Plate",Tool="Sword",Cape=true,Beard=true},
- BatteringRam={Siege=true},Catapult={Siege=true},Trebuchet={Siege=true},
+ BatteringRam={Siege=true},Catapult={Siege=true},Trebuchet={Siege=true},WarWagon={Siege=true},
  SiegeCrew={Hat="Cap",Cloth="Cream",Apron=true},
 }
 Art.Roles.Wizard={Hat="Hood",Cloth="Scholar",Tool="Staff",Cape=true}
@@ -357,6 +357,14 @@ local function siege(model,root,kind,team)
   for _,z in {-2,2}do
    for _,x in {-.4,.4}do beam(model,"RamHanger",at(chassis,V(x,2.8,z)),at(log,V(x,0,z+.9)),P.Mail,.045)end
   end
+ elseif kind=="WarWagon"then -- closed archer cabin with arrow slits; the passengers shoot from inside
+  for _,x in {-1.95,1.95}do fixed(chassis,"WagonWall",V(.32,2.6,6.1),C(x,1.52,0),P.Wood,Enum.Material.WoodPlanks)end
+  for _,z in {-2.95,2.95}do fixed(chassis,"WagonWall",V(3.6,2.6,.32),C(0,1.52,z),P.Wood,Enum.Material.WoodPlanks)end
+  for _,y in {.55,2.45}do fixed(chassis,"WagonBand",V(4.3,.16,6.5),C(0,y,0),P.Mail,Enum.Material.Metal)end
+  for _,x in {-2.13,2.13}do for _,z in {-1.6,0,1.6}do fixed(chassis,"ArrowSlit",V(.06,.75,.22),C(x,1.75,z),P.Dark,Enum.Material.SmoothPlastic)end end
+  fixed(chassis,"WagonRoof",V(4.5,.3,6.7),C(0,2.95,0),P.DarkWood,Enum.Material.WoodPlanks)
+  for _,x in {-1.8,0,1.8}do fixed(chassis,"WagonCrenel",V(.7,.5,.7),C(x,3.35,-3.0),P.DarkWood,Enum.Material.WoodPlanks)end
+  fixed(chassis,"WagonPlate",V(3.9,2.1,.18),C(0,1.4,-3.2),P.Mail,Enum.Material.Metal)
  else
   local pivotY=kind=="Trebuchet"and 4.8 or 1.55
   local frame=chassis
@@ -388,7 +396,7 @@ local function siege(model,root,kind,team)
   end
  end
  fixed(chassis,"SiegePennon",V(.05,.88,.76),C(2.05,1.9,2.2),team,Enum.Material.Fabric)
- if kind~="BatteringRam"then
+ if kind~="BatteringRam"and kind~="WarWagon"then
   local crank=part(model,"Winch",V(.40,.57,.57),chassis.CFrame*C(2.27,.55,1.35),P.DarkWood,Enum.Material.Wood,Enum.PartType.Cylinder)
   link(chassis,crank,"Winch",crank.CFrame)
   fixed(crank,"CrankArm",V(.10,.62,.10),C(.26,.24,0),P.Mail,Enum.Material.Metal)

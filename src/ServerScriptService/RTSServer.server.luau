@@ -2114,7 +2114,7 @@ function V9.createVehicleRig()
 	return model, root, humanoid
 end
 
-local function createRamModel()
+local function createRamModel(noRam)
 	local model, root, humanoid = V9.createVehicleRig()
 	root.Size = Vector3.new(3,2,5)
 	local chassis = weldDecoration(model, root, "Chassis", Vector3.new(6.2,1.2,9.5), CFrame.new(0,0,0), Color3.fromRGB(91,65,40), Enum.Material.WoodPlanks); chassis.CanCollide=false
@@ -2125,8 +2125,10 @@ local function createRamModel()
 	end
 	for _,x in ipairs({-2.4,2.4}) do weldDecoration(model,root,"RoofPost",Vector3.new(0.45,4.3,0.45),CFrame.new(x,2.0,0),TIMBER,Enum.Material.Wood) end
 	weldDecoration(model,root,"Roof",Vector3.new(6.8,0.7,10.2),CFrame.new(0,4.0,0),Color3.fromRGB(92,55,42),Enum.Material.WoodPlanks)
+	if not noRam then -- the War Wagon shares this cart without the ram
 	weldDecoration(model,root,"RamLog",Vector3.new(1.35,1.35,12),CFrame.new(0,1.4,-1.2),Color3.fromRGB(126,84,43),Enum.Material.Wood)
 	local head=weldDecoration(model,root,"IronRamHead",Vector3.new(2.0,2.0,1.7),CFrame.new(0,1.4,-7.0),Color3.fromRGB(94,99,105),Enum.Material.Metal); head.Shape=Enum.PartType.Ball
+	end
 	model.PrimaryPart = root
 	return model
 end
@@ -2278,8 +2280,8 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
 	local model
 	if def.MovementLayer then
   model=require(RTS.RTSExpansionArt).unit(def.ArtKind or unitType,ensurePlayerState(player).TeamId)
- elseif unitType == "BatteringRam" then
-		model = createRamModel()
+ elseif unitType == "BatteringRam" or unitType == "WarWagon" then
+		model = createRamModel(unitType == "WarWagon")
 	elseif unitType == "Catapult" or unitType == "Trebuchet"or unitType=="Ballista"then
 		model = V9.createSiegeModel(unitType=="Ballista"and"Catapult"or unitType)
 	else
@@ -2833,6 +2835,16 @@ local function targetCombatClass(target)
 end
 
 local function attackDamage(attacker, def, target)
+ -- War Wagon: each shot deals what its passengers would have dealt in the same time (their own research and
+ -- counters included), times WagonDamageMultiplier. Empty: nothing.
+ if def.WagonCapacity then
+  local perSecond=0
+  for rider in pairs(V9.GarrisonUnitsByBuilding[attacker]or{})do
+   local riderDef=rider.Parent and Constants.Units[rider:GetAttribute("RTS_UnitType")]
+   if riderDef and not riderDef.WagonCapacity then perSecond+=attackDamage(rider,riderDef,target)/math.max(.2,riderDef.AttackCooldown or 1)end
+  end
+  return perSecond*(def.AttackCooldown or 1.5)*(def.WagonDamageMultiplier or .8)
+ end
 	local targetType=target:GetAttribute("RTS_UnitType")
 	local targetDef=targetType and Constants.Units[targetType]
 	local amount=V9.CombatRules.baseDamage(def,targetDef,targetCombatClass(target),target:GetAttribute("RTS_ObjectType")=="Building")
@@ -3735,9 +3747,10 @@ end
 
 function V9.garrisonRuleForBuilding(building)
 	local buildingType = building:GetAttribute("RTS_BuildingType")
+	-- units can carry a garrison too (War Wagon: Constants.Garrison.Units)
 	return Constants.Garrison
-		and Constants.Garrison.Buildings
-		and Constants.Garrison.Buildings[buildingType]
+		and (Constants.Garrison.Buildings and Constants.Garrison.Buildings[buildingType]
+			or Constants.Garrison.Units and Constants.Garrison.Units[building:GetAttribute("RTS_UnitType")])
 end
 
 function V9.garrisonCount(building)
@@ -4962,6 +4975,23 @@ task.spawn(function()
 	end
 end)
 
+-- War Wagons: passengers ride along (hidden, kept at the wagon) and step out when it is destroyed.
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for wagon, riders in pairs(V9.GarrisonUnitsByBuilding) do
+			if wagon:GetAttribute("RTS_ObjectType") == "Unit" and next(riders) then
+				if not wagon.Parent or (wagon:GetAttribute("RTS_Health") or 0) <= 0 then
+					V9.releaseGarrisonFromBuilding(wagon, true)
+				else
+					local at = CFrame.new(wagon:GetPivot().Position + Vector3.new(0, 3, 0))
+					for rider in pairs(riders) do if rider.Parent then rider:PivotTo(at) end end
+				end
+			end
+		end
+	end
+end)
+
 -- Idle combat troops acquire visible, eligible enemies promptly; deliberate orders retain priority.
 task.spawn(function()
 	while true do
@@ -4978,7 +5008,8 @@ task.spawn(function()
 					and unit:GetAttribute("RTS_Garrisoned") ~= true
 					and def.CanAttackUnits~=false
 					and (def.AggroRange or 0) > 0
-					and (def.AttackDamage or 0) > 0 then
+					and (def.AttackDamage or 0) > 0
+					and (not def.WagonCapacity or V9.garrisonCount(unit) > 0) then -- an empty War Wagon has nothing to shoot with
 
 					local stance = unit:GetAttribute("RTS_Stance")
 						or (Constants.Stances and Constants.Stances.Default)
