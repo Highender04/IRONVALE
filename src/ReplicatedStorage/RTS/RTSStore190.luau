@@ -15,7 +15,7 @@ S.Products={
 -- Skin bundles: one-time developer products shown in the Skins menu "Bundles" tab. Skins = RTSCosmetics189 ids
 -- (entries with Robux=<Key>), granted by RTSMonetization190.ProcessReceipt. Id 0 = "Coming soon".
 S.Bundles={
- {Key="BrainrotBundle",Id=0,Price=199,Name="Brainrot Bundle",Skins={"BrainrotSquad","BrainrotCastle"},Accent={214,72,170},
+ {Key="BrainrotBundle",Id=0,Price=1200,Name="Brainrot Bundle",Skins={"BrainrotSquad","BrainrotCastle"},Accent={214,72,170},
   Blurb="Brainrot skins for all 16 troop types and all 13 buildings: shark, cappuccino and toast heads, googly-eyed toast houses and cappuccino towers. Looks only."},
 }
 S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={};S.BundleByKey={}
