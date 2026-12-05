@@ -38,6 +38,7 @@ function B.apply(C)
   end
  end
  if C.Buildings.LinkedWall and C.Buildings.WallTower then C.Buildings.LinkedWall.MaxHealth=C.Buildings.WallTower.WallMaxHealth end
+ if C.Buildings.ChainBuoy and C.Buildings.LinkedWall then C.Buildings.ChainBuoy.MaxHealth=C.Buildings.LinkedWall.MaxHealth end -- a buoy is as tough as a wall
  local function shooter(b)
   if typeof(b.Damage)=="number"and b.Damage>0 then
    b.Damage=math.floor(b.Damage*B.ShooterDamage*100+.5)/100

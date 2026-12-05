@@ -10,7 +10,7 @@ local WallRules=require(script.Parent.RTSWallRules108)
 local CompactDock=require(script.Parent.RTSCompactDock110)
 local Modes=require(script.Parent.RTSMatchModes86)
 local Workers=require(script.Parent.RTSWorkerRules)
-local groups={Navy={Dock=true,OceanDock=true,NavalResearch=true,SeaMine=true,CoastalBattery=true,FishingHarbor=true,HarborChainPost=true,MarineBarracks=true},Economy={Farm=true,House=true,BuildHut=true,Market=true,Well=true,Bank=true},Army={Aviary=true,Barracks=true,ArcheryRange=true,Stable=true,SiegeWorkshop=true,TrebuchetWorkshop=true,Blacksmith=true,Armory=true,TrainingYard=true,StableYard=true,Chapel=true}}
+local groups={Navy={Dock=true,OceanDock=true,NavalResearch=true,SeaMine=true,CoastalBattery=true,FishingHarbor=true,HarborChainPost=true,ChainBuoy=true,MarineBarracks=true},Economy={Farm=true,House=true,BuildHut=true,Market=true,Well=true,Bank=true},Army={Aviary=true,Barracks=true,ArcheryRange=true,Stable=true,SiegeWorkshop=true,TrebuchetWorkshop=true,Blacksmith=true,Armory=true,TrainingYard=true,StableYard=true,Chapel=true}}
 local function make(class,parent,props)local o=Instance.new(class);for k,v in props do o[k]=v end;o.Parent=parent;return o end
 local function style(o)
  if o:IsA("TextButton")then UI.button(o)end
@@ -40,7 +40,8 @@ function Hud.new(options)
  self.HealthFill=make("Frame",self.Health,{Name="Fill",Size=UDim2.fromScale(1,1),BackgroundColor3=P.Green,BorderSizePixel=0})
  self.Manage=button(r.Selection,"Upgrade","Upgrade",function()
   local s=options.State();local q=self.UpgradeQuote
-  if s.Building and q and q.Enabled then options.Upgrade(s.Building,q)
+  if s.Building and q and q.Enabled and q.Group and options.UpgradeGroup then options.UpgradeGroup(q.Group)
+  elseif s.Building and q and q.Enabled then options.Upgrade(s.Building,q)
   elseif s.Building and not q then options.Manage(s.Building)end
  end)
  if options.Tooltip then options.Tooltip(self.Manage,function()local q=self.UpgradeQuote;return q and(q.Reason or require(script.Parent.RTSResearchRules78).timeLabel(q.Time).." · "..(q.Summary or""))or"Building details"end)end
@@ -105,7 +106,7 @@ function Hud.new(options)
    elseif id=="Invest"then options.Manage(building,"Economy")
    elseif id=="Garrison"then options.Unload(building)
    elseif id=="Connect"or id=="Disconnect"then options.WallAction(id,building)
-   elseif id=="Chain"then -- Harbor Chain Post: lower or raise the chain (RTSHarborChain.toggle)
+   elseif id=="Chain"then -- Harbor Chain Post / Chain Buoy: lower, raise or repair the chain line (RTSHarborChain.toggle)
     local events=script.Parent:FindFirstChild("Events");local remote=events and events:FindFirstChild("ExpansionAction")
     if remote then remote:FireServer("ChainToggle",building:GetAttribute("RTS_NetworkId"))end
    elseif id=="Sell"then
@@ -410,6 +411,22 @@ function Hud:updateBuildingActions(state)
  local b=state.Building;local kind=state.BuildingType;local C=self.Options.Constants
  local q=BuildingActions.upgrade(C,b,self.Options.Gold(),self.Options.Perk(),self.Options.HasResearch)
  if b:GetAttribute("RTS_OwnerUserId")~=self.Options.Player.UserId then q=nil end
+ -- double-clicked group: one button upgrades every building in it that can upgrade, for the summed price
+ local group=q and self.Options.Group and self.Options.Group()or{}
+ if #group>1 then
+  local list,total,first={},0,nil
+  for _,g in group do
+   if g.Parent and g:GetAttribute("RTS_BuildingType")==kind and g:GetAttribute("RTS_OwnerUserId")==self.Options.Player.UserId then
+    local gq=BuildingActions.upgrade(C,g,math.huge,self.Options.Perk(),self.Options.HasResearch) -- gold is checked on the sum below
+    if gq and gq.Enabled and gq.Cost and not gq.ResearchId then list[#list+1]=g;total+=gq.Cost;first=first or gq end
+   end
+  end
+  if #list>1 then
+   local gold=self.Options.Gold()or 0
+   local reason=gold<total and("Need "..math.ceil(total-gold).." more gold")or nil
+   q={Label=string.format("Upgrade %d · %dG",#list,total),Enabled=not reason,Reason=reason,Cost=total,Time=first.Time,Summary=first.Summary,Group=list}
+  end
+ end
  self.UpgradeQuote=q;self.UpgradeVisible110=q~=nil and q.Reason~="Fully upgraded"
  self.Manage.Visible=self.UpgradeVisible110 and not state.BuildMode;self.Manage.Text=q and q.Label or""
  self.Refs.Details.Size=UDim2.new(q and .5 or 1,q and -14 or -24,0,44)
@@ -421,7 +438,7 @@ function Hud:updateBuildingActions(state)
  local node=WallRules.isNode(kind);local pair=self.Options.WallPair();local linked=pair and self.Options.WallLinked(b,pair)
  local count=node and self.Options.WallCount(b)or 0
  local occupancy=b:GetAttribute("RTS_GarrisonCount")or 0
- local visible={Research=research,Spells=kind=="SpellFactory",Invest=kind=="Market"or kind=="Bank",Garrison=C.Garrison.Buildings[kind]~=nil,Connect=node and not linked,Disconnect=node and((pair~=nil and linked)or(pair==nil and count>0)),Chain=kind=="HarborChainPost",Sell=not state.BuildMode and GameplayRules.canDemolish(C,b,self.Options.Player.UserId)}
+ local visible={Research=research,Spells=kind=="SpellFactory",Invest=kind=="Market"or kind=="Bank",Garrison=C.Garrison.Buildings[kind]~=nil,Connect=node and not linked,Disconnect=node and((pair~=nil and linked)or(pair==nil and count>0)),Chain=kind=="HarborChainPost"or kind=="ChainBuoy",Sell=not state.BuildMode and GameplayRules.canDemolish(C,b,self.Options.Player.UserId)}
  for id,button in self.QuickButtons do
   button.Visible=ready and visible[id]==true
   local enabled=id~="Garrison"or occupancy>0
@@ -434,7 +451,7 @@ function Hud:updateBuildingActions(state)
  self.QuickButtons.Garrison.Text="Unload · "..occupancy
  self.QuickButtons.Connect.Text=pair and"Connect pair"or"Connect…"
  self.QuickButtons.Disconnect.Text=pair and"Disconnect pair"or(kind=="LinkedWall"and"Disconnect wall"or"Disconnect walls")
- self.QuickButtons.Chain.Text=b:GetAttribute("RTS_ChainLowered")==true and"Raise chain"or"Lower chain"
+ self.QuickButtons.Chain.Text=b:GetAttribute("RTS_ChainCut")==true and"Repair chain"or b:GetAttribute("RTS_ChainLowered")==true and"Raise chain"or"Lower chain"
  self.QuickButtons.Sell.Text=self:demolitionLabel(b)
 end
 return Hud

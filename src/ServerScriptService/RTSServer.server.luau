@@ -525,7 +525,7 @@ function V9.attackSpeedMultiplierForUnit(unit)
  local result=V9.Kings:modifier(unit,"AttackSpeed")
  local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
  if def and def.CombatClass=="Ranged"then result*=V9.effect(V9.ownerPlayerForObject(unit),"FootRangedAttackSpeed",1)end
- if def and def.FleetSupport and unit:GetAttribute("RTS_FleetSupport")==true then result*=def.FleetSupport.AttackSpeed end
+ if def and def.FleetSupport then local f=unit:GetAttribute("RTS_FleetSupport");if f==true then result*=def.FleetSupport.AttackSpeed elseif f==false then result*=def.FleetSupport.LostAttackSpeed or 1 end end
  return result*V9.researchModifier78(V9.ownerPlayerForObject(unit),def,"AttackSpeed")
 end
 function V9.buildSpeedMultiplierForBuilder(builder)return V9.Kings:modifier(builder,"BuildSpeed")*V9.effect(V9.ownerPlayerForObject(builder),"BuildSpeed",1)end
@@ -1198,7 +1198,7 @@ function V9.createExpansionBuilding(player,kind,cf)
  local def=Constants.Buildings[kind];local m=Instance.new("Model");m.Name=kind;setupBuildingAttributes(m,player,kind)
  local height=def.FoundationHeight76 or(def.Trap and .12 or def.NavalOnly and .65 or math.min(6,def.Size.Y-1))
  m.PrimaryPart=makePart(m,"Foundation",Vector3.new(def.Size.X,height,def.Size.Z),cf*CFrame.new(0,height/2,0),Enum.Material.Limestone,STONE,not def.Trap)
- if kind=="SeaMine"then m.PrimaryPart.Transparency=1 end -- a mine is only its floating ball, no stone plate
+ if kind=="SeaMine"or kind=="ChainBuoy"then m.PrimaryPart.Transparency=1 end -- a mine or buoy is only its float, no stone plate
  require(RTS.RTSExpansionArt).building(m,kind,cf);return m
 end
 V9.IronboltArt185=require(RTS.RTSIronboltArt185)
@@ -1236,6 +1236,7 @@ local FACTORIES = {
   return model
  end,
  SeaMine=function(p,cf)return V9.createExpansionBuilding(p,"SeaMine",cf)end,
+ ChainBuoy=function(p,cf)return V9.createExpansionBuilding(p,"ChainBuoy",cf)end,
  NavalResearch=function(p,cf)return V9.createExpansionBuilding(p,"NavalResearch",cf)end,
  Bank=function(p,cf)return V9.createExpansionBuilding(p,"Bank",cf)end,
  Dock=function(p,cf)return V9.createExpansionBuilding(p,"Dock",cf)end,
@@ -2871,7 +2872,7 @@ local function attackDamage(attacker, def, target)
  end
  amount*=V9.Kings:modifier(attacker,"Damage",{Target=target})
  -- Marines: set by RTSMarineFleet while one of their own ships is within their vision.
- if def.FleetSupport and attacker:GetAttribute("RTS_FleetSupport")==true then amount*=def.FleetSupport.Damage end
+ if def.FleetSupport then local f=attacker:GetAttribute("RTS_FleetSupport");if f==true then amount*=def.FleetSupport.Damage elseif f==false then amount*=def.FleetSupport.LostDamage or 1 end end
  if def.MovementLayer=="Sea"then
   local naval=require(RTS.RTSNavalFeatures107)
   amount*=naval.shipMultiplier(def,target)*naval.admiralMultiplier(attacker,target,unitsFolder)

@@ -1,6 +1,7 @@
--- Client-only chain drawn from a Harbor Chain Post to RTS_ChainTo (set by RTSHarborChain).
+-- Client-only chains drawn from a chain holder (Harbor Chain Post or Chain Buoy) to RTS_ChainTo and
+-- RTS_ChainTo2 (set by RTSHarborChain, already at the far holder's anchor height).
 -- An active chain must read at any zoom: heavy iron links, red-white warning buoys along the span
--- and a lit lantern in team colour on both linked posts (RTS_ChainLinked). A lowered chain draws nothing.
+-- and a lit lantern in team colour on linked posts (RTS_ChainLinked; buoys carry none). A lowered chain draws nothing.
 -- Look only: nothing collides, takes queries or casts shadows.
 local A={}
 local IRON=Color3.fromRGB(46,46,52)
@@ -26,16 +27,15 @@ local function lantern(model,on)
  part(f,"Cap",Vector3.new(1.8,.4,1.8),CFrame.new(top+Vector3.new(0,1,0)),IRON)
  f.Parent=model
 end
-function A.update(model)
- lantern(model,model:GetAttribute("RTS_ChainLinked")==true)
- local to=model:GetAttribute("RTS_ChainTo")
- local folder=model:FindFirstChild("HarborChainLinks")
+local function draw(model,name,to)
+ local folder=model:FindFirstChild(name)
  if typeof(to)~="Vector3"then if folder then folder:Destroy()end return end
  if folder and folder:GetAttribute("To")==to then return end
  if folder then folder:Destroy()end
- folder=Instance.new("Folder");folder.Name="HarborChainLinks";folder:SetAttribute("To",to)
- local from=model:GetPivot().Position+Vector3.new(0,1.5,0)
- local target=to+Vector3.new(0,1.5,0)
+ folder=Instance.new("Folder");folder.Name=name;folder:SetAttribute("To",to)
+ local buoy=model:GetAttribute("RTS_BuildingType")=="ChainBuoy"
+ local from=model:GetPivot().Position+Vector3.new(0,buoy and .8 or 1.5,0)
+ local target=to
  local length=(target-from).Magnitude
  local count=math.clamp(math.floor(length/1.8),2,80)
  local sag=math.min(2.5,length*.05)
@@ -58,5 +58,10 @@ function A.update(model)
   part(folder,"BuoyBand",Vector3.new(1.7,.45,1.7),CFrame.new(p),Color3.fromRGB(240,236,226),Enum.Material.SmoothPlastic)
  end
  folder.Parent=model
+end
+function A.update(model)
+ lantern(model,model:GetAttribute("RTS_ChainLinked")==true and model:GetAttribute("RTS_BuildingType")~="ChainBuoy")
+ draw(model,"HarborChainLinks",model:GetAttribute("RTS_ChainTo"))
+ draw(model,"HarborChainLinks2",model:GetAttribute("RTS_ChainTo2"))
 end
 return A

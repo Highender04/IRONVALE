@@ -3707,6 +3707,12 @@ V9.Hud=require(RTS:WaitForChild("RTSHud")).new({
   if quote.ResearchId then V9.UpgradeRequested:FireServer(quote.ResearchId,b)
   else Events.DevelopmentAction:FireServer("UpgradeBuilding",b:GetAttribute("RTS_NetworkId"))end
  end,
+ -- double-clicked building group: one request upgrades every building the Hud listed
+ UpgradeGroup=function(list)
+  local ids={};for _,b in list do ids[#ids+1]=b:GetAttribute("RTS_NetworkId")end
+  Events.DevelopmentAction:FireServer("UpgradeGroup",ids)
+ end,
+ Group=function()return V9.BuildingGroup end,
  WallPair=function()return V9.WallLinkTarget end,
  WallCount=function(b)return GateLayout.linkCount(b,buildingsFolder)end,
  WallLinked=function(a,b)return require(RTS.RTSWallRules108).find(buildingsFolder,a,b)~=nil end,

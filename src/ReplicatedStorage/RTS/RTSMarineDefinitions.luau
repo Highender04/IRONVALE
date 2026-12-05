@@ -1,13 +1,15 @@
 -- Marines: ordinary land troops from the Marine Barracks. While one of their own ships is within
--- their vision they fight harder (server attribute RTS_FleetSupport, set by RTSMarineFleet).
+-- their vision they fight harder; out of sight of their ships they fight worse
+-- (server attribute RTS_FleetSupport true/false, set by RTSMarineFleet).
 -- Applied last in Constants, so values derive from the final Swordsman/Crossbowman/Wizard/Barracks.
 local D={}
 local function copy(t)local r={}for k,v in t do r[k]=type(v)=="table"and copy(v)or v end return r end
-D.FleetSupport={Damage=1.2,AttackSpeed=1.15}
+D.FleetSupport={Damage=1.2,AttackSpeed=1.15,LostDamage=.85,LostAttackSpeed=.9}
 function D.apply(C)
  local fleet=D.FleetSupport
  local damage,speed=math.floor((fleet.Damage-1)*100+.5),math.floor((fleet.AttackSpeed-1)*100+.5)
- local buff=string.format("Deals %d%% more damage and attacks %d%% faster while one of your ships is within its vision",damage,speed)
+ local lostDamage,lostSpeed=math.floor((1-fleet.LostDamage)*100+.5),math.floor((1-fleet.LostAttackSpeed)*100+.5)
+ local buff=string.format("Deals %d%% more damage and attacks %d%% faster while one of your ships is within its vision, but %d%% less damage and %d%% slower attacks when it sees none",damage,speed,lostDamage,lostSpeed)
 
  local marine=copy(C.Units.Swordsman)
  marine.DisplayName="Marine";marine.GoldCost=20;marine.MaxHealth=16;marine.AttackDamage=2.2;marine.TrainTime=11
