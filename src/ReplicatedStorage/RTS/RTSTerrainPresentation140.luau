@@ -146,14 +146,16 @@ local function voxelWater(state,pools,key)
   end
  end
 end
--- Meadow texture: the game's own grass texture, tinted down and half see-through over the voxel colour, on grass tops,
--- so fields and cliff tops read as natural grass instead of one flat colour. World-aligned so neighbouring parts tile on.
-local MEADOW=28
-local function meadow(state,p,key)
- if key=="Snow"or key=="Ash"or key=="Desert"then return end
- local t=Instance.new("Texture");t.Name="MeadowGrass140";t.Face=Enum.NormalId.Top;t.Texture="rbxassetid://74273935343108" -- RTSArtStyle Meadow
- t.StudsPerTileU=MEADOW;t.StudsPerTileV=MEADOW;t.Transparency=.45;t.Color3=rgb(150,170,130)
- t.OffsetStudsU=-(p.Position.X-p.Size.X/2)%MEADOW;t.OffsetStudsV=-(p.Position.Z-p.Size.Z/2)%MEADOW
+-- Ground surface: walkable tops and caps get a natural surface over the voxel colour, so fields and cliff tops stop
+-- reading as one flat colour. Green maps: the game's meadow grass texture, tinted down and half see-through,
+-- world-aligned so neighbouring parts tile on. Snow, ash and desert: Roblox's own Snow, Basalt and Sand materials.
+local MEADOW,MEADOW_TILE="rbxassetid://74273935343108",28 -- RTSArtStyle Meadow
+local GROUND_MATERIAL={Snow=Enum.Material.Snow,Ash=Enum.Material.Basalt,Desert=Enum.Material.Sand}
+local function meadow(state,p,style)
+ if GROUND_MATERIAL[style]then p.Material=GROUND_MATERIAL[style];return end
+ local t=Instance.new("Texture");t.Name="GroundTexture140";t.Face=Enum.NormalId.Top;t.Texture=MEADOW
+ t.StudsPerTileU=MEADOW_TILE;t.StudsPerTileV=MEADOW_TILE;t.Transparency=.45;t.Color3=rgb(150,170,130)
+ t.OffsetStudsU=-(p.Position.X-p.Size.X/2)%MEADOW_TILE;t.OffsetStudsV=-(p.Position.Z-p.Size.Z/2)%MEADOW_TILE
  t:SetAttribute("RTS_DecorativeOnly140",true);t.Parent=p
  state.Meadow[#state.Meadow+1]=t
 end
@@ -233,7 +235,7 @@ local function capRocks(state,rocks,key)
   local cap=cosmetic(state,"Grass cap",Vector3.new(p.Size.X+.4,t,p.Size.Z+.4),p.CFrame*CFrame.new(0,p.Size.Y/2-t/2+.06,0),T.voxelColor(key,capClass,top,p.Color):Lerp(rgb(52,74,44),.22),0,"Caps") -- a shade under the field, so the field stays brightest
   cap.Material=Enum.Material.SmoothPlastic
   local v=math.noise(top.X/70,top.Z/70,.37)+.5*math.noise(top.X/26,top.Z/26,1.91) -- slow noise, so cap tones drift gradually across the map
-  if capClass=="Grass"then meadow(state,cap,key)end
+  meadow(state,cap,capClass=="Snow"and"Snow"or capClass=="Sand"and"Desert"or key)
   if capClass=="Grass"then cap.Color=cap.Color:Lerp(v>0 and rgb(146,178,92)or rgb(38,62,32),math.min(.2,math.abs(v)*.35))end
   -- a dark soil band under the lip, like the side of a grass block
   if capClass=="Grass"and p.Size.Y>2.5 then
@@ -454,6 +456,8 @@ function T.style(root,key,palette)
    p.Color=T.voxelColor(key,class,p.Position,p.Color)
    if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
    if class=="Rock"then rocks[#rocks+1]=p end
+   -- walkable tops get the ground texture in their own style (ash floors are Earth, snow floors are Snow)
+   if p.CFrame.UpVector.Y>.999 and(class=="Grass"or class=="Snow"or class=="Sand"or key=="Ash"and class=="Earth")then meadow(state,p,class=="Snow"and"Snow"or class=="Sand"and"Desert"or key)end
    continue
   end
   if root:GetAttribute("RTS_RuntimeBattlefield")==true and p:GetAttribute("RTS_WarTable190")==true and p.CFrame.UpVector.Y>.999 and role(p,root)=="Water"then pools[#pools+1]=p;continue end
@@ -497,7 +501,6 @@ function T.style(root,key,palette)
  end
  if not root.Parent or not folder.Parent then return state end
  capRocks(state,rocks,key)
- for _,p in grass do meadow(state,p,key)end
  scatter(state,grass,key)
  voxelWater(state,pools,key)
  finishEdges(state,roads,waters,support)
