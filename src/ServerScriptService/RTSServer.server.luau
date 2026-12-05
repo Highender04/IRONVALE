@@ -5891,6 +5891,18 @@ function AI.createBrain(botSlot)
 		if #combat >= (Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
 
 		if #AI.aiUnits("Builder") < 2 then return "Builder" end
+		-- Repairmen: one once the base has a producer or a tower to keep up, a second while something is damaged.
+		-- Checked before the saving rules below, so a burning base always gets its repair crew.
+		do
+			local defended = AI.aiCompletedBuilding("Barracks") + AI.aiCompletedBuilding("SentryTower") + AI.aiCompletedBuilding("WallTower") + AI.aiCompletedBuilding("Watchtower") > 0
+			local damaged = false
+			for _, building in ipairs(AI.aiBuildings(nil, true)) do
+				local maxHP = tonumber(building:GetAttribute("RTS_MaxHealth")) or 0
+				if maxHP > 0 and (tonumber(building:GetAttribute("RTS_Health")) or 0) < maxHP * 0.8 then damaged = true; break end
+			end
+			local want = defended and (damaged and 2 or 1) or 0
+			if #AI.aiUnits("Repairman") < want and AI.aiCanTrain("Repairman") then return "Repairman" end
+		end
 		-- a navy-first story bot saves for its harbour (Dockyard, then water works) once it has a Farm and a few troops
 		if AI.navalSaving() and AI.aiCompletedBuilding("Farm") >= 1 and #combat >= 3 then return nil end
 		do -- pass 193: with the core army built and tech missing, bank gold for research instead of more troops
@@ -5911,11 +5923,6 @@ function AI.createBrain(botSlot)
 					end
 				end
 			end
-		end
-
-		if #AI.aiUnits("Repairman") < 1
-			and AI.aiCompletedBuilding("Watchtower") > 0 then
-			return "Repairman"
 		end
 
 		if AI.aiCompletedBuilding("Hospital") > 0
