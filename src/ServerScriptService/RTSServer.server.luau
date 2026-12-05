@@ -3998,15 +3998,9 @@ function V9.attackMove(player, unit, destination, token)
 					task.wait(0.15)
 				end
 			else
-				local nextPoint=route[waypoint]
-				local direction = Vector3.new(nextPoint.X-pos.X, 0, nextPoint.Z-pos.Z)
-				local segment = direction.Magnitude > 22
-					and (pos + direction.Unit * 22)
-					or nextPoint
-
-    -- A short intermediate point may land inside a building. Let the navigator
-    -- route around the obstruction toward the actual waypoint instead.
-    if not V9.Navigation:clearSegment(unit,pos,segment)then segment=nextPoint end
+				-- Walk to the real waypoint; the arrival test below already stops for enemies every 0.2 s.
+				-- (A straight-line 22-stud hop here kept the unit's height, so on ramps it never "arrived", and toward a cliff it landed on top.)
+				local segment=route[waypoint]
 				unit:SetAttribute("RTS_Busy", false)
 				local moved = moveUnitAlongPath(player, unit, segment, token, 1,function()
      if os.clock()>=nextScan then
@@ -5180,6 +5174,7 @@ function AI.createBrain(botSlot)
 					or filterType == "All"
 					or (filterType == "Combat"
 						and unit:GetAttribute("RTS_Garrisoned") ~= true
+						and unit:GetAttribute("RTS_MovementLayer") ~= "Sea"
 						and unitType ~= "Builder"
 						and unitType ~= "Repairman"
 						and unitType ~= "Surgeon"
@@ -6363,8 +6358,9 @@ function AI.aiExpansion()
    end
   end
   if map:GetAttribute("RTS_NavalEnabled")and AI.aiCountBuilding("Farm")>=(AI.navalFocus()and 1 or 2)then
-   build("OceanDock")
-   if AI.aiCompletedBuilding("OceanDock")>0 then build("Dock")end
+   local first,second=AI.navalFocus()and"OceanDock"or"Dock",AI.navalFocus()and"Dock"or"OceanDock"
+   build(first)
+   if AI.aiCompletedBuilding(first)>0 or AI.aiCountBuilding(first)==0 and state.Gold>=Constants.Buildings[second].GoldCost+reserve+60 then build(second)end
    if(AI.aiCompletedBuilding("Dock")>0 or AI.aiCompletedBuilding("OceanDock")>0)and AI.aiCountBuilding("NavalResearch")<1 then build("NavalResearch")end
   end
   local chartHouse=AI.aiBuildings("NavalResearch",true)[1]
@@ -6375,8 +6371,14 @@ function AI.aiExpansion()
    end
   end
   if AI.aiCompletedBuilding("Aviary")>0 then AI.aiTrain(#AI.aiUnits("Gryphon")<2 and"Gryphon"or"Wyvern")end
-  if AI.aiCompletedBuilding("OceanDock")>0 then
-   if #AI.aiUnits("RiverScout")<2 then AI.aiTrain("RiverScout")elseif #AI.aiUnits("FishingBoat")<2 then AI.aiTrain("FishingBoat")elseif #AI.aiUnits("Ferry")<1 and #AI.aiUnits("Combat")>=6 then AI.aiTrain("Ferry")end
+  if AI.aiCompletedBuilding("Dock")>0 then
+   local island=not AI.landReachable()
+   local ferries=#AI.aiUnits("Ferry")
+   if island and ferries<2 then AI.aiTrain("Ferry")
+   elseif #AI.aiUnits("FishingBoat")<2 then AI.aiTrain("FishingBoat")
+   elseif ferries<1 and #AI.aiUnits("Combat")>=6 then AI.aiTrain("Ferry")
+   elseif #AI.aiUnits("RiverScout")<1 then AI.aiTrain("RiverScout")
+   elseif #AI.aiUnits("ArrowGalley")<(island and 3 or 2)and #AI.aiUnits("Combat")>=4 then AI.aiTrain("ArrowGalley")end
   end
   if AI.aiCompletedBuilding("OceanDock")>0 then
    if #AI.aiUnits("PatrolShip")<2 then AI.aiTrain("PatrolShip")elseif #AI.aiUnits("Destroyer")<2 then AI.aiTrain("Destroyer")elseif #AI.aiUnits("Cruiser")<1 then AI.aiTrain("Cruiser")elseif #AI.aiUnits("Battleship")<1 then AI.aiTrain("Battleship")end
@@ -6391,8 +6393,6 @@ function AI.aiExpansion()
    end end
    if selected then task.spawn(moveUnitAlongPath,aiController,u,selected.Position,nextToken(u),2)end
   end end
-  local castle=AI.aiCastle()
-  if castle then V9.Expansion:aiFerries(aiController,AI.aiUnits("All"),castle:GetPivot().Position)end
   for _,id in {"NetWeaving","HullBracing","ObsidianHulls","SkyHarness"}do local r=Constants.Upgrades[id];local b=AI.aiBuildings(r.Building,true)[1]
    if b and not b:GetAttribute("RTS_Researching")and not V9.hasUpgrade(aiController,id)and state.Gold>=r.GoldCost+reserve then V9.beginResearch(aiController,id,b);break end
   end
@@ -6402,14 +6402,7 @@ function AI.aiExpansion()
    if loan and state.Gold>=loan.Owed+reserve then V9.Expansion:repay(aiController)
    elseif not loan and state.Gold<90 and AI.aiCountBuilding("Farm")>=3 and #AI.aiUnits("Combat")>=3 then V9.Expansion:borrow(aiController,100)end
   end
-  for _,u in AI.aiUnits("All")do
-   local def=Constants.Units[u:GetAttribute("RTS_UnitType")]
-   if def and def.MovementLayer and def.CanAttackUnits and not u:GetAttribute("RTS_Busy")then
-    local target
-    for _,enemy in AI.aiEnemyUnits()do if validAttackTarget(def,enemy)and AI.canSee(enemy)and(not target or distanceXZ(u:GetPivot().Position,enemy:GetPivot().Position)<distanceXZ(u:GetPivot().Position,target:GetPivot().Position))then target=enemy end end
-    if target then attackUnit(aiController,u,target,nextToken(u))end
-   end
-  end
+  AI.runFleet()
  end
  -- Navy for bots. A story chapter can ask for a navy-first bot (RTSCampaign NavalFocus).
  function AI.navalFocus()
@@ -6754,20 +6747,152 @@ function AI.aiDevelopment()
   local a=own and getObjectPosition(own);local b=enemy and getObjectPosition(enemy)
   if not a or not b then return a end
   local d=Vector3.new(b.X-a.X,0,b.Z-a.Z)
-  return d.Magnitude>1 and a+d.Unit*math.min(30,d.Magnitude*.2)or a
+  return d.Magnitude>1 and AI.landPoint(a+d.Unit*math.min(30,d.Magnitude*.2),-d.Unit)or a
+ end
+ -- A clear standing spot on dry floor near p, stepping back along `back` (toward home) past water, cliffs and props.
+ function AI.landPoint(p,back)
+  for i=0,8 do local q=p+back*(i*8)
+   local at=V9.Construction.Options.StandClear(Vector3.new(q.X,p.Y,q.Z))
+   if at and not pointInsideWater(at,1)then return at-Vector3.new(0,3,0)end
+  end
+  return p
  end
  function AI.stagingPoint()
   local own=AI.aiCastle();local enemy=AI.humanCastle()
   local a=own and getObjectPosition(own);local b=enemy and getObjectPosition(enemy)
   if not a or not b then return nil end
   local d=Vector3.new(b.X-a.X,0,b.Z-a.Z)
-  return d.Magnitude>1 and b-d.Unit*math.min(70,d.Magnitude*.4)or nil
+  return d.Magnitude>1 and AI.landPoint(b-d.Unit*math.min(70,d.Magnitude*.4),-d.Unit)or nil
  end
  local function send(unit,point,attack,objective)
   if not unit.Parent or not point then return end
   local token=nextToken(unit);unit:SetAttribute("RTS_AIObjective",objective)
   unit:SetAttribute("RTS_AIRetryAfter",os.clock()+4)
   if attack then V9.attackMove(aiController,unit,point,token)else task.spawn(moveUnitAlongPath,aiController,unit,point,token,4)end
+ end
+ -- Can our troops walk to the enemy at all (bridges count, water does not)? Measured once per match, in the background.
+ function AI.landReachable()
+  if aiBrain.LandReach~=nil then return aiBrain.LandReach end
+  local a,b=AI.rallyPoint(),AI.stagingPoint()
+  if not a or not b then return true end
+  aiBrain.LandReach=true
+  task.spawn(function()
+   local reach=AI.landPath(a,b)~=nil
+   aiBrain.LandReach=reach;print("[RTS AI] Land route to the enemy: "..(reach and"yes"or"no, ferrying troops"))
+  end)
+  return true
+ end
+ -- Walkable waypoints from a to b (ramps and bridges yes, water and mountains no), or nil. Yields.
+ function AI.landPath(a,b)
+  local costs=table.clone(Constants.Pathfinding.Costs or{});costs.Water=math.huge;costs.SnowMountain157=math.huge;costs.LockedGate=math.huge
+  local path=PathfindingService:CreatePath({AgentRadius=Constants.Pathfinding.AgentRadius,AgentHeight=Constants.Pathfinding.AgentHeight,AgentCanJump=Constants.Pathfinding.AgentCanJump,Costs=costs})
+  local ok=pcall(function()path:ComputeAsync(a,b)end)
+  local points=ok and path.Status==Enum.PathStatus.Success and{}or nil
+  if points then local prev=a;for _,w in path:GetWaypoints()do if segmentCrossesWater(prev,w.Position)then points=nil;break end;points[#points+1]=w.Position;prev=w.Position end end
+  path:Destroy()
+  return points
+ end
+ -- A sea landing for this wave: idle empty ferries, water near our rally and water near the enemy's staging ground.
+ -- With a land route, every second wave lands behind the lines instead of walking.
+ function AI.planLanding()
+  if map:GetAttribute("RTS_NavalEnabled")~=true or not V9.Expansion then return nil end
+  if AI.landReachable()and aiBrain.AttackWave%2==0 then return nil end
+  local ferries={}
+  for _,f in AI.aiUnits("Ferry")do if V9.Expansion:passengerCount(f)==0 then ferries[#ferries+1]=f end end
+  if #ferries==0 then return nil end
+  local nav,def=V9.Expansion.Nav,Constants.Units.Ferry
+  local rally,staging=AI.rallyPoint(),AI.stagingPoint()
+  local entry=rally and nav:nearest("Sea",rally,90,nil,false,def)
+  local exit=staging and nav:nearest("Sea",staging,110,nil,false,def)
+  if not entry or not exit or distanceXZ(entry,exit)<40 then return nil end
+  local home=Vector3.new(rally.X-entry.X,0,rally.Z-entry.Z);home=home.Magnitude>1 and home.Unit or Vector3.zAxis
+  return{Ferries=ferries,Entry=entry,Exit=exit,Shore=AI.landPoint(entry+home*12,home)}
+ end
+ local function sail(boat,at)
+  local token=nextToken(boat);boat:SetAttribute("RTS_AIObjective","Landing")
+  task.spawn(moveUnitAlongPath,aiController,boat,at,token,3)
+ end
+ -- Embark -> Sail -> (unload) -> the wave's normal Assault/March from the beachhead.
+ function AI.runLanding(wave,alive)
+  local L=wave.Landing;local now=os.clock()
+  local ferries={};for _,f in L.Ferries do if f.Parent and(tonumber(f:GetAttribute("RTS_Health"))or 0)>0 then ferries[#ferries+1]=f end end
+  local function finish(why)
+   for _,f in ferries do if V9.Expansion:passengerCount(f)==0 then sail(f,L.Entry)end end
+   wave.Landing=nil;wave.Stage=wave.Staging and not wave.Plots and"March"or"Assault";wave.At=now
+   for _,u in alive do u:SetAttribute("RTS_AIRetryAfter",0)end
+   print("[RTS AI] Landing: "..why)
+  end
+  if #ferries==0 then return finish("ferries lost")end
+  if wave.Stage=="Embark"then
+   local ready=true
+   for _,f in ferries do local p=getObjectPosition(f)
+    if p and distanceXZ(p,L.Entry)>14 then ready=false;if f:GetAttribute("RTS_Busy")~=true then sail(f,L.Entry)end end
+   end
+   local onShore=0
+   for _,u in alive do local p=getObjectPosition(u) -- troops wait on the shore by the ferries
+    if p and distanceXZ(p,L.Shore)<=30 then onShore+=1 end
+    if p and u:GetAttribute("RTS_Garrisoned")~=true and distanceXZ(p,L.Shore)>20 and u:GetAttribute("RTS_Busy")~=true and now>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then send(u,L.Shore,false,"Embark")end
+   end
+   if ready and not L.BoardAt and(onShore>=math.ceil(#alive*.6)or now-wave.At>45)then
+    local ids={};for _,u in alive do if u:GetAttribute("RTS_Garrisoned")~=true then ids[#ids+1]=u:GetAttribute("RTS_NetworkId")end end
+    for _,f in ferries do V9.Expansion:board(aiController,f,ids)end
+    L.BoardAt=now
+   end
+   if not L.BoardAt and now-wave.At>75 then return finish("ferries could not reach the shore, marching instead")end
+   if L.BoardAt and now-L.BoardAt>=14 then
+    local aboard=0;for _,f in ferries do aboard+=V9.Expansion:passengerCount(f)end
+    if aboard==0 then return finish("nobody boarded, marching instead")end
+    for _,u in alive do if u:GetAttribute("RTS_Garrisoned")~=true then wave.Units[u]=nil;send(u,AI.rallyPoint(),false,"Rally")end end -- the rest wait for the next wave
+    for _,f in ferries do if V9.Expansion:passengerCount(f)>0 then sail(f,L.Exit)end end
+    wave.Stage="Sail";wave.At=now;L.SailAt=now
+    print(string.format("[RTS AI] Landing: %d troops aboard, sailing.",aboard))
+   end
+   return
+  end
+  -- Sail: unload at the far shore, then fight from there
+  local aboard=0
+  for _,f in ferries do local n=V9.Expansion:passengerCount(f)
+   if n>0 then
+    aboard+=n;local p=getObjectPosition(f)
+    if p and distanceXZ(p,L.Exit)<=18 then
+     if not V9.Expansion:unload(aiController,f)and f:GetAttribute("RTS_Busy")~=true then
+      -- no clear bank here: try water a little along the shore toward the enemy
+      local foe=AI.humanCastle();local fp=foe and getObjectPosition(foe)
+      local nudge=fp and V9.Expansion.Nav:nearest("Sea",p:Lerp(fp,.15),40,nil,false,Constants.Units.Ferry)
+      if nudge then L.Exit=nudge;sail(f,nudge)end
+     end
+    elseif f:GetAttribute("RTS_Busy")~=true then sail(f,L.Exit)end
+   end
+  end
+  if aboard==0 then
+   local landed=0;for _,u in alive do if u.Parent then landed+=1 end end
+   return finish(string.format("%d troops ashore",landed))
+  end
+  if now-L.SailAt>120 then for _,f in ferries do V9.Expansion:unload(aiController,f)end end
+ end
+ -- Warships: escort a landing, hit what they can see, else bombard enemy buildings standing by the water.
+ function AI.runFleet()
+  local landing=aiBrain.Wave and aiBrain.Wave.Landing
+  local nav=V9.Expansion and V9.Expansion.Nav
+  for _,u in AI.aiUnits("All")do
+   local def=Constants.Units[u:GetAttribute("RTS_UnitType")]
+   if def and def.MovementLayer=="Sea"and def.CanAttackUnits and u:GetAttribute("RTS_Busy")~=true then
+    local p=getObjectPosition(u);local target,best
+    for _,enemy in AI.aiEnemyUnits()do local ep=getObjectPosition(enemy)
+     if ep and p and validAttackTarget(def,enemy)and AI.canSee(enemy)then local d=distanceXZ(p,ep);if d<=90 and(not best or d<best)then target,best=enemy,d end end
+    end
+    if not target and p and nav and os.clock()>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then
+     u:SetAttribute("RTS_AIRetryAfter",os.clock()+8)
+     if landing then sail(u,landing.Stage=="Embark"and landing.Entry or landing.Exit)
+     else -- a building we have seen whose walls the ship can reach from water
+      for _,b in AI.aiEnemyBuildings()do local bp=getObjectPosition(b)
+       if bp and AI.canSee(b)and validAttackTarget(def,b)and nav:nearest("Sea",bp,(def.AttackRange or 20)-2,nil,false,def)then local d=distanceXZ(p,bp);if not best or d<best then target,best=b,d end end
+      end
+     end
+    end
+    if target then attackUnit(aiController,u,target,nextToken(u))end
+   end
+  end
  end
  function AI.enemyFarmPlots()
   local enemy=AI.humanCastle();local own=AI.aiCastle()
@@ -6779,7 +6904,11 @@ function AI.aiDevelopment()
    -- stay outside the Castle's own arrows: early troops die to it in two shots
    if toEnemy<distanceXZ(p,op)and toEnemy>(Constants.Buildings.Castle and Constants.Buildings.Castle.AttackRange or 30)+20 then list[#list+1]={Position=p,Distance=toEnemy}end
   end end
-  table.sort(list,function(a,b)return a.Distance<b.Distance end)
+  -- a plot with an enemy Farm we have seen is worth the trip; an empty one is not
+  aiBrain.SeenFarms=aiBrain.SeenFarms or setmetatable({},{__mode="k"})
+  for _,b in buildingsFolder:GetChildren()do if b:GetAttribute("RTS_BuildingType")=="Farm"and b:GetAttribute("RTS_TeamId")~=aiBrain.TeamId and AI.canSee(b)then aiBrain.SeenFarms[b]=true end end
+  for _,e in list do for b in aiBrain.SeenFarms do if b.Parent and distanceXZ(getObjectPosition(b)or Vector3.zero,e.Position)<8 then e.Farm=true end end end
+  table.sort(list,function(a,b)if a.Farm~=b.Farm then return a.Farm==true end;return a.Distance<b.Distance end)
   return list
  end
  local function inWave(unit)return aiBrain.Wave and aiBrain.Wave.Units[unit]or aiBrain.Raid and aiBrain.Raid.Units[unit]or aiBrain.Guard and aiBrain.Guard[unit]end
@@ -6799,8 +6928,12 @@ function AI.aiDevelopment()
   local slots=Tactics.slots(roles)
   local right=facing:Cross(Vector3.yAxis)
   local now,settled=os.clock(),0
+  local up=Vector3.new(0,12,0)
+  local base=V9.Navigation.Geometry:floor(anchor+up);base=base and base.Position or anchor
   for i,u in alive do
-   local goal=anchor+right*slots[i].X+facing*slots[i].Z
+   -- Slots sit on the floor; one that falls off a ramp onto another level (or into water) closes up on the anchor.
+   local slot=V9.Navigation.Geometry:floor(base+right*slots[i].X+facing*slots[i].Z+up)
+   local goal=slot and math.abs(slot.Position.Y-base.Y)<=6 and not pointInsideWater(slot.Position,.5)and slot.Position or base
    local p=getObjectPosition(u)
    if p and distanceXZ(p,goal)<=7 then settled+=1
    elseif not(skip and skip[u])and u:GetAttribute("RTS_Busy")~=true and now>=(u:GetAttribute("RTS_AIRetryAfter")or 0)then
@@ -6813,13 +6946,24 @@ function AI.aiDevelopment()
  function AI.waveAdvance(wave,alive,goal)
   local mid=centre(alive);if not mid or not goal then return false end
   wave.Anchor=wave.Anchor or mid
-  local to=Vector3.new(goal.X-wave.Anchor.X,0,goal.Z-wave.Anchor.Z)
+  -- The anchor walks the troops' own path (up ramps, over bridges), not the straight line, which runs into cliffs and lakes.
+  if wave.PathGoal~=goal then wave.PathGoal=goal;wave.Path=AI.landPath(wave.Anchor,goal)or{goal};wave.PathIndex=1 end
+  while wave.PathIndex<#wave.Path and distanceXZ(wave.Anchor,wave.Path[wave.PathIndex])<=2 do wave.PathIndex+=1 end
+  local target=wave.Path[wave.PathIndex]
+  local to=Vector3.new(target.X-wave.Anchor.X,0,target.Z-wave.Anchor.Z)
   if to.Magnitude>2 then wave.Facing=to.Unit end
   local facing=wave.Facing or Vector3.new(0,0,-1)
   local settled=AI.formationOrders(alive,wave.Anchor,facing,true)
-  if to.Magnitude<=2 then return true end
+  if wave.PathIndex==#wave.Path and to.Magnitude<=2 then return true end
   if settled>=math.ceil(#alive*.6)or os.clock()-(wave.StepAt or 0)>10 then
-   wave.Anchor+=to.Magnitude>16 and to.Unit*16 or to;wave.StepAt=os.clock()
+   -- 16 studs along the path, through as many waypoints as that takes
+   local at,left,i=wave.Anchor,16,wave.PathIndex
+   while left>0 do
+    local p=wave.Path[i];local d=distanceXZ(at,p)
+    if d<=left then at,left=p,left-d;if i==#wave.Path then break end;i+=1
+    else local f=V9.Navigation.Geometry:floor(at+Vector3.new(p.X-at.X,0,p.Z-at.Z).Unit*left+Vector3.new(0,12,0));at=f and f.Position or p;left=0 end
+   end
+   wave.Anchor,wave.PathIndex,wave.StepAt=at,i,os.clock()
   end
   return false
  end
@@ -6987,6 +7131,7 @@ function AI.aiDevelopment()
     near[#near+1]=e
     local d=unitDef(e);if d and not d.CanBuild and d.CombatClass~="King"then fighters[#fighters+1]=e end -- shield walls count too
    end end
+   if wave.Landing then AI.runLanding(wave,alive);return end -- troops aboard can't retreat; the landing finishes or gives up first
    local ours=Tactics.strength(facts(alive))
    if Tactics.shouldRetreat(wave.Start,ours,Tactics.strength(facts(near)),level.RetreatAt)then
     for _,u in alive do send(u,AI.rallyPoint(),false,"Regroup")end
@@ -7034,17 +7179,21 @@ function AI.aiDevelopment()
   end end
   local size=Tactics.waveSize(level,aiBrain.AttackWave,Constants.SingleplayerAI.MaxArmySize)
   if aiBrain.Role=="Guard"then size=math.min(size+4,(Constants.SingleplayerAI.MaxArmySize or 28)-2)end
-  if elapsed<level.AssaultDelay or os.clock()<(aiBrain.RegroupUntil or 0)or not Tactics.readyToLaunch(atRally,#free,size)then return end
+  local counter=os.clock()<(aiBrain.CounterUntil or 0)and Tactics.counterAttack(Tactics.strength(facts(free)),AI.enemySeenStrength(),#free)
+  if counter then aiBrain.CounterUntil=nil;print("[RTS AI] Their attack is spent: counter-attacking.")
+  elseif elapsed<level.AssaultDelay or os.clock()<(aiBrain.RegroupUntil or 0)or not Tactics.readyToLaunch(atRally,#free,size)then return end
   -- pass 193: the first wave waits for its research; every wave needs an army that outclasses what we have seen
-  if aiBrain.AttackWave==0 and not Tactics.techReady(AI.techDone(),level.TechBeforeAttack,elapsed,level.TechWaitCap)then return end
-  if not Tactics.armyReady(Tactics.strength(facts(free)),AI.enemySeenStrength(),level.StrengthMargin,#free,size,Constants.SingleplayerAI.MaxArmySize)then return end
+  if not counter and aiBrain.AttackWave==0 and not Tactics.techReady(AI.techDone(),level.TechBeforeAttack,elapsed,level.TechWaitCap)then return end
+  if not counter and not Tactics.armyReady(Tactics.strength(facts(free)),AI.enemySeenStrength(),level.StrengthMargin,#free,size,Constants.SingleplayerAI.MaxArmySize)then return end
   local staging=AI.stagingPoint()
   local siege=false
   for _,u in free do local d=Constants.Units[u:GetAttribute("RTS_UnitType")];if d and d.CombatClass=="Siege"then siege=true end end
   local plots=AI.enemyFarmPlots()
   local sweep=(aiBrain.Role=="Raider"or not Tactics.hitCastle(siege,#free))and #plots>0
   local route={};for i=1,math.min(3,#plots)do route[i]=plots[i].Position end
-  aiBrain.Wave={Units={},Start=Tactics.strength(facts(free)),Stage=(staging and not sweep)and"March"or"Assault",Staging=staging,At=os.clock(),Plots=sweep and route or nil,PlotIndex=1}
+  local landing=AI.planLanding()
+  aiBrain.Wave={Units={},Start=Tactics.strength(facts(free)),Stage=landing and"Embark"or(staging and not sweep)and"March"or"Assault",Staging=staging,At=os.clock(),Plots=sweep and route or nil,PlotIndex=1,Landing=landing}
+  if landing then for _,u in free do aiBrain.Wave.Units[u]=true end;print(string.format("[RTS AI] Wave %d launched with %d troops -> by sea.",aiBrain.AttackWave+1,#free));return end
   for _,u in free do aiBrain.Wave.Units[u]=true;if sweep then send(u,route[1],true,"Sweep")elseif staging then send(u,staging,true,"March")else AI.runCastleAssault(u)end end
   print(string.format("[RTS AI] Wave %d launched with %d troops -> %s (research done: %d).",aiBrain.AttackWave+1,#free,sweep and"enemy farms"or"enemy Castle",AI.techDone()))
  end
@@ -7115,6 +7264,8 @@ function AI.aiDevelopment()
 
 		-- Defend immediately, including during the opening preparation period.
 		local defending = AI.aiDefendIfNeeded()
+  if aiBrain.WasDefending and not defending then aiBrain.CounterUntil=os.clock()+25 end -- attack beaten off: a short window to strike back
+  aiBrain.WasDefending=defending
 		local elapsed = os.clock() - aiBrain.StartedAt
   if AI.guidedOpening149(combat,elapsed,defending) then return end
 		local level = AI.level()
