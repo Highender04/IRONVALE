@@ -30,7 +30,11 @@ function MatchService.new(options)
 	self.GetState.OnServerInvoke = function(player) return self:snapshot(player) end
  self.LoadAck=ensureRemote(events,"BattlefieldReady","RemoteEvent")
  self.LoadAck.OnServerEvent:Connect(function(player,round,mapName,epoch)
-  if self.Phase~="Countdown"or not self.Prepared or not self:isParticipant(player)or round~=self.Round or mapName~=self.SelectedMap or epoch~=self.Options.RTS:GetAttribute("RTS_RoundEpoch")then return end
+  if self.Phase~="Countdown"or not self.Prepared or not self:isParticipant(player)or round~=self.Round or mapName~=self.SelectedMap or epoch~=self.Options.RTS:GetAttribute("RTS_RoundEpoch")then
+   -- a solo match once hung here after the client said it was loaded; this shows which check refused it
+   warn(string.format("[RTS MATCH] load ack from %s ignored: phase=%s prepared=%s round %s/%s map %s/%s epoch %s/%s",player.Name,tostring(self.Phase),tostring(self.Prepared),tostring(round),tostring(self.Round),tostring(mapName),tostring(self.SelectedMap),tostring(epoch),tostring(self.Options.RTS:GetAttribute("RTS_RoundEpoch"))))
+   return
+  end
   if not self.ClientReady[player.UserId]then self.ClientReady[player.UserId]=true;self:publish()end
  end)
 	Players.PlayerRemoving:Connect(function(player) self:remove(player, true) end)
@@ -263,11 +267,18 @@ end
 
 function MatchService:request(player, action, value)
 	if player.Parent ~= Players or typeof(action) ~= "string" or #action > 24 then return end
-	if not({Join=true,Ready=true,Vote=true,Leave=true,Surrender=true,Rematch=true,ReturnLobby=true,SkipOpeningHelp=true,ResultsSeen=true,NextChapter=true,FindAnother=true})[action]then return end
+	if not({Join=true,Ready=true,Vote=true,Leave=true,Surrender=true,Rematch=true,ReturnLobby=true,SkipOpeningHelp=true,ResultsSeen=true,NextChapter=true,FindAnother=true,StartNow=true})[action]then return end
  local times = self.RateTimes[player.UserId] or {}; self.RateTimes[player.UserId] = times
 	local now = os.clock()
 	if now - (times[action] or -math.huge) < 0.2 then return end
 	times[action] = now
+ -- Solo only: the player is the whole roster, so once the battlefield is built they may start without waiting.
+ if action=="StartNow" then
+  if self.Phase=="Countdown"and self.Prepared and not self.Busy and Modes.isSolo(self.Mode)and self:isParticipant(player)and not self.ClientReady[player.UserId]then
+   self.ClientReady[player.UserId]=true;self:publish()
+  end
+  return
+ end
  if action=="ResultsSeen" then
   if self.Phase=="Results" and self:isParticipant(player) and value==self.Round then
    FirstMatch.resultsSeen(player,self.Round)
