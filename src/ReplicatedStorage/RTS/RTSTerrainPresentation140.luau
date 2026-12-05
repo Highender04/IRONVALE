@@ -190,6 +190,11 @@ local function capRocks(state,rocks,key)
   local t=math.min(.9,p.Size.Y*.3)
   local cap=cosmetic(state,"Grass cap",Vector3.new(p.Size.X+.4,t,p.Size.Z+.4),p.CFrame*CFrame.new(0,p.Size.Y/2-t/2+.06,0),T.voxelColor(key,capClass,top,p.Color):Lerp(rgb(52,74,44),.22),0,"Caps") -- a shade under the field, so the field stays brightest
   cap.Material=Enum.Material.SmoothPlastic
+  -- a dark soil band under the lip, like the side of a grass block
+  if capClass=="Grass"and p.Size.Y>2.5 then
+   local soil=cosmetic(state,"Soil lip",Vector3.new(p.Size.X+.2,.5,p.Size.Z+.2),p.CFrame*CFrame.new(0,p.Size.Y/2-t-.2,0),rgb(92,70,50),0,"Caps")
+   soil.Material=Enum.Material.SmoothPlastic
+  end
  end
 end
 local function finishEdges(state,roads,waters,support)
