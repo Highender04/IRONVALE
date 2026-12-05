@@ -108,6 +108,66 @@ local function cosmetic(state,name,size,cf,color,alpha,metric)
  metric=metric or"TrimParts";state.Metrics[metric]=(state.Metrics[metric]or 0)+1
  return p
 end
+-- Scatter (visual audit fix 3, v2): small clumps of thin grass blades in the ground's own hues, a few
+-- flower patches (thin stems, tiny heads, one soft colour per patch) and low flat stones.
+-- Cosmetic only (no collision/query/shadow). shortcut: placed at match start, so a building raised
+-- later can sit over a clump; upgrade to hiding props under building footprints if it shows.
+local function scatter(state,grass,key)
+ local g=state.Root:FindFirstChild("Ground")
+ if not g or not g:IsA("BasePart")or #grass==0 then return end
+ local isGrass={}for _,p in grass do isGrass[p]=true end
+ local blocked=RaycastParams.new();blocked.FilterType=Enum.RaycastFilterType.Exclude;blocked.FilterDescendantsInstances={state.Folder}
+ local flowers=key~="Snow"and key~="Ash"
+ local petals={rgb(226,212,150),rgb(234,230,218),rgb(198,160,196),rgb(160,178,214)}
+ local stem=rgb(70,104,52)
+ local parts,tries=0,0
+ local function piece(name,size,cf,color)
+  local d=cosmetic(state,name,size,cf,color,0,"Scatter");d.Material=Enum.Material.SmoothPlastic;parts+=1;return d
+ end
+ local function blade(rng,at,center,color,h)
+  -- blades lean out from the clump centre, so a clump reads as a tuft
+  local off=(at-center)*Vector3.new(1,0,1)
+  local up=off.Magnitude>.05 and(Vector3.yAxis+off.Unit*rng:NextNumber(.12,.4)).Unit or Vector3.yAxis
+  local cf=CFrame.fromMatrix(at,up:Cross(Vector3.zAxis).Unit,up)*CFrame.Angles(0,rng:NextNumber(0,6.28),0)
+  piece("Grass blade",Vector3.new(.34,h,.34),cf*CFrame.new(0,h/2,0),color)
+ end
+ -- A world grid over the map: grass comes in long thin strips, so a per-part grid misses it.
+ for x=-g.Size.X/2+6,g.Size.X/2-6,12 do for z=-g.Size.Z/2+6,g.Size.Z/2-6,12 do
+  if parts>=1600 then return end
+  local at=g.CFrame:PointToWorldSpace(Vector3.new(x,0,z))
+  local rng=Random.new(math.abs(math.floor(at.X*3.31+at.Z*5.77)))
+  if rng:NextNumber()<.5 then continue end
+  at=Vector3.new(at.X+rng:NextNumber(-4,4),g.Position.Y+80,at.Z+rng:NextNumber(-4,4))
+  tries+=1;if tries%200==0 then task.wait()end
+  local hit=workspace:Raycast(at,Vector3.new(0,-160,0),blocked)
+  while hit and not isGrass[hit.Instance]and hit.Instance.Transparency>=.95 do -- invisible boundary volumes
+   blocked:AddToFilter(hit.Instance);hit=workspace:Raycast(at,Vector3.new(0,-160,0),blocked)
+  end
+  if not hit or not isGrass[hit.Instance]or hit.Normal.Y<.99 then continue end -- something else stands here
+  local base=hit.Instance.Color
+  local kind=rng:NextNumber()
+  local function spot(r)local a=rng:NextNumber(0,6.28);local d=rng:NextNumber(0,r);return hit.Position+Vector3.new(math.cos(a)*d,0,math.sin(a)*d)end
+  if kind<.72 or(kind<.9 and not flowers)then -- grass clump
+   for _=1,rng:NextInteger(8,11)do
+    local shade=rng:NextNumber()<.4 and base:Lerp(rgb(40,72,30),rng:NextNumber(.12,.24))or base:Lerp(rgb(168,198,104),rng:NextNumber(.15,.3))
+    blade(rng,spot(.75),hit.Position,shade,rng:NextNumber(1.1,2.2))
+   end
+  elseif kind<.9 then -- flower patch: a few blades, then thin stems with tiny heads in one soft colour
+   local petal=petals[rng:NextInteger(1,#petals)]
+   for _=1,4 do blade(rng,spot(.9),hit.Position,base:Lerp(rgb(36,64,28),.2),rng:NextNumber(.8,1.3))end
+   for _=1,rng:NextInteger(5,7)do
+    local h=rng:NextNumber(.9,1.4);local p=spot(1.1)
+    piece("Flower stem",Vector3.new(.14,h,.14),CFrame.new(p+Vector3.new(0,h/2,0)),stem)
+    piece("Flower",Vector3.new(.55,.3,.55),CFrame.new(p+Vector3.new(0,h+.1,0))*CFrame.Angles(0,rng:NextNumber(0,1.57),0),petal)
+   end
+  else -- low flat stones
+   for _=1,rng:NextInteger(2,3)do
+    local sz=Vector3.new(rng:NextNumber(.8,1.5),rng:NextNumber(.25,.45),rng:NextNumber(.6,1.1))
+    piece("Stone",sz,CFrame.new(spot(1.2)+Vector3.new(0,sz.Y/2-.05,0))*CFrame.Angles(0,rng:NextNumber(0,6.28),0),rgb(124,122,116):Lerp(base,.25))
+   end
+  end
+ end end
+end
 local function finishEdges(state,roads,waters,support)
  local g=state.Root:FindFirstChild("Ground")
  if not g or not g:IsA("BasePart")then return end
@@ -301,7 +361,7 @@ function T.style(root,key,palette)
  local state={Root=root,Parts={},Physics={},Textures={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
- local roads,waters,support,bases,plots={},{},{},{},{}
+ local roads,waters,support,bases,plots,grass={},{},{},{},{},{}
  local all=root:GetDescendants()
  for i,p in all do
   if i%400==0 then task.wait()end
@@ -317,6 +377,7 @@ function T.style(root,key,palette)
    remember(state,p);state.Metrics.Voxel+=1
    p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
    p.Color=T.voxelColor(key,class,p.Position,p.Color)
+   if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
    continue
   end
   if T.protected(p,root)then state.Metrics.Protected+=1;continue end
@@ -358,6 +419,7 @@ function T.style(root,key,palette)
   end
  end
  if not root.Parent or not folder.Parent then return state end
+ scatter(state,grass,key)
  finishEdges(state,roads,waters,support)
  softenTarns(state,waters)
  dressRockSteps(state,bases,palette)
