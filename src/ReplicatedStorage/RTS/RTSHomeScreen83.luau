@@ -42,6 +42,11 @@ end
 function Home.new(o)
  local self=setmetatable({O=o,Mode="1v1",SoloFormat="1v1",Difficulty="Normal",NavButtons={},PageScroll={}},Home)
  local root=make("Frame",o.Gui,{Name="IronvaleHome83",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,Active=false,ZIndex=5});self.Root=root
+ -- 13 px text floor for the whole menu (visual audit fix 9): 11-12 px labels were unreadable at phone size
+ -- and still fit their 18-20 px rows at 13. Menus only, so the match HUD keeps its layout.
+ -- The shell's layout pass sets sizes after parenting, so the floor also follows later TextSize changes.
+ local function floor(x)if not x.TextScaled and x.TextSize<13 then x.TextSize=13 end end
+ root.DescendantAdded:Connect(function(x)if x:IsA("TextLabel")or x:IsA("TextButton")then floor(x);x:GetPropertyChangedSignal("TextSize"):Connect(function()floor(x)end)end end)
  -- Backgrounds intentionally ignore insets; interactive controls keep their existing safe area.
  local previous=o.Gui.Parent:FindFirstChild("IRONVALEHomeBackdrop85");if previous then previous:Destroy()end
  local backdrop=make("ScreenGui",o.Gui.Parent,{Name="IRONVALEHomeBackdrop85",ResetOnSpawn=false,DisplayOrder=o.Gui.DisplayOrder-1,Enabled=false,ScreenInsets=Enum.ScreenInsets.None,ClipToDeviceSafeArea=false});self.Backdrop=backdrop

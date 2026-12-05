@@ -631,13 +631,20 @@ task.spawn(function()
  end
 end)
 local autoShown=false
+-- One modal at a time on first join (visual audit fix 8): the picture guide goes first, then the daily reward.
+local Guide=require(RTS:WaitForChild("RTSFirstJoinGuide132"))
+local guideWasShown=false
+local function guideBusy()
+ if pg:FindFirstChild("RTSFirstJoinGuide132")then guideWasShown=true;return true end
+ return not guideWasShown and Guide.eligible(player:GetAttribute("RTS_ProfileStatus"),player:GetAttribute("RTS_Matches"),player:GetAttribute("RTS_VisualGuideSeen132"),player:GetAttribute("RTS_ShowTutorial"),player:GetAttribute("RTS_MatchPhase"))
+end
 task.spawn(function()
  while gui.Parent do
   local menu=pg:FindFirstChild("MainMenuGui")
   local home=(player:GetAttribute("RTS_MatchPhase")or"Lobby")=="Lobby"and menu and menu.Enabled and(player:GetAttribute("RTS_HomePage")or"Home")=="Home"
   side.Visible=home==true
   if not home then dShade.Visible=false;sShade.Visible=false;pShade.Visible=false;kShade.Visible=false end
-  if home and not autoShown and cos()and cos().Daily.Available and profile.Status=="Ready"then autoShown=true;dShade.Visible=true;drawDaily()end
+  if home and not autoShown and cos()and cos().Daily.Available and profile.Status=="Ready"and not guideBusy()then autoShown=true;dShade.Visible=true;drawDaily()end
   if dShade.Visible and cos()then local d=cos().Daily;if not d.Available then claim.Text="Come back in "..fmt(resetIn())end end
   task.wait(.5)
  end
