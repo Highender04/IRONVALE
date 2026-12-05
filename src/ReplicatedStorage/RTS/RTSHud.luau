@@ -211,7 +211,8 @@ function Hud:update()
  local tray=self.Options.Player:GetAttribute("RTS_BuildTrayExpanded")==true
  local demolish=not state.BuildMode and GameplayRules.canDemolish(self.Options.Constants,state.Building,self.Options.Player.UserId)
  local compact=state.Building~=nil and not state.Production and not details and not underConstruction and not state.BuildMode
- local signature=tostring(demolish)..tostring(self.ActionCount110)..tostring(compact)..tostring(tray)..tostring(size)..tostring(hasSelection)..tostring(state.Builder)..tostring(state.UnitCount)..tostring(state.BuildingType)..tostring(details)..tostring(state.Production)..tostring(underConstruction)..tostring(state.BuildMode)..tostring(self.More)..tostring(self.MapOpen)..tostring(overlay)..tostring(self.Menu.Visible)
+ local squad=false;for _,u in self.Options.Selected and self.Options.Selected()or{}do if u:GetAttribute("RTS_UnitType")=="Commander"then squad=true;break end end
+ local signature=tostring(squad)..tostring(demolish)..tostring(self.ActionCount110)..tostring(compact)..tostring(tray)..tostring(size)..tostring(hasSelection)..tostring(state.Builder)..tostring(state.UnitCount)..tostring(state.BuildingType)..tostring(details)..tostring(state.Production)..tostring(underConstruction)..tostring(state.BuildMode)..tostring(self.More)..tostring(self.MapOpen)..tostring(overlay)..tostring(self.Menu.Visible)
  if signature==self.Signature and not self.Dirty then return end
  self.Signature=signature;self.Dirty=false
  local mobile=self.Options.Mobile or game:GetService("UserInputService").TouchEnabled or width<860;local short=height<440
@@ -221,7 +222,7 @@ function Hud:update()
  local dockWidth=math.min(760,available)
  local ordinary=state.UnitCount>0 and not state.Builder and not(state.FirstUnit and state.FirstUnit:GetAttribute("RTS_UnitType")=="King")
  local dockHeight=state.Builder and(short and 132 or 152)or(state.Building and(short and 154 or 180)or(ordinary and 114 or(short and 132 or 180)))
- if ordinary and not details then dockWidth=math.min(620,dockWidth);if self.More then dockHeight=math.min(216,height-160)end end
+ if ordinary and not details then dockWidth=math.min(620,dockWidth);if self.More or squad then dockHeight=math.min(216,height-160)end end -- squad buttons are pinned for a Commander
  if state.Building and not state.Production and not details then dockHeight=short and 154 or 160 end
  if details then dockHeight=short and 174 or 236 end
  local selectionWidth=mobile and(narrow and 152 or 180)or math.min(256,math.max(220,dockWidth*.34))
@@ -288,8 +289,8 @@ function Hud:update()
  local columns=mobile and(r.Action.AbsoluteSize.X<260 and 2 or 3)or(ordinary and not self.More and 3 or 5)
  self.CommandGrid.CellSize=UDim2.new(1/columns,-5,0,44)
  for _,b in r.Commands:GetChildren()do if b:IsA("TextButton")then
-  local order=({Move=1,Attack=2,Stop=3,Formation=4,More=5,Patrol=6,Follow=7,Stance=8,Cancel=9,Details=10,AssignSquad=11,SelectSquad=12,RegroupSquad=13,DetachSquad=14,SoundHorn=15,OperateHorn=16,Sell=17,SelectionTools=18,CombatOnly=19,SupportOnly=20,RemoveWorkers=21,RemoveKing=22,RemoveSupport=23,ClearQueued=24,OrderTools115=25,Behavior115=26})[b.Name]
-  b.Visible=order~=nil and(order<=5 or self.More)and(b.Name~="Details"or state.UnitCount==1);if order then b.LayoutOrder=order end
+  local order=({Move=1,Attack=2,Stop=3,Formation=4,More=5,Patrol=6,Follow=7,Stance=8,Cancel=9,Details=10,AddNearby=6,AssignSquad=11,SelectSquad=12,RegroupSquad=13,DetachSquad=14,SoundHorn=15,OperateHorn=16,Sell=17,SelectionTools=18,CombatOnly=19,SupportOnly=20,RemoveWorkers=21,RemoveKing=22,RemoveSupport=23,ClearQueued=24,OrderTools115=25,Behavior115=26})[b.Name]
+  b.Visible=order~=nil and(order<=5 or self.More or b:GetAttribute("RTS_Pinned")==true)and(b.Name~="Details"or state.UnitCount==1);if order then b.LayoutOrder=order end
   style(b);b.Text=({Move="Move",Attack=mobile and"Attack"or"Attack [Q]",Stop="Stop",More=self.More and"Less"or"More",Formation="Formation",Patrol="Patrol",Follow="Follow",Stance="Stance",Cancel="Cancel",Details="Details"})[b.Name]or b.Text
   if b.Name=="Attack"then b.TextColor3=P.Bright end
  end end

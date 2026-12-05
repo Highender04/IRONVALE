@@ -453,7 +453,8 @@ function apply(state)
 		local name=b:GetAttribute("MapName")
 		b.Text=""
   b.Visible=state.Phase~="Countdown"or state.SelectedMap==name
-  b.VoteCount.Text=(state.Vote==name and "YOUR VOTE · "or"VOTE · ")..tostring((state.VoteCounts or {})[name]or 0)
+  -- the map is chosen once the countdown starts (and campaign maps were never voted on)
+  b.VoteCount.Text=state.Phase=="Countdown"and"BATTLEFIELD"or(state.Vote==name and "YOUR VOTE · "or"VOTE · ")..tostring((state.VoteCounts or {})[name]or 0)
   b.VoteOutline.Transparency=(state.Vote==name or state.Phase=="Countdown"and state.SelectedMap==name)and 0 or 1
   b:SetAttribute("Selected",state.Vote==name)
 		UI.selected(b,state.Vote==name)
