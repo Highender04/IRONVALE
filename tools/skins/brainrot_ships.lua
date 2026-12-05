@@ -105,8 +105,8 @@ kinds.Destroyer=function(k) -- Bombardino Crocodilo: a crocodile bomber ship wit
  k.add("CrocHead",V(7,4,5),C(0,3,-14),rgb(70,130,60));k.add("Snout",V(5,2.2,6),C(0,2,-19),rgb(84,148,70))
  for i=0,3 do for _,x in {-1,1}do k.add("Tooth",V(.3,.8,.5),C(x*2.4,.7,-17+i*-1.3),white)end end
  k.eyes(0,5.6,-15.6,1.6)
- k.add("Wing",V(22,.5,5),C(0,4.6,-1),rgb(110,120,80))
- for _,x in {-1,1}do k.add("Engine",V(2,2,3),C(x*7,3.8,-3),rgb(80,86,70),M.Metal);k.add("Blade",V(.3,3.6,.2),C(x*7,3.8,-4.7)*CFrame.Angles(0,0,math.rad(30)),rgb(150,150,156),M.Metal)end
+ k.add("Wing",V(14,.5,5),C(0,4.6,-1),rgb(110,120,80))
+ for _,x in {-1,1}do k.add("Engine",V(2,2,3),C(x*5.5,3.8,-3),rgb(80,86,70),M.Metal);k.add("Blade",V(.3,3.6,.2),C(x*5.5,3.8,-4.7)*CFrame.Angles(0,0,math.rad(30)),rgb(150,150,156),M.Metal)end
  k.add("TailFin",V(.6,5,4),C(0,6.5,10.5),rgb(110,120,80))
  k.flag(0,4,6,7)
 end
