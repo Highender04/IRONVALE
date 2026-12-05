@@ -78,44 +78,164 @@ packs.ArcaneOrder=function(c)
  c.Add("Head","ArcaneStar",Vector3.new(w*.2,w*.2,w*.05),c.At(h.Center.X,h.Hi.Y+w*.32,h.Center.Z)+c.Fwd*(w*.42),rgb(255,224,90),M.Neon)
  c.Cape(navy,rgb(90,220,255),M.Fabric,M.Neon)
 end
--- Brainrot Squad (Robux pack): the head becomes a shark, a cappuccino cup or a slice of toast (by unit type),
--- all with cross-eyed googly eyes, plus a gold chain. Original designs, team colour stays on the body.
+-- Brainrot Squad (Robux pack): every unit type gets its own brainrot head (burger king, shark, banana, frog, traffic cone,
+-- toast, pineapple, rubber duck, cactus, cappuccino, watermelon, pickle, ice cream, cardboard box, tooth, TV) with its
+-- own face (googly, shades, cyclops, frog eyes, TV screen), plus a gold chain or bow tie. Original designs.
+local yellow,green,orange,white,black=rgb(255,220,70),rgb(96,176,72),rgb(242,128,36),rgb(250,250,246),rgb(16,16,20)
+local heads={}
+heads.King=function(a,at,s) -- burger with a crown
+ a("BrBun",Vector3.new(s,s*.25,s),at(0,-s*.36,0),rgb(214,150,70))
+ a("BrPatty",Vector3.new(s*1.04,s*.18,s*1.04),at(0,-s*.16,0),rgb(110,62,34))
+ a("BrCheese",Vector3.new(s*1.1,s*.06,s*1.1),at(0,-s*.05,0)*CFrame.Angles(0,math.rad(45),0),rgb(255,200,40))
+ a("BrLettuce",Vector3.new(s*1.1,s*.07,s*1.1),at(0,s*.01,0),rgb(110,200,70))
+ a("BrBunTop",Vector3.new(s*1.02,s*.42,s*1.02),at(0,s*.25,0),rgb(214,150,70))
+ for i=-1,1 do a("BrSeed",Vector3.new(s*.1,s*.04,s*.06),at(i*s*.25,s*.47,i*s*.15),white)end
+ a("BrCrown",Vector3.new(s*.6,s*.18,s*.6),at(0,s*.56,0),rgb(255,206,60),Enum.Material.Metal)
+ for _,d in {{-1,-1},{1,-1},{-1,1},{1,1}}do a("BrCrownPt",Vector3.new(s*.12,s*.16,s*.12),at(d[1]*s*.24,s*.72,d[2]*s*.24),rgb(255,206,60),Enum.Material.Metal)end
+ return s*.51,s*.24,"shades"
+end
+heads.Swordsman=function(a,at,s) -- shark
+ a("BrSharkHead",Vector3.new(s,s*.9,s*1.15),at(0,0,0),rgb(92,132,176))
+ a("BrSharkBelly",Vector3.new(s*.82,s*.34,s*.06),at(0,-s*.24,s*.58),white)
+ a("BrSharkMouth",Vector3.new(s*.7,s*.12,s*.07),at(0,-s*.1,s*.59),rgb(150,30,44))
+ for i=-2,2 do a("BrSharkTooth",Vector3.new(s*.1,s*.1,s*.06),at(i*s*.14,-s*.04,s*.62),white)end
+ a("BrSharkFin",Vector3.new(s*.14,s*.55,s*.45),at(0,s*.68,-s*.12),rgb(72,108,150))
+ a("BrSharkFinTip",Vector3.new(s*.14,s*.25,s*.22),at(0,s*1.02,-s*.24),rgb(72,108,150))
+ return s*.58,s*.16,"googly"
+end
+heads.Spearman=function(a,at,s) -- banana
+ a("BrBanana",Vector3.new(s*.62,s*.8,s*.62),at(0,-s*.1,0),yellow)
+ a("BrBananaTop",Vector3.new(s*.5,s*.55,s*.5),at(0,s*.48,-s*.12)*CFrame.Angles(math.rad(-18),0,0),yellow)
+ a("BrBananaTip",Vector3.new(s*.2,s*.18,s*.2),at(0,s*.82,-s*.26),rgb(90,60,30))
+ for _,x in {-1,1}do a("BrPeel",Vector3.new(s*.3,s*.5,s*.1),at(x*s*.38,-s*.4,0)*CFrame.Angles(0,0,math.rad(x*35)),rgb(240,200,50))end
+ return s*.32,s*.12,"cyclops"
+end
+heads.Bowman=function(a,at,s) -- frog
+ a("BrFrog",Vector3.new(s*1.15,s*.7,s*1.05),at(0,-s*.1,0),green)
+ a("BrFrogMouth",Vector3.new(s*.95,s*.06,s*.06),at(0,-s*.2,s*.53),rgb(60,110,40))
+ a("BrFrogCheek",Vector3.new(s*.18,s*.12,s*.05),at(-s*.42,-s*.08,s*.53),rgb(240,140,170))
+ a("BrFrogCheek",Vector3.new(s*.18,s*.12,s*.05),at(s*.42,-s*.08,s*.53),rgb(240,140,170))
+ return s*.3,s*.36,"frog"
+end
+heads.Builder=function(a,at,s) -- traffic cone
+ a("BrConeBase",Vector3.new(s*1.1,s*.14,s*1.1),at(0,-s*.45,0),rgb(40,40,44))
+ for i,k in {1,.82,.64,.46,.3}do a("BrCone",Vector3.new(s*.9*k,s*.24,s*.9*k),at(0,-s*.28+(i-1)*s*.22,0),i%2==0 and white or orange)end
+ return s*.42,-s*.06,"googly"
+end
+heads.Shieldman=function(a,at,s) -- toast
+ a("BrToastCrust",Vector3.new(s*1.02,s*1.05,s*.42),at(0,0,0),rgb(166,98,44))
+ a("BrToast",Vector3.new(s*.86,s*.88,s*.46),at(0,-s*.02,0),rgb(240,200,120))
+ a("BrToastTop",Vector3.new(s*1.08,s*.3,s*.42),at(0,s*.5,0),rgb(166,98,44))
+ a("BrButter",Vector3.new(s*.3,s*.06,s*.24),at(0,s*.67,0),rgb(255,236,120))
+ return s*.24,s*.16,"googly"
+end
+heads.Halberdier=function(a,at,s) -- pineapple
+ a("BrPine",Vector3.new(s*.8,s*.95,s*.8),at(0,-s*.05,0),rgb(232,172,48))
+ for _,d in {{-.2,-.25},{.2,-.25},{0,0},{-.2,.25},{.2,.25}}do a("BrPineDot",Vector3.new(s*.1,s*.1,s*.04),at(d[1]*s,d[2]*s-s*.12,s*.41),rgb(150,96,24))end
+ for i=-1,1 do a("BrPineLeaf",Vector3.new(s*.14,s*.55,s*.3),at(i*s*.16,s*.65,0)*CFrame.Angles(0,0,math.rad(-i*28)),rgb(70,160,70))end
+ return s*.41,s*.2,"shades"
+end
+heads.Crossbowman=function(a,at,s) -- rubber duck
+ a("BrDuck",Vector3.new(s*.95,s*.95,s*.95),at(0,0,0),yellow)
+ a("BrBeak",Vector3.new(s*.55,s*.16,s*.4),at(0,-s*.12,s*.62),orange)
+ a("BrBeakLow",Vector3.new(s*.45,s*.1,s*.3),at(0,-s*.24,s*.56),rgb(220,100,30))
+ a("BrDuckTuft",Vector3.new(s*.1,s*.25,s*.1),at(0,s*.6,0)*CFrame.Angles(0,0,math.rad(20)),yellow)
+ return s*.48,s*.2,"googly"
+end
+heads.Longbowman=function(a,at,s) -- cactus
+ a("BrCactus",Vector3.new(s*.6,s*1.1,s*.6),at(0,0,0),rgb(70,150,80))
+ for _,x in {-1,1}do
+  a("BrCactusArm",Vector3.new(s*.25,s*.2,s*.2),at(x*s*.4,-s*.05,0),rgb(70,150,80))
+  a("BrCactusUp",Vector3.new(s*.2,s*.4,s*.2),at(x*s*.5,s*.15,0),rgb(70,150,80))
+ end
+ for i=-1,1 do a("BrSpike",Vector3.new(s*.04,s*.04,s*.08),at(i*s*.2,-s*.3,s*.32),white)end
+ a("BrFlower",Vector3.new(s*.3,s*.12,s*.3),at(0,s*.6,0),rgb(240,90,170))
+ return s*.31,s*.2,"cyclops"
+end
+heads.Knight=function(a,at,s) -- cappuccino cup
+ a("BrCup",Vector3.new(s*.95,s*.95,s*.95),at(0,0,0),rgb(248,246,240))
+ a("BrCupBand",Vector3.new(s*.98,s*.14,s*.98),at(0,-s*.28,0),rgb(214,72,170))
+ a("BrFoam",Vector3.new(s*.88,s*.16,s*.88),at(0,s*.52,0),rgb(196,150,104))
+ a("BrFoamHeart",Vector3.new(s*.3,s*.04,s*.26),at(0,s*.61,0),rgb(250,236,214))
+ a("BrCupHandle",Vector3.new(s*.14,s*.5,s*.36),at(s*.55,0,0),rgb(248,246,240))
+ return s*.49,s*.16,"googly"
+end
+heads.LightCavalry=function(a,at,s) -- watermelon slice
+ a("BrMelonRind",Vector3.new(s*1.2,s*.2,s*.5),at(0,-s*.4,0),rgb(60,140,60))
+ a("BrMelonWhite",Vector3.new(s*1.15,s*.08,s*.48),at(0,-s*.26,0),rgb(220,240,200))
+ a("BrMelon",Vector3.new(s*1.1,s*.45,s*.46),at(0,0,0),rgb(232,64,80))
+ a("BrMelonTop",Vector3.new(s*.7,s*.3,s*.46),at(0,s*.36,0),rgb(232,64,80))
+ for _,d in {{-.4,-.12},{.4,-.12},{-.15,.42},{.15,.42}}do a("BrSeed",Vector3.new(s*.06,s*.09,s*.04),at(d[1]*s,d[2]*s,s*.24),black)end
+ return s*.24,s*.12,"googly"
+end
+heads.MountedArcher=function(a,at,s) -- pickle
+ a("BrPickle",Vector3.new(s*.6,s*1.15,s*.6),at(0,0,0)*CFrame.Angles(0,0,math.rad(8)),rgb(90,130,40))
+ for _,d in {{-.3,-.3},{.3,0},{-.3,.3},{.28,.4}}do a("BrBump",Vector3.new(s*.14,s*.14,s*.14),at(d[1]*s,d[2]*s,s*.1),rgb(130,170,60),nil,Enum.PartType.Ball)end
+ return s*.31,s*.18,"shades"
+end
+heads.Scout=function(a,at,s) -- ice cream cone
+ for i,k in {.3,.5,.7}do a("BrCone",Vector3.new(s*k,s*.22,s*k),at(0,-s*.6+(i-1)*s*.22,0),rgb(214,160,90))end
+ a("BrScoop",Vector3.new(s*.95,s*.95,s*.95),at(0,s*.12,0),rgb(250,170,200),nil,Enum.PartType.Ball)
+ a("BrSprinkle",Vector3.new(s*.12,s*.04,s*.04),at(-s*.2,s*.5,s*.25),rgb(80,200,230))
+ a("BrSprinkle",Vector3.new(s*.12,s*.04,s*.04),at(s*.22,s*.45,s*.2)*CFrame.Angles(0,0,1),rgb(255,220,70))
+ a("BrCherry",Vector3.new(s*.24,s*.24,s*.24),at(0,s*.66,0),rgb(200,20,40),nil,Enum.PartType.Ball)
+ return s*.45,s*.18,"googly"
+end
+heads.Repairman=function(a,at,s) -- cardboard box
+ a("BrBox",Vector3.new(s*.95,s*.8,s*.95),at(0,-s*.05,0),rgb(196,150,96))
+ a("BrTape",Vector3.new(s*.97,s*.1,s*.2),at(0,s*.36,0),rgb(220,190,130))
+ for _,x in {-1,1}do a("BrFlap",Vector3.new(s*.04,s*.4,s*.95),at(x*s*.6,s*.48,0)*CFrame.Angles(0,0,math.rad(-x*35)),rgb(180,134,84))end
+ return s*.48,s*.08,"cyclops"
+end
+heads.Surgeon=function(a,at,s) -- tooth
+ a("BrTooth",Vector3.new(s*.95,s*.75,s*.75),at(0,s*.08,0),white)
+ for _,x in {-1,1}do a("BrRoot",Vector3.new(s*.3,s*.4,s*.5),at(x*s*.26,-s*.46,0),white)end
+ a("BrShine",Vector3.new(s*.12,s*.25,s*.04),at(-s*.3,s*.25,s*.38),rgb(180,220,255),Enum.Material.Neon)
+ return s*.38,s*.16,"googly"
+end
+heads.Commander=function(a,at,s) -- old TV
+ a("BrTV",Vector3.new(s*1.15,s*.9,s*.8),at(0,0,0),rgb(110,96,140))
+ a("BrScreen",Vector3.new(s*.85,s*.65,s*.05),at(-s*.08,0,s*.4),rgb(20,40,60))
+ a("BrKnob",Vector3.new(s*.1,s*.1,s*.05),at(s*.46,s*.15,s*.4),rgb(255,206,60))
+ for _,x in {-1,1}do a("BrAntenna",Vector3.new(s*.04,s*.6,s*.04),at(x*s*.18,s*.7,0)*CFrame.Angles(0,0,math.rad(-x*30)),rgb(60,60,64))end
+ return s*.43,0,"screen"
+end
 packs.BrainrotSquad=function(c)
  local h=c.Head;local w=c.W
- local v=(table.find(P.Kinds,c.Kind)or 1)%3
  c.Omit("Head")
  local s=w*1.3;local x,z=h.Center.X,h.Center.Z;local cy=h.Lo.Y+s*.48
  local function at(dx,dy,df)return c.At(x,cy+dy,z)+c.Right*dx+c.Fwd*df end
- local front=s*.5
- if v==1 then -- shark
-  c.Add("Head","BrSharkHead",Vector3.new(s,s*.9,s*1.15),at(0,0,0),rgb(92,132,176))
-  c.Add("Head","BrSharkBelly",Vector3.new(s*.82,s*.34,s*.06),at(0,-s*.24,s*.58),rgb(238,242,246))
-  c.Add("Head","BrSharkMouth",Vector3.new(s*.7,s*.12,s*.07),at(0,-s*.1,s*.59),rgb(150,30,44))
-  for i=-2,2 do c.Add("Head","BrSharkTooth",Vector3.new(s*.1,s*.1,s*.06),at(i*s*.14,-s*.04,s*.62),rgb(255,255,255))end
-  c.Add("Head","BrSharkFin",Vector3.new(s*.14,s*.55,s*.45),at(0,s*.68,-s*.12),rgb(72,108,150))
-  c.Add("Head","BrSharkFinTip",Vector3.new(s*.14,s*.25,s*.22),at(0,s*1.02,-s*.24),rgb(72,108,150))
-  front=s*.58
- elseif v==2 then -- cappuccino cup
-  c.Add("Head","BrCup",Vector3.new(s*.95,s*.95,s*.95),at(0,0,0),rgb(248,246,240))
-  c.Add("Head","BrCupBand",Vector3.new(s*.98,s*.14,s*.98),at(0,-s*.28,0),rgb(214,72,170))
-  c.Add("Head","BrFoam",Vector3.new(s*.88,s*.16,s*.88),at(0,s*.52,0),rgb(196,150,104))
-  c.Add("Head","BrFoamHeart",Vector3.new(s*.3,s*.04,s*.26),at(0,s*.61,0),rgb(250,236,214))
-  c.Add("Head","BrCupHandle",Vector3.new(s*.14,s*.5,s*.36),at(s*.55,0,0),rgb(248,246,240))
-  front=s*.49
- else -- toast
-  c.Add("Head","BrToastCrust",Vector3.new(s*1.02,s*1.05,s*.42),at(0,0,0),rgb(166,98,44))
-  c.Add("Head","BrToast",Vector3.new(s*.86,s*.88,s*.46),at(0,-s*.02,0),rgb(240,200,120))
-  c.Add("Head","BrToastTop",Vector3.new(s*1.08,s*.3,s*.42),at(0,s*.5,0),rgb(166,98,44))
-  c.Add("Head","BrButter",Vector3.new(s*.3,s*.06,s*.24),at(0,s*.67,0),rgb(255,236,120))
-  front=s*.24
- end
- for _,side in {-1,1}do -- cross-eyed googly eyes
-  c.Add("Head","BrEye",Vector3.new(s*.36,s*.36,s*.36),at(side*s*.22,s*.16,front),rgb(255,255,255),nil,Enum.PartType.Ball)
-  c.Add("Head","BrPupil",Vector3.new(s*.15,s*.15,s*.15),at(side*s*.14,s*.12,front+s*.15),rgb(16,16,20),nil,Enum.PartType.Ball)
+ local function a(name,size,cf,color,mat,shape)return c.Add("Head",name,size,cf,color,mat,shape)end
+ local front,ey,face=(heads[c.Kind]or heads.Shieldman)(a,at,s)
+ if face=="googly" then
+  for _,side in {-1,1}do
+   a("BrEye",Vector3.new(s*.36,s*.36,s*.36),at(side*s*.22,ey,front),white,nil,Enum.PartType.Ball)
+   a("BrPupil",Vector3.new(s*.15,s*.15,s*.15),at(side*s*.14,ey-s*.04,front+s*.15),black,nil,Enum.PartType.Ball)
+  end
+ elseif face=="shades" then
+  for _,side in {-1,1}do a("BrShade",Vector3.new(s*.36,s*.2,s*.06),at(side*s*.21,ey,front+s*.03),black)end
+  a("BrShadeBridge",Vector3.new(s*.9,s*.05,s*.06),at(0,ey+s*.07,front+s*.03),rgb(255,206,60),Enum.Material.Metal)
+ elseif face=="cyclops" then
+  a("BrEye",Vector3.new(s*.5,s*.5,s*.5),at(0,ey,front),white,nil,Enum.PartType.Ball)
+  a("BrPupil",Vector3.new(s*.2,s*.2,s*.2),at(s*.06,ey+s*.05,front+s*.2),black,nil,Enum.PartType.Ball)
+ elseif face=="frog" then
+  for _,side in {-1,1}do
+   a("BrEye",Vector3.new(s*.4,s*.4,s*.4),at(side*s*.32,ey,front),white,nil,Enum.PartType.Ball)
+   a("BrPupil",Vector3.new(s*.16,s*.16,s*.16),at(side*s*.32+s*.05*side,ey+s*.06,front+s*.18),black,nil,Enum.PartType.Ball)
+  end
+  a("BrTongue",Vector3.new(s*.22,s*.05,s*.5),at(0,-s*.24,s*.72)*CFrame.Angles(math.rad(-25),0,0),rgb(240,100,140))
+ elseif face=="screen" then
+  for _,side in {-1,1}do a("BrPixelEye",Vector3.new(s*.12,s*.16,s*.04),at(-s*.08+side*s*.18,s*.08,front+s*.01),rgb(90,255,160),Enum.Material.Neon)end
+  a("BrPixelSmile",Vector3.new(s*.4,s*.06,s*.04),at(-s*.08,-s*.14,front+s*.01),rgb(90,255,160),Enum.Material.Neon)
  end
  local t=c.Torso;local chest=c.At(t.Center.X,t.Hi.Y-t.Size.Y*.3,t.Center.Z)+c.Fwd*(c.Depth(t)/2+.05)
- c.Add("Torso","BrChain",Vector3.new(math.max(c.Shoulders*.7,w*.8),w*.08,.08),chest,rgb(255,206,60),M.Metal)
- c.Add("Torso","BrMedal",Vector3.new(w*.26,w*.26,.1),chest*CFrame.new(0,-w*.16,0),rgb(255,206,60),M.Metal)
+ if (table.find(P.Kinds,c.Kind)or 1)%2==0 then
+  for _,side in {-1,1}do c.Add("Torso","BrBowTie",Vector3.new(w*.24,w*.2,.1),chest*CFrame.new(side*w*.14,w*.1,0)*CFrame.Angles(0,0,math.rad(side*18)),rgb(214,72,170))end
+  c.Add("Torso","BrBowKnot",Vector3.new(w*.1,w*.12,.12),chest*CFrame.new(0,w*.1,0),rgb(160,40,120))
+ else
+  c.Add("Torso","BrChain",Vector3.new(math.max(c.Shoulders*.7,w*.8),w*.08,.08),chest,rgb(255,206,60),M.Metal)
+  c.Add("Torso","BrMedal",Vector3.new(w*.26,w*.26,.1),chest*CFrame.new(0,-w*.16,0),rgb(255,206,60),M.Metal)
+ end
 end
 P.Packs={
  {Id="PirateCrew",Name="Pirate Crew"},{Id="PumpkinPatch",Name="Pumpkin Patch"},{Id="PartyAnimals",Name="Party Animals"},
