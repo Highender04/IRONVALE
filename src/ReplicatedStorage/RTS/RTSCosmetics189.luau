@@ -53,6 +53,15 @@ for _,p in ipairs({
  local models={};for _,k in ipairs(C.PackKinds)do models[k]=p[1]..k end
  table.insert(C.Skins,{Id=p[1],Models=models,Accent=p[5],Target="Units",Name=p[2],Rarity=p[3],Price=p[4],Pack=true,Blurb=p[6]})
 end
+-- Brainrot Bundle (Robux game pass "BrainrotPack" in RTSStore190): every unit plus the Castle. Models built by
+-- tools/skins/unit_packs.lua (BrainrotSquad) and tools/skins/brainrot_castle.lua.
+do
+ local models={};for _,k in ipairs(C.PackKinds)do models[k]="BrainrotSquad"..k end
+ table.insert(C.Skins,{Id="BrainrotSquad",Models=models,Accent={214,72,170},Target="Units",Name="Brainrot Squad",Rarity="Legendary",Price=0,Pack=true,Robux="BrainrotPack",
+  Blurb="Brainrot Bundle (Robux). Every unit swaps its head for a shark, a cappuccino cup or a slice of toast, with googly eyes and a gold chain."})
+ table.insert(C.Skins,{Id="BrainrotCastle",Models={Castle="BrainrotCastle"},Accent={90,190,200},Target="Buildings",Name="Brainrot Castle",Rarity="Legendary",Price=0,Robux="BrainrotPack",
+  Blurb="Brainrot Bundle (Robux). Your Castle becomes a candy-coloured keep with googly eyes, a toothy grin, a shark fin and cappuccino towers."})
+end
 C.ById={};for _,s in ipairs(C.Skins)do C.ById[s.Id]=s end
 C.Defaults={Units="DefaultUnits",Buildings="DefaultBuildings",Crest="PlainCrest",Effect="NoEffect"}
 -- Skin selector: the unit and building types any model skin re-models, in display order.
@@ -135,7 +144,7 @@ function C.buy(state,progression,id)
  local skin=typeof(id)=="string"and C.ById[id]
  if not skin then return false,"Unknown skin."end
  if state.Owned[id]then return false,"You already own this skin."end
- if skin.Robux then return false,"Get this effect in the Robux store."end
+ if skin.Robux then return false,"Get this in the Royal Store (Robux)."end
  if skin.Story then return false,"Story reward: win every chapter of The Ironvale Chronicle."end
  if skin.Chest then return false,"War Chest prize: open War Chests in the Season Pass for a chance at it."end
  if skin.Referral then return false,"Referral reward: invite "..skin.Referral.." friends who finish their first match."end

@@ -78,9 +78,48 @@ packs.ArcaneOrder=function(c)
  c.Add("Head","ArcaneStar",Vector3.new(w*.2,w*.2,w*.05),c.At(h.Center.X,h.Hi.Y+w*.32,h.Center.Z)+c.Fwd*(w*.42),rgb(255,224,90),M.Neon)
  c.Cape(navy,rgb(90,220,255),M.Fabric,M.Neon)
 end
+-- Brainrot Squad (Robux pack): the head becomes a shark, a cappuccino cup or a slice of toast (by unit type),
+-- all with cross-eyed googly eyes, plus a gold chain. Original designs, team colour stays on the body.
+packs.BrainrotSquad=function(c)
+ local h=c.Head;local w=c.W
+ local v=(table.find(P.Kinds,c.Kind)or 1)%3
+ c.Omit("Head")
+ local s=w*1.3;local x,z=h.Center.X,h.Center.Z;local cy=h.Lo.Y+s*.48
+ local function at(dx,dy,df)return c.At(x,cy+dy,z)+c.Right*dx+c.Fwd*df end
+ local front=s*.5
+ if v==1 then -- shark
+  c.Add("Head","BrSharkHead",Vector3.new(s,s*.9,s*1.15),at(0,0,0),rgb(92,132,176))
+  c.Add("Head","BrSharkBelly",Vector3.new(s*.82,s*.34,s*.06),at(0,-s*.24,s*.58),rgb(238,242,246))
+  c.Add("Head","BrSharkMouth",Vector3.new(s*.7,s*.12,s*.07),at(0,-s*.1,s*.59),rgb(150,30,44))
+  for i=-2,2 do c.Add("Head","BrSharkTooth",Vector3.new(s*.1,s*.1,s*.06),at(i*s*.14,-s*.04,s*.62),rgb(255,255,255))end
+  c.Add("Head","BrSharkFin",Vector3.new(s*.14,s*.55,s*.45),at(0,s*.68,-s*.12),rgb(72,108,150))
+  c.Add("Head","BrSharkFinTip",Vector3.new(s*.14,s*.25,s*.22),at(0,s*1.02,-s*.24),rgb(72,108,150))
+  front=s*.58
+ elseif v==2 then -- cappuccino cup
+  c.Add("Head","BrCup",Vector3.new(s*.95,s*.95,s*.95),at(0,0,0),rgb(248,246,240))
+  c.Add("Head","BrCupBand",Vector3.new(s*.98,s*.14,s*.98),at(0,-s*.28,0),rgb(214,72,170))
+  c.Add("Head","BrFoam",Vector3.new(s*.88,s*.16,s*.88),at(0,s*.52,0),rgb(196,150,104))
+  c.Add("Head","BrFoamHeart",Vector3.new(s*.3,s*.04,s*.26),at(0,s*.61,0),rgb(250,236,214))
+  c.Add("Head","BrCupHandle",Vector3.new(s*.14,s*.5,s*.36),at(s*.55,0,0),rgb(248,246,240))
+  front=s*.49
+ else -- toast
+  c.Add("Head","BrToastCrust",Vector3.new(s*1.02,s*1.05,s*.42),at(0,0,0),rgb(166,98,44))
+  c.Add("Head","BrToast",Vector3.new(s*.86,s*.88,s*.46),at(0,-s*.02,0),rgb(240,200,120))
+  c.Add("Head","BrToastTop",Vector3.new(s*1.08,s*.3,s*.42),at(0,s*.5,0),rgb(166,98,44))
+  c.Add("Head","BrButter",Vector3.new(s*.3,s*.06,s*.24),at(0,s*.67,0),rgb(255,236,120))
+  front=s*.24
+ end
+ for _,side in {-1,1}do -- cross-eyed googly eyes
+  c.Add("Head","BrEye",Vector3.new(s*.36,s*.36,s*.36),at(side*s*.22,s*.16,front),rgb(255,255,255),nil,Enum.PartType.Ball)
+  c.Add("Head","BrPupil",Vector3.new(s*.15,s*.15,s*.15),at(side*s*.14,s*.12,front+s*.15),rgb(16,16,20),nil,Enum.PartType.Ball)
+ end
+ local t=c.Torso;local chest=c.At(t.Center.X,t.Hi.Y-t.Size.Y*.3,t.Center.Z)+c.Fwd*(c.Depth(t)/2+.05)
+ c.Add("Torso","BrChain",Vector3.new(math.max(c.Shoulders*.7,w*.8),w*.08,.08),chest,rgb(255,206,60),M.Metal)
+ c.Add("Torso","BrMedal",Vector3.new(w*.26,w*.26,.1),chest*CFrame.new(0,-w*.16,0),rgb(255,206,60),M.Metal)
+end
 P.Packs={
  {Id="PirateCrew",Name="Pirate Crew"},{Id="PumpkinPatch",Name="Pumpkin Patch"},{Id="PartyAnimals",Name="Party Animals"},
- {Id="VikingRaiders",Name="Viking Raiders"},{Id="ArcaneOrder",Name="Arcane Order"},
+ {Id="VikingRaiders",Name="Viking Raiders"},{Id="ArcaneOrder",Name="Arcane Order"},{Id="BrainrotSquad",Name="Brainrot Squad"},
 }
 
 -- fresh copies (Studio caches requires); they stay parented while building because they look up their siblings
@@ -119,7 +158,7 @@ function P.buildKind(packId,kind,UA,SR)
  local head=bounds(keyed("Head"));local torso=bounds(keyed("Torso"))
  local function span(size,dir)return math.abs(size.X*dir.X)+math.abs(size.Z*dir.Z)end
  local la,ra=bounds(keyed("LUpperArm")),bounds(keyed("RUpperArm"))
- local ctx={Fwd=fwd,Right=face.RightVector,Up=Vector3.yAxis,Head=head,Torso=torso,Mounted=role.Mounted==true}
+ local ctx={Fwd=fwd,Right=face.RightVector,Up=Vector3.yAxis,Head=head,Torso=torso,Mounted=role.Mounted==true,Kind=kind}
  ctx.W=math.max(span(head.Size,ctx.Right),.6)
  ctx.Shoulders=math.abs((la.Center-ra.Center):Dot(ctx.Right))
  ctx.Depth=function(b)return span(b.Size,fwd)end

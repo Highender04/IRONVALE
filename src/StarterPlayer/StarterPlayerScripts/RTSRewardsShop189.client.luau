@@ -267,13 +267,18 @@ local function drawShop()
   elseif skin.Story then label="Story reward  ·  win every chapter"
   elseif skin.Chest then label="War Chest prize"
   elseif skin.Season then label="Season Pass  ·  Tier "..(skin.SeasonTier or"?")
+  elseif skin.Robux then -- Robux pack skin: buy the game pass
+   local pass=require(RTS.RTSStore190).PassByKey[skin.Robux]
+   label=pass and pass.Id>0 and("R$ "..pass.Price.."  ·  "..pass.Name)or"Coming soon";primary=pass~=nil and pass.Id>0
+   fn=primary and function()pcall(function()game:GetService("MarketplaceService"):PromptGamePassPurchase(player,pass.Id)end)end or nil
   else
    label=skin.Daily and(skin.Price.." G  ·  or Day 7 reward")or(skin.Price.." Royal Gold");primary=true
    fn=function()act("BuySkin",skin.Id,function()drawShop()end)end
   end
   local b=btn(card,label,primary,fn);b.Position=UDim2.new(0,12,1,-54);b.Size=UDim2.new(1,-24,0,42);b.ZIndex=24
   if equipped then UI.enabled(b,false,"Equipped")
-  elseif not owned and(skin.Season or skin.Story)then UI.enabled(b,false)
+  elseif not owned and(skin.Season or skin.Story or(skin.Robux and not primary))then UI.enabled(b,false)
+  elseif not owned and skin.Robux then UI.enabled(b,true)
   elseif not owned then UI.enabled(b,(profile.Progression and profile.Progression.Gold or 0)>=skin.Price and profile.Status=="Ready")end
  end end
 end
@@ -340,7 +345,7 @@ drawCustomize=function()
     pcall(typePreview,vp,target,kind,skin)
     if not owned then vp.ImageTransparency=.5 end
     txt(card,skin.Default and"Standard"or skin.Name,12,{Font=Theme.Strong,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,104),Size=UDim2.new(1,-8,0,18),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=26})
-    local status=on and"Selected"or owned and"Select"or skin.Story and"Story reward"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or(skin.Price.." G · in shop")
+    local status=on and"Selected"or owned and"Select"or skin.Story and"Story reward"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or skin.Robux and"Robux pack"or(skin.Price.." G · in shop")
     txt(card,status,11,{TextColor3=on and C.Gold or owned and C.Text or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,124),Size=UDim2.new(1,-8,0,18),ZIndex=26})
     card.Activated:Connect(function()
      if on then return end
@@ -475,12 +480,13 @@ local function drawStore()
  for _,pass in ipairs(Store.Passes)do
   local cd=card(pass.Name,pass.Blurb)
   local sparkle=pass.Effect and({EmberTrail=Color3.fromRGB(255,150,60),FrostAura=Color3.fromRGB(210,235,255),RoyalSparkle=Color3.fromRGB(255,220,120),ShadowWisps=Color3.fromRGB(170,120,240)})[pass.Effect]
-  swatch(cd,pass.Accent,pass.Key=="DoubleVote"and"2× VOTE"or"",sparkle)
-  local has=player:GetAttribute("RTS_Pass_"..pass.Key)==true or(pass.Effect and c and c.Owned[pass.Effect])
+  swatch(cd,pass.Accent,pass.Key=="DoubleVote"and"2× VOTE"or pass.Skins and"BRAINROT"or"",sparkle)
+  local has=player:GetAttribute("RTS_Pass_"..pass.Key)==true or(pass.Effect and c and c.Owned[pass.Effect])or(pass.Skins and c and c.Owned[pass.Skins[1]])
   local b
   if has and pass.Effect then
    local on=c and c.Equipped.Effect==pass.Effect
    b=btn(cd,on and"Unequip"or"Equip",not on,function()act("EquipSkin",on and"NoEffect"or pass.Effect,function()drawStore()end)end)
+  elseif has and pass.Skins then b=btn(cd,"✓ Owned · equip in Skins");UI.enabled(b,false)
   elseif has then b=btn(cd,"✓ Owned");UI.enabled(b,false,"✓ Owned")
   elseif pass.Id<=0 then b=btn(cd,"Coming soon");UI.enabled(b,false,"Coming soon")
   else b=btn(cd,"R$ "..pass.Price,true,function()pcall(function()MPS:PromptGamePassPurchase(player,pass.Id)end)end)end
