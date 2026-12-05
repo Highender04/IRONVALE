@@ -54,13 +54,15 @@ for _,p in ipairs({
  table.insert(C.Skins,{Id=p[1],Models=models,Accent=p[5],Target="Units",Name=p[2],Rarity=p[3],Price=p[4],Pack=true,Blurb=p[6]})
 end
 -- Brainrot Bundle (Robux developer product "BrainrotBundle" in RTSStore190.Bundles): every unit plus the Castle. Models built by
--- tools/skins/unit_packs.lua (BrainrotSquad) and tools/skins/brainrot_castle.lua.
+-- tools/skins/unit_packs.lua (BrainrotSquad) and tools/skins/brainrot_buildings.lua (every building type).
 do
  local models={};for _,k in ipairs(C.PackKinds)do models[k]="BrainrotSquad"..k end
  table.insert(C.Skins,{Id="BrainrotSquad",Models=models,Accent={214,72,170},Target="Units",Name="Brainrot Squad",Rarity="Legendary",Price=0,Pack=true,Robux="BrainrotBundle",
   Blurb="Part of the Brainrot Bundle (Robux, Bundles tab). Every unit swaps its head for a shark, a cappuccino cup or a slice of toast, with googly eyes and a gold chain."})
- table.insert(C.Skins,{Id="BrainrotCastle",Models={Castle="BrainrotCastle"},Accent={90,190,200},Target="Buildings",Name="Brainrot Castle",Rarity="Legendary",Price=0,Robux="BrainrotBundle",
-  Blurb="Part of the Brainrot Bundle (Robux, Bundles tab). Your Castle becomes a candy-coloured keep with googly eyes, a toothy grin, a shark fin and cappuccino towers."})
+ local buildings={};for _,k in ipairs({"Castle","House","Barracks","Farm","Watchtower","ArcheryRange","Stable","Blacksmith","Market","Chapel","Keep","Outpost","Well"})do buildings[k]="Brainrot"..k end
+ -- Id kept as BrainrotCastle (already in profiles); it now dresses every building type
+ table.insert(C.Skins,{Id="BrainrotCastle",Models=buildings,Accent={90,190,200},Target="Buildings",Name="Brainrot Kingdom",Rarity="Legendary",Price=0,Robux="BrainrotBundle",
+  Blurb="Part of the Brainrot Bundle (Robux, Bundles tab). Every building goes brainrot: googly eyes, toothy grins, shark fins, toast houses and cappuccino towers."})
 end
 C.ById={};for _,s in ipairs(C.Skins)do C.ById[s.Id]=s end
 C.Defaults={Units="DefaultUnits",Buildings="DefaultBuildings",Crest="PlainCrest",Effect="NoEffect"}

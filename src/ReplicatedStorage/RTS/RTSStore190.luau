@@ -16,7 +16,7 @@ S.Products={
 -- (entries with Robux=<Key>), granted by RTSMonetization190.ProcessReceipt. Id 0 = "Coming soon".
 S.Bundles={
  {Key="BrainrotBundle",Id=0,Price=199,Name="Brainrot Bundle",Skins={"BrainrotSquad","BrainrotCastle"},Accent={214,72,170},
-  Blurb="Every troop gets a shark, cappuccino or toast head with googly eyes and a gold chain, and your Castle becomes a googly-eyed candy keep. Looks only."},
+  Blurb="Brainrot skins for all 16 troop types and all 13 buildings: shark, cappuccino and toast heads, googly-eyed toast houses and cappuccino towers. Looks only."},
 }
 S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={};S.BundleByKey={}
 for _,p in S.Passes do S.PassByKey[p.Key]=p;if p.Id>0 then S.PassById[p.Id]=p end end
