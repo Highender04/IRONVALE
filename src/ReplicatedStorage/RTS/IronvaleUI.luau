@@ -126,6 +126,14 @@ function UI.action(parent,name,text,fn,primary)
  UI.button(b,primary);if fn then b.Activated:Connect(fn)end;return b
 end
 local iconIndex={};for i,k in Theme.IconOrder or{}do iconIndex[k]=i end
+-- Minimum text size for a menu root (visual audit fix 9). Layout code often sets TextSize after parenting,
+-- so the floor also follows later changes. Call it on menus only: the match HUD keeps its own sizes.
+function UI.textFloor(root,min)
+ local function floor(x)if not x.TextScaled and x.TextSize<min then x.TextSize=min end end
+ local function watch(x)if x:IsA("TextLabel")or x:IsA("TextButton")then floor(x);x:GetPropertyChangedSignal("TextSize"):Connect(function()floor(x)end)end end
+ for _,x in root:GetDescendants()do watch(x)end
+ root.DescendantAdded:Connect(watch)
+end
 function UI.icon(parent,kind,size)
  local cell=iconIndex[(Theme.IconAlias or{})[kind]or kind]or iconIndex.Star
  if Theme.IconSheet and Theme.IconSheet~=""and cell then

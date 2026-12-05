@@ -26,7 +26,7 @@ function Guide.open(options)
  local player=Players.LocalPlayer
  if(player:GetAttribute("RTS_MatchPhase")or"Lobby")~="Lobby"then return end
  if current and current.Parent then current.Enabled=true;return current end
- local gui=Instance.new("ScreenGui");gui.Name="RTSFirstJoinGuide132";gui.ResetOnSpawn=false;gui.DisplayOrder=240;gui.IgnoreGuiInset=true;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Parent=player:WaitForChild("PlayerGui");current=gui
+ local gui=Instance.new("ScreenGui");gui.Name="RTSFirstJoinGuide132";gui.ResetOnSpawn=false;gui.DisplayOrder=240;gui.IgnoreGuiInset=true;gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Parent=player:WaitForChild("PlayerGui");current=gui;UI.textFloor(gui,14) -- visual audit fix 9
  local shade=UI.make("TextButton",gui,{Name="Backdrop",Size=UDim2.fromScale(1,1),Text="",AutoButtonColor=false,BackgroundColor3=Color3.fromRGB(5,11,15),BackgroundTransparency=.12,BorderSizePixel=0})
  local panel=UI.make("Frame",shade,{Name="PictureGuide",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.92,.92),BackgroundColor3=UI.C.Panel,BorderSizePixel=0,ClipsDescendants=true});UI.panel(panel)
  UI.make("UISizeConstraint",panel,{MaxSize=Vector2.new(940,720)})

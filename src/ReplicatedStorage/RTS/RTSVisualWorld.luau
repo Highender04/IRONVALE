@@ -9,6 +9,43 @@ local OutpostArt=require(script.Parent.RTSOutpostArt177)
 local IronboltArt=require(script.Parent.RTSIronboltArt185)
 local Materials=require(script.Parent.RTSMaterials)
 local Visual={}
+-- Camera shake on big building hits (visual audit fix 5). The offset is taken off again before the
+-- camera controller runs next frame, so it never accumulates into the player's view. Off with ReducedMotion.
+local shakeUntil,shakeAmp,shakeApplied,shakeBound=0,0,nil,false
+local function shake(amp)
+ if Players.LocalPlayer:GetAttribute("RTS_ReducedMotion")==true then return end
+ shakeAmp=math.max(amp,os.clock()<shakeUntil and shakeAmp or 0);shakeUntil=os.clock()+.2
+ if shakeBound then return end;shakeBound=true
+ RunService:BindToRenderStep("RTS_HitShakeUndo",Enum.RenderPriority.First.Value,function()
+  local cam=workspace.CurrentCamera;if shakeApplied and cam then cam.CFrame*=shakeApplied:Inverse()end;shakeApplied=nil
+ end)
+ RunService:BindToRenderStep("RTS_HitShake",Enum.RenderPriority.Camera.Value+1,function()
+  local cam=workspace.CurrentCamera;local left=shakeUntil-os.clock()
+  if not cam or left<=0 then return end
+  local k=shakeAmp*left/.2;local t=os.clock()*40
+  shakeApplied=CFrame.new(math.noise(t,1)*k,math.noise(t,2)*k,0);cam.CFrame*=shakeApplied
+ end)
+end
+-- Dust under mounted units at a gallop (visual audit fix 5).
+local Roles=require(script.Parent.RTSUnitArt).Roles
+local function hoofDust(record,speed,quality,camera)
+ local root=record.Model.PrimaryPart
+ local role=Roles[record.Model:GetAttribute("RTS_UnitType")]
+ if not root or not role or not role.Mounted then return end
+ local on=speed>9 and camera and(camera.CFrame.Position-root.Position).Magnitude<180
+ local dust=record.HoofDust
+ if not dust then
+  if not on then return end
+  local feet=Instance.new("Attachment");feet.Name="HoofDust";feet.Position=Vector3.new(0,-root.Size.Y/2,1);feet.Parent=root
+  dust=Instance.new("ParticleEmitter");dust.Name="HoofDust";dust.Texture="rbxasset://textures/particles/smoke_main.dds"
+  dust.Color=ColorSequence.new(Color3.fromRGB(196,176,146));dust.Transparency=NumberSequence.new(.35,1)
+  dust.Size=NumberSequence.new(.6,2.2);dust.Lifetime=NumberRange.new(.45,.7);dust.Speed=NumberRange.new(1,2.5)
+  dust.SpreadAngle=Vector2.new(60,60);dust.Acceleration=Vector3.new(0,1.5,0);dust.EmissionDirection=Enum.NormalId.Top
+  dust.LockedToPart=false;dust.Rate=0;dust.Parent=feet;record.HoofDust=dust
+ end
+ dust.Rate=on and(quality=="Low"and 6 or 14)or 0
+end
+
 Visual.__index=Visual
 function Visual.new(RTS)
 	local self=setmetatable({RTS=RTS,Objects={},Epoch=-1,Pending={},Timer=0,Metrics={Frames=0,RenderMs=0,PeakRenderMs=0,Objects=0}},Visual)
@@ -174,6 +211,8 @@ function Visual:attributes(record,attributes,clear)
    local lost=math.round((record.LastHealth-hp)*10)/10
    record.HealthLost=lost>0 and string.format("%g",lost) or "<0.1"
    record.HealthLostUntil=os.clock()+2.4
+   local camera=workspace.CurrentCamera
+   if(record.LastHealth-hp)>=max*.04 and camera and(camera.CFrame.Position-m:GetPivot().Position).Magnitude<200 then shake(record.Kind=="Castle"and .35 or .22)end
   end
 		record.HurtAt=self.Life.Time
 		self.Audio:play("Impact",record.Model:GetPivot().Position)
@@ -366,9 +405,10 @@ local function projectileTrail(part,style)
   Stone={Color3.fromRGB(181,173,151),Color3.fromRGB(108,101,89),.16},
   Powder={Color3.fromRGB(217,214,184),Color3.fromRGB(122,133,131),.13},
  }
+ colors.Shaft={Color3.fromRGB(255,246,220),Color3.fromRGB(205,190,160),.15,.14} -- plain arrows and bolts (visual audit fix 5)
  local palette=colors[style]
  if not palette then return end
- local a=Instance.new("Attachment");a.Position=Vector3.new(-part.Size.X*.27,0,0);a.Parent=part
+ local a=Instance.new("Attachment");a.Position=Vector3.new(-(palette[4]or part.Size.X*.27),0,0);a.Parent=part
  local b=Instance.new("Attachment");b.Position=-a.Position;b.Parent=part
  local trail=Instance.new("Trail");trail.Name="ProjectileWake";trail.Attachment0=a;trail.Attachment1=b
  trail.FaceCamera=true;trail.Lifetime=palette[3];trail.MinLength=.15;trail.MaxLength=16
@@ -410,8 +450,9 @@ function Visual:apply(packet)
 			local shape=Enum.PartType[data.Shape];if shape then part.Shape=shape end
 			part.Parent=workspace
    local camera=workspace.CurrentCamera
-   if data.Trail181 and camera and (camera.CFrame.Position-data.CF.Position).Magnitude<170
-    and Players.LocalPlayer:GetAttribute("RTS_Quality")~="Low" then projectileTrail(part,data.Trail181)end
+   local trailStyle=data.Trail181 or(data.Shape=="Block"and data.Size.Z>=1 and data.Size.X<.5 and"Shaft")
+   if trailStyle and camera and (camera.CFrame.Position-data.CF.Position).Magnitude<170
+    and Players.LocalPlayer:GetAttribute("RTS_Quality")~="Low" then projectileTrail(part,trailStyle)end
    local spell119=data.Spell119 and require(self.RTS.RTSSpellPresentation119).mount(part,data)
    if not spell119 then require(self.RTS.RTSFieldEffectView).mount(part,data)end
    if data.Cue then self.Audio:play("Spell_"..data.Cue,data.CF.Position)end
@@ -532,6 +573,7 @@ function Visual:render(dt)
      if now-at<.3 then self.Audio:attack(r.Model:GetAttribute("RTS_UnitType"),r.Model:GetPivot().Position)end
     end
     TacticalPresentation.render(r,quality,camera)
+    hoofDust(r,speed,quality,camera)
     if r.Model:GetAttribute("RTS_UnitType")=="Builder" then animateBuilderWork(r,elapsed,camera,quality,speed) end
     UnitMotion.render(r,elapsed,self.Life.Time,quality,camera,speed);if not r.Model:GetAttribute("RTS_ArtistRoster93")then require(self.RTS.RTSExpansionArt).animate(r,self.Life.Time,speed,quality,camera)end end
    end

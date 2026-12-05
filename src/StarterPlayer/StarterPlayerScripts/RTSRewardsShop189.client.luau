@@ -15,6 +15,7 @@ local pg=player:WaitForChild("PlayerGui")
 local C=UI.C
 local old=pg:FindFirstChild("RTSRewardsShop189");if old then old:Destroy()end
 local gui=UI.make("ScreenGui",pg,{Name="RTSRewardsShop189",ResetOnSpawn=false,DisplayOrder=46,IgnoreGuiInset=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+UI.textFloor(gui,14) -- visual audit fix 9: the 11-12 px reward and shop captions
 local profile
 local redraw
 local function cos()return profile and profile.Cosmetics end

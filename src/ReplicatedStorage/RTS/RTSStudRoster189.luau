@@ -6,7 +6,8 @@ local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay fre
 local Art={}
 local coats={Bay=Color3.fromRGB(122,74,40),Dun=Color3.fromRGB(196,164,116),Chestnut=Color3.fromRGB(150,82,46),Grey=Color3.fromRGB(150,150,146),Black=Color3.fromRGB(48,40,36)}
 local function library()local ss=game:FindFirstChild("ServerStorage");return ss and ss:FindFirstChild("RTSStudUnits189")end
-local function teamColour(team)return TC.pick(team,Color3.fromRGB(60,94,138),Color3.fromRGB(158,62,50))end
+-- Same saturated pair as the ground discs (visual audit fix 4): the old muted shades read as grey at RTS zoom.
+local function teamColour(team)return TC.pick(team,Color3.fromRGB(45,110,210),Color3.fromRGB(200,50,45))end
 function Art.rigMap(model)
  local map={}
  for _,d in model:GetDescendants()do

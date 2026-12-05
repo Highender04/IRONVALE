@@ -53,7 +53,7 @@ end
 -- Voxel ground (visual audit fix 1): the pass-190 painted Slate/Grass reads photo-real under flat-colour
 -- stud art. On battlefields it becomes SmoothPlastic in a few close hues with per-block value jitter.
 local VOXEL={
- Default={Grass={rgb(79,122,59),rgb(86,131,63),rgb(74,114,56)},Earth={rgb(122,104,88),rgb(112,95,78)},
+ Default={Grass={rgb(82,114,64),rgb(88,121,68),rgb(76,106,60)},Earth={rgb(122,104,88),rgb(112,95,78)},
   Rock={rgb(122,104,88),rgb(110,94,80),rgb(134,116,96),rgb(104,98,92)},Sand={rgb(184,164,124),rgb(176,156,116)},
   Road={rgb(150,136,112),rgb(140,128,106)},Snow={rgb(226,232,236),rgb(214,224,230)}},
 }
@@ -68,7 +68,8 @@ function T.voxelColor(key,class,position,authored)
  local set=(VOXEL[key]and VOXEL[key][class])or VOXEL.Default[class]
  -- Deterministic per block, so every client sees the same map.
  local h=math.abs(math.floor(position.X*7.13+position.Y*3.71+position.Z*11.37))
- local c=set[h%#set+1]:Lerp(authored,.2)
+ -- Grass keeps only the palette: authored map grass is often lime (86,168,64) and read neon under the afternoon sun.
+ local c=set[h%#set+1]:Lerp(authored,class=="Grass"and 0 or .2)
  local j=.94+(h%13)/100
  return Color3.new(math.min(c.R*j,1),math.min(c.G*j,1),math.min(c.B*j,1))
 end
