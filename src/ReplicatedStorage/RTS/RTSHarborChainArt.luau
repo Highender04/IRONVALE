@@ -34,8 +34,14 @@ local function draw(model,name,to)
  if folder then folder:Destroy()end
  folder=Instance.new("Folder");folder.Name=name;folder:SetAttribute("To",to)
  local buoy=model:GetAttribute("RTS_BuildingType")=="ChainBuoy"
- local from=model:GetPivot().Position+Vector3.new(0,buoy and .8 or 1.5,0)
- local target=to
+ A.links(folder,model:GetPivot().Position+Vector3.new(0,buoy and .8 or 1.5,0),to)
+ folder.Parent=model
+end
+-- The chain itself, from one anchor to the other. A placement preview passes a tint: see-through, no shadow.
+function A.links(folder,from,target,tint)
+ local function piece(name,size,cf,color)
+  part(folder,name,size,cf,tint or color,tint and Enum.Material.ForceField or(name=="ChainLink"and Enum.Material.Metal or Enum.Material.SmoothPlastic),tint and .35 or 0)
+ end
  local length=(target-from).Magnitude
  local count=math.clamp(math.floor(length/1.8),2,80)
  local sag=math.min(2.5,length*.05)
@@ -47,17 +53,16 @@ local function draw(model,name,to)
    local a,b=points[i-1],points[i]
    -- Alternate flat and upright links, like a real chain.
    local size=i%2==0 and Vector3.new(.6,1.4,(b-a).Magnitude+.35)or Vector3.new(1.4,.6,(b-a).Magnitude+.35)
-   part(folder,"ChainLink",size,CFrame.lookAt((a+b)/2,b),IRON)
+   piece("ChainLink",size,CFrame.lookAt((a+b)/2,b),IRON)
   end
  end
  -- Warning buoys about every 14 studs: red-white so the blockade reads as a barrier, not decoration.
  local buoys=math.max(1,math.floor(length/14))
  for k=1,buoys do
   local p=points[math.clamp(math.floor(count*k/(buoys+1)+.5),0,count)]
-  part(folder,"Buoy",Vector3.new(1.6,1.6,1.6),CFrame.new(p),Color3.fromRGB(196,40,40),Enum.Material.SmoothPlastic)
-  part(folder,"BuoyBand",Vector3.new(1.7,.45,1.7),CFrame.new(p),Color3.fromRGB(240,236,226),Enum.Material.SmoothPlastic)
+  piece("Buoy",Vector3.new(1.6,1.6,1.6),CFrame.new(p),Color3.fromRGB(196,40,40))
+  piece("BuoyBand",Vector3.new(1.7,.45,1.7),CFrame.new(p),Color3.fromRGB(240,236,226))
  end
- folder.Parent=model
 end
 function A.update(model)
  lantern(model,model:GetAttribute("RTS_ChainLinked")==true and model:GetAttribute("RTS_BuildingType")~="ChainBuoy")
