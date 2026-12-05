@@ -72,6 +72,9 @@ local layout=Instance.new("UIGridLayout");layout.CellPadding=UDim2.fromOffset(10
 local readyButton=button(panel,"ReadyButton","READY",UDim2.fromScale(0.51,0.82),UDim2.fromScale(0.43,0.09),UI.C.Gold)
 local leaveButton=button(panel,"LeaveButton","BACK TO LOBBY",UDim2.fromScale(0.06,0.82),UDim2.fromScale(0.43,0.09),UI.C.Raised)
 readyButton.TextColor3=UI.C.Text
+-- Singleplayer: start as soon as the battlefield is built instead of waiting for the load check.
+local startNow=button(panel,"StartNowButton","START NOW",UDim2.fromScale(0.51,0.82),UDim2.fromScale(0.43,0.09),UI.C.Gold);startNow.Visible=false
+startNow.Activated:Connect(function()if action then action:FireServer("StartNow")end;startNow.Text="Starting…"end)
 local ordersButton=button(panel,"DailyOrders","Daily orders",UDim2.new(.05,0,1,-136),UDim2.new(.9,0,0,44));ordersButton.Visible=false
 ordersButton.Activated:Connect(function()local event=player.PlayerScripts:FindFirstChild("RTSOpenOrders");if event then event:Fire()end end)
 local ordersMenuButton=button(gui,"DailyOrdersMenu","Daily orders",UDim2.new(),UDim2.fromOffset(1,44));ordersMenuButton.Visible=false;ordersMenuButton.LayoutOrder=24
@@ -318,6 +321,9 @@ function apply(state)
  end
 	latest=state
  readyButton.Active=true
+ local mine;for _,p in state.Participants or{}do if p.UserId==player.UserId then mine=p end end
+ startNow.Visible=state.Participant==true and state.Phase=="Countdown"and state.BattlePrepared==true and state.RequiredPlayers==1 and state.LoadingStage~="Countdown"and not(mine and mine.Loaded)
+ if not startNow.Visible then startNow.Text="START NOW"end
  covenant.Text=state.CanChoosePerk and"Choose covenant  ›"or"Review locked covenant  ›"
  covenant.Visible=state.Participant==true and state.Phase=="Ready"
  resultStats.Visible=state.Phase=="Results"
