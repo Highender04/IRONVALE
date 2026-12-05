@@ -146,6 +146,46 @@ local function voxelWater(state,pools,key)
   end
  end
 end
+-- Ground tone patches: soft round blobs (overlapping flat discs) a little lighter, darker or drier than the grass,
+-- placed by smooth noise on open grass, so a big field has natural meadow variation instead of one flat colour.
+local function patches(state,grass,key)
+ local g=state.Root:FindFirstChild("Ground")
+ if not g or not g:IsA("BasePart")or #grass==0 or key=="Ash"then return end
+ local isGrass={}for _,p in grass do isGrass[p]=true end
+ local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude;ray.FilterDescendantsInstances={state.Folder}
+ local function ground(x,z)
+  local at=Vector3.new(x,g.Position.Y+80,z)
+  local hit=workspace:Raycast(at,Vector3.new(0,-160,0),ray)
+  while hit and not isGrass[hit.Instance]and hit.Instance.Transparency>=.95 do
+   ray:AddToFilter(hit.Instance);hit=workspace:Raycast(at,Vector3.new(0,-160,0),ray)
+  end
+  return hit and isGrass[hit.Instance]and hit.Normal.Y>.99 and hit or nil
+ end
+ local parts,n,S=0,0,18
+ for x=-g.Size.X/2+S/2,g.Size.X/2-S/2,S do for z=-g.Size.Z/2+S/2,g.Size.Z/2-S/2,S do
+  if parts>=1800 then return end
+  local c=g.CFrame:PointToWorldSpace(Vector3.new(x,0,z))
+  local v=math.noise(c.X/70,c.Z/70,.37)+.5*math.noise(c.X/26,c.Z/26,1.91)
+  if math.abs(v)<.12 then continue end
+  n+=1;if n%60==0 then task.wait()end
+  local rng=Random.new(math.abs(math.floor(c.X*5.17+c.Z*3.29)))
+  local tint=v>.45 and rgb(158,148,92)or v>0 and rgb(146,178,92)or rgb(38,62,32)
+  local amt=math.min(.14,.05+math.abs(v)*.1)
+  for _=1,rng:NextInteger(7,10)do
+   local r=rng:NextNumber(2.5,5.5)
+   local px,pz=c.X+rng:NextNumber(-8,8),c.Z+rng:NextNumber(-8,8)
+   local hit=ground(px,pz)
+   if not hit then continue end
+   local y,ok=hit.Position.Y,true
+   for _,o in {{r,0},{-r,0},{0,r},{0,-r}}do -- the whole disc must lie on the same flat grass, never hang over an edge
+    local e=ground(px+o[1],pz+o[2]);if not e or math.abs(e.Position.Y-y)>.01 then ok=false;break end
+   end
+   if not ok then continue end
+   local d=cosmetic(state,"Ground patch",Vector3.new(.05,r*2,r*2),CFrame.new(px,y+.02+parts*.0004%.02,pz)*CFrame.Angles(0,0,math.pi/2),hit.Instance.Color:Lerp(tint,amt),0,"Patches")
+   d.Shape=Enum.PartType.Cylinder;d.Material=Enum.Material.SmoothPlastic;parts+=1
+  end
+ end end
+end
 local function scatter(state,grass,key)
  local g=state.Root:FindFirstChild("Ground")
  if not g or not g:IsA("BasePart")or #grass==0 then return end
@@ -221,6 +261,8 @@ local function capRocks(state,rocks,key)
   local t=math.min(.9,p.Size.Y*.3)
   local cap=cosmetic(state,"Grass cap",Vector3.new(p.Size.X+.4,t,p.Size.Z+.4),p.CFrame*CFrame.new(0,p.Size.Y/2-t/2+.06,0),T.voxelColor(key,capClass,top,p.Color):Lerp(rgb(52,74,44),.22),0,"Caps") -- a shade under the field, so the field stays brightest
   cap.Material=Enum.Material.SmoothPlastic
+  local v=math.noise(top.X/70,top.Z/70,.37)+.5*math.noise(top.X/26,top.Z/26,1.91) -- same noise as the field patches, so caps join the meadow tones
+  if capClass=="Grass"then cap.Color=cap.Color:Lerp(v>0 and rgb(146,178,92)or rgb(38,62,32),math.min(.2,math.abs(v)*.35))end
   -- a dark soil band under the lip, like the side of a grass block
   if capClass=="Grass"and p.Size.Y>2.5 then
    local soil=cosmetic(state,"Soil lip",Vector3.new(p.Size.X+.2,.5,p.Size.Z+.2),p.CFrame*CFrame.new(0,p.Size.Y/2-t-.2,0),rgb(92,70,50),0,"Caps")
@@ -483,6 +525,7 @@ function T.style(root,key,palette)
  end
  if not root.Parent or not folder.Parent then return state end
  capRocks(state,rocks,key)
+ patches(state,grass,key)
  scatter(state,grass,key)
  voxelWater(state,pools,key)
  finishEdges(state,roads,waters,support)
