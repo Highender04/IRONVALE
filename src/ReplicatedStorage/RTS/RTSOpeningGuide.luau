@@ -121,23 +121,30 @@ function Guide.evaluate(s,C)
   return step(3,"Recruit a Swordsman at your Castle.","Guide:Train:Swordsman","Recruit")
  end
  if s.Guided then
-  if not done.Fought and not done.Expanded and not done.AtPass then
-   if s.Sites.Farm then return build("Farm",4,"Complete the second Farm.") end
-   return step(4,"Build a second Farm for income or send troops to secure the central pass.","Guide:Pass","Pass")
-  end
-  if not done.Fought and not done.Moved then
-   return step(5,"Give your first troop a move order. Use the pass or rally near your Castle.","Guide:Army","Army")
+  -- Tutorial (first 5 minutes): build, economy, train, move, fight, tech, research, boats.
+  if not done.Fought and not done.Moved and not done.AtPass then
+   return step(4,"Select your Swordsman and move it to the pass in the middle.","Guide:Pass","Pass")
   end
   if s.VisibleCavalry and not done.Fought then
-   return step(6,"Enemy cavalry is visible. Recruit Spearmen and keep them in front of ranged troops.","Guide:Train:Spearman","Recruit")
+   return step(5,"Enemy cavalry is visible. Recruit Spearmen and keep them in front of ranged troops.","Guide:Train:Spearman","Recruit")
   end
   if not done.Fought then
-   return step(6,"Watch the pass. Keep troops together, and fall back toward your Castle if outnumbered.","Guide:Pass","Pass")
+   return step(5,"Enemy scouts are coming. Attack-move into them at the pass.","Guide:Army","Attack")
   end
-  if (s.Buildings.Blacksmith or 0)>0 and not s.ResearchReviewed then
-   return step(7,"Open research and compare the abilities each branch unlocks.","Guide:Research","Research")
+  if (s.Buildings.Blacksmith or 0)==0 then
+   if s.Sites.Blacksmith then return build("Blacksmith",6,"") end
+   local cost=C.Buildings.Blacksmith.GoldCost
+   local gold=math.floor(s.Gold or 0)
+   return step(6,gold>=cost and("Build a Blacksmith with your Builder ("..cost.."G). It unlocks research.")
+    or("Save up for a Blacksmith: "..gold.."/"..cost.."G. Your Farm keeps earning."),"Guide:Build:Blacksmith")
   end
-  return {Step=8,Total=8,Text="Opening complete. Regroup, expand, and destroy the enemy Castle.",Button="Done",Complete=true}
+  if not s.ResearchReviewed then
+   return step(7,"Open research at your Blacksmith and pick an upgrade.","Guide:Research","Research")
+  end
+  if not s.BoatsReviewed then
+   return step(8,"Boats: a River Dock on a shore trains ferries and warships. Tap Look to see the water.","Guide:Boats","Look")
+  end
+  return {Step=8,Total=8,Text="Tutorial complete! Grow your army and destroy the enemy Castle.",Button="Done",Complete=true}
  end
  if not done.Expanded and(s.Buildings.Farm or 0)<2 and s.Army+(s.QueuedArmy or 0)<2 then
   return step(4,"Expand with another Farm, or recruit a second soldier for early pressure.","Guide:Train:Swordsman","Recruit")
@@ -150,5 +157,20 @@ function Guide.evaluate(s,C)
  end
  if not done.Moved then return step(7,"Select troops and move or attack-move. Shift queues waypoints; Stop cancels orders.","Guide:Army","Army")end
  return step(8,"Attack-move toward visible enemies. Keep supports protected. Destroy every enemy Castle.","Guide:Army","Army")
+end
+-- Self-check of the tutorial path (guided match): each lesson follows the previous one.
+function Guide.test()
+ local function at(over)
+  local s={Units={Builder=1},Buildings={Farm=1},Sites={},Queued={},Army=1,QueuedArmy=0,Guided=true,Gold=0,Progress={Farm=true,Recruited=true}}
+  for k,v in over do if k=="Progress"then for a,b in v do s.Progress[a]=b end else s[k]=v end end
+  return Guide.evaluate(s,C)
+ end
+ assert(at({}).Action=="Guide:Pass")
+ assert(at({Progress={Moved=true}}).Step==5)
+ assert(at({Progress={Moved=true,Fought=true}}).Action=="Guide:Build:Blacksmith")
+ assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1}}).Action=="Guide:Research")
+ assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1},ResearchReviewed=true}).Action=="Guide:Boats")
+ assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1},ResearchReviewed=true,BoatsReviewed=true}).Complete)
+ return "RTSOpeningGuide: 6/6 checks passed"
 end
 return Guide

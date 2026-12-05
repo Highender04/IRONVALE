@@ -55,6 +55,17 @@ function Beacon.target(action,player)
  elseif verb=="Army"then return unit(player,Guide.isCombat),"Your army"
  elseif verb=="Research"then return building(player,"Blacksmith"),"Research"
  elseif verb=="Perks"then return unit(player,function(t)return t=="King"end),"Your King"
+ elseif verb=="Boats"then
+  local map=workspace:FindFirstChild("RTSMap")
+  if Beacon.WaterMap~=map then -- scan once per map; the beacon refreshes several times a second
+   Beacon.WaterMap,Beacon.Water=map,nil
+   local home=castle(player);local best
+   for _,o in map and map:GetDescendants()or{}do if o:IsA("BasePart")and o:GetAttribute("RTS_MapObjectType")=="Water"then
+    local d=home and(o.Position-pos(home)).Magnitude or 0
+    if not best or d<best then best,Beacon.Water=d,o end
+   end end
+  end
+  if Beacon.Water and Beacon.Water.Parent then return Beacon.Water,"Boats sail here"end
  end
 end
 
@@ -62,8 +73,8 @@ end
 function Beacon.icon(action)
  local verb,kind=tostring(action):match("^Guide:(%a+):?(%a*)$")
  if verb=="Train"then return kind=="Builder"and"House"or"Army"end
- if verb=="Build"or verb=="Site"then return kind=="Farm"and"Wheat"or"Castle"end
- return({Pass="Flag",Army="Sword",Research="Book",Perks="Crown"})[verb]or"Star"
+ if verb=="Build"or verb=="Site"then return kind=="Farm"and"Wheat"or kind=="Blacksmith"and"Book"or"Castle"end
+ return({Pass="Flag",Army="Sword",Research="Book",Perks="Crown",Boats="Anchor"})[verb]or"Star"
 end
 
 local gui,arrow,caption,current,lift

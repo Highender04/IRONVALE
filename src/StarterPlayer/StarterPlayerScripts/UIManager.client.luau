@@ -209,6 +209,7 @@ redraw=function()
    UI.slider(content,d[1],d[2],v,function(amount)settings(d[1],amount)end)
   end
   row("ShowTutorial","Opening guide  ·  "..(s.ShowTutorial~=false and"On"or"Off"),"Contextual steps for establishing your first economy. You can reopen it from the battle menu.",function()settings("ShowTutorial",s.ShowTutorial==false)end,76)
+  row("ReplayTutorial","Replay tutorial","A 5-minute battle that teaches building, economy, troops, research and boats. Skip it at any point.",function()require(RTS.RTSFirstJoinGuide132).open({Replay=true})end,76)
  elseif selected=="Guide"then
   local chapters={
    {"Your first settlement","Train a Builder at your Castle. Move beside a marked field and build a Farm. Add a House, a second Farm and a Barracks."},

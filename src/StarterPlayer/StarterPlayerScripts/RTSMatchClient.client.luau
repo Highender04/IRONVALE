@@ -225,7 +225,14 @@ local stalledOpeningHints149 = {
  ["Guide:Train:Builder"]="Select your Castle and choose Builder in recruitment.",
  ["Guide:Build:Farm"]="Select your Builder to see a suggested plot. Move closer if needed.",
  ["Guide:Train:Swordsman"]="Select your Castle and choose Swordsman in recruitment.",
+ ["Guide:Build:Blacksmith"]="Select your Builder, open Construction → Army and choose Blacksmith.",
 }
+-- Tutorial progress lives in the profile, so the home screen can offer Continue / Replay.
+local function saveTutorial(values)
+ local remote=events:FindFirstChild("ProfileAction")
+ if remote then task.spawn(pcall,remote.InvokeServer,remote,"Settings",values)end
+end
+local savedTutorialStep=0
 events:WaitForChild("StateUpdate").OnClientEvent:Connect(function(data)kingGuideStatus=data.KingPerks;openingState101=data end)
 local tutorial=Instance.new("Frame")
 tutorial.Name, tutorial.AnchorPoint, tutorial.Position, tutorial.Size="OpeningGuide",Vector2.zero,UDim2.fromOffset(12,98),UDim2.fromOffset(300,44)
@@ -481,13 +488,23 @@ task.spawn(function() local ok,state=pcall(function() return snapshotRemote:Invo
 local guideTarget="Castle"
 local showMe=button(tutorial,"ShowMe","Show me",UDim2.new(1,-124,1,-46),UDim2.fromOffset(112,36),colors.Blue)
 showMe.TextSize=14;UI.button(showMe,true)
-local closeGuide=button(tutorial,"CloseGuide","×",UDim2.new(1,-38,0,6),UDim2.fromOffset(32,32),colors.Blue)
-closeGuide.TextSize=18
-closeGuide.Activated:Connect(function()
+local closeGuide=button(tutorial,"CloseGuide","Skip",UDim2.new(1,-62,0,6),UDim2.fromOffset(56,32),colors.Blue)
+closeGuide.TextSize=13
+-- Skip asks once: the card turns into a confirm with Skip / Keep learning.
+local skipConfirm=Instance.new("Frame");skipConfirm.Name="SkipConfirm";skipConfirm.Size=UDim2.fromScale(1,1);skipConfirm.BackgroundColor3=UI.C.Panel;skipConfirm.BorderSizePixel=0;skipConfirm.ZIndex=20;skipConfirm.Visible=false;skipConfirm.Parent=tutorial;rounded(skipConfirm)
+local skipText=label(skipConfirm,"Question",UDim2.fromOffset(12,6),UDim2.new(1,-24,.5,-6),14);skipText.ZIndex=21;skipText.TextWrapped=true
+skipText.Text="Skip the tutorial? You can replay it any time from Settings."
+local skipYes=button(skipConfirm,"ConfirmSkip","Skip tutorial",UDim2.new(.5,4,1,-46),UDim2.new(.5,-16,0,40),Color3.fromRGB(104,54,54));skipYes.ZIndex=21;skipYes.TextSize=14
+local skipNo=button(skipConfirm,"KeepLearning","Keep learning",UDim2.new(0,12,1,-46),UDim2.new(.5,-16,0,40),colors.Blue);skipNo.ZIndex=21;skipNo.TextSize=14
+closeGuide.Activated:Connect(function()skipConfirm.Visible=true end)
+skipNo.Activated:Connect(function()skipConfirm.Visible=false end)
+skipYes.Activated:Connect(function()
+ skipConfirm.Visible=false
  player:SetAttribute("RTS_GuideHidden",true)
  player:SetAttribute("RTS_OpeningHelpSkipped149",true)
  tutorial.Visible=false
  action:FireServer("SkipOpeningHelp","Battle")
+ if latest and latest.Guided and player:GetAttribute("RTS_Tutorial")~="Done"then saveTutorial({Tutorial="Skipped",VisualGuideSeen132=true})end
 end)
 showMe.Activated:Connect(function()
  local event=player.PlayerScripts:FindFirstChild("RTSGuideAction");if event then event:Fire(guideTarget) end
@@ -541,6 +558,7 @@ RunService.Heartbeat:Connect(function(dt)
  if tutorial.Visible then
   local snapshot=OpeningGuide.collect(player);snapshot.KingPerks=kingGuideStatus;snapshot.Capacity=openingState101.Capacity;snapshot.Gold=openingState101.Gold
   snapshot.ResearchReviewed=player:GetAttribute("RTS_GuideResearch149")==latest.StartedAt
+  snapshot.BoatsReviewed=player:GetAttribute("RTS_GuideBoats")==latest.StartedAt
   local nextStep=OpeningGuide.evaluate(snapshot,Constants)
   local stepKey = tostring(latest.Round).."/"..tostring(nextStep.Step).."/"..tostring(nextStep.Action)
   if lastGuideStep149~=stepKey then lastGuideStep149, guideStepAt149 = stepKey, os.clock()
@@ -562,6 +580,11 @@ RunService.Heartbeat:Connect(function(dt)
   -- progress: pips fill as steps pass; a finished step gets a check, a ding and a moment on screen
   local n=nextStep.Step or 0
   if n>lastGuideNumber and lastGuideNumber>0 then guideDoneUntil=os.clock()+1.6;stepDing:Play()end
+  if latest.Guided then
+   local reached=nextStep.Complete and 8 or n-1
+   if nextStep.Complete and player:GetAttribute("RTS_Tutorial")~="Done"then savedTutorialStep=8;saveTutorial({Tutorial="Done",TutorialStep=8,VisualGuideSeen132=true})
+   elseif reached>savedTutorialStep and reached>(player:GetAttribute("RTS_TutorialStep")or 0)then savedTutorialStep=reached;saveTutorial({TutorialStep=reached})end
+  end
   lastGuideNumber=n
   for i,pip in guidePips do pip.BackgroundColor3=(i<n or nextStep.Complete)and UI.C.Green or i==n and UI.C.Gold or UI.C.Line end
   guideHeader.Text=nextStep.Complete and"✓ Opening complete!"or os.clock()<guideDoneUntil and"✓ Step done!"or string.format("Step %d of %d",n,nextStep.Total or 8)
@@ -580,7 +603,7 @@ RunService.Heartbeat:Connect(function(dt)
   for _,pip in guidePips do pip.Visible=not slim end;guideHeader.Visible=not slim
   guide.Position=UDim2.fromOffset(slim and 52 or 72,slim and 6 or 44);guide.Size=slim and UDim2.new(1,-150,1,-12)or UDim2.new(1,-84,0,40);guide.TextSize=slim and 12 or 14;guide.TextWrapped=true
   showMe.Size=UDim2.fromOffset(slim and 52 or 112,36);showMe.Position=slim and UDim2.new(1,-96,.5,-18)or UDim2.new(1,-124,1,-46)
-  closeGuide.Position=slim and UDim2.new(1,-38,.5,-16)or UDim2.new(1,-38,0,6);showMe.TextSize=slim and 16 or 14
+  closeGuide.Position=slim and UDim2.new(1,-44,.5,-16)or UDim2.new(1,-62,0,6);closeGuide.Size=UDim2.fromOffset(slim and 40 or 56,32);closeGuide.TextSize=slim and 11 or 13;showMe.TextSize=slim and 16 or 14
   if nextStep.Complete then GuideBeacon.hide()else GuideBeacon.show(GuideBeacon.target(nextStep.Action,player))end
   if nextStep.Complete then
    openingCompleteAt101=openingCompleteAt101 or os.clock()

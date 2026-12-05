@@ -68,7 +68,7 @@ function Shell.new(h)
    guided=action(card,"StartGuidedDuel",function()
     if self.GuidedAvailable then h.O.Join("Singleplayer",true,"Easy") end
    end)
-   guided.Text="Prologue" -- pass 212: the guided first match is the Chronicle's prologue
+   guided.Text="Tutorial" -- the guided first match (also the Chronicle's prologue)
    guided.Font=Theme.Strong
    guided.TextSize=13
    guided.TextColor3=C.Gold

@@ -21,7 +21,7 @@ local Analytics=game:GetService("AnalyticsService")
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
-local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,AvatarSpeed=18,ReducedMotion=false}
+local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,Tutorial="",TutorialStep=0,AvatarSpeed=18,ReducedMotion=false}
 local BANNERS={{Name="Royal Blue",XP=0},{Name="King's Gold",XP=200},{Name="War Banner",XP=500},{Name="Forest Guard",XP=1000}}
 local function copy(value)
 	if typeof(value)~="table" then return value end
@@ -64,6 +64,8 @@ local function normalize(raw)
 	d.Settings.CameraMode="Follow" -- Migrate older strategy-camera preferences.
 	d.Settings.ShowTutorial=d.Settings.ShowTutorial~=false
  d.Settings.VisualGuideSeen132=d.Settings.VisualGuideSeen132==true
+ d.Settings.Tutorial=(d.Settings.Tutorial=="Skipped"or d.Settings.Tutorial=="Done")and d.Settings.Tutorial or""
+ local step=d.Settings.TutorialStep;d.Settings.TutorialStep=typeof(step)=="number"and step==step and math.clamp(math.floor(step),0,8)or 0
  d.Settings.ReducedMotion=d.Settings.ReducedMotion==true
  if not QOL.validBindings(d.Settings)then for k,v in QOL.Bindings do d.Settings[k]=v end end
  d.Settings.QOLShowPaths=d.Settings.QOLShowPaths~=false
@@ -147,6 +149,7 @@ function ProfileService:publish(p)
 	local state=self:snapshot(p)
 	p:SetAttribute("RTS_ProfileStatus",state.Status)
  p:SetAttribute("RTS_VisualGuideSeen132",state.Settings.VisualGuideSeen132==true)
+ p:SetAttribute("RTS_Tutorial",state.Settings.Tutorial or"");p:SetAttribute("RTS_TutorialStep",state.Settings.TutorialStep or 0)
  p:SetAttribute("RTS_RoyalGold",state.Progression.Gold)
  p:SetAttribute("RTS_SkinUnits189",state.Cosmetics.Equipped.Units);p:SetAttribute("RTS_Crest190",state.Cosmetics.Equipped.Crest);p:SetAttribute("RTS_Effect190",state.Cosmetics.Equipped.Effect);p:SetAttribute("RTS_SkinBuildings189",state.Cosmetics.Equipped.Buildings)
  do local d=self.Profiles[p.UserId]and self.Profiles[p.UserId].Data;p:SetAttribute("RTS_SkinTypes190",d and d.Cosmetics and Cosmetics.encodeTypes(d.Cosmetics)or"")end
@@ -417,6 +420,8 @@ function ProfileService:request(p,action,value)
    elseif QOL.Bindings[k]then if typeof(v)~="string"or not QOL.Keys[v]then return {Ok=false,Message="Choose an available shortcut."}end;candidate.Settings[k]=v
    elseif k=="QOLShowPaths"then if typeof(v)~="boolean"then return {Ok=false}end;candidate.Settings[k]=v
 			elseif k=="ShowTutorial"or k=="ReducedMotion"or k=="VisualGuideSeen132"then if typeof(v)~="boolean"then return {Ok=false}end;candidate.Settings[k]=v
+   elseif k=="Tutorial"then if v~=""and v~="Skipped"and v~="Done"then return {Ok=false}end;candidate.Settings[k]=v
+   elseif k=="TutorialStep"then if typeof(v)~="number"or v~=v then return {Ok=false}end;candidate.Settings[k]=math.clamp(math.floor(v),0,8)
 			else return {Ok=false} end
 		end
   if not QOL.validBindings(candidate.Settings)then return {Ok=false,Message="Each action needs a different shortcut."}end
@@ -436,7 +441,7 @@ function ProfileService:request(p,action,value)
 	else return {Ok=false} end
 	profile.Revision=(profile.Revision or 0)+1
  self:publish(p)
- if action=="Title"or action=="Appearance"or action=="FeatureMedal"or action=="Settings"and typeof(value)=="table"and value.VisualGuideSeen132==true then task.spawn(function()self:save(p,false)end)end
+ if action=="Title"or action=="Appearance"or action=="FeatureMedal"or action=="Settings"and typeof(value)=="table"and(value.VisualGuideSeen132==true or value.Tutorial~=nil or value.TutorialStep~=nil)then task.spawn(function()self:save(p,false)end)end
 	return {Ok=true,Profile=self:snapshot(p)}
 end
 

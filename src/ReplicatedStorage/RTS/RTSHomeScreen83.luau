@@ -983,6 +983,7 @@ function Home:renderSettings()
  for i,id in {"Low","Balanced","High"}do local b=button(quality,id,id,function()self.O.Setting("Quality",id)end,(s.Quality or"Balanced")==id);b.Position=UDim2.new((i-1)/3,0,0,0);b.Size=UDim2.new(1/3,-6,0,44)end
  self:section("Preferences")
  self:row("Opening guide: "..(s.ShowTutorial~=false and"On"or"Off"),"Contextual help while you learn to establish your kingdom.",function()self.O.Setting("ShowTutorial",s.ShowTutorial==false)end)
+ self:row("Replay tutorial","A 5-minute battle that teaches building, economy, troops, research and boats.",function()require(script.Parent.RTSFirstJoinGuide132).open({Replay=true})end,{Name="ReplayTutorial"})
  local a=self.O.C.Avatar;local lo,hi=a.MinWalkSpeed,a.MaxWalkSpeed
  local speed=s.AvatarSpeed or 18
  local avatarSlider=UI.slider(self.Content,"AvatarSpeed","Character movement",math.clamp((speed-lo)/math.max(1,hi-lo),0,1),function(v)self.O.Setting("AvatarSpeed",math.floor(lo+(hi-lo)*v+.5))end,{Format=function(v)return math.floor(lo+(hi-lo)*v+.5).." studs/s"end});avatarSlider.LayoutOrder=self:nextOrder()
@@ -991,7 +992,7 @@ function Home:renderSettings()
  self:row("Artwork credits","Artists and asset sources used in IRONVALE.",function()self:render("Credits",self.Data)end)
 end
 function Home:renderGuide()
- self:row("Picture guide", "Three quick pages with pictures from IRONVALE.", function()require(script.Parent.RTSFirstJoinGuide132).open({Replay=true})end,{Primary=true})
+ self:row("Tutorial","Replay the 5-minute tutorial battle. You can skip it at any point.", function()require(script.Parent.RTSFirstJoinGuide132).open({Replay=true})end,{Primary=true,Name="GuideTutorial"})
  self:row("The objective","Build your economy, assemble an army and destroy every enemy Castle. Protect your own Castle.")
  self:section("Your first five actions")
  for i,v in {{"Train a Builder","Select your Castle and recruit a Builder."},{"Build a Farm","Move a Builder near an empty Farm plot. Open Construction → Economy → Farm."},{"Add housing","Build a House before reaching your troop limit."},{"Raise an army","Build a Barracks, recruit troops and mix units that cover each other's weaknesses."},{"Take the field","Select your troops, move to defend or expand, and attack the enemy economy before their Castle."}}do self:row(i..". "..v[1],v[2])end

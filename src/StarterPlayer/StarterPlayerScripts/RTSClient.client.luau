@@ -3583,8 +3583,9 @@ function V9.guideStep(action,kind)
   end
   if not builder then showMessage("INFO","Select an available Builder, or check an active site.");return end
   setUnitSelection({builder},false);focusObject(builder)
-  if V9.Hud then V9.Hud.Category=kind=="Barracks"and"Army"or"Economy";V9.Hud.Dirty=true end
-  if V9.BuildTray then V9.BuildTray:open(kind=="Barracks"and"Army"or"Economy")end
+  local category=(kind=="Barracks"or kind=="Blacksmith")and"Army"or"Economy"
+  if V9.Hud then V9.Hud.Category=category;V9.Hud.Dirty=true end
+  if V9.BuildTray then V9.BuildTray:open(category)end
   refreshActionPanels()
   V9.emphasizeGuide(function(b)return b:GetAttribute("BuildingType")==kind end)
   if kind=="Farm"and farmSpots then
@@ -3642,6 +3643,12 @@ function V9.guideStep(action,kind)
     return
    end
   end
+ elseif action=="Boats"then
+  -- tutorial look step: show the nearest water (if the map has any) and explain boats
+  player:SetAttribute("RTS_GuideBoats",RTS:GetAttribute("RTS_MatchStartedAt"))
+  local water=require(RTS.RTSGuideBeacon).target("Guide:Boats",player)
+  if water then V9.Camera:focus(water.Position)end
+  showMessage("INFO","Build a River Dock on a shore (Construction → Navy). It trains Ferries that carry troops and boats that fight on water.")
  elseif action=="Perks"then
   player:SetAttribute("RTS_PerkReviewedMatch",RTS:GetAttribute("RTS_MatchStartedAt"))
   for _,u in allOwnedUnits()do if u:GetAttribute("RTS_UnitType")=="King"then
