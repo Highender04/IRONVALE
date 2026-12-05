@@ -91,6 +91,14 @@ function A.building(m,kind,cf)
    p("MineTriggerHorn",V(.16,.42,.16),C(math.cos(a)*.52,.78,math.sin(a)*.52)*R(math.sin(a)*.5,0,-math.cos(a)*.5),brass,Enum.Material.Metal)
   end
   p("MineTriggerHorn",V(.16,.42,.16),C(0,1.12,0),brass,Enum.Material.Metal)
+ elseif kind=="ChainBuoy"then
+  -- Orange float riding half out of the water, white band, iron ring for the chain, team-colour cap.
+  local orange,white,ring=Color3.fromRGB(240,120,30),Color3.fromRGB(240,236,226),Color3.fromRGB(46,46,52)
+  p("BuoyFloat",V(2.6,2.6,2.6),C(0,.5,0),orange,Enum.Material.SmoothPlastic,"Ball")
+  p("BuoyBand",V(2.4,.5,2.4),C(0,.6,0),white,Enum.Material.SmoothPlastic)
+  p("BuoyMast",V(.3,1.3,.3),C(0,2.2,0),ring,Enum.Material.Metal)
+  p("BuoyCap",V(.8,.8,.8),C(0,3,0),team,Enum.Material.SmoothPlastic,"Ball")
+  p("ChainRing",V(.9,.9,.2),C(0,.8,0),ring,Enum.Material.Metal)
  elseif kind=="SnareTrap"or kind=="CaltropTrap"then
   for i=-1,1 do
    if kind=="SnareTrap"then p("RopeLoop",V(2,.08,.09),C(0,.3,i),linen,Enum.Material.Fabric)

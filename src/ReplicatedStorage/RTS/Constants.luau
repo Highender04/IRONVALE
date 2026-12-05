@@ -1606,6 +1606,8 @@ C.SingleplayerAI = {
 		Armories = 0,
 
 		Watchtowers = 1,
+		SentryTowers = 1,
+		WallTowers = 0,
 		Outposts = 1,
 	},
 
@@ -1624,7 +1626,9 @@ C.SingleplayerAI = {
 		Blacksmiths = 1,
 		Armories = 1,
 
-		Watchtowers = 2,
+		Watchtowers = 1, -- scouting only since the Watchtower stopped shooting
+		SentryTowers = 2,
+		WallTowers = 2, -- a linked pair forms a wall across the enemy approach
 		Outposts = 1,
 	},
 
@@ -1644,7 +1648,9 @@ C.SingleplayerAI = {
 		Blacksmiths = 1,
 		Armories = 1,
 
-		Watchtowers = 3,
+		Watchtowers = 1,
+		SentryTowers = 3,
+		WallTowers = 4,
 		Outposts = 1,
 		Keeps = 1,
 	},
@@ -1861,7 +1867,7 @@ C.TerrainControls={
 
 -- Army and fortification pass 36.
 C.UnitLimits={NormalPerType=25,SiegeTotal=5,Overrides={Repairman=4,Hornbearer=1,King=1}}
-C.Army={SquadCapacity=24,HornRadius=24,HornDuration=6,HornCooldown=22,HornDamage=1.08,WarhornRadius=44,WarhornDamageTaken=.82,BolaSeconds=3,BolaImmunitySeconds=3,WallRepairSeconds=30}
+C.Army={SquadCapacity=24,HornRadius=24,HornDuration=6,HornCooldown=22,HornDamage=1.08,WarhornRadius=44,WarhornDamageTaken=.82,BolaSeconds=3,BolaImmunitySeconds=3,WallRepairSeconds=30,SquadRangedTaken=.9,SquadGatherRadius=40}
 C.ConstructionExclusion={Units=16,Buildings=28}
 C.Loading={AssetTimeout=30,ClientTimeout=45,CountdownSeconds=3}
 C.Units.Commander=table.clone(C.Units.Swordsman)
@@ -2126,5 +2132,6 @@ C.Army.WallRepairSeconds=C.Repair.WallSeconds
 require(script.Parent.RTSShipyardDefinitions).apply(C)
 require(script.Parent.RTSMarineDefinitions).apply(C)
 require(script.Parent.RTSHarborDefinitions).apply(C)
+require(script.Parent.RTSWarWagonDefinitions).apply(C)
 require(script.Parent.RTSBalance196).apply(C) -- pass 196: faster training, more housing, lighter buildings
 return C

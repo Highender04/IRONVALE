@@ -166,7 +166,8 @@ function Visual:attributes(record,attributes,clear)
   if attributes.RTS_IronboltAim185 then IronboltArt.aim(m,attributes.RTS_IronboltAim185)end
   if attributes.RTS_IronboltReloadAt185 then IronboltArt.reload(m,attributes.RTS_IronboltReloadAt185)end
  end
- if m:GetAttribute("RTS_BuildingType")=="HarborChainPost"then require(self.RTS.RTSHarborChainArt).update(m)end
+ local chainKind=m:GetAttribute("RTS_BuildingType")
+ if chainKind=="HarborChainPost"or chainKind=="ChainBuoy"then require(self.RTS.RTSHarborChainArt).update(m)end
  local hornUntil=m:GetAttribute("RTS_HornPlayingUntil")or 0
  if hornUntil>(record.LastHornUntil or 0)and hornUntil>workspace:GetServerTimeNow()then self.Audio:play("FieldHorn",m:GetPivot().Position)end
  record.LastHornUntil=hornUntil
@@ -520,16 +521,21 @@ function Visual:render(dt)
  local frameDt=math.min(dt,.1)
  local renderAt=os.clock();local count=0
 	if detailed then TacticalPresentation.beginFrame();self.Life:beginFrame(self.Objects,elapsed);self.AttackTargets111=self:attackTargets111()end
- -- Hide player avatars on the battlefield (visual audit fix 6): the RTS camera never needs them there.
+ -- Hide enemy avatars on the battlefield (visual audit fix 6); you still see yourself and your teammates.
+ -- A player without a team (spectator) counts as not on your team.
  if detailed and os.clock()>=(self.AvatarAt or 0)then
   self.AvatarAt=os.clock()+1
-  local phase=Players.LocalPlayer:GetAttribute("RTS_MatchPhase")
-  local hide=phase=="Playing"or phase=="Results"
-  if hide or self.AvatarsHidden then
+  local me=Players.LocalPlayer
+  local phase=me:GetAttribute("RTS_MatchPhase")
+  local battle=phase=="Playing"or phase=="Results"
+  if battle or self.AvatarsHidden then
+   local myTeam=me:GetAttribute("RTS_TeamId")
    for _,player in Players:GetPlayers()do local c=player.Character
+    local team=player:GetAttribute("RTS_TeamId")
+    local hide=battle and player~=me and(team==nil or team~=myTeam)
     if c then for _,d in c:GetDescendants()do if d:IsA("BasePart")or d:IsA("Decal")then d.LocalTransparencyModifier=hide and 1 or 0 end end end
    end
-   self.AvatarsHidden=hide
+   self.AvatarsHidden=battle
   end
  end
 	debug.profilebegin("RTS_Visuals")

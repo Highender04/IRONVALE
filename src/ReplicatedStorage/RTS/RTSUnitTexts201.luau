@@ -21,7 +21,7 @@ function T.apply(C)
  if U.WarHound then U.WarHound.Tooltip="Comes with a Beast Tamer and hunts the enemy he marks. Ordering a hound orders its handler. Not replaced when lost."end
  if U.Gryphon then U.Gryphon.Tooltip="Flying interceptor that hunts Wyverns and exposed support troops. Not a siege weapon; cannot enter caves or shoot through roofs."end
  if U.Wyvern then U.Wyvern.Tooltip="Flying beast that breathes splash fire on ground and sea units. Fragile and expensive; cannot hit other flyers. Troops under cover are safe."end
- U.Commander.Tooltip="Leads up to 24 troops. Shieldmen take the front, then other melee, then ranged. The Commander leads from the rear. Select him to order the whole squad."
+ U.Commander.Tooltip="Leads up to 24 troops. Shieldmen take the front, then other melee, then ranged. The Commander leads from the rear. His troops take 10% less damage from ranged attacks. Select him to order the whole squad."
  role(C,"Shieldman","Screening allies from most direct hits","Wizard splash first, then siege splash and flanks")
  role(C,"Wizard","Shieldmen and tightly packed troops","Spread formations, archers and flanking cavalry")
  role(C,"Bola","Cavalry and fast raiders: a hit roots them for 3 seconds","Ranged focus fire and spread attacks")

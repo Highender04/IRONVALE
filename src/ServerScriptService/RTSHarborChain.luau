@@ -1,8 +1,11 @@
--- Harbor Chain: two completed friendly posts with water between them link automatically.
+-- Harbor Chain: completed friendly chain holders (Harbor Chain Posts on the shore, Chain Buoys on
+-- open water: any building with ChainMaxSpan) with water between them link automatically. A post
+-- holds one chain, a buoy two (ChainLinks), so buoys strung across a bay make one barrier line.
 -- Enemy ships cannot cross an active chain (checked per step in RTSExpansionNavigation.move);
--- friendly ships pass. Clients draw the chain from RTS_ChainTo (RTSHarborChainArt).
+-- friendly ships pass. Clients draw each chain from RTS_ChainTo / RTS_ChainTo2 (RTSHarborChainArt).
 -- Runs inside the authoritative expansion tick (no extra loop or remote).
-local H={Pairs=setmetatable({},{__mode="k"}),Active={},Next=0,Slack=setmetatable({},{__mode="k"})}
+-- Pairs[model] = list of linked partner models.
+local H={Pairs=setmetatable({},{__mode="k"}),Active={},Next=0,Cut=setmetatable({},{__mode="k"})}
 local function alive(m)return m.Parent~=nil and(m:GetAttribute("RTS_Health")or 0)>0 end
 local function flat(a,b)return Vector2.new(a.X-b.X,a.Z-b.Z).Magnitude end
 local function set(m,key,value)if m:GetAttribute(key)~=value then m:SetAttribute(key,value)end end
@@ -39,22 +42,51 @@ function H.touching(team,at,range)
  for _,chain in H.Active do if chain.Team~=team and H.distance(at,chain.A,chain.B)<=range then return true end end
  return false
 end
--- A fire ship's blast slackens every enemy chain it reaches: both posts stay unlinked for a while.
-function H.slacken(team,at,radius,seconds,clock)
- for _,chain in H.Active do
+-- A fire ship's blast cuts every enemy chain it reaches: that chain is gone at once and stays down
+-- until its owner repairs it (the Lower/Raise button), which is possible after `seconds`.
+-- Cut[a][b] = server time the a-b chain can be repaired. Other chains of a buoy line stay up.
+function H.cut(team,at,radius,seconds)
+ local ready=workspace:GetServerTimeNow()+seconds
+ for i=#H.Active,1,-1 do
+  local chain=H.Active[i]
   if chain.Team~=team and H.distance(at,chain.A,chain.B)<=radius then
-   for _,post in chain.Posts do H.Slack[post]=clock+seconds;post:SetAttribute("RTS_ChainSlackUntil",workspace:GetServerTimeNow()+seconds)end
+   local a,b=chain.Posts[1],chain.Posts[2]
+   H.Cut[a]=H.Cut[a]or{};H.Cut[a][b]=ready
+   H.Cut[b]=H.Cut[b]or{};H.Cut[b][a]=ready
+   for _,m in chain.Posts do m:SetAttribute("RTS_ChainCut",true)end
+   table.remove(H.Active,i) -- gone this very step, not at the next tick
   end
  end
  H.Next=0
 end
--- The owner lowers or raises a chain from either post (like connecting walls between towers).
--- A lowered chain lets every ship pass and draws nothing until it is raised again.
+local function isCut(a,b)return(H.Cut[a]and H.Cut[a][b])~=nil end
+-- Every holder joined to this one by chains (a whole buoy line).
+local function line(post)
+ local seen,list={[post]=true},{post}
+ local i=1
+ while list[i]do
+  for _,m in H.Pairs[list[i]]or{}do if not seen[m]then seen[m]=true;list[#list+1]=m end end
+  i+=1
+ end
+ return list
+end
+-- The owner lowers or raises a chain line from any of its holders (like connecting walls between
+-- towers). A lowered chain lets every ship pass and draws nothing until it is raised again.
+-- On a line with a cut chain the button repairs it instead (after the repair time).
 function H.toggle(o,player,post)
  if typeof(post)~="Instance"or not alive(post)or post:GetAttribute("RTS_OwnerUserId")~=player.UserId or post:GetAttribute("RTS_UnderConstruction")==true then return false end
  local d=o.C.Buildings[post:GetAttribute("RTS_BuildingType")];if not d or not d.ChainMaxSpan then return false end
+ local holders=line(post);local wait=0;local cut=false
+ for _,m in holders do for _,ready in H.Cut[m]or{}do cut=true;wait=math.max(wait,ready-workspace:GetServerTimeNow())end end
+ if cut then
+  if wait>0 then if o.Info then o.Info(player,"A fire ship cut this chain: it can be repaired in "..math.ceil(wait).." s.")end;return false end
+  for _,m in holders do H.Cut[m]=nil;m:SetAttribute("RTS_ChainCut",nil);m:SetAttribute("RTS_ChainLowered",false)end
+  H.Next=0
+  if o.Info then o.Info(player,"Chain repaired: enemy ships are blocked again.")end
+  return true
+ end
  local lowered=post:GetAttribute("RTS_ChainLowered")~=true
- for _,m in {post,H.Pairs[post]}do if m then m:SetAttribute("RTS_ChainLowered",lowered)end end
+ for _,m in holders do m:SetAttribute("RTS_ChainLowered",lowered)end
  H.Next=0
  if o.Info then o.Info(player,lowered and"Chain lowered: every ship can pass."or"Chain raised: enemy ships are blocked again.")end
  return true
@@ -69,34 +101,58 @@ function H.tick(o,clock,nav)
    all[#all+1]=b
    local team=o.Team(b)
    if alive(b)and b:GetAttribute("RTS_UnderConstruction")~=true and team~=nil and team~=0 then
-    local p={Model=b,Def=d,Team=team,At=b:GetPivot().Position};posts[#posts+1]=p;byModel[b]=p
+    local p={Model=b,Def=d,Team=team,At=b:GetPivot().Position,Cap=d.ChainLinks or 1};posts[#posts+1]=p;byModel[b]=p
    end
   end
  end
- for a,b in H.Pairs do if not byModel[a]or not byModel[b]or H.Pairs[b]~=a then H.Pairs[a]=nil end end
- for _,p in posts do
-  if not H.Pairs[p.Model]then
-   local best,bestD
-   for _,q in posts do
-    if q~=p and not H.Pairs[q.Model]and q.Team==p.Team then
-     local d=flat(p.At,q.At)
-     if d<=math.min(p.Def.ChainMaxSpan,q.Def.ChainMaxSpan)and(not bestD or d<bestD)and crossesWater(nav,p.At,q.At)then best,bestD=q,d end
-    end
-   end
-   if best then H.Pairs[p.Model]=best.Model;H.Pairs[best.Model]=p.Model end
+ -- Keep links whose two ends still stand, so chains never jump between holders.
+ local links={}
+ for a,list in H.Pairs do
+  local kept={}
+  for _,b in list do if byModel[a]and byModel[b]then kept[#kept+1]=b end end
+  links[a]=kept
+ end
+ local function linked(a,b)return table.find(links[a]or{},b)~=nil end
+ local function free(p)return #(links[p.Model]or{})<p.Cap end
+ -- New links: shortest first, both ends need a free slot.
+ local options={}
+ for i,p in posts do for k=i+1,#posts do local q=posts[k]
+  if q.Team==p.Team and not linked(p.Model,q.Model)then
+   local d=flat(p.At,q.At)
+   if d<=math.min(p.Def.ChainMaxSpan,q.Def.ChainMaxSpan)then options[#options+1]={P=p,Q=q,D=d}end
   end
+ end end
+ table.sort(options,function(x,y)return x.D<y.D end)
+ for _,c in options do
+  if free(c.P)and free(c.Q)and crossesWater(nav,c.P.At,c.Q.At)then
+   links[c.P.Model]=links[c.P.Model]or{};links[c.Q.Model]=links[c.Q.Model]or{}
+   table.insert(links[c.P.Model],c.Q.Model);table.insert(links[c.Q.Model],c.P.Model)
+  end
+ end
+ H.Pairs=setmetatable(links,{__mode="k"})
+ -- A cut chain whose holder was destroyed is simply gone: forget it.
+ for a,list in H.Cut do
+  for b in list do if not linked(a,b)then list[b]=nil end end
+  if next(list)==nil then H.Cut[a]=nil;if a.Parent then a:SetAttribute("RTS_ChainCut",nil)end end
  end
  local active={}
- local function slack(m)return(H.Slack[m]or 0)>clock end
+ local function down(m)return m:GetAttribute("RTS_ChainLowered")==true end -- lowered by its owner
  for _,b in all do
-  local p=byModel[b];local partner=p and H.Pairs[b];local q=partner and byModel[partner]
-  if q and(slack(b)or slack(partner))then q=nil end -- burned by a fire ship: slack until the time runs out
-  if q and(b:GetAttribute("RTS_ChainLowered")==true or partner:GetAttribute("RTS_ChainLowered")==true)then q=nil end -- lowered by its owner
-  -- One end of each pair publishes the far end; the west/south post is the anchor.
-  local anchor=q and(p.At.X<q.At.X or p.At.X==q.At.X and p.At.Z<q.At.Z)
-  set(b,"RTS_ChainLinked",q~=nil)
-  set(b,"RTS_ChainTo",anchor and q.At or nil)
-  if anchor then active[#active+1]={A=p.At,B=q.At,Team=p.Team,Margin=p.Def.ChainBlockMargin or 3,Posts={b,partner}}end
+  local p=byModel[b];local to={};local any=false
+  for _,partner in p and links[b]or{}do
+   local q=byModel[partner]
+   if q and not down(b)and not down(partner)and not isCut(b,partner)then
+    any=true
+    -- One end of each chain publishes the far end; the west/south holder is the anchor.
+    if p.At.X<q.At.X or p.At.X==q.At.X and p.At.Z<q.At.Z then
+     to[#to+1]=q.At+Vector3.new(0,q.Def.ChainAnchor or 1.5,0) -- art hangs the chain at the far holder's anchor
+     active[#active+1]={A=p.At,B=q.At,Team=p.Team,Margin=math.max(p.Def.ChainBlockMargin or 3,q.Def.ChainBlockMargin or 3),Posts={b,partner}}
+    end
+   end
+  end
+  set(b,"RTS_ChainLinked",any)
+  set(b,"RTS_ChainTo",to[1])
+  set(b,"RTS_ChainTo2",to[2])
  end
  H.Active=active
 end

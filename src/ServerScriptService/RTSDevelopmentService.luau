@@ -11,7 +11,7 @@ function Service.new(o)
  local e=o.Events:FindFirstChild("DevelopmentAction")or Instance.new("RemoteEvent",o.Events);e.Name="DevelopmentAction";self.Remote=e
  e.OnServerEvent:Connect(function(p,action,target,value)
   if typeof(action)~="string"or #action>24 then return end
-  if not({ChoosePerk=true,Invest=true,CancelInvestment=true,UpgradeBuilding=true,CancelBuildingUpgrade=true,PrepareSpell=true,CastSpell=true,CancelSpell=true})[action]then return end
+  if not({ChoosePerk=true,Invest=true,CancelInvestment=true,UpgradeBuilding=true,UpgradeGroup=true,CancelBuildingUpgrade=true,PrepareSpell=true,CastSpell=true,CancelSpell=true})[action]then return end
   local spellAction=action=="PrepareSpell"or action=="CastSpell"or action=="CancelSpell"
   local request=spellAction and typeof(value)=="table"and value.RequestId
   if request and(typeof(request)~="string"or #request>64)then return end
@@ -23,6 +23,17 @@ function Service.new(o)
   if now()-(t[action]or -math.huge)<.25 then reply(false,"Please wait a moment before retrying.");return end;t[action]=now()
   if action=="ChoosePerk"then self:choose(p,value);return end
   if not o.Playing(p)then reply(false,"Spells are only available during the match.");return end
+  -- a double-clicked group: one request; every building is checked and paid like a single upgrade
+  if action=="UpgradeGroup"then
+   if typeof(target)~="table"or #target>40 then return end
+   local n=0
+   for _,id in target do
+    local b=o.Resolve(id)
+    if b and b:GetAttribute("RTS_OwnerUserId")==p.UserId and alive(b)and b:GetAttribute("RTS_UnderConstruction")~=true and self:upgrade(p,b)then n+=1 end
+   end
+   if n>1 then o.Info(p,"Upgrading "..n.." buildings.")end
+   return
+  end
   target=o.Resolve(target)
   if not target or target:GetAttribute("RTS_OwnerUserId")~=p.UserId or not alive(target)or target:GetAttribute("RTS_UnderConstruction")==true then reply(false,"Choose your completed Spell Maker.");return end
   if action=="Invest"then self:invest(p,target,value)

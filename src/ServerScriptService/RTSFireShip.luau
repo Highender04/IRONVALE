@@ -1,7 +1,7 @@
 -- Fire Ship (Constants Units.FireShip.FireShip): an unarmed ship that explodes on contact with an
--- enemy ship, an enemy water structure or an enemy Harbor Chain. Ships and naval structures in the
--- blast take damage, an enemy chain it reaches goes slack for a while (RTSHarborChain.slacken), and
--- the fire ship burns up. Runs inside the authoritative expansion tick (no extra loop or remote).
+-- enemy ship, an enemy water structure or an enemy Harbor Chain. Every enemy ship in the blast loses
+-- half its current health (whatever it was), naval structures take damage, an enemy chain it reaches
+-- is cut at once (RTSHarborChain.cut: gone until its owner repairs it), and the fire ship burns up. Runs inside the authoritative expansion tick (no extra loop or remote).
 local F={Next=0}
 local function alive(m)return m.Parent~=nil and(tonumber(m:GetAttribute("RTS_Health"))or 0)>0 end
 local function flat(a,b)return Vector2.new(a.X-b.X,a.Z-b.Z).Magnitude end
@@ -24,10 +24,16 @@ local function structures(o,team,at,radius)
  end
  return list
 end
+-- Exactly half, so armour, perks and research do not change it (o.Damage would apply them).
+function F.halve(e)
+ local h=e:FindFirstChildOfClass("Humanoid")
+ if h then h.Health/=2 else local hp=tonumber(e:GetAttribute("RTS_Health"))or 0;if hp>0 then e:SetAttribute("RTS_Health",hp/2)end end
+ e:SetAttribute("RTS_LastDamagedAt",os.clock())
+end
 function F.detonate(o,unit,cfg,team,at,chain,clock)
- for _,e in ships(o,team,at,cfg.BlastRadius)do o.Damage(e,cfg.ShipDamage,unit,"Splash")end
+ for _,e in ships(o,team,at,cfg.BlastRadius)do F.halve(e)end
  for _,b in structures(o,team,at,cfg.BlastRadius)do o.Damage(b,cfg.BuildingDamage,unit,"Splash")end
- if chain then chain.slacken(team,at,cfg.BlastRadius,cfg.ChainBreakSeconds,clock)end
+ if chain then chain.cut(team,at,cfg.BlastRadius,cfg.ChainRepairSeconds)end
  if o.Effect then o.Effect(at,cfg.BlastRadius,Color3.fromRGB(255,122,40),.8)end
  unit:SetAttribute("RTS_FireShipSpent",true)
  o.Damage(unit,(tonumber(unit:GetAttribute("RTS_Health"))or 0)+1000,nil,"Environment") -- burns up in its own blast

@@ -30,7 +30,11 @@ function MatchService.new(options)
 	self.GetState.OnServerInvoke = function(player) return self:snapshot(player) end
  self.LoadAck=ensureRemote(events,"BattlefieldReady","RemoteEvent")
  self.LoadAck.OnServerEvent:Connect(function(player,round,mapName,epoch)
-  if self.Phase~="Countdown"or not self.Prepared or not self:isParticipant(player)or round~=self.Round or mapName~=self.SelectedMap or epoch~=self.Options.RTS:GetAttribute("RTS_RoundEpoch")then return end
+  if self.Phase~="Countdown"or not self.Prepared or not self:isParticipant(player)or round~=self.Round or mapName~=self.SelectedMap or epoch~=self.Options.RTS:GetAttribute("RTS_RoundEpoch")then
+   -- a solo match once hung here after the client said it was loaded; this shows which check refused it
+   warn(string.format("[RTS MATCH] load ack from %s ignored: phase=%s prepared=%s round %s/%s map %s/%s epoch %s/%s",player.Name,tostring(self.Phase),tostring(self.Prepared),tostring(round),tostring(self.Round),tostring(mapName),tostring(self.SelectedMap),tostring(epoch),tostring(self.Options.RTS:GetAttribute("RTS_RoundEpoch"))))
+   return
+  end
   if not self.ClientReady[player.UserId]then self.ClientReady[player.UserId]=true;self:publish()end
  end)
 	Players.PlayerRemoving:Connect(function(player) self:remove(player, true) end)
@@ -217,6 +221,10 @@ function MatchService:allReady()
 	return true
 end
 
+function MatchService:preview(map)
+ local folder=ServerStorage:FindFirstChild("RTSMaps");local template=folder and folder:FindFirstChild(map.Name)
+ map.Preview=template and require(script.Parent.RTSMapPreviewService).ensure(template)or map.Name
+end
 function MatchService:startVoting()
  if self.Busy or not self:allReady()then return end
  self.Busy=true
@@ -228,6 +236,7 @@ function MatchService:startVoting()
   -- the chapter's map, else its first available fallback (AltMaps)
   local wanted={chapter.Map,table.unpack(chapter.AltMaps or{})}
   for i=#wanted,1,-1 do for _,entry in catalog do if entry.Name==wanted[i]then selected=entry end end end
+  self:preview(selected) -- campaign maps skip the ballot but the loading card still shows the map
   self.Busy=false
   self.Maps,self.Phase,self.Votes={selected},"Voting",{}
   self:beginPreparation(selected.Name)
@@ -238,6 +247,7 @@ function MatchService:startVoting()
   local opening = require(game.ReplicatedStorage.RTS.RTSOpeningGround160)
   local selected = opening.choose(catalog, mapsFolder)
   if selected then
+   self:preview(selected)
    self.Busy = false
    self.Maps, self.Phase, self.Votes = {selected}, "Voting", {}
    self:beginPreparation(selected.Name)
@@ -247,10 +257,7 @@ function MatchService:startVoting()
  end
  local ballot=Rules.sampleMaps(catalog,self.Options.Constants.Match.VoteOptions or 4,self.Random)
  if #ballot==0 then self.Busy=false;self:publish("No playable map is available for this mode.");return end
- for _,map in ipairs(ballot)do
-  local folder=ServerStorage:FindFirstChild("RTSMaps");local template=folder and folder:FindFirstChild(map.Name)
-  map.Preview=template and require(script.Parent.RTSMapPreviewService).ensure(template)or map.Name
- end
+ for _,map in ipairs(ballot)do self:preview(map)end
  self.Busy=false
  if self.Phase~="Ready"or not self:allReady()then self.Maps={};self:publish("Waiting for players to ready up.");return end
  self.Maps,self.Phase,self.Votes=ballot,"Voting",{}
@@ -260,11 +267,18 @@ end
 
 function MatchService:request(player, action, value)
 	if player.Parent ~= Players or typeof(action) ~= "string" or #action > 24 then return end
-	if not({Join=true,Ready=true,Vote=true,Leave=true,Surrender=true,Rematch=true,ReturnLobby=true,SkipOpeningHelp=true,ResultsSeen=true,NextChapter=true,FindAnother=true})[action]then return end
+	if not({Join=true,Ready=true,Vote=true,Leave=true,Surrender=true,Rematch=true,ReturnLobby=true,SkipOpeningHelp=true,ResultsSeen=true,NextChapter=true,FindAnother=true,StartNow=true})[action]then return end
  local times = self.RateTimes[player.UserId] or {}; self.RateTimes[player.UserId] = times
 	local now = os.clock()
 	if now - (times[action] or -math.huge) < 0.2 then return end
 	times[action] = now
+ -- Solo only: the player is the whole roster, so once the battlefield is built they may start without waiting.
+ if action=="StartNow" then
+  if self.Phase=="Countdown"and self.Prepared and not self.Busy and Modes.isSolo(self.Mode)and self:isParticipant(player)and not self.ClientReady[player.UserId]then
+   self.ClientReady[player.UserId]=true;self:publish()
+  end
+  return
+ end
  if action=="ResultsSeen" then
   if self.Phase=="Results" and self:isParticipant(player) and value==self.Round then
    FirstMatch.resultsSeen(player,self.Round)

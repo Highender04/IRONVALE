@@ -1825,6 +1825,54 @@ local function updateWallTowerPreviews(placementCF)
  end
 end
 
+-- Harbor Chain Posts / Chain Buoys: while placing, show the chain the new holder would get, the way a
+-- Wall Tower shows its wall. Holders placed in this build session that the Work Boat has not started yet
+-- (V9.ChainSites) count too and show as see-through floats, so the second buoy already shows its chain.
+-- Mirrors RTSHarborChain.tick: shortest links first, a post holds one chain and a buoy two.
+-- shortcut: no water-crossing test and lowered chains look like free slots; upgrade if the preview misleads.
+V9.ChainSites={}
+local function clearChainPreview()if V9.ChainPreview then V9.ChainPreview:Destroy();V9.ChainPreview=nil end;V9.ChainChosen={}end
+local function chainAnchor(def)return Vector3.new(0,def.ChainAnchor or 1.5,0)end
+local function updateChainPreview(placementCF)
+ local def=buildMode and Constants.Buildings[buildMode]
+ if not(def and def.ChainMaxSpan and buildingsFolder and typeof(placementCF)=="CFrame")then clearChainPreview();return end
+ local function flat(a,b)return Vector2.new(a.X-b.X,a.Z-b.Z).Magnitude end
+ local holders={}
+ for _,b in buildingsFolder:GetChildren()do
+  local d=Constants.Buildings[b:GetAttribute("RTS_BuildingType")]
+  if d and d.ChainMaxSpan and isOwned(b)and(b:GetAttribute("RTS_Health")or 1)>0 then holders[#holders+1]={Model=b,At=b:GetPivot().Position,Def=d,Used=0}end
+ end
+ -- a placed site is done once its real holder stands there
+ for i=#V9.ChainSites,1,-1 do for _,h in holders do if flat(h.At,V9.ChainSites[i].At)<3 then table.remove(V9.ChainSites,i);break end end end
+ -- chains already drawn: each one fills a slot at both ends
+ for _,h in holders do for _,key in {"RTS_ChainTo","RTS_ChainTo2"}do local to=h.Model:GetAttribute(key)
+  if typeof(to)=="Vector3"then h.Used+=1;for _,o in holders do if o~=h and flat(o.At,to)<1 then o.Used+=1 end end end
+ end end
+ local options={}
+ for _,o in holders do options[#options+1]=o end
+ for _,site in V9.ChainSites do options[#options+1]=site end
+ local at=placementCF.Position
+ local picked={}
+ for _,o in options do
+  local d=flat(o.At,at)
+  if d>=4 and d<=math.min(def.ChainMaxSpan,o.Def.ChainMaxSpan)and o.Used<(o.Def.ChainLinks or 1)then picked[#picked+1]={O=o,D=d}end
+ end
+ table.sort(picked,function(a,b)return a.D<b.D end)
+ local chosen={};for i=1,math.min(def.ChainLinks or 1,#picked)do chosen[i]=picked[i].O end
+ local key=string.format("%d,%d|%d|%d|%d|%s",math.floor(at.X*2),math.floor(at.Z*2),#chosen,#holders,#V9.ChainSites,tostring(placementValid))
+ V9.ChainChosen=chosen
+ if V9.ChainPreview and V9.ChainPreview:GetAttribute("Key")==key then return end
+ if V9.ChainPreview then V9.ChainPreview:Destroy()end
+ local folder=Instance.new("Folder");folder.Name="RTS_ChainPreview";folder:SetAttribute("Key",key)
+ local art=require(RTS.RTSHarborChainArt)
+ for _,o in chosen do art.links(folder,at+chainAnchor(def),o.At+chainAnchor(o.Def),placementValid and VALID_COLOR or INVALID_COLOR)end
+ for _,site in V9.ChainSites do
+  local p=Instance.new("Part");p.Name="PlannedHolder";p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+  p.Size=site.Def.Size;p.CFrame=CFrame.new(site.At+Vector3.new(0,site.Def.Size.Y/2,0));p.Material=Enum.Material.ForceField;p.Color=Color3.fromRGB(240,150,60);p.Transparency=.3;p.Parent=folder
+ end
+ folder.Parent=workspace;V9.ChainPreview=folder
+end
+
 local function exitBuildMode()
  V9.PlacementIntent144:remember(buildMode,buildRotation)
  V9.PendingBuild=nil
@@ -1838,6 +1886,7 @@ local function exitBuildMode()
 	for _, marker in pairs(spotMarkers) do if marker then marker:Destroy() end end
 	spotMarkers = {}
 	clearWallTowerPreviews()
+	clearChainPreview();V9.ChainSites={}
 	buildModeLabel.Visible = false
 end
 
@@ -2262,6 +2311,7 @@ local function updateBuildGhost()
 	else
 		clearWallTowerPreviews()
 	end
+	updateChainPreview(placementTarget)
 
  if def.RequiresFarmSpot then V9.PlacementIntent144:markPlots(spotMarkers,currentFarmSpot,VALID_COLOR,INVALID_COLOR)end
  local tint=V9.PendingBuild and Color3.fromRGB(225,190,80)or(placementValid and VALID_COLOR or INVALID_COLOR)
@@ -2292,7 +2342,9 @@ local function confirmBuild()
  local target=def.RequiresFarmSpot and currentFarmSpot or placementTarget
  if def.ContinuousPlacement then BuildRequested:FireServer(kind,target,builder);return end
  V9.BuildRequestId=(V9.BuildRequestId or 0)+1
- local request={Id=V9.BuildRequestId,Kind=kind,Builder=builder,Repeat=V9.isShiftDown()or(V9.QOL115 and V9.QOL115.RepeatBuild)}
+ -- chain holders stay in placement like Wall Towers: the next buoy shows its chain to this one
+ local chain=def.ChainMaxSpan and typeof(target)=="CFrame"and{At=target.Position,Def=def,Used=#(V9.ChainChosen or{}),Partners=V9.ChainChosen or{}}or nil
+ local request={Id=V9.BuildRequestId,Kind=kind,Builder=builder,Repeat=V9.isShiftDown()or chain~=nil or(V9.QOL115 and V9.QOL115.RepeatBuild),Chain=chain}
  V9.PendingBuild=request
  BuildRequested:FireServer(kind,target,builder,request.Repeat,request.Id)
  task.delay(10,function()
@@ -2306,6 +2358,10 @@ Events:WaitForChild("BuildRequested").OnClientEvent:Connect(function(id,accepted
  local request=V9.PendingBuild
  if not request or request.Id~=id then return end
  V9.PendingBuild=nil
+ if accepted and request.Chain and buildMode==request.Kind then
+  for _,o in request.Chain.Partners do o.Used+=1 end -- planned sites fill a slot (real holders recount from the server)
+  table.insert(V9.ChainSites,request.Chain)
+ end
  if accepted and buildMode==request.Kind and activeBuilder==request.Builder and not request.Repeat then
   exitBuildMode()
  end
@@ -2507,6 +2563,10 @@ local function issueRightClickCommand(capturedTargetPart, capturedHitPos)
     local ids={};for _,unit in selectedUnits do ids[#ids+1]=unit:GetAttribute("RTS_NetworkId")end
     Events.ExpansionAction:FireServer("Board",object:GetAttribute("RTS_NetworkId"),ids)
     createOrderMarker(hitPos,Color3.fromRGB(218,185,109));return
+   end
+   if(Constants.Units[object:GetAttribute("RTS_UnitType")]or{}).WagonCapacity then -- War Wagon: load the selected archers (server filters)
+    local riders={};for _,unit in selectedUnits do if unit~=object then riders[#riders+1]=unit end end
+    if #riders>0 then V9.GarrisonRequested:FireServer("EnterGroup",riders,object);createOrderMarker(hitPos,Color3.fromRGB(225,205,120));return end
    end
 			local hp = tonumber(object:GetAttribute("RTS_Health")) or 0
 			local maxHP = tonumber(object:GetAttribute("RTS_MaxHealth")) or 0
@@ -3707,6 +3767,12 @@ V9.Hud=require(RTS:WaitForChild("RTSHud")).new({
   if quote.ResearchId then V9.UpgradeRequested:FireServer(quote.ResearchId,b)
   else Events.DevelopmentAction:FireServer("UpgradeBuilding",b:GetAttribute("RTS_NetworkId"))end
  end,
+ -- double-clicked building group: one request upgrades every building the Hud listed
+ UpgradeGroup=function(list)
+  local ids={};for _,b in list do ids[#ids+1]=b:GetAttribute("RTS_NetworkId")end
+  Events.DevelopmentAction:FireServer("UpgradeGroup",ids)
+ end,
+ Group=function()return V9.BuildingGroup end,
  WallPair=function()return V9.WallLinkTarget end,
  WallCount=function(b)return GateLayout.linkCount(b,buildingsFolder)end,
  WallLinked=function(a,b)return require(RTS.RTSWallRules108).find(buildingsFolder,a,b)~=nil end,
@@ -3831,7 +3897,7 @@ V9.OrderPaths=require(RTS.RTSOrderPathView).new({Gui=gui,Player=player,Map=funct
  V9.FormationPicker=require(RTS.RTSFormationPicker).new({Gui=gui,Player=player,C=Constants,Selected=function()return selectedUnits end,Command=CommandRequested})
  V9.Landscape=require(RTS:WaitForChild("RTSLandscapeView")).new({Map=function()return map end,Units=unitsFolder})
 V9.ArmyView=require(RTS.RTSArmyView).new({
- Gui=gui,Player=player,Constants=Constants,Units=unitsFolder,Buildings=buildingsFolder,Menu=V9.Hud.Menu,Commands=touchBar,Command=CommandRequested,
+ Gui=gui,Player=player,Constants=Constants,Units=unitsFolder,Buildings=buildingsFolder,Menu=V9.Hud.Menu,Commands=touchBar,Command=CommandRequested,Garrison=V9.GarrisonRequested,
  Selected=function()return selectedUnits end,Select=function(list)setUnitSelection(list,false);refreshActionPanels()end,
  Castles=V9.getMapCastles,SelectBuilding=function(b)selectBuilding(b);refreshActionPanels()end,
  Groups=function()local groups={}for i=1,9 do groups[i]={Units=V9.controlGroup101(i),Saved=#controlGroups[i]}end;return groups end,

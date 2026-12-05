@@ -1,4 +1,4 @@
--- Marine fleet support: a marine fights harder while a living friendly ship is within its vision.
+-- Marine fleet support: a marine fights harder while a living friendly ship is within its vision, worse while none is.
 -- Runs inside the authoritative expansion tick (no extra loop or remote), throttled to 4 Hz.
 -- RTSServer reads RTS_FleetSupport in its damage and attack-speed calculations.
 local M={Next=0}

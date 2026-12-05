@@ -2114,7 +2114,7 @@ function V9.createVehicleRig()
 	return model, root, humanoid
 end
 
-local function createRamModel()
+local function createRamModel(noRam)
 	local model, root, humanoid = V9.createVehicleRig()
 	root.Size = Vector3.new(3,2,5)
 	local chassis = weldDecoration(model, root, "Chassis", Vector3.new(6.2,1.2,9.5), CFrame.new(0,0,0), Color3.fromRGB(91,65,40), Enum.Material.WoodPlanks); chassis.CanCollide=false
@@ -2125,8 +2125,10 @@ local function createRamModel()
 	end
 	for _,x in ipairs({-2.4,2.4}) do weldDecoration(model,root,"RoofPost",Vector3.new(0.45,4.3,0.45),CFrame.new(x,2.0,0),TIMBER,Enum.Material.Wood) end
 	weldDecoration(model,root,"Roof",Vector3.new(6.8,0.7,10.2),CFrame.new(0,4.0,0),Color3.fromRGB(92,55,42),Enum.Material.WoodPlanks)
+	if not noRam then -- the War Wagon shares this cart without the ram
 	weldDecoration(model,root,"RamLog",Vector3.new(1.35,1.35,12),CFrame.new(0,1.4,-1.2),Color3.fromRGB(126,84,43),Enum.Material.Wood)
 	local head=weldDecoration(model,root,"IronRamHead",Vector3.new(2.0,2.0,1.7),CFrame.new(0,1.4,-7.0),Color3.fromRGB(94,99,105),Enum.Material.Metal); head.Shape=Enum.PartType.Ball
+	end
 	model.PrimaryPart = root
 	return model
 end
@@ -2278,8 +2280,8 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
 	local model
 	if def.MovementLayer then
   model=require(RTS.RTSExpansionArt).unit(def.ArtKind or unitType,ensurePlayerState(player).TeamId)
- elseif unitType == "BatteringRam" then
-		model = createRamModel()
+ elseif unitType == "BatteringRam" or unitType == "WarWagon" then
+		model = createRamModel(unitType == "WarWagon")
 	elseif unitType == "Catapult" or unitType == "Trebuchet"or unitType=="Ballista"then
 		model = V9.createSiegeModel(unitType=="Ballista"and"Catapult"or unitType)
 	else
@@ -2833,6 +2835,16 @@ local function targetCombatClass(target)
 end
 
 local function attackDamage(attacker, def, target)
+ -- War Wagon: each shot deals what its passengers would have dealt in the same time (their own research and
+ -- counters included), times WagonDamageMultiplier. Empty: nothing.
+ if def.WagonCapacity then
+  local perSecond=0
+  for rider in pairs(V9.GarrisonUnitsByBuilding[attacker]or{})do
+   local riderDef=rider.Parent and Constants.Units[rider:GetAttribute("RTS_UnitType")]
+   if riderDef and not riderDef.WagonCapacity then perSecond+=attackDamage(rider,riderDef,target)/math.max(.2,riderDef.AttackCooldown or 1)end
+  end
+  return perSecond*(def.AttackCooldown or 1.5)*(def.WagonDamageMultiplier or .8)
+ end
 	local targetType=target:GetAttribute("RTS_UnitType")
 	local targetDef=targetType and Constants.Units[targetType]
 	local amount=V9.CombatRules.baseDamage(def,targetDef,targetCombatClass(target),target:GetAttribute("RTS_ObjectType")=="Building")
@@ -3735,9 +3747,10 @@ end
 
 function V9.garrisonRuleForBuilding(building)
 	local buildingType = building:GetAttribute("RTS_BuildingType")
+	-- units can carry a garrison too (War Wagon: Constants.Garrison.Units)
 	return Constants.Garrison
-		and Constants.Garrison.Buildings
-		and Constants.Garrison.Buildings[buildingType]
+		and (Constants.Garrison.Buildings and Constants.Garrison.Buildings[buildingType]
+			or Constants.Garrison.Units and Constants.Garrison.Units[building:GetAttribute("RTS_UnitType")])
 end
 
 function V9.garrisonCount(building)
@@ -4322,23 +4335,23 @@ CommandRequested.OnServerEvent:Connect(function(player,command,objects,position,
   local commander
   for _,u in objects do if u:GetAttribute("RTS_UnitType")=="Commander"and isOwnedByPlayer(player,u)then commander=u;break end end
   local _,message=V9.Army:assign(player,commander,objects);sendInfo(player,message);return
-end
--- One click with only the Commander selected: the nearest free troops (not in a squad, not builders) join.
-if command=="AssignNearby"then
- local commander=objects[1]
- if not commander or not isOwnedByPlayer(player,commander)or commander:GetAttribute("RTS_UnitType")~="Commander"or not rateLimit(player,"AssignNearby",.5)then return end
- local at=commander:GetPivot().Position;local found={}
- for _,u in unitsFolder:GetChildren()do
-  local d=Constants.Units[u:GetAttribute("RTS_UnitType")]or{}
-  if isOwnedByPlayer(player,u)and u:GetAttribute("RTS_CommanderId")==nil and u:GetAttribute("RTS_Garrisoned")~=true and not d.CanBuild and u:GetAttribute("RTS_UnitType")~="Builder"then
-   local range=(u:GetPivot().Position-at).Magnitude
-   if range<=(Constants.Army.SquadGatherRadius or 40)then found[#found+1]={U=u,R=range}end
-  end
  end
- table.sort(found,function(a,b)return a.R<b.R end)
- local list={};for i,f in found do list[i]=f.U end
- if #list==0 then sendInfo(player,"No free troops near your Commander. Bring troops closer, or select them with the Commander and use Add selected to squad.");return end
- local _,message=V9.Army:assign(player,commander,list);sendInfo(player,message);return
+ -- One click with only the Commander selected: the nearest free troops (not in a squad, not builders) join.
+ if command=="AssignNearby"then
+  local commander=objects[1]
+  if not commander or not isOwnedByPlayer(player,commander)or commander:GetAttribute("RTS_UnitType")~="Commander"or not rateLimit(player,"AssignNearby",.5)then return end
+  local at=commander:GetPivot().Position;local found={}
+  for _,u in unitsFolder:GetChildren()do
+   local d=Constants.Units[u:GetAttribute("RTS_UnitType")]or{}
+   if isOwnedByPlayer(player,u)and u:GetAttribute("RTS_CommanderId")==nil and u:GetAttribute("RTS_Garrisoned")~=true and not d.CanBuild and u:GetAttribute("RTS_UnitType")~="Builder"then
+    local range=(u:GetPivot().Position-at).Magnitude
+    if range<=(Constants.Army.SquadGatherRadius or 40)then found[#found+1]={U=u,R=range}end
+   end
+  end
+  table.sort(found,function(a,b)return a.R<b.R end)
+  local list={};for i,f in found do list[i]=f.U end
+  if #list==0 then sendInfo(player,"No free troops near your Commander. Bring troops closer, or select them with the Commander and use Add selected to squad.");return end
+  local _,message=V9.Army:assign(player,commander,list);sendInfo(player,message);return
  end
  if command=="DetachSquad"then
   for _,u in objects do if isOwnedByPlayer(player,u)then u:SetAttribute("RTS_CommanderId",nil)end end;return
@@ -4962,6 +4975,23 @@ task.spawn(function()
 	end
 end)
 
+-- War Wagons: passengers ride along (hidden, kept at the wagon) and step out when it is destroyed.
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for wagon, riders in pairs(V9.GarrisonUnitsByBuilding) do
+			if wagon:GetAttribute("RTS_ObjectType") == "Unit" and next(riders) then
+				if not wagon.Parent or (wagon:GetAttribute("RTS_Health") or 0) <= 0 then
+					V9.releaseGarrisonFromBuilding(wagon, true)
+				else
+					local at = CFrame.new(wagon:GetPivot().Position + Vector3.new(0, 3, 0))
+					for rider in pairs(riders) do if rider.Parent then rider:PivotTo(at) end end
+				end
+			end
+		end
+	end
+end)
+
 -- Idle combat troops acquire visible, eligible enemies promptly; deliberate orders retain priority.
 task.spawn(function()
 	while true do
@@ -4978,7 +5008,8 @@ task.spawn(function()
 					and unit:GetAttribute("RTS_Garrisoned") ~= true
 					and def.CanAttackUnits~=false
 					and (def.AggroRange or 0) > 0
-					and (def.AttackDamage or 0) > 0 then
+					and (def.AttackDamage or 0) > 0
+					and (not def.WagonCapacity or V9.garrisonCount(unit) > 0) then -- an empty War Wagon has nothing to shoot with
 
 					local stance = unit:GetAttribute("RTS_Stance")
 						or (Constants.Stances and Constants.Stances.Default)
@@ -5405,13 +5436,15 @@ function AI.createBrain(botSlot)
 		local enemyPos = enemyCastle and getObjectPosition(enemyCastle)
 
 		-- Defensive towers are deliberately placed toward the enemy approach.
-		if buildingType == "Watchtower" and enemyPos then
+		-- Shooting towers stand in a line across the enemy approach; Wall Towers a bit further out so they link into a wall.
+		local frontDistance = ({Watchtower=25,SentryTower=24,IronboltTower=20,WallTower=34})[buildingType]
+		if frontDistance and enemyPos then
 			local direction = Vector3.new(enemyPos.X - castlePos.X, 0, enemyPos.Z - castlePos.Z)
 			if direction.Magnitude > 1 then
 				direction = direction.Unit
-				for lateral = -10, 10, 10 do
+				for _, lateral in ipairs({0, 12, -12, 24, -24, 36, -36}) do
 					local right = Vector3.new(-direction.Z, 0, direction.X)
-					local raw = castlePos + direction * 25 + right * lateral
+					local raw = castlePos + direction * frontDistance + right * lateral
 					local ground = AI.aiGroundPoint(raw.X, raw.Z, castlePos.Y)
 					if not ground then continue end
 					local cf = CFrame.new(ground)
@@ -5649,10 +5682,15 @@ function AI.createBrain(botSlot)
 		local roomShort=needTech and AI.aiCountBuilding("Blacksmith")<1
 			and currentBuildWeight(aiController)+(Constants.Buildings.Blacksmith.BuildWeight or 0)>buildCapacityCap(aiController)+0.001
 		if needTech and AI.aiCompletedBuilding("Blacksmith")>0 then return end -- the forge stands: leave the gold to research
+		-- Ironbolt Towers answer siege the AI has actually seen.
+		local siegeSeen = false
+		for _, enemy in AI.aiEnemyUnits() do if enemy:GetAttribute("RTS_CombatClass") == "Siege" and AI.canSee(enemy) then siegeSeen = true; break end end
 		local ordered = {
    -- Affordable counter production takes priority over long-payback economic support.
 			{"Barracks", plan.Barracks or 0},
 			{"ArcheryRange", plan.ArcheryRanges or 0},
+			{"SentryTower", (AI.aiCountBuilding("Barracks") + AI.aiCountBuilding("ArcheryRange") > 0) and math.min(1, plan.SentryTowers or 0) or 0}, -- the first shooting tower comes right after the first producers
+			{"IronboltTower", siegeSeen and 1 or 0},
 			{"Blacksmith", AI.aiCountBuilding("Farm")>=2 and 1 or 0}, -- pass 201: every bot arms its troops, on every difficulty
 			{"BuildHut", roomShort and AI.aiCountBuilding("BuildHut")+1 or 0}, -- make room for the Blacksmith
 			{"Blacksmith", needTech and 1 or 0},
@@ -5673,6 +5711,8 @@ function AI.createBrain(botSlot)
 
 			{"Outpost", plan.Outposts or 0},
 			{"Watchtower", plan.Watchtowers or 0},
+			{"SentryTower", plan.SentryTowers or 0},
+			{"WallTower", plan.WallTowers or 0},
 			{"Keep", plan.Keeps or 0},
 		}
 
@@ -5882,6 +5922,18 @@ function AI.createBrain(botSlot)
 		if #combat >= (Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
 
 		if #AI.aiUnits("Builder") < 2 then return "Builder" end
+		-- Repairmen: one once the base has a producer or a tower to keep up, a second while something is damaged.
+		-- Checked before the saving rules below, so a burning base always gets its repair crew.
+		do
+			local defended = AI.aiCompletedBuilding("Barracks") + AI.aiCompletedBuilding("SentryTower") + AI.aiCompletedBuilding("WallTower") + AI.aiCompletedBuilding("Watchtower") > 0
+			local damaged = false
+			for _, building in ipairs(AI.aiBuildings(nil, true)) do
+				local maxHP = tonumber(building:GetAttribute("RTS_MaxHealth")) or 0
+				if maxHP > 0 and (tonumber(building:GetAttribute("RTS_Health")) or 0) < maxHP * 0.8 then damaged = true; break end
+			end
+			local want = defended and (damaged and 2 or 1) or 0
+			if #AI.aiUnits("Repairman") < want and AI.aiCanTrain("Repairman") then return "Repairman" end
+		end
 		-- a navy-first story bot saves for its harbour (Dockyard, then water works) once it has a Farm and a few troops
 		if AI.navalSaving() and AI.aiCompletedBuilding("Farm") >= 1 and #combat >= 3 then return nil end
 		do -- pass 193: with the core army built and tech missing, bank gold for research instead of more troops
@@ -5902,11 +5954,6 @@ function AI.createBrain(botSlot)
 					end
 				end
 			end
-		end
-
-		if #AI.aiUnits("Repairman") < 1
-			and AI.aiCompletedBuilding("Watchtower") > 0 then
-			return "Repairman"
 		end
 
 		if AI.aiCompletedBuilding("Hospital") > 0

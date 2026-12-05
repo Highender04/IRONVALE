@@ -20,7 +20,8 @@ function Rules.baseDamage(def, targetDef, targetClass, isBuilding)
  return math.max(0,amount)
 end
 function Rules.rangedTakenMultiplier(def,targetDef)
- if not def.Ranged or def.CombatClass=="Siege" or not targetDef then return 1 end
+ -- siege ignores arrow armour; the War Wagon fires its passengers' arrows, so it does not
+ if not def.Ranged or(def.CombatClass=="Siege"and not def.WagonCapacity)or not targetDef then return 1 end
  if def.PiercesSiegeArmor and targetDef.CombatClass=="Siege"then return 1 end
  local resistance=1-(targetDef.RangedDamageTakenMultiplier or 1)
  local penetration=targetDef.CombatClass=="ShieldInfantry" and (def.ShieldPenetration or 0) or 0
