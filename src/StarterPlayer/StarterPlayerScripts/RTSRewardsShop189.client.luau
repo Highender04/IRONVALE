@@ -129,11 +129,11 @@ local goldLabel=txt(sPanel,"",18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlig
 do local coin=UI.icon(sPanel,"Gold",34);coin.AnchorPoint=Vector2.new(1,0);coin.Position=UDim2.new(1,-74,0,28);coin.ZIndex=22 end
 local tab="Units"
 local tabs={}
-for i,t in ipairs({{"Locker","My Locker"},{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Crest","Crests"},{"Customize","Customize"}})do
+for i,t in ipairs({{"Locker","My Locker"},{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Bundles","Bundles"},{"Crest","Crests"},{"Customize","Customize"}})do
  local b=btn(sPanel,t[2]);b.Position=UDim2.fromOffset(26+(i-1)*118,72);b.Size=UDim2.fromOffset(112,40);b.ZIndex=22
  tabs[t[1]]=b
 end
-txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(622,74),Size=UDim2.new(1,-648,0,36),ZIndex=22})
+txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(740,74),Size=UDim2.new(1,-766,0,36),ZIndex=22})
 local grid=UI.make("ScrollingFrame",sPanel,{Position=UDim2.fromOffset(26,124),Size=UDim2.new(1,-52,1,-150),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})
 UI.make("UIGridLayout",grid,{CellSize=UDim2.fromOffset(276,300),CellPadding=UDim2.fromOffset(14,14),SortOrder=Enum.SortOrder.LayoutOrder})
 local sTitle;for _,x in sPanel:GetChildren()do if x:IsA("TextLabel")and x.Text=="Skin Shop"then sTitle=x end end
@@ -240,6 +240,25 @@ local function drawShop()
  if customizing then lockerCount.Visible=false;if sTitle then sTitle.Text="Skin Shop"end;for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end;drawCustomize();return end
  for _,x in grid:GetChildren()do if x:IsA("Frame")or x:IsA("TextLabel")then x:Destroy()end end
  -- My Locker: every owned skin across all categories, grouped, with Equip on each card
+ if tab=="Bundles"then -- Robux skin bundles (developer products, granted by RTSMonetization190)
+  lockerCount.Visible=false;if sTitle then sTitle.Text="Skin Bundles"end
+  for i,bundle in ipairs(require(RTS.RTSStore190).Bundles)do
+   local card=UI.make("Frame",grid,{LayoutOrder=i,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
+   UI.stroke(card,rgb(Cos.RarityColor.Legendary),0).Thickness=3
+   local first=Cos.ById[bundle.Skins[1]];if first then preview(card,first)end
+   txt(card,bundle.Name,19,{Font=Theme.Heading,Position=UDim2.fromOffset(12,154),Size=UDim2.new(1,-24,0,24),ZIndex=23})
+   local names={};local all=true
+   for _,id in bundle.Skins do local s=Cos.ById[id];names[#names+1]=s and s.Name or id;all=all and c.Owned[id]==true end
+   txt(card,"BUNDLE  ·  "..string.upper(table.concat(names," + ")),11,{Font=Theme.Strong,TextColor3=rgb(Cos.RarityColor.Legendary),Position=UDim2.fromOffset(12,178),Size=UDim2.new(1,-24,0,16),ZIndex=23})
+   txt(card,bundle.Blurb,12,{TextColor3=C.Muted,Position=UDim2.fromOffset(12,196),Size=UDim2.new(1,-24,0,40),TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true,ZIndex=23})
+   local b
+   if all then b=btn(card,"✓ Owned · equip in Troop / Building Skins");UI.enabled(b,false)
+   elseif bundle.Id<=0 then b=btn(card,"Coming soon");UI.enabled(b,false)
+   else b=btn(card,"R$ "..bundle.Price,true,function()pcall(function()game:GetService("MarketplaceService"):PromptProductPurchase(player,bundle.Id)end)end)end
+   b.Position=UDim2.new(0,12,1,-54);b.Size=UDim2.new(1,-24,0,42);b.ZIndex=24
+  end
+  return
+ end
  local inLocker=tab=="Locker" -- ("locker" is the Customize list)
  local groupOrder={Units=1,Buildings=2,Crest=3,Effect=4}
  local groupName={Units="Troops",Buildings="Buildings",Crest="Crests",Effect="Effects"}
@@ -268,9 +287,9 @@ local function drawShop()
   elseif skin.Chest then label="War Chest prize"
   elseif skin.Season then label="Season Pass  ·  Tier "..(skin.SeasonTier or"?")
   elseif skin.Robux then -- Robux pack skin: buy the game pass
-   local pass=require(RTS.RTSStore190).PassByKey[skin.Robux]
-   label=pass and pass.Id>0 and("R$ "..pass.Price.."  ·  "..pass.Name)or"Coming soon";primary=pass~=nil and pass.Id>0
-   fn=primary and function()pcall(function()game:GetService("MarketplaceService"):PromptGamePassPurchase(player,pass.Id)end)end or nil
+   local bundle=require(RTS.RTSStore190).BundleByKey[skin.Robux]
+   label=bundle and bundle.Id>0 and("R$ "..bundle.Price.."  ·  "..bundle.Name)or"Coming soon";primary=bundle~=nil and bundle.Id>0
+   fn=primary and function()pcall(function()game:GetService("MarketplaceService"):PromptProductPurchase(player,bundle.Id)end)end or nil
   else
    label=skin.Daily and(skin.Price.." G  ·  or Day 7 reward")or(skin.Price.." Royal Gold");primary=true
    fn=function()act("BuySkin",skin.Id,function()drawShop()end)end
@@ -480,13 +499,12 @@ local function drawStore()
  for _,pass in ipairs(Store.Passes)do
   local cd=card(pass.Name,pass.Blurb)
   local sparkle=pass.Effect and({EmberTrail=Color3.fromRGB(255,150,60),FrostAura=Color3.fromRGB(210,235,255),RoyalSparkle=Color3.fromRGB(255,220,120),ShadowWisps=Color3.fromRGB(170,120,240)})[pass.Effect]
-  swatch(cd,pass.Accent,pass.Key=="DoubleVote"and"2× VOTE"or pass.Skins and"BRAINROT"or"",sparkle)
-  local has=player:GetAttribute("RTS_Pass_"..pass.Key)==true or(pass.Effect and c and c.Owned[pass.Effect])or(pass.Skins and c and c.Owned[pass.Skins[1]])
+  swatch(cd,pass.Accent,pass.Key=="DoubleVote"and"2× VOTE"or"",sparkle)
+  local has=player:GetAttribute("RTS_Pass_"..pass.Key)==true or(pass.Effect and c and c.Owned[pass.Effect])
   local b
   if has and pass.Effect then
    local on=c and c.Equipped.Effect==pass.Effect
    b=btn(cd,on and"Unequip"or"Equip",not on,function()act("EquipSkin",on and"NoEffect"or pass.Effect,function()drawStore()end)end)
-  elseif has and pass.Skins then b=btn(cd,"✓ Owned · equip in Skins");UI.enabled(b,false)
   elseif has then b=btn(cd,"✓ Owned");UI.enabled(b,false,"✓ Owned")
   elseif pass.Id<=0 then b=btn(cd,"Coming soon");UI.enabled(b,false,"Coming soon")
   else b=btn(cd,"R$ "..pass.Price,true,function()pcall(function()MPS:PromptGamePassPurchase(player,pass.Id)end)end)end
