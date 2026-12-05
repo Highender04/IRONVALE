@@ -115,6 +115,37 @@ end
 -- flower patches (thin stems, tiny heads, one soft colour per patch) and low flat stones.
 -- Cosmetic only (no collision/query/shadow). shortcut: placed at match start, so a building raised
 -- later can sit over a clump; upgrade to hiding props under building footprints if it shows.
+-- Voxel water: opaque deep body, a lighter shallow band and a foam line on every shore edge, a few glints.
+local WATER={Default={rgb(46,98,128),rgb(74,132,140)},Snow={rgb(64,110,142),rgb(132,176,192)},Ash={rgb(46,70,84),rgb(78,100,108)}}
+local function voxelWater(state,pools,key)
+ local deep,shallow=table.unpack(WATER[key]or WATER.Default)
+ local function wet(at,self)
+  for _,o in pools do
+   if o~=self then local l=o.CFrame:PointToObjectSpace(at)
+    if math.abs(l.X)<=o.Size.X/2 and math.abs(l.Z)<=o.Size.Z/2 then return true end end
+  end
+ end
+ for _,p in pools do
+  remember(state,p)
+  p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0;p.Transparency=0;p.Color=deep
+  local top=p.Size.Y/2
+  for _,d in {Vector3.xAxis,-Vector3.xAxis,Vector3.zAxis,-Vector3.zAxis}do
+   local half=math.abs(d.X)>0 and p.Size.X/2 or p.Size.Z/2
+   local len=math.abs(d.X)>0 and p.Size.Z or p.Size.X
+   if wet(p.CFrame*(d*(half+1)),p)then continue end
+   local band=math.min(2.4,half*.6)
+   local cf=p.CFrame*CFrame.lookAt(d*(half-band/2)+Vector3.new(0,top+.02,0),d*half+Vector3.new(0,top+.02,0))
+   cosmetic(state,"Shallows",Vector3.new(len,.04,band),cf,shallow,0,"Water").Material=Enum.Material.SmoothPlastic
+   cosmetic(state,"Muddy bank",Vector3.new(len+2,.05,1.3),cf*CFrame.new(0,-.01,-band/2-.62),rgb(88,84,56),0,"Water").Material=Enum.Material.SmoothPlastic
+   cosmetic(state,"Foam line",Vector3.new(len,.06,.25),cf*CFrame.new(0,.01,-band/2+.17),rgb(176,206,204),.1,"Water").Material=Enum.Material.SmoothPlastic
+  end
+  local rng=Random.new(math.abs(math.floor(p.Position.X*3.1+p.Position.Z*7.3)))
+  for _=1,math.floor(p.Size.X*p.Size.Z/48)do
+   local at=Vector3.new(rng:NextNumber(-.3,.3)*p.Size.X,top+.05,rng:NextNumber(-.3,.3)*p.Size.Z)
+   cosmetic(state,"Glint",Vector3.new(rng:NextNumber(.8,1.6),.04,.22),p.CFrame*CFrame.new(at),deep:Lerp(rgb(255,255,255),.55),.15,"Water").Material=Enum.Material.SmoothPlastic
+  end
+ end
+end
 local function scatter(state,grass,key)
  local g=state.Root:FindFirstChild("Ground")
  if not g or not g:IsA("BasePart")or #grass==0 then return end
@@ -391,6 +422,7 @@ function T.style(root,key,palette)
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
  local roads,waters,support,bases,plots,grass,rocks={},{},{},{},{},{},{}
+ local pools={}
  local all=root:GetDescendants()
  for i,p in all do
   if i%400==0 then task.wait()end
@@ -410,6 +442,7 @@ function T.style(root,key,palette)
    if class=="Rock"then rocks[#rocks+1]=p end
    continue
   end
+  if root:GetAttribute("RTS_RuntimeBattlefield")==true and p:GetAttribute("RTS_WarTable190")==true and p.CFrame.UpVector.Y>.999 and role(p,root)=="Water"then pools[#pools+1]=p;continue end
   if T.protected(p,root)then state.Metrics.Protected+=1;continue end
   finishPine(state,p)
   if p:GetAttribute("RTS_MapObjectType")=="FarmPlot"or p:GetAttribute("RTS_ObjectType")=="FarmSpot"then plots[#plots+1]=p end
@@ -451,6 +484,7 @@ function T.style(root,key,palette)
  if not root.Parent or not folder.Parent then return state end
  capRocks(state,rocks,key)
  scatter(state,grass,key)
+ voxelWater(state,pools,key)
  finishEdges(state,roads,waters,support)
  softenTarns(state,waters)
  dressRockSteps(state,bases,palette)
