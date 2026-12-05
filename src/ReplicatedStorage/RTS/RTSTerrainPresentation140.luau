@@ -107,6 +107,41 @@ local function cosmetic(state,name,size,cf,color,alpha,metric)
  metric=metric or"TrimParts";state.Metrics[metric]=(state.Metrics[metric]or 0)+1
  return p
 end
+-- Scatter (visual audit fix 3): one-part tufts, flowers and pebbles every ~9 studs of open voxel grass.
+-- Cosmetic only (no collision/query/shadow). shortcut: placed at match start, so a building raised
+-- later can sit over a tuft; upgrade to hiding props under building footprints if it shows.
+local function scatter(state,grass,key)
+ local g=state.Root:FindFirstChild("Ground")
+ if not g or not g:IsA("BasePart")or #grass==0 then return end
+ local isGrass={}for _,p in grass do isGrass[p]=true end
+ local blocked=RaycastParams.new();blocked.FilterType=Enum.RaycastFilterType.Exclude;blocked.FilterDescendantsInstances={state.Folder}
+ local flowers=key~="Snow"and key~="Ash"
+ local petals={rgb(236,112,150),rgb(245,206,84),rgb(240,236,226),rgb(120,146,226)}
+ local made,tries=0,0
+ -- A world grid over the map: grass comes in long thin strips, so a per-part grid misses it.
+ for x=-g.Size.X/2+4.5,g.Size.X/2-4.5,9 do for z=-g.Size.Z/2+4.5,g.Size.Z/2-4.5,9 do
+  if made>=360 then return end
+  local at=g.CFrame:PointToWorldSpace(Vector3.new(x,0,z))
+  local h=math.abs(math.floor(at.X*3.31+at.Z*5.77))
+  if h%9<4 then continue end
+  at=Vector3.new(at.X+(h%5)-2,g.Position.Y+80,at.Z+(h%7)-3)
+  tries+=1;if tries%300==0 then task.wait()end
+  local hit=workspace:Raycast(at,Vector3.new(0,-160,0),blocked)
+  while hit and not isGrass[hit.Instance]and hit.Instance.Transparency>=.95 do -- invisible boundary volumes
+   blocked:AddToFilter(hit.Instance);hit=workspace:Raycast(at,Vector3.new(0,-160,0),blocked)
+  end
+  if not hit or not isGrass[hit.Instance]or hit.Normal.Y<.99 then continue end -- something else stands here
+  local p=hit.Instance
+  local kind=h%20
+  local name,size,color
+  if kind<12 then name,size,color="Grass tuft",Vector3.new(1.5,1.1,1.5),p.Color:Lerp(rgb(40,70,30),.35)
+  elseif kind<17 and flowers then name,size,color="Wildflower",Vector3.new(1.1,.9,1.1),petals[h%#petals+1]
+  else name,size,color="Pebble",Vector3.new(2.4,1,1.8),rgb(128,124,116):Lerp(p.Color,.15)end
+  local d=cosmetic(state,name,size,CFrame.new(hit.Position+Vector3.new(0,size.Y/2,0))*CFrame.Angles(0,h%6,0),color,0,"Scatter")
+  d.Material=Enum.Material.SmoothPlastic
+  made+=1
+ end end
+end
 local function finishEdges(state,roads,waters,support)
  local g=state.Root:FindFirstChild("Ground")
  if not g or not g:IsA("BasePart")then return end
@@ -300,7 +335,7 @@ function T.style(root,key,palette)
  local state={Root=root,Parts={},Physics={},Textures={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
- local roads,waters,support,bases,plots={},{},{},{},{}
+ local roads,waters,support,bases,plots,grass={},{},{},{},{},{}
  local all=root:GetDescendants()
  for i,p in all do
   if i%400==0 then task.wait()end
@@ -316,6 +351,7 @@ function T.style(root,key,palette)
    remember(state,p);state.Metrics.Voxel+=1
    p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
    p.Color=T.voxelColor(key,class,p.Position,p.Color)
+   if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
    continue
   end
   if T.protected(p,root)then state.Metrics.Protected+=1;continue end
@@ -357,6 +393,7 @@ function T.style(root,key,palette)
   end
  end
  if not root.Parent or not folder.Parent then return state end
+ scatter(state,grass,key)
  finishEdges(state,roads,waters,support)
  softenTarns(state,waters)
  dressRockSteps(state,bases,palette)
