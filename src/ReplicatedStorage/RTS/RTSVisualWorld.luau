@@ -165,6 +165,7 @@ function Visual:attributes(record,attributes,clear)
  if record.Kind~="Unit"and require(script.Parent.RTSTeamColors).valid(team)then for _,p in ipairs(record.Parts)do p.CollisionGroup=(require(script.Parent.RTSWallRules108).isWall(m:GetAttribute("RTS_BuildingType"))and"RTSWall"or"RTSBuilding")..team end end
 	if record.Team~=team then
 		record.Team=team
+		if record.Disc then record.Disc.Color=require(script.Parent.RTSTeamColors).pick(team,Color3.fromRGB(45,110,210),Color3.fromRGB(200,50,45))end
 		for _,p in ipairs(record.Parts)do if p.Name=="Banner" then p.Color=require(script.Parent.RTSTeamColors).pick(team,Color3.fromRGB(65,121,221),Color3.fromRGB(202,66,59)) end end
 	end
 	local hp,max=m:GetAttribute("RTS_Health") or 0,m:GetAttribute("RTS_MaxHealth") or 1
@@ -182,6 +183,18 @@ function Visual:attributes(record,attributes,clear)
    flash.FillTransparency=.35;flash.OutlineTransparency=1;flash.Parent=record.Model;record.HitFlash=flash
   end
   record.HitFlashUntil=os.clock()+.12;flash.Enabled=true
+  -- Hit sparks (visual audit fix 5): a short burst on units near the camera.
+  local camera=workspace.CurrentCamera
+  if record.Kind=="Unit"and m.PrimaryPart and camera and(camera.CFrame.Position-m.PrimaryPart.Position).Magnitude<220 then
+   local sparks=record.HitSparks
+   if not sparks or not sparks.Parent then
+    sparks=Instance.new("ParticleEmitter");sparks.Name="HitSparks";sparks.Texture="rbxasset://textures/particles/sparkles_main.dds"
+    sparks.Color=ColorSequence.new(Color3.fromRGB(255,236,180),Color3.fromRGB(255,150,70));sparks.LightEmission=.6
+    sparks.Size=NumberSequence.new(.55,0);sparks.Lifetime=NumberRange.new(.18,.32);sparks.Speed=NumberRange.new(7,13)
+    sparks.SpreadAngle=Vector2.new(180,180);sparks.Drag=6;sparks.Rate=0;sparks.Parent=m.PrimaryPart;record.HitSparks=sparks
+   end
+   sparks:Emit(Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"and 3 or 7)
+  end
 	end
 	if record.LastHealth and hp>record.LastHealth+3 and record.Under~=true and m:GetAttribute("RTS_UnderConstruction")~=true then self.Audio:play("Healing",m:GetPivot().Position)end
  local rooted=m:GetAttribute("RTS_RootedUntil")or 0
@@ -202,7 +215,7 @@ function Visual:attributes(record,attributes,clear)
 			p.Transparency=p:GetAttribute("RTS_UpgradeHidden")==true and 1 or(under and math.max(record.Transparencies[p]or 0,.45)or record.Transparencies[p]or 0)
 			self:safeSolid(record,p,record.Kind~="Unit" and not under and record.Collisions[p]==true)
    -- Some art, including Castle meshes, inherits CanQuery=false from decorative templates.
-   if p.Transparency<.98 and not (scaffold and table.find(scaffold,p)) then
+   if p.Transparency<.98 and p~=record.Disc and not (scaffold and table.find(scaffold,p)) then
     p.CanQuery=true
    end
 		end
@@ -317,6 +330,20 @@ function Visual:create(data)
  end
 	record.HealthFill,record.HealthLabel,record.HealthGui=fill,text,health
 	m:PivotTo(data.CF)
+ if data.Kind=="Unit"then
+  -- Team disc on the ground under the feet (visual audit fix 4): read the side of every unit at RTS zoom.
+  -- Placed after the pivot so a ray finds the real ground; art feet can sink below it.
+  local cf,sz=m:GetBoundingBox();local d=math.clamp(math.max(sz.X,sz.Z)*.9,2.6,8)
+  local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Include;ray.FilterDescendantsInstances={workspace:FindFirstChild("RTSMap")}
+  local hit=workspace:Raycast(root.Position+Vector3.new(0,2,0),Vector3.new(0,-12,0),ray)
+  local y=hit and hit.Position.Y+.08 or cf.Position.Y-sz.Y/2+.25
+  local disc=Instance.new("Part");disc.Name="TeamDisc";disc.Shape=Enum.PartType.Cylinder;disc.Size=Vector3.new(.12,d,d)
+  disc.CFrame=CFrame.new(root.Position.X,y,root.Position.Z)*CFrame.Angles(0,0,math.pi/2)
+  disc.Material=Enum.Material.SmoothPlastic;disc.Color=Color3.fromRGB(45,110,210);disc.Transparency=.35
+  disc.Anchored=false;disc.Massless=true;disc.CanCollide=false;disc.CanQuery=false;disc.CanTouch=false;disc.CastShadow=false
+  local weld=Instance.new("WeldConstraint");weld.Part0=root;weld.Part1=disc;weld.Parent=disc;disc.Parent=m
+  table.insert(record.Parts,disc);record.Transparencies[disc]=disc.Transparency;record.Collisions[disc]=false;record.Disc=disc
+ end
 	if data.Kind=="Castle" then
 		local map=workspace:FindFirstChild("RTSMap");local static=map and map:FindFirstChild("Static")
 		m.Parent=static or self.Buildings
@@ -349,6 +376,23 @@ local function projectileTrail(part,style)
  trail.WidthScale=NumberSequence.new(1,0);trail.Transparency=NumberSequence.new(.21,1);trail.Parent=part
 end
 
+-- Death poof (visual audit fix 5): team-coloured cubes burst and shrink where a unit fell.
+-- Only for a unit whose last known health was 0, never for one that merely left vision.
+local TweenService=game:GetService("TweenService")
+local function deathPoof(record)
+ local root=record.Model.PrimaryPart
+ local camera=workspace.CurrentCamera
+ if not root or not camera or(camera.CFrame.Position-root.Position).Magnitude>220 then return end
+ local color=record.Disc and record.Disc.Color or Color3.fromRGB(200,190,170)
+ for i=1,(Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"and 4 or 8)do
+  local c=Instance.new("Part");c.Name="DeathCube";c.Size=Vector3.one*.7;c.Anchored=true;c.CanCollide=false;c.CanQuery=false;c.CanTouch=false;c.CastShadow=false
+  c.Material=Enum.Material.SmoothPlastic;c.Color=i%3==0 and Color3.fromRGB(235,228,210)or color;c.CFrame=CFrame.new(root.Position);c.Parent=workspace
+  local a=i/8*math.pi*2
+  TweenService:Create(c,TweenInfo.new(.45,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=Vector3.one*.1,
+   CFrame=CFrame.new(root.Position+Vector3.new(math.cos(a)*2.6,1.4+(i%3)*.5,math.sin(a)*2.6))*CFrame.Angles(a,a*2,0)}):Play()
+  game:GetService("Debris"):AddItem(c,.5)
+ end
+end
 function Visual:apply(packet)
 	if typeof(packet)~="table" or (packet.Epoch or -1)<self.Epoch then return end
 	if packet.Reset or packet.Epoch~=self.Epoch then self:clear();self.Epoch=packet.Epoch end
@@ -375,7 +419,7 @@ function Visual:apply(packet)
 		else r.Target=data.CF end
 	end
 	for id,r in pairs(self.Effects) do if not seen[id] then r.Part:Destroy();self.Effects[id]=nil end end
-	for _,id in ipairs(packet.Remove or {}) do local r=self.Objects[id];if r then r.Model:Destroy();self.Objects[id]=nil end;self.Pending[id]=nil end
+	for _,id in ipairs(packet.Remove or {}) do local r=self.Objects[id];if r then if r.Kind=="Unit"and(r.LastHealth or 1)<=0 then deathPoof(r)end;r.Model:Destroy();self.Objects[id]=nil end;self.Pending[id]=nil end
 	for _,data in ipairs(packet.Create or {}) do self:create(data) end
 	for _,data in ipairs(packet.Update or {}) do
 		local r=self.Objects[data.Id]
@@ -435,6 +479,18 @@ function Visual:render(dt)
  local frameDt=math.min(dt,.1)
  local renderAt=os.clock();local count=0
 	if detailed then TacticalPresentation.beginFrame();self.Life:beginFrame(self.Objects,elapsed);self.AttackTargets111=self:attackTargets111()end
+ -- Hide player avatars on the battlefield (visual audit fix 6): the RTS camera never needs them there.
+ if detailed and os.clock()>=(self.AvatarAt or 0)then
+  self.AvatarAt=os.clock()+1
+  local phase=Players.LocalPlayer:GetAttribute("RTS_MatchPhase")
+  local hide=phase=="Playing"or phase=="Results"
+  if hide or self.AvatarsHidden then
+   for _,player in Players:GetPlayers()do local c=player.Character
+    if c then for _,d in c:GetDescendants()do if d:IsA("BasePart")or d:IsA("Decal")then d.LocalTransparencyModifier=hide and 1 or 0 end end end
+   end
+   self.AvatarsHidden=hide
+  end
+ end
 	debug.profilebegin("RTS_Visuals")
 	for _,r in pairs(self.Effects) do r.Part.CFrame=r.Part.CFrame:Lerp(r.Target,1-math.exp(-25*frameDt));if detailed and r.Spell119 then require(self.RTS.RTSSpellPresentation119).render(r.Spell119,workspace:GetServerTimeNow())end end
 	local camera=workspace.CurrentCamera
