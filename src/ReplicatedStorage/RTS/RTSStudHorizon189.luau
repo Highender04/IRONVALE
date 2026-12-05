@@ -7,11 +7,12 @@ local Art=script.Parent:WaitForChild("StudArt189")
 local V3=Vector3.new
 local STUD="rbxassetid://127926056423174"
 local near={["Surrounding terrain"]=true,["Continuing land"]=true,["Outer countryside"]=true,["West coastal land"]=true,["East coastal land"]=true,["Unbroken countryside underlay"]=true}
--- green land and hills get a grass texture (flat plastic read as glowing lime beyond the map edge),
--- a touch darker so the playable field stays the brightest ground
+-- green land and hills: flat colour to match the voxel battlefield (visual audit fix 1), darker and
+-- less saturated so it never reads as glowing lime and the playable field stays the brightest ground
 local function grassy(p)
  local c=p.Color;if not(c.G>c.R*1.12 and c.G>c.B*1.12)then return false end
- p.Material=Enum.Material.Grass;p.Color=Color3.new(c.R*.86,c.G*.86,c.B*.86);return true
+ -- the battlefield's voxel grass hue, a step darker (desaturating read as washed-out grey-green)
+ p.Material=Enum.Material.SmoothPlastic;p.Color=c:Lerp(Color3.fromRGB(64,100,48),.85);return true
 end
 local function tree(model)
  local parts={}

@@ -50,6 +50,49 @@ local function role(p,root)
   if p.Material==Enum.Material.Snow then return "Snow"end
  end
 end
+-- Voxel ground (visual audit fix 1): the pass-190 painted Slate/Grass reads photo-real under flat-colour
+-- stud art. On battlefields it becomes SmoothPlastic in a few close hues with per-block value jitter.
+local VOXEL={
+ Default={Grass={rgb(82,114,64),rgb(88,121,68),rgb(76,106,60)},Earth={rgb(122,104,88),rgb(112,95,78)},
+  Rock={rgb(122,104,88),rgb(110,94,80),rgb(134,116,96),rgb(104,98,92)},Sand={rgb(184,164,124),rgb(176,156,116)},
+  Road={rgb(150,136,112),rgb(140,128,106)},Snow={rgb(226,232,236),rgb(214,224,230)}},
+}
+VOXEL.Pine={Grass={rgb(68,108,58),rgb(74,116,62),rgb(64,101,55)}}
+VOXEL.Coast={Sand={rgb(196,180,140),rgb(188,170,130)}}
+VOXEL.Snow={Rock={rgb(118,126,138),rgb(112,120,132),rgb(124,131,142)},Earth={rgb(168,176,186),rgb(160,169,180)},Road={rgb(172,178,188)},Grass={rgb(150,170,150),rgb(140,160,142)}}
+VOXEL.Desert={Rock={rgb(170,138,102),rgb(156,124,92),rgb(182,150,110)},Grass={rgb(132,136,82),rgb(122,128,76)}}
+VOXEL.Ash={Road={rgb(98,92,88),rgb(90,86,82)},Rock={rgb(104,96,90),rgb(92,86,82),rgb(116,106,98)},Earth={rgb(62,57,55),rgb(68,62,59),rgb(57,53,52)},Grass={rgb(104,108,80),rgb(96,100,74)}}
+local VOXEL_CLASS={Slate="Rock",Rock="Rock",Basalt="Rock",Granite="Rock",Grass="Grass",LeafyGrass="Grass",
+ Ground="Earth",Mud="Earth",Sand="Sand",Sandstone="Sand",Cobblestone="Road",Pavement="Road",Snow="Snow",Ice="Snow",Glacier="Snow"}
+function T.voxelColor(key,class,position,authored)
+ local set=(VOXEL[key]and VOXEL[key][class])or VOXEL.Default[class]
+ -- Deterministic per block, so every client sees the same map.
+ local h=math.abs(math.floor(position.X*7.13+position.Y*3.71+position.Z*11.37))
+ -- Grass keeps only the palette: authored map grass is often lime (86,168,64) and read neon under the afternoon sun.
+ local c=set[h%#set+1]:Lerp(authored,class=="Grass"and 0 or .2)
+ -- Grass strips are long, so strong per-block jitter reads as stripes: keep grass to one hue, +-2%.
+ -- roads are one even tone, or the 8-stud road cells read as a checkerboard
+ if class=="Grass"or class=="Road"then c=set[1]end
+ -- thin stacked rock plates striped at +-6%, so rock stays within +-3%
+ local j=class=="Road"and 1 or class=="Grass"and .98+(h%5)/100 or class=="Rock"and .97+(h%7)/100 or .94+(h%13)/100
+ return Color3.new(math.min(c.R*j,1),math.min(c.G*j,1),math.min(c.B*j,1))
+end
+local function voxelEligible(p,root)
+ if root:GetAttribute("RTS_RuntimeBattlefield")~=true or p:GetAttribute("RTS_WarTable190")~=true then return end
+ if p:IsA("MeshPart")or p.Transparency>=.95 or p:GetAttribute("RTS_Lava63")then return end
+ local kind=p:GetAttribute("RTS_MapObjectType")
+ if kind=="Water"or kind=="FarmPlot"or p:GetAttribute("RTS_ObjectType")=="FarmSpot"then return end
+ local a=p.Parent
+ while a and a~=root do
+  local k=a:GetAttribute("RTS_MapObjectType")
+  if k=="Castle"or k=="Tree"or k=="Water"or a:GetAttribute("RTS_BuildingType")or a:GetAttribute("RTS_StudArt189")or a:GetAttribute("RTS_ImportedTree73")or a:GetAttribute("RTS_ArtistAsset95")then return end
+  a=a.Parent
+ end
+ local class=VOXEL_CLASS[p.Material.Name]
+ -- Stone you walk on is floor, not cliff: keep it a different value from the rock around it.
+ if class=="Rock"and(kind=="Ground"or kind=="Road"or p:GetAttribute("RTS_WalkSurface")==true or p==root:FindFirstChild("Ground"))then return "Earth"end
+ return class
+end
 local function remember(state,p)
  if state.Parts[p]then return end
  state.Parts[p]={Color=p.Color,Material=p.Material,MaterialVariant=p.MaterialVariant,Reflectance=p.Reflectance,Transparency=p.Transparency}
@@ -68,6 +111,139 @@ local function cosmetic(state,name,size,cf,color,alpha,metric)
  p:SetAttribute("RTS_DecorativeOnly140",true);p.Parent=state.Folder
  metric=metric or"TrimParts";state.Metrics[metric]=(state.Metrics[metric]or 0)+1
  return p
+end
+-- Scatter (visual audit fix 3, v2): small clumps of thin grass blades in the ground's own hues, a few
+-- flower patches (thin stems, tiny heads, one soft colour per patch) and low flat stones.
+-- Cosmetic only (no collision/query/shadow). shortcut: placed at match start, so a building raised
+-- later can sit over a clump; upgrade to hiding props under building footprints if it shows.
+-- Voxel water: opaque deep body, a lighter shallow band and a foam line on every shore edge, a few glints.
+local WATER={Default={rgb(46,98,128),rgb(74,132,140)},Snow={rgb(64,110,142),rgb(132,176,192)},Ash={rgb(46,70,84),rgb(78,100,108)}}
+local function voxelWater(state,pools,key)
+ local deep,shallow=table.unpack(WATER[key]or WATER.Default)
+ local function wet(at,self)
+  for _,o in pools do
+   if o~=self then local l=o.CFrame:PointToObjectSpace(at)
+    if math.abs(l.X)<=o.Size.X/2 and math.abs(l.Z)<=o.Size.Z/2 then return true end end
+  end
+ end
+ for _,p in pools do
+  remember(state,p)
+  p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0;p.Transparency=0;p.Color=deep
+  local top=p.Size.Y/2
+  for _,d in {Vector3.xAxis,-Vector3.xAxis,Vector3.zAxis,-Vector3.zAxis}do
+   local half=math.abs(d.X)>0 and p.Size.X/2 or p.Size.Z/2
+   local len=math.abs(d.X)>0 and p.Size.Z or p.Size.X
+   if wet(p.CFrame*(d*(half+1)),p)then continue end
+   local band=math.min(2.4,half*.6)
+   local cf=p.CFrame*CFrame.lookAt(d*(half-band/2)+Vector3.new(0,top+.02,0),d*half+Vector3.new(0,top+.02,0))
+   cosmetic(state,"Shallows",Vector3.new(len,.04,band),cf,shallow,0,"Water").Material=Enum.Material.SmoothPlastic
+   cosmetic(state,"Muddy bank",Vector3.new(len+2,.05,1.3),cf*CFrame.new(0,-.01,-band/2-.62),rgb(88,84,56),0,"Water").Material=Enum.Material.SmoothPlastic
+   cosmetic(state,"Foam line",Vector3.new(len,.06,.25),cf*CFrame.new(0,.01,-band/2+.17),rgb(176,206,204),.1,"Water").Material=Enum.Material.SmoothPlastic
+  end
+  local rng=Random.new(math.abs(math.floor(p.Position.X*3.1+p.Position.Z*7.3)))
+  for _=1,math.floor(p.Size.X*p.Size.Z/48)do
+   local at=Vector3.new(rng:NextNumber(-.3,.3)*p.Size.X,top+.05,rng:NextNumber(-.3,.3)*p.Size.Z)
+   cosmetic(state,"Glint",Vector3.new(rng:NextNumber(.8,1.6),.04,.22),p.CFrame*CFrame.new(at),deep:Lerp(rgb(255,255,255),.55),.15,"Water").Material=Enum.Material.SmoothPlastic
+  end
+ end
+end
+-- Ground surface: walkable tops and caps get a natural surface over the voxel colour, so fields and cliff tops stop
+-- reading as one flat colour. Green maps: the game's meadow grass texture, tinted down and half see-through,
+-- world-aligned so neighbouring parts tile on. Snow, ash and desert: Roblox's own Snow, Basalt and Sand materials.
+local MEADOW,MEADOW_TILE="rbxassetid://74273935343108",28 -- RTSArtStyle Meadow
+local GROUND_MATERIAL={Snow=Enum.Material.Snow,Ash=Enum.Material.Basalt,Desert=Enum.Material.Sand}
+local function meadow(state,p,style)
+ if GROUND_MATERIAL[style]then p.Material=GROUND_MATERIAL[style];return end
+ local t=Instance.new("Texture");t.Name="GroundTexture140";t.Face=Enum.NormalId.Top;t.Texture=MEADOW
+ t.StudsPerTileU=MEADOW_TILE;t.StudsPerTileV=MEADOW_TILE;t.Transparency=.45;t.Color3=rgb(150,170,130)
+ t.OffsetStudsU=-(p.Position.X-p.Size.X/2)%MEADOW_TILE;t.OffsetStudsV=-(p.Position.Z-p.Size.Z/2)%MEADOW_TILE
+ t:SetAttribute("RTS_DecorativeOnly140",true);t.Parent=p
+ state.Meadow[#state.Meadow+1]=t
+end
+local function scatter(state,grass,key)
+ local g=state.Root:FindFirstChild("Ground")
+ if not g or not g:IsA("BasePart")or #grass==0 then return end
+ local isGrass={}for _,p in grass do isGrass[p]=true end
+ local blocked=RaycastParams.new();blocked.FilterType=Enum.RaycastFilterType.Exclude;blocked.FilterDescendantsInstances={state.Folder}
+ local flowers=key~="Snow"and key~="Ash"
+ local petals={rgb(226,212,150),rgb(234,230,218),rgb(198,160,196),rgb(160,178,214)}
+ local stem=rgb(70,104,52)
+ local parts,tries=0,0
+ local function piece(name,size,cf,color)
+  local d=cosmetic(state,name,size,cf,color,0,"Scatter");d.Material=Enum.Material.SmoothPlastic;parts+=1;return d
+ end
+ local function blade(rng,at,center,color,h)
+  -- blades lean out from the clump centre, so a clump reads as a tuft
+  local off=(at-center)*Vector3.new(1,0,1)
+  local up=off.Magnitude>.05 and(Vector3.yAxis+off.Unit*rng:NextNumber(.12,.4)).Unit or Vector3.yAxis
+  local cf=CFrame.fromMatrix(at,up:Cross(Vector3.zAxis).Unit,up)*CFrame.Angles(0,rng:NextNumber(0,6.28),0)
+  piece("Grass blade",Vector3.new(.34,h,.34),cf*CFrame.new(0,h/2,0),color)
+ end
+ -- A world grid over the map: grass comes in long thin strips, so a per-part grid misses it.
+ for x=-g.Size.X/2+6,g.Size.X/2-6,12 do for z=-g.Size.Z/2+6,g.Size.Z/2-6,12 do
+  if parts>=1600 then return end
+  local at=g.CFrame:PointToWorldSpace(Vector3.new(x,0,z))
+  local rng=Random.new(math.abs(math.floor(at.X*3.31+at.Z*5.77)))
+  if rng:NextNumber()<.5 then continue end
+  at=Vector3.new(at.X+rng:NextNumber(-4,4),g.Position.Y+80,at.Z+rng:NextNumber(-4,4))
+  tries+=1;if tries%200==0 then task.wait()end
+  local hit=workspace:Raycast(at,Vector3.new(0,-160,0),blocked)
+  while hit and not isGrass[hit.Instance]and hit.Instance.Transparency>=.95 do -- invisible boundary volumes
+   blocked:AddToFilter(hit.Instance);hit=workspace:Raycast(at,Vector3.new(0,-160,0),blocked)
+  end
+  if not hit or not isGrass[hit.Instance]or hit.Normal.Y<.99 then continue end -- something else stands here
+  local base=hit.Instance.Color
+  local kind=rng:NextNumber()
+  local function spot(r)local a=rng:NextNumber(0,6.28);local d=rng:NextNumber(0,r);return hit.Position+Vector3.new(math.cos(a)*d,0,math.sin(a)*d)end
+  if kind<.72 or(kind<.9 and not flowers)then -- grass clump
+   for _=1,rng:NextInteger(8,11)do
+    local shade=rng:NextNumber()<.4 and base:Lerp(rgb(40,72,30),rng:NextNumber(.12,.24))or base:Lerp(rgb(168,198,104),rng:NextNumber(.15,.3))
+    blade(rng,spot(.75),hit.Position,shade,rng:NextNumber(1.1,2.2))
+   end
+  elseif kind<.9 then -- flower patch: a few blades, then thin stems with tiny heads in one soft colour
+   local petal=petals[rng:NextInteger(1,#petals)]
+   for _=1,4 do blade(rng,spot(.9),hit.Position,base:Lerp(rgb(36,64,28),.2),rng:NextNumber(.8,1.3))end
+   for _=1,rng:NextInteger(5,7)do
+    local h=rng:NextNumber(.9,1.4);local p=spot(1.1)
+    piece("Flower stem",Vector3.new(.14,h,.14),CFrame.new(p+Vector3.new(0,h/2,0)),stem)
+    piece("Flower",Vector3.new(.55,.3,.55),CFrame.new(p+Vector3.new(0,h+.1,0))*CFrame.Angles(0,rng:NextNumber(0,1.57),0),petal)
+   end
+  else -- low flat stones
+   for _=1,rng:NextInteger(2,3)do
+    local sz=Vector3.new(rng:NextNumber(.8,1.5),rng:NextNumber(.25,.45),rng:NextNumber(.6,1.1))
+    piece("Stone",sz,CFrame.new(spot(1.2)+Vector3.new(0,sz.Y/2-.05,0))*CFrame.Angles(0,rng:NextNumber(0,6.28),0),rgb(124,122,116):Lerp(base,.25))
+   end
+  end
+ end end
+end
+-- Grass caps (ground fix): every rock block with an open top gets a thin grass (snow/sand) slab
+-- that overhangs 0.2 studs, so ridges read as green plateaus over cliff faces, not brown clutter.
+local function capRocks(state,rocks,key)
+ -- volcanic rock stays bare: green or grey crusts read as moss on a lava map
+ if key=="Ash"then return end
+ local capClass=key=="Snow"and"Snow"or key=="Desert"and"Sand"or"Grass"
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={state.Folder}
+ for i,p in rocks do
+  if i%150==0 then task.wait()end
+  if not p.Parent or p.CFrame.UpVector.Y<.98 or p.Size.X<5 or p.Size.Z<5 then continue end -- boulders stay bare
+  local top=p.CFrame:PointToWorldSpace(Vector3.new(0,p.Size.Y/2,0))
+  local hit=workspace:Raycast(top+Vector3.new(0,8,0),Vector3.new(0,-8.5,0),params)
+  while hit and hit.Instance~=p and hit.Instance.Transparency>=.95 do -- invisible boundary volumes
+   params:AddToFilter(hit.Instance);hit=workspace:Raycast(top+Vector3.new(0,8,0),Vector3.new(0,-8.5,0),params)
+  end
+  if not hit or hit.Instance~=p then continue end -- something covers this top
+  local t=math.min(.9,p.Size.Y*.3)
+  local cap=cosmetic(state,"Grass cap",Vector3.new(p.Size.X+.4,t,p.Size.Z+.4),p.CFrame*CFrame.new(0,p.Size.Y/2-t/2+.06,0),T.voxelColor(key,capClass,top,p.Color):Lerp(rgb(52,74,44),.22),0,"Caps") -- a shade under the field, so the field stays brightest
+  cap.Material=Enum.Material.SmoothPlastic
+  local v=math.noise(top.X/70,top.Z/70,.37)+.5*math.noise(top.X/26,top.Z/26,1.91) -- slow noise, so cap tones drift gradually across the map
+  meadow(state,cap,capClass=="Snow"and"Snow"or capClass=="Sand"and"Desert"or key)
+  if capClass=="Grass"then cap.Color=cap.Color:Lerp(v>0 and rgb(146,178,92)or rgb(38,62,32),math.min(.2,math.abs(v)*.35))end
+  -- a dark soil band under the lip, like the side of a grass block
+  if capClass=="Grass"and p.Size.Y>2.5 then
+   local soil=cosmetic(state,"Soil lip",Vector3.new(p.Size.X+.2,.5,p.Size.Z+.2),p.CFrame*CFrame.new(0,p.Size.Y/2-t-.2,0),rgb(92,70,50),0,"Caps")
+   soil.Material=Enum.Material.SmoothPlastic
+  end
+ end
 end
 local function finishEdges(state,roads,waters,support)
  local g=state.Root:FindFirstChild("Ground")
@@ -259,10 +435,11 @@ local function finishPine(state,part)
  end
 end
 function T.style(root,key,palette)
- local state={Root=root,Parts={},Physics={},Textures={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
+ local state={Root=root,Parts={},Physics={},Textures={},Meadow={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
- local roads,waters,support,bases,plots={},{},{},{},{}
+ local roads,waters,support,bases,plots,grass,rocks={},{},{},{},{},{},{}
+ local pools={}
  local all=root:GetDescendants()
  for i,p in all do
   if i%400==0 then task.wait()end
@@ -273,6 +450,20 @@ function T.style(root,key,palette)
    p.LocalTransparencyModifier=1
   end
   if p.CanQuery and(p==root:FindFirstChild("Ground")or p:GetAttribute("RTS_WalkSurface")==true or p:GetAttribute("RTS_MapObjectType")=="Ground"or p:GetAttribute("RTS_MapObjectType")=="Water")then support[#support+1]=p end
+  local class=voxelEligible(p,root)
+  if class then
+   remember(state,p);state.Metrics.Voxel+=1
+   p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
+   p.Color=T.voxelColor(key,class,p.Position,p.Color)
+   if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
+   if class=="Rock"then rocks[#rocks+1]=p end
+   -- walkable tops get the ground texture in their own style (ash floors are Earth, snow floors are Snow)
+   -- roads read as worn tracks in the map's style: packed dirt, trampled snow, or sand
+   if class=="Road"then p.Material=key=="Snow"and Enum.Material.Snow or key=="Desert"and Enum.Material.Sand or Enum.Material.Ground end
+   if p.CFrame.UpVector.Y>.999 and(class=="Grass"or class=="Snow"or class=="Sand"or key=="Ash"and class=="Earth")then meadow(state,p,class=="Snow"and"Snow"or class=="Sand"and"Desert"or key)end
+   continue
+  end
+  if root:GetAttribute("RTS_RuntimeBattlefield")==true and p:GetAttribute("RTS_WarTable190")==true and p.CFrame.UpVector.Y>.999 and role(p,root)=="Water"then pools[#pools+1]=p;continue end
   if T.protected(p,root)then state.Metrics.Protected+=1;continue end
   finishPine(state,p)
   if p:GetAttribute("RTS_MapObjectType")=="FarmPlot"or p:GetAttribute("RTS_ObjectType")=="FarmSpot"then plots[#plots+1]=p end
@@ -312,6 +503,9 @@ function T.style(root,key,palette)
   end
  end
  if not root.Parent or not folder.Parent then return state end
+ capRocks(state,rocks,key)
+ scatter(state,grass,key)
+ voxelWater(state,pools,key)
  finishEdges(state,roads,waters,support)
  softenTarns(state,waters)
  dressRockSteps(state,bases,palette)
@@ -357,6 +551,7 @@ function T.restore(state)
  for p,alpha in state.RockVisibility do if p.Parent then p.LocalTransparencyModifier=alpha end end
  table.clear(state.RockVisibility)
  for _,r in state.Textures do r.Object:Destroy()end
+ for _,t in state.Meadow or{}do t:Destroy()end
  for _,r in state.Banners do if r.Part.Parent then r.Part.CFrame=r.CF end end
  if state.Folder then state.Folder:Destroy()end
  table.clear(state.Parts);table.clear(state.Physics);table.clear(state.Textures);table.clear(state.Banners);table.clear(state.Fields)
