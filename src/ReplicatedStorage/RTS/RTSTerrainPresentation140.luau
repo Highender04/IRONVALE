@@ -70,7 +70,9 @@ function T.voxelColor(key,class,position,authored)
  local h=math.abs(math.floor(position.X*7.13+position.Y*3.71+position.Z*11.37))
  -- Grass keeps only the palette: authored map grass is often lime (86,168,64) and read neon under the afternoon sun.
  local c=set[h%#set+1]:Lerp(authored,class=="Grass"and 0 or .2)
- local j=.94+(h%13)/100
+ -- Grass strips are long, so strong per-block jitter reads as stripes: keep grass to one hue, +-2%.
+ if class=="Grass"then c=set[1]end
+ local j=class=="Grass"and .98+(h%5)/100 or .94+(h%13)/100
  return Color3.new(math.min(c.R*j,1),math.min(c.G*j,1),math.min(c.B*j,1))
 end
 local function voxelEligible(p,root)
@@ -167,6 +169,25 @@ local function scatter(state,grass,key)
    end
   end
  end end
+end
+-- Grass caps (ground fix): every rock block with an open top gets a thin grass (snow/sand) slab
+-- that overhangs 0.2 studs, so ridges read as green plateaus over cliff faces, not brown clutter.
+local function capRocks(state,rocks,key)
+ local capClass=key=="Snow"and"Snow"or"Grass"
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={state.Folder}
+ for i,p in rocks do
+  if i%150==0 then task.wait()end
+  if not p.Parent or p.CFrame.UpVector.Y<.98 or p.Size.X<1.5 or p.Size.Z<1.5 then continue end
+  local top=p.CFrame:PointToWorldSpace(Vector3.new(0,p.Size.Y/2,0))
+  local hit=workspace:Raycast(top+Vector3.new(0,8,0),Vector3.new(0,-8.5,0),params)
+  while hit and hit.Instance~=p and hit.Instance.Transparency>=.95 do -- invisible boundary volumes
+   params:AddToFilter(hit.Instance);hit=workspace:Raycast(top+Vector3.new(0,8,0),Vector3.new(0,-8.5,0),params)
+  end
+  if not hit or hit.Instance~=p then continue end -- something covers this top
+  local t=math.min(.9,p.Size.Y*.3)
+  local cap=cosmetic(state,"Grass cap",Vector3.new(p.Size.X+.4,t,p.Size.Z+.4),p.CFrame*CFrame.new(0,p.Size.Y/2-t/2+.06,0),T.voxelColor(key,capClass,top,p.Color):Lerp(rgb(52,74,44),.22),0,"Caps") -- a shade under the field, so the field stays brightest
+  cap.Material=Enum.Material.SmoothPlastic
+ end
 end
 local function finishEdges(state,roads,waters,support)
  local g=state.Root:FindFirstChild("Ground")
@@ -361,7 +382,7 @@ function T.style(root,key,palette)
  local state={Root=root,Parts={},Physics={},Textures={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
- local roads,waters,support,bases,plots,grass={},{},{},{},{},{}
+ local roads,waters,support,bases,plots,grass,rocks={},{},{},{},{},{},{}
  local all=root:GetDescendants()
  for i,p in all do
   if i%400==0 then task.wait()end
@@ -378,6 +399,7 @@ function T.style(root,key,palette)
    p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
    p.Color=T.voxelColor(key,class,p.Position,p.Color)
    if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
+   if class=="Rock"then rocks[#rocks+1]=p end
    continue
   end
   if T.protected(p,root)then state.Metrics.Protected+=1;continue end
@@ -419,6 +441,7 @@ function T.style(root,key,palette)
   end
  end
  if not root.Parent or not folder.Parent then return state end
+ capRocks(state,rocks,key)
  scatter(state,grass,key)
  finishEdges(state,roads,waters,support)
  softenTarns(state,waters)

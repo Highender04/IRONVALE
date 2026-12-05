@@ -11,8 +11,8 @@ local near={["Surrounding terrain"]=true,["Continuing land"]=true,["Outer countr
 -- less saturated so it never reads as glowing lime and the playable field stays the brightest ground
 local function grassy(p)
  local c=p.Color;if not(c.G>c.R*1.12 and c.G>c.B*1.12)then return false end
- local v=(c.R+c.G+c.B)/3;c=c:Lerp(Color3.new(v,v,v),.25)
- p.Material=Enum.Material.SmoothPlastic;p.Color=Color3.new(c.R*.8,c.G*.8,c.B*.8);return true
+ -- the battlefield's voxel grass hue, a step darker (desaturating read as washed-out grey-green)
+ p.Material=Enum.Material.SmoothPlastic;p.Color=c:Lerp(Color3.fromRGB(64,100,48),.85);return true
 end
 local function tree(model)
  local parts={}
