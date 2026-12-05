@@ -55,10 +55,13 @@ for _,p in ipairs({
 end
 -- Brainrot Bundle (Robux developer product "BrainrotBundle" in RTSStore190.Bundles): every unit plus the Castle. Models built by
 -- tools/skins/unit_packs.lua (BrainrotSquad) and tools/skins/brainrot_buildings.lua (every building type).
+C.ShipKinds={"FishingBoat","RiverScout","ArrowGalley","FireBarge","Ferry","PatrolShip","Destroyer","Cruiser","Battleship","AdmiralShip"}
 do
  local models={};for _,k in ipairs(C.PackKinds)do models[k]="BrainrotSquad"..k end
+ -- ships wear a whole brainrot boat (RTSSkinView189 swapShip); they stay out of KindOrder so the selector skips them
+ for _,k in ipairs(C.ShipKinds)do models[k]="Brainrot"..k end
  table.insert(C.Skins,{Id="BrainrotSquad",Models=models,Accent={214,72,170},Target="Units",Name="Brainrot Squad",Rarity="Legendary",Price=0,Pack=true,Robux="BrainrotBundle",
-  Blurb="Part of the Brainrot Bundle (Robux, Bundles tab). Every unit swaps its head for a shark, a cappuccino cup or a slice of toast, with googly eyes and a gold chain."})
+  Blurb="Part of the Brainrot Bundle (Robux, Bundles tab). Every troop becomes a famous brainrot (Tung Tung Tung Sahur, Tralalero Tralala, Bombardino Crocodilo, Cappuccino Assassino and more) and every ship turns into a brainrot boat."})
  local buildings={};for _,k in ipairs({"Castle","House","Barracks","Farm","Watchtower","ArcheryRange","Stable","Blacksmith","Market","Chapel","Keep","Outpost","Well"})do buildings[k]="Brainrot"..k end
  -- Id kept as BrainrotCastle (already in profiles); it now dresses every building type
  table.insert(C.Skins,{Id="BrainrotCastle",Models=buildings,Accent={90,190,200},Target="Buildings",Name="Brainrot Kingdom",Rarity="Legendary",Price=0,Robux="BrainrotBundle",
