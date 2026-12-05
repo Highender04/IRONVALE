@@ -13,7 +13,8 @@ function View.new(o)
  local function commander()
   for _,u in o.Selected()do if u:GetAttribute("RTS_UnitType")=="Commander"then return u end end
  end
- self.Buttons.AssignSquad=button(o.Commands,"AssignSquad","Assign squad",function()command("AssignSquad")end)
+ self.Buttons.AddNearby=button(o.Commands,"AddNearby","Add nearby troops",function()local c=commander();if c then command("AssignNearby",{c})end end)
+ self.Buttons.AssignSquad=button(o.Commands,"AssignSquad","Add selected to squad",function()command("AssignSquad")end)
  self.Buttons.SelectSquad=button(o.Commands,"SelectSquad","Select squad",function()
   local c=commander();if not c then return end
   local list={c};for _,u in o.Units:GetChildren()do if u:GetAttribute("RTS_CommanderId")==c:GetAttribute("RTS_NetworkId")then list[#list+1]=u end end;o.Select(list)
@@ -132,7 +133,7 @@ function View:refresh()
  for _,c in owned do if self.Filter=="All"and c:GetAttribute("RTS_UnitType")=="Commander"then
   local list={c};local id=c:GetAttribute("RTS_NetworkId")
   for _,u in owned do if u:GetAttribute("RTS_CommanderId")==id and u:GetAttribute("RTS_Garrisoned")~=true then list[#list+1]=u end end
-  row("Company "..tostring(order+1).."  /  "..(#list-1).."/24 assigned","Select Commander and available company · More offers Assign / Regroup / Detach",function()o.Select(list);self.Panel.Visible=false end)
+  row("Company "..tostring(order+1).."  /  "..(#list-1).."/24 assigned","Select Commander and available company · Add nearby troops gathers free troops around him",function()o.Select(list);self.Panel.Visible=false end)
  end end
  local names={};for name,n in counts do if name~="Siege"and n>0 then names[#names+1]=name end end;table.sort(names)
  for _,name in names do
@@ -158,9 +159,17 @@ function View:update(more)
  local support=#Selection.filter(self.O.Constants,units,"Support",self.O.Player.UserId)
  local workers=#Selection.filter(self.O.Constants,units,"Workers",self.O.Player.UserId)
  local king=false;for _,u in units do if u:GetAttribute("RTS_UnitType")=="King"then king=true end end
- local show={AssignSquad=c and #units>1,SelectSquad=c,RegroupSquad=c,DetachSquad=assigned,SoundHorn=horn,OperateHorn=horn,SelectionTools=#units>0,ClearQueued=#units>0,
+ local show={AddNearby=c,AssignSquad=c and #units>1,SelectSquad=c,RegroupSquad=c,DetachSquad=assigned,SoundHorn=horn,OperateHorn=horn,SelectionTools=#units>0,ClearQueued=#units>0,
  CombatOnly=combat>0 and combat<#units,SupportOnly=support>0 and support<#units,RemoveWorkers=workers>0 and workers<#units,RemoveKing=king and #units>1,RemoveSupport=support>0 and support<#units}
- for name,b in self.Buttons do b.Visible=more and show[name]==true end
+ -- With a Commander selected the squad buttons sit next to the core orders, not behind More.
+ local pinned={AddNearby=c,AssignSquad=c,SelectSquad=c}
+ for name,b in self.Buttons do b.Visible=(more or pinned[name]==true)and show[name]==true;b:SetAttribute("RTS_Pinned",pinned[name]==true or nil)end
+ if c then
+  local leader;for _,u in units do if u:GetAttribute("RTS_UnitType")=="Commander"then leader=u;break end end
+  local n=leader:GetAttribute("RTS_SquadCount")or 0;local cap=self.O.Constants.Army.SquadCapacity
+  self.Buttons.AddNearby.Text=n>=cap and("Squad full · "..n.."/"..cap)or("Add nearby troops · "..n.."/"..cap)
+  self.Buttons.SelectSquad.Text="Select squad ("..n..")"
+ end
  if not self.O.Playing()then self.Panel.Visible=false end
  local b=self.Buttons.SoundHorn
  if horn then local left=math.ceil(math.max(0,(units[1]:GetAttribute("RTS_HornCooldownUntil")or 0)-workspace:GetServerTimeNow()));b.Text=left>0 and("Horn · "..left.."s")or"Sound horn"end

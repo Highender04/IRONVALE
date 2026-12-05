@@ -1861,7 +1861,7 @@ C.TerrainControls={
 
 -- Army and fortification pass 36.
 C.UnitLimits={NormalPerType=25,SiegeTotal=5,Overrides={Repairman=4,Hornbearer=1,King=1}}
-C.Army={SquadCapacity=24,HornRadius=24,HornDuration=6,HornCooldown=22,HornDamage=1.08,WarhornRadius=44,WarhornDamageTaken=.82,BolaSeconds=3,BolaImmunitySeconds=3,WallRepairSeconds=30}
+C.Army={SquadCapacity=24,HornRadius=24,HornDuration=6,HornCooldown=22,HornDamage=1.08,WarhornRadius=44,WarhornDamageTaken=.82,BolaSeconds=3,BolaImmunitySeconds=3,WallRepairSeconds=30,SquadRangedTaken=.9,SquadGatherRadius=40}
 C.ConstructionExclusion={Units=16,Buildings=28}
 C.Loading={AssetTimeout=30,ClientTimeout=45,CountdownSeconds=3}
 C.Units.Commander=table.clone(C.Units.Swordsman)

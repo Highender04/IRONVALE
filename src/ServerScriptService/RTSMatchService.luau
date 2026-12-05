@@ -217,6 +217,10 @@ function MatchService:allReady()
 	return true
 end
 
+function MatchService:preview(map)
+ local folder=ServerStorage:FindFirstChild("RTSMaps");local template=folder and folder:FindFirstChild(map.Name)
+ map.Preview=template and require(script.Parent.RTSMapPreviewService).ensure(template)or map.Name
+end
 function MatchService:startVoting()
  if self.Busy or not self:allReady()then return end
  self.Busy=true
@@ -228,6 +232,7 @@ function MatchService:startVoting()
   -- the chapter's map, else its first available fallback (AltMaps)
   local wanted={chapter.Map,table.unpack(chapter.AltMaps or{})}
   for i=#wanted,1,-1 do for _,entry in catalog do if entry.Name==wanted[i]then selected=entry end end end
+  self:preview(selected) -- campaign maps skip the ballot but the loading card still shows the map
   self.Busy=false
   self.Maps,self.Phase,self.Votes={selected},"Voting",{}
   self:beginPreparation(selected.Name)
@@ -238,6 +243,7 @@ function MatchService:startVoting()
   local opening = require(game.ReplicatedStorage.RTS.RTSOpeningGround160)
   local selected = opening.choose(catalog, mapsFolder)
   if selected then
+   self:preview(selected)
    self.Busy = false
    self.Maps, self.Phase, self.Votes = {selected}, "Voting", {}
    self:beginPreparation(selected.Name)
@@ -247,10 +253,7 @@ function MatchService:startVoting()
  end
  local ballot=Rules.sampleMaps(catalog,self.Options.Constants.Match.VoteOptions or 4,self.Random)
  if #ballot==0 then self.Busy=false;self:publish("No playable map is available for this mode.");return end
- for _,map in ipairs(ballot)do
-  local folder=ServerStorage:FindFirstChild("RTSMaps");local template=folder and folder:FindFirstChild(map.Name)
-  map.Preview=template and require(script.Parent.RTSMapPreviewService).ensure(template)or map.Name
- end
+ for _,map in ipairs(ballot)do self:preview(map)end
  self.Busy=false
  if self.Phase~="Ready"or not self:allReady()then self.Maps={};self:publish("Waiting for players to ready up.");return end
  self.Maps,self.Phase,self.Votes=ballot,"Voting",{}
