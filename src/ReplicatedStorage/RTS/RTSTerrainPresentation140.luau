@@ -59,7 +59,7 @@ local VOXEL={
 }
 VOXEL.Pine={Grass={rgb(68,108,58),rgb(74,116,62),rgb(64,101,55)}}
 VOXEL.Coast={Sand={rgb(196,180,140),rgb(188,170,130)}}
-VOXEL.Snow={Rock={rgb(118,126,138),rgb(112,120,132),rgb(124,131,142)},Earth={rgb(168,176,186),rgb(160,169,180)},Road={rgb(150,157,166),rgb(142,150,160)},Grass={rgb(150,170,150),rgb(140,160,142)}}
+VOXEL.Snow={Rock={rgb(118,126,138),rgb(112,120,132),rgb(124,131,142)},Earth={rgb(168,176,186),rgb(160,169,180)},Road={rgb(172,178,188)},Grass={rgb(150,170,150),rgb(140,160,142)}}
 VOXEL.Desert={Rock={rgb(170,138,102),rgb(156,124,92),rgb(182,150,110)},Grass={rgb(132,136,82),rgb(122,128,76)}}
 VOXEL.Ash={Road={rgb(98,92,88),rgb(90,86,82)},Rock={rgb(104,96,90),rgb(92,86,82),rgb(116,106,98)},Earth={rgb(62,57,55),rgb(68,62,59),rgb(57,53,52)},Grass={rgb(104,108,80),rgb(96,100,74)}}
 local VOXEL_CLASS={Slate="Rock",Rock="Rock",Basalt="Rock",Granite="Rock",Grass="Grass",LeafyGrass="Grass",
@@ -71,9 +71,10 @@ function T.voxelColor(key,class,position,authored)
  -- Grass keeps only the palette: authored map grass is often lime (86,168,64) and read neon under the afternoon sun.
  local c=set[h%#set+1]:Lerp(authored,class=="Grass"and 0 or .2)
  -- Grass strips are long, so strong per-block jitter reads as stripes: keep grass to one hue, +-2%.
- if class=="Grass"then c=set[1]end
+ -- snow roads are trampled snow: one even tone, or the 8-stud road cells read as a checkerboard
+ if class=="Grass"or key=="Snow"and class=="Road"then c=set[1]end
  -- thin stacked rock plates striped at +-6%, so rock stays within +-3%
- local j=class=="Grass"and .98+(h%5)/100 or class=="Rock"and .97+(h%7)/100 or .94+(h%13)/100
+ local j=key=="Snow"and class=="Road"and 1 or class=="Grass"and .98+(h%5)/100 or class=="Rock"and .97+(h%7)/100 or .94+(h%13)/100
  return Color3.new(math.min(c.R*j,1),math.min(c.G*j,1),math.min(c.B*j,1))
 end
 local function voxelEligible(p,root)
@@ -457,7 +458,7 @@ function T.style(root,key,palette)
    if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
    if class=="Rock"then rocks[#rocks+1]=p end
    -- walkable tops get the ground texture in their own style (ash floors are Earth, snow floors are Snow)
-   if p.CFrame.UpVector.Y>.999 and(class=="Grass"or class=="Snow"or class=="Sand"or key=="Ash"and class=="Earth")then meadow(state,p,class=="Snow"and"Snow"or class=="Sand"and"Desert"or key)end
+   if p.CFrame.UpVector.Y>.999 and(class=="Grass"or class=="Snow"or class=="Sand"or key=="Ash"and class=="Earth"or key=="Snow"and class=="Road")then meadow(state,p,(class=="Snow"or class=="Road")and"Snow"or class=="Sand"and"Desert"or key)end
    continue
   end
   if root:GetAttribute("RTS_RuntimeBattlefield")==true and p:GetAttribute("RTS_WarTable190")==true and p.CFrame.UpVector.Y>.999 and role(p,root)=="Water"then pools[#pools+1]=p;continue end
