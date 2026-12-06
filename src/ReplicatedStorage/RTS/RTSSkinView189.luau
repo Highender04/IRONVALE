@@ -134,10 +134,54 @@ local function swapBuilding(model,skin)
  actor.Parent=model
  return "ok"
 end
+-- Brainrot boats: a ship has no stud rig, so the whole visible hull is hidden and the skin model is fitted to the
+-- hull's footprint and welded to its root, so it sails, bobs and turns with the ship.
+local function isShip(kind)return kind~=nil and table.find(Cos.ShipKinds or{},kind)~=nil end
+local function shipArt(model,root,actor)
+ local t={}
+ for _,p in model:GetDescendants()do
+  if p:IsA("BasePart")and p~=root and p.Transparency<1 and p:GetAttribute("Skin190_T")==nil and p.Name~="Skin189"and p.Name~="TeamDisc"and not(actor and p:IsDescendantOf(actor))then t[#t+1]=p end
+ end
+ return t
+end
+local function swapShip(model,skin)
+ local src=V.modelFor(skin,unitKind(model))
+ if not src then return "none"end
+ local root=model.PrimaryPart or model:FindFirstChild("HumanoidRootPart");if not root then return "wait"end
+ local vis=shipArt(model,root);if #vis==0 then return "wait"end
+ local lo,hi=Vector3.new(math.huge,math.huge,math.huge),Vector3.new(-math.huge,-math.huge,-math.huge)
+ local team
+ for _,p in vis do
+  local cf=root.CFrame:ToObjectSpace(p.CFrame);local h=p.Size/2
+  for _,x in {-1,1}do for _,y in {-1,1}do for _,z in {-1,1}do local q=cf*Vector3.new(x*h.X,y*h.Y,z*h.Z);lo=lo:Min(q);hi=hi:Max(q)end end end
+  if not team and p.Name:find("TeamCloth",1,true)then team=p.Color end
+ end
+ if not team then team=(model:GetAttribute("RTS_TeamId")==2)and Color3.fromRGB(144,62,49)or Color3.fromRGB(56,88,123)end
+ local actor=src:Clone();actor.Name="Skin190Actor"
+ local _,size=actor:GetBoundingBox()
+ local want=hi-lo
+ actor:ScaleTo(actor:GetScale()*math.min(want.X/size.X,want.Z/size.Z)*1.05)
+ local cf;cf,size=actor:GetBoundingBox();actor.WorldPivot=cf
+ actor:PivotTo(root.CFrame*CFrame.new((lo.X+hi.X)/2,lo.Y+size.Y/2,(lo.Z+hi.Z)/2))
+ for _,p in actor:GetDescendants()do if p:IsA("BasePart")then
+  p.Anchored=false;p.Massless=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+  if p.Name:find("TeamCloth",1,true)then p.Color=team end
+  local w=Instance.new("WeldConstraint");w.Part0=root;w.Part1=p;w.Parent=p
+ end end
+ for _,p in vis do p:SetAttribute("Skin190_T",p.Transparency);p.Transparency=1 end
+ actor.Parent=model
+ return "ok"
+end
 -- art can switch level (or be rebuilt) after the skin went on: keep the original art hidden under the skin
 function V.maintain(model)
  local actor=model:FindFirstChild("Skin190Actor")
- if not actor or not model:GetAttribute("RTS_BuildingType")then return end
+ if not actor then return end
+ if isShip(unitKind(model))then -- hull art can arrive or rebuild late: keep it hidden under the boat
+  local root=model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
+  if root then for _,p in shipArt(model,root,actor)do p:SetAttribute("Skin190_T",p.Transparency);p.Transparency=1 end end
+  return
+ end
+ if not model:GetAttribute("RTS_BuildingType")then return end
  local art=artOf(model);if not art then return end
  for _,p in visibleArt(art,actor)do p:SetAttribute("Skin190_T",p.Transparency);p.Transparency=1 end
 end
@@ -162,7 +206,7 @@ function V.apply(model,id,particles)
  V.clear(model)
  local skin=id and Cos.ById[id];if not skin or skin.Default then return end
  if skin.Models then
-  local r=(skin.Target=="Buildings"and swapBuilding or swapModel)(model,skin)
+  local r=(skin.Target=="Buildings"and swapBuilding or isShip(unitKind(model))and swapShip or swapModel)(model,skin)
   if r=="wait"then return end -- unit art not built yet: retried by the sweep
  end
  local glowIndex=0

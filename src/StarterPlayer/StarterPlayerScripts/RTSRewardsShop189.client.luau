@@ -129,11 +129,13 @@ local goldLabel=txt(sPanel,"",18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlig
 do local coin=UI.icon(sPanel,"Gold",34);coin.AnchorPoint=Vector2.new(1,0);coin.Position=UDim2.new(1,-74,0,28);coin.ZIndex=22 end
 local tab="Units"
 local tabs={}
-for i,t in ipairs({{"Locker","My Locker"},{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Crest","Crests"},{"Customize","Customize"}})do
+local tabList={{"Locker","My Locker"},{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Bundles","Bundles"},{"Crest","Crests"},{"Customize","Customize"}}
+if #require(RTS:WaitForChild("RTSStore190")).Bundles==0 then table.remove(tabList,4)end -- no bundle on sale: no Bundles tab
+for i,t in ipairs(tabList)do
  local b=btn(sPanel,t[2]);b.Position=UDim2.fromOffset(26+(i-1)*118,72);b.Size=UDim2.fromOffset(112,40);b.ZIndex=22
  tabs[t[1]]=b
 end
-txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(622,74),Size=UDim2.new(1,-648,0,36),ZIndex=22})
+txt(sPanel,"Skins are cosmetic: your team colour always stays. Equip a set, then mix models per troop and building in Customize.",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(740,74),Size=UDim2.new(1,-766,0,36),ZIndex=22})
 local grid=UI.make("ScrollingFrame",sPanel,{Position=UDim2.fromOffset(26,124),Size=UDim2.new(1,-52,1,-150),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})
 UI.make("UIGridLayout",grid,{CellSize=UDim2.fromOffset(276,300),CellPadding=UDim2.fromOffset(14,14),SortOrder=Enum.SortOrder.LayoutOrder})
 local sTitle;for _,x in sPanel:GetChildren()do if x:IsA("TextLabel")and x.Text=="Skin Shop"then sTitle=x end end
@@ -240,6 +242,25 @@ local function drawShop()
  if customizing then lockerCount.Visible=false;if sTitle then sTitle.Text="Skin Shop"end;for _,x in grid:GetChildren()do if x:IsA("Frame")then x:Destroy()end end;drawCustomize();return end
  for _,x in grid:GetChildren()do if x:IsA("Frame")or x:IsA("TextLabel")then x:Destroy()end end
  -- My Locker: every owned skin across all categories, grouped, with Equip on each card
+ if tab=="Bundles"then -- Robux skin bundles (developer products, granted by RTSMonetization190)
+  lockerCount.Visible=false;if sTitle then sTitle.Text="Skin Bundles"end
+  for i,bundle in ipairs(require(RTS.RTSStore190).Bundles)do
+   local card=UI.make("Frame",grid,{LayoutOrder=i,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
+   UI.stroke(card,rgb(Cos.RarityColor.Legendary),0).Thickness=3
+   local first=Cos.ById[bundle.Skins[1]];if first then preview(card,first)end
+   txt(card,bundle.Name,19,{Font=Theme.Heading,Position=UDim2.fromOffset(12,154),Size=UDim2.new(1,-24,0,24),ZIndex=23})
+   local names={};local all=true
+   for _,id in bundle.Skins do local s=Cos.ById[id];names[#names+1]=s and s.Name or id;all=all and c.Owned[id]==true end
+   txt(card,"BUNDLE  ·  "..string.upper(table.concat(names," + ")),11,{Font=Theme.Strong,TextColor3=rgb(Cos.RarityColor.Legendary),Position=UDim2.fromOffset(12,178),Size=UDim2.new(1,-24,0,16),ZIndex=23})
+   txt(card,bundle.Blurb,12,{TextColor3=C.Muted,Position=UDim2.fromOffset(12,196),Size=UDim2.new(1,-24,0,40),TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true,ZIndex=23})
+   local b
+   if all then b=btn(card,"✓ Owned · equip in Troop / Building Skins");UI.enabled(b,false)
+   elseif bundle.Id<=0 then b=btn(card,"Coming soon");UI.enabled(b,false)
+   else b=btn(card,"R$ "..bundle.Price,true,function()pcall(function()game:GetService("MarketplaceService"):PromptProductPurchase(player,bundle.Id)end)end)end
+   b.Position=UDim2.new(0,12,1,-54);b.Size=UDim2.new(1,-24,0,42);b.ZIndex=24
+  end
+  return
+ end
  local inLocker=tab=="Locker" -- ("locker" is the Customize list)
  local groupOrder={Units=1,Buildings=2,Crest=3,Effect=4}
  local groupName={Units="Troops",Buildings="Buildings",Crest="Crests",Effect="Effects"}
@@ -252,7 +273,7 @@ local function drawShop()
  lockerCount.Visible=inLocker
  if sTitle then sTitle.Text=inLocker and"Skin Locker"or"Skin Shop"end
  local order=0
- for _,skin in ipairs(Cos.Skins)do if(inLocker and own(skin))or skin.Target==tab then
+ for _,skin in ipairs(Cos.Skins)do if(inLocker and own(skin))or(skin.Target==tab and(not skin.Retired or own(skin)))then
   order+=1
   local owned=c.Owned[skin.Id]or(inLocker and skin.Default);local equipped=c.Equipped[skin.Target]==skin.Id
   local card=UI.make("Frame",grid,{LayoutOrder=inLocker and(groupOrder[skin.Target]or 9)*1000+order or order,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
@@ -336,7 +357,7 @@ drawCustomize=function()
    local strip=UI.make("ScrollingFrame",rowF,{Position=UDim2.fromOffset(170,8),Size=UDim2.new(1,-180,1,-16),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.X,AutomaticCanvasSize=Enum.AutomaticSize.X,CanvasSize=UDim2.new(),ZIndex=24})
    UI.make("UIListLayout",strip,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder})
    local n=0
-   for _,skin in ipairs(Cos.Skins)do if skin.Target==target and Cos.covers(skin,kind)then
+   for _,skin in ipairs(Cos.Skins)do if skin.Target==target and Cos.covers(skin,kind)and(not skin.Retired or c.Owned[skin.Id])then
     n+=1
     local owned=c.Owned[skin.Id];local on=current==skin.Id
     local card=UI.make("TextButton",strip,{LayoutOrder=n,Text="",AutoButtonColor=false,Size=UDim2.fromOffset(132,148),BackgroundColor3=on and C.Selected or C.Panel,ZIndex=25});corner(card,8)
@@ -345,7 +366,7 @@ drawCustomize=function()
     pcall(typePreview,vp,target,kind,skin)
     if not owned then vp.ImageTransparency=.5 end
     txt(card,skin.Default and"Standard"or skin.Name,12,{Font=Theme.Strong,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,104),Size=UDim2.new(1,-8,0,18),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=26})
-    local status=on and"Selected"or owned and"Select"or skin.Story and"Story reward"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or(skin.Price.." G · in shop")
+    local status=on and"Selected"or owned and"Select"or skin.Story and"Story reward"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or skin.Robux and"Robux pack"or(skin.Price.." G · in shop")
     txt(card,status,11,{TextColor3=on and C.Gold or owned and C.Text or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,124),Size=UDim2.new(1,-8,0,18),ZIndex=26})
     card.Activated:Connect(function()
      if on then return end

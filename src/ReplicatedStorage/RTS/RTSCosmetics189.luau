@@ -64,6 +64,21 @@ do
  table.insert(C.Skins,{Id="BrainrotBorgo",Models=blds,Accent={200,90,150},Target="Buildings",Name="Brainrot Borgo",Rarity="Legendary",Price=0,Robux="BrainrotPack",
   Blurb="Brainrot Pack. A brainrot on every roof, and a giant Tung Tung Tung Sahur guards your Castle. Same shapes, same team colours."})
 end
+-- retired 6 Dec 2026: the owner sells the Brainrot Pack instead; kept (not sold, hidden unless owned)
+-- Brainrot Bundle (Robux developer product "BrainrotBundle" in RTSStore190.Bundles): every unit plus the Castle. Models built by
+-- tools/skins/unit_packs.lua (BrainrotSquad) and tools/skins/brainrot_buildings.lua (every building type).
+C.ShipKinds={"FishingBoat","RiverScout","ArrowGalley","FireBarge","Ferry","PatrolShip","Destroyer","Cruiser","Battleship","AdmiralShip"}
+do
+ local models={};for _,k in ipairs(C.PackKinds)do models[k]="BrainrotSquad"..k end
+ -- ships wear a whole brainrot boat (RTSSkinView189 swapShip); they stay out of KindOrder so the selector skips them
+ for _,k in ipairs(C.ShipKinds)do models[k]="Brainrot"..k end
+ table.insert(C.Skins,{Id="BrainrotSquad",Models=models,Accent={214,72,170},Target="Units",Name="Brainrot Squad",Rarity="Legendary",Price=0,Pack=true,Robux="BrainrotBundle",Retired=true,
+  Blurb="Part of the Brainrot Bundle (Robux, Bundles tab). Every troop becomes a famous brainrot (Tung Tung Tung Sahur, Tralalero Tralala, Bombardino Crocodilo, Cappuccino Assassino and more) and every ship turns into a brainrot boat."})
+ local buildings={};for _,k in ipairs({"Castle","House","Barracks","Farm","Watchtower","ArcheryRange","Stable","Blacksmith","Market","Chapel","Keep","Outpost","Well"})do buildings[k]="Brainrot"..k end
+ -- Id kept as BrainrotCastle (already in profiles); it now dresses every building type
+ table.insert(C.Skins,{Id="BrainrotCastle",Models=buildings,Accent={90,190,200},Target="Buildings",Name="Brainrot Kingdom",Rarity="Legendary",Price=0,Robux="BrainrotBundle",Retired=true,
+  Blurb="Part of the Brainrot Bundle (Robux, Bundles tab). Every building goes brainrot: googly eyes, toothy grins, shark fins, toast houses and cappuccino towers."})
+end
 C.ById={};for _,s in ipairs(C.Skins)do C.ById[s.Id]=s end
 C.Defaults={Units="DefaultUnits",Buildings="DefaultBuildings",Crest="PlainCrest",Effect="NoEffect"}
 -- Skin selector: the unit and building types any model skin re-models, in display order.

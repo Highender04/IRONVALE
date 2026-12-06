@@ -14,9 +14,18 @@ S.Products={
  {Key="SeasonTier1",Id=3733895414,Price=39,Name="+1 Season Tier",Tiers=1,Blurb="Jump one tier ahead on the Season Pass."},
  {Key="SeasonTier5",Id=3733895419,Price=149,Name="+5 Season Tiers",Tiers=5,Blurb="Jump five tiers ahead on the Season Pass. Best value."},
 }
-S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={}
+-- Skin bundles: one-time developer products shown in the Skins menu "Bundles" tab. Skins = RTSCosmetics189 ids
+-- (entries with Robux=<Key>), granted by RTSMonetization190.ProcessReceipt. Id 0 = "Coming soon".
+S.Bundles={}
+-- retired 6 Dec 2026 (the owner sells the Brainrot Pack game pass instead); kept, not sold. Move back into S.Bundles to sell.
+S.RetiredBundles={
+ {Key="BrainrotBundle",Id=0,Price=1200,Name="Brainrot Bundle",Skins={"BrainrotSquad","BrainrotCastle"},Accent={214,72,170},
+  Blurb="Brainrot skins for all 16 troop types and all 13 buildings: shark, cappuccino and toast heads, googly-eyed toast houses and cappuccino towers. Looks only."},
+}
+S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={};S.BundleByKey={}
 for _,p in S.Passes do S.PassByKey[p.Key]=p;if p.Id>0 then S.PassById[p.Id]=p end end
 for _,p in S.Products do S.ProductByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
+for _,p in S.Bundles do S.BundleByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
 -- effect cosmetics are owned through their game pass
 S.EffectPass={};for _,p in S.Passes do if p.Effect then S.EffectPass[p.Effect]=p end end
 return S

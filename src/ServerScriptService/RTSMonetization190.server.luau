@@ -61,7 +61,7 @@ local function grantTiers(profile,n,now)
  if refund>0 then d.Progression.Gold=math.min(100000000,(d.Progression.Gold or 0)+refund)end
  return got,refund
 end
-MPS.ProcessReceipt=function(info)
+local function receipt(info)
  local p=Players:GetPlayerByUserId(info.PlayerId)
  local product=Store.ProductById[info.ProductId]
  if not product then return Enum.ProductPurchaseDecision.NotProcessedYet end
@@ -71,10 +71,16 @@ MPS.ProcessReceipt=function(info)
  local d=profile.Data;d.Receipts=d.Receipts or{}
  local id=tostring(info.PurchaseId)
  if not table.find(d.Receipts,id)then
-  local got,refund=grantTiers(profile,product.Tiers or 1,os.time())
+  if product.Skins then -- skin bundle: unlock its skins
+   d.Cosmetics=d.Cosmetics or Cosmetics.normalize(nil);d.Cosmetics.Owned=d.Cosmetics.Owned or{}
+   for _,skin in product.Skins do d.Cosmetics.Owned[skin]=true end
+   p:SetAttribute("RTS_LastStorePurchase190",product.Name.." unlocked. Equip it in Skins.")
+  else
+   local got,refund=grantTiers(profile,product.Tiers or 1,os.time())
+   p:SetAttribute("RTS_LastStorePurchase190",product.Name..": +"..got.." tier"..(got==1 and""or"s")..(refund>0 and(" (+"..refund.." Royal Gold for unused tiers)")or""))
+  end
   table.insert(d.Receipts,id);while #d.Receipts>60 do table.remove(d.Receipts,1)end
   profile.Revision=(profile.Revision or 0)+1
-  p:SetAttribute("RTS_LastStorePurchase190",product.Name..": +"..got.." tier"..(got==1 and""or"s")..(refund>0 and(" (+"..refund.." Royal Gold for unused tiers)")or""))
  end
  profile.PendingPurchase={Id="Robux",Revision=profile.Revision}
  local ok,saved=pcall(function()return ps:save(p,false)end)
@@ -84,9 +90,13 @@ MPS.ProcessReceipt=function(info)
  end
  return Enum.ProductPurchaseDecision.NotProcessedYet
 end
+MPS.ProcessReceipt=receipt
 -- Studio-only test hook: grant a pass without buying (ServerStorage.RTSStoreTest190:Invoke(userId, key))
 if RunService:IsStudio()then
  local hook=game.ServerStorage:FindFirstChild("RTSStoreTest190")or Instance.new("BindableFunction")
  hook.Name="RTSStoreTest190";hook.Parent=game.ServerStorage
- hook.OnInvoke=function(userId,key)local p=Players:GetPlayerByUserId(userId);local pass=Store.PassByKey[key];if p and pass then applyPass(p,pass);return true end;return false end
+ hook.OnInvoke=function(userId,key)local p=Players:GetPlayerByUserId(userId);local pass=Store.PassByKey[key]
+  local bundle=Store.BundleByKey[key] -- bundles run the real receipt path with a fake purchase id
+  if p and bundle and bundle.Id>0 then return receipt({PlayerId=userId,ProductId=bundle.Id,PurchaseId="StudioTest"..os.clock()})==Enum.ProductPurchaseDecision.PurchaseGranted end
+ if p and pass then applyPass(p,pass);return true end;return false end
 end
