@@ -8,7 +8,7 @@ S.Passes={
  {Key="RoyalSparkle",Id=2092762952,Price=149,Name="Royal Sparkle",Effect="RoyalSparkle",Blurb="Gold sparkles and a royal trail everywhere you walk.",Accent={160,120,40}},
  {Key="ShadowWisps",Id=2093338805,Price=149,Name="Shadow Wisps",Effect="ShadowWisps",Blurb="Violet wisps curl around your commander and your King.",Accent={80,50,120}},
  -- pass 213: skin pack. Skins = cosmetics the pass owns (RTSCosmetics189 entries with Robux="BrainrotPack")
- {Key="BrainrotPack",Id=0,Price=1200,Name="Brainrot Pack",Skins={"BrainrotBrigade","BrainrotBorgo"},Blurb="Brainrot skins for every unit and building. Same weapons, shapes and team colours.",Accent={60,170,90}},
+ {Key="BrainrotPack",Id=2109637760,Price=1200,Name="Brainrot Pack",Skins={"BrainrotBrigade","BrainrotBorgo"},Blurb="Brainrot skins for every unit and building. Same weapons, shapes and team colours.",Accent={60,170,90}},
 }
 S.Products={
  {Key="SeasonTier1",Id=3733895414,Price=39,Name="+1 Season Tier",Tiers=1,Blurb="Jump one tier ahead on the Season Pass."},
