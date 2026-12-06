@@ -21,11 +21,12 @@ local function applyPass(p,pass)
  owned[p.UserId][pass.Key]=true
  p:SetAttribute("RTS_Pass_"..pass.Key,true)
  if pass.Key=="DoubleVote"then p:SetAttribute("RTS_DoubleVote190",true)end
- if pass.Effect then
+ local grants=pass.Skins or(pass.Effect and{pass.Effect})
+ if grants then
   local ps=service();local profile=ps and ps.Profiles[p.UserId]
   if profile and profile.Data and profile.Data.Cosmetics then
    local c=profile.Data.Cosmetics
-   if not c.Owned[pass.Effect]then c.Owned[pass.Effect]=true;profile.Revision=(profile.Revision or 0)+1 end
+   for _,id in grants do if not c.Owned[id]then c.Owned[id]=true;profile.Revision=(profile.Revision or 0)+1 end end
    ps:publish(p)
   end
  end

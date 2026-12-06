@@ -78,9 +78,32 @@ packs.ArcaneOrder=function(c)
  c.Add("Head","ArcaneStar",Vector3.new(w*.2,w*.2,w*.05),c.At(h.Center.X,h.Hi.Y+w*.32,h.Center.Z)+c.Fwd*(w*.42),rgb(255,224,90),M.Neon)
  c.Cape(navy,rgb(90,220,255),M.Fabric,M.Neon)
 end
+-- pass 213: Brainrot Brigade (Robux pack). Every unit type is one Italian brainrot character (tools/skins/brainrot_chars.lua,
+-- set P.Chars before buildAll): the head is replaced, body, weapon, shield, horse and team cloth stay, so the role still reads.
+packs.BrainrotBrigade=function(c)
+ local Ch=assert(P.Chars,"set P.Chars = require(brainrot_chars module) first")
+ local name=Ch.Units[c.Kind]
+ local h=c.Head;local s=c.W*1.3
+ c.Omit("Head")
+ local base=c.At(h.Center.X,h.Lo.Y+s*.42,h.Center.Z)
+ local function put(key,at,pname,kind,size,pos,col,mat,rot)
+  local cf=at*CFrame.new(pos.X*s,pos.Y*s,-pos.Z*s)*(rot or CFrame.identity)
+  local part=Ch.part(kind,size*s,cf,col,mat)
+  return c.AddPart(key,"Brainrot"..pname,part)
+ end
+ Ch.draw(name,function(pname,kind,size,pos,col,mat,rot)put("Head",base,pname,kind,size,pos,col,mat,rot)end)
+ if c.Kind=="King"then -- the King keeps a crown on top
+  put("Head",base,"Crown","cyl",Vector3.new(.5,.18,.5),Vector3.new(0,.46,0),rgb(250,206,80),M.Metal)
+  for i=0,4 do local a=math.rad(i*72);put("Head",base,"CrownTip"..i,"box",Vector3.new(.08,.14,.08),Vector3.new(math.sin(a)*.2,.6,math.cos(a)*.2),rgb(250,206,80),M.Metal)end
+ end
+ Ch.extras(name,function(key,pname,kind,size,pos,col,mat,rot)
+  local b=c.Box(key);if not b then return end
+  put(key,c.At(b.Center.X,b.Center.Y,b.Center.Z),pname,kind,size,pos,col,mat,rot)
+ end)
+end
 P.Packs={
  {Id="PirateCrew",Name="Pirate Crew"},{Id="PumpkinPatch",Name="Pumpkin Patch"},{Id="PartyAnimals",Name="Party Animals"},
- {Id="VikingRaiders",Name="Viking Raiders"},{Id="ArcaneOrder",Name="Arcane Order"},
+ {Id="VikingRaiders",Name="Viking Raiders"},{Id="ArcaneOrder",Name="Arcane Order"},{Id="BrainrotBrigade",Name="Brainrot Brigade"},
 }
 
 -- fresh copies (Studio caches requires); they stay parented while building because they look up their siblings
@@ -119,12 +142,18 @@ function P.buildKind(packId,kind,UA,SR)
  local head=bounds(keyed("Head"));local torso=bounds(keyed("Torso"))
  local function span(size,dir)return math.abs(size.X*dir.X)+math.abs(size.Z*dir.Z)end
  local la,ra=bounds(keyed("LUpperArm")),bounds(keyed("RUpperArm"))
- local ctx={Fwd=fwd,Right=face.RightVector,Up=Vector3.yAxis,Head=head,Torso=torso,Mounted=role.Mounted==true}
+ local ctx={Kind=kind,Fwd=fwd,Right=face.RightVector,Up=Vector3.yAxis,Head=head,Torso=torso,Mounted=role.Mounted==true}
  ctx.W=math.max(span(head.Size,ctx.Right),.6)
  ctx.Shoulders=math.abs((la.Center-ra.Center):Dot(ctx.Right))
  ctx.Depth=function(b)return span(b.Size,fwd)end
  ctx.At=function(x,y,z)return CFrame.new(x,y,z)*face end
  ctx.Omit=function(key)for _,p in keyed(key)do p:Destroy()end end
+ ctx.Box=function(key)local t=keyed(key);return #t>0 and bounds(t)or nil end
+ ctx.AddPart=function(key,name,p)
+  p.Name="Pack_"..name;p.CastShadow=true
+  p:SetAttribute("RTS_StudKey189",key);p:SetAttribute("RTS_StudOffset189",map[key].CFrame:ToObjectSpace(p.CFrame))
+  p.Parent=out;return p
+ end
  ctx.Add=function(key,name,size,cf,color,material,shape)
   local p=Instance.new("Part");p.Name="Pack_"..name;p.Size=size;p.CFrame=cf;p.Color=color;p.Material=material or M.SmoothPlastic
   if shape then p.Shape=shape end

@@ -53,6 +53,17 @@ for _,p in ipairs({
  local models={};for _,k in ipairs(C.PackKinds)do models[k]=p[1]..k end
  table.insert(C.Skins,{Id=p[1],Models=models,Accent=p[5],Target="Units",Name=p[2],Rarity=p[3],Price=p[4],Pack=true,Blurb=p[6]})
 end
+-- pass 213: Brainrot Pack (Robux game pass BrainrotPack in RTSStore190). Every unit is an Italian brainrot character but
+-- keeps its body, weapon, shield, horse and team colours; every building keeps its shape with a brainrot mascot on top.
+-- Cast: tools/skins/brainrot_chars.lua. Models: tools/skins/unit_packs.lua and tools/skins/brainrot_buildings.lua.
+do
+ local units={};for _,k in ipairs(C.PackKinds)do units[k]="BrainrotBrigade"..k end
+ table.insert(C.Skins,{Id="BrainrotBrigade",Models=units,Accent={60,170,90},Target="Units",Name="Brainrot Brigade",Rarity="Legendary",Price=0,Pack=true,Robux="BrainrotPack",
+  Blurb="Brainrot Pack. Tung Tung Tung Sahur builds, Tralalero Tralala swings the sword, Bombardiro Crocodilo is King, and 13 more. Same weapons, same team colours."})
+ local blds={};for _,k in ipairs({"Castle","House","Barracks","Farm","Watchtower","ArcheryRange","Stable","Blacksmith","Market","Chapel","Keep","Outpost","Well"})do blds[k]="BrainrotBorgo"..k end
+ table.insert(C.Skins,{Id="BrainrotBorgo",Models=blds,Accent={200,90,150},Target="Buildings",Name="Brainrot Borgo",Rarity="Legendary",Price=0,Robux="BrainrotPack",
+  Blurb="Brainrot Pack. A brainrot on every roof, and a giant Tung Tung Tung Sahur guards your Castle. Same shapes, same team colours."})
+end
 C.ById={};for _,s in ipairs(C.Skins)do C.ById[s.Id]=s end
 C.Defaults={Units="DefaultUnits",Buildings="DefaultBuildings",Crest="PlainCrest",Effect="NoEffect"}
 -- Skin selector: the unit and building types any model skin re-models, in display order.
@@ -135,7 +146,7 @@ function C.buy(state,progression,id)
  local skin=typeof(id)=="string"and C.ById[id]
  if not skin then return false,"Unknown skin."end
  if state.Owned[id]then return false,"You already own this skin."end
- if skin.Robux then return false,"Get this effect in the Robux store."end
+ if skin.Robux then return false,"Get this in the Royal Store (Robux)."end
  if skin.Story then return false,"Story reward: win every chapter of The Ironvale Chronicle."end
  if skin.Chest then return false,"War Chest prize: open War Chests in the Season Pass for a chance at it."end
  if skin.Referral then return false,"Referral reward: invite "..skin.Referral.." friends who finish their first match."end

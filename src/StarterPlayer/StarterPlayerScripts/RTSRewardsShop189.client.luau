@@ -267,6 +267,10 @@ local function drawShop()
   elseif skin.Story then label="Story reward  ·  win every chapter"
   elseif skin.Chest then label="War Chest prize"
   elseif skin.Season then label="Season Pass  ·  Tier "..(skin.SeasonTier or"?")
+  elseif skin.Robux then -- pass 213: sold as a game pass (RTSStore190)
+   local pass=require(RTS:WaitForChild("RTSStore190")).PassByKey[skin.Robux]
+   label=pass and pass.Id>0 and("R$ "..pass.Price.."  ·  "..pass.Name)or"Coming soon";primary=true
+   if pass and pass.Id>0 then fn=function()pcall(function()game:GetService("MarketplaceService"):PromptGamePassPurchase(player,pass.Id)end)end end
   else
    label=skin.Daily and(skin.Price.." G  ·  or Day 7 reward")or(skin.Price.." Royal Gold");primary=true
    fn=function()act("BuySkin",skin.Id,function()drawShop()end)end
@@ -274,6 +278,7 @@ local function drawShop()
   local b=btn(card,label,primary,fn);b.Position=UDim2.new(0,12,1,-54);b.Size=UDim2.new(1,-24,0,42);b.ZIndex=24
   if equipped then UI.enabled(b,false,"Equipped")
   elseif not owned and(skin.Season or skin.Story)then UI.enabled(b,false)
+  elseif not owned and skin.Robux then UI.enabled(b,fn~=nil)
   elseif not owned then UI.enabled(b,(profile.Progression and profile.Progression.Gold or 0)>=skin.Price and profile.Status=="Ready")end
  end end
 end
@@ -475,10 +480,12 @@ local function drawStore()
  for _,pass in ipairs(Store.Passes)do
   local cd=card(pass.Name,pass.Blurb)
   local sparkle=pass.Effect and({EmberTrail=Color3.fromRGB(255,150,60),FrostAura=Color3.fromRGB(210,235,255),RoyalSparkle=Color3.fromRGB(255,220,120),ShadowWisps=Color3.fromRGB(170,120,240)})[pass.Effect]
-  swatch(cd,pass.Accent,pass.Key=="DoubleVote"and"2× VOTE"or"",sparkle)
-  local has=player:GetAttribute("RTS_Pass_"..pass.Key)==true or(pass.Effect and c and c.Owned[pass.Effect])
+  swatch(cd,pass.Accent,pass.Key=="DoubleVote"and"2× VOTE"or pass.Skins and"BRAINROT"or"",sparkle)
+  local has=player:GetAttribute("RTS_Pass_"..pass.Key)==true or(pass.Effect and c and c.Owned[pass.Effect])or(pass.Skins and c and c.Owned[pass.Skins[1]])
   local b
-  if has and pass.Effect then
+  if has and pass.Skins then -- skin pack: equip every set in it
+   b=btn(cd,"Equip pack",true,function()act("EquipSkin",pass.Skins[1],function()task.wait(.4);act("EquipSkin",pass.Skins[2],function()drawStore()end)end)end) -- one action at a time; the server allows one per 0.35 s
+  elseif has and pass.Effect then
    local on=c and c.Equipped.Effect==pass.Effect
    b=btn(cd,on and"Unequip"or"Equip",not on,function()act("EquipSkin",on and"NoEffect"or pass.Effect,function()drawStore()end)end)
   elseif has then b=btn(cd,"✓ Owned");UI.enabled(b,false,"✓ Owned")

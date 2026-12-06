@@ -109,11 +109,23 @@ local function swapBuilding(model,skin)
  end
  if not team then team=(model:GetAttribute("RTS_TeamId")==2)and Color3.fromRGB(144,62,49)or Color3.fromRGB(56,88,123)end
  local actor=src:Clone();actor.Name="Skin190Actor"
- local _,size=actor:GetBoundingBox()
- local want=hi-lo
- actor:ScaleTo(actor:GetScale()*math.min(want.X/size.X,want.Z/size.Z)*1.02)
- local cf;cf,size=actor:GetBoundingBox();actor.WorldPivot=cf
- actor:PivotTo(frame*CFrame.new((lo.X+hi.X)/2,lo.Y+size.Y/2,(lo.Z+hi.Z)/2))
+ -- pass 213: a skin built on the building's own art (Brainrot Borgo) carries the same mesh: line it up with that mesh
+ -- exactly (scale and facing), since the art's facing can differ from the root's yaw
+ local byMesh={};for _,p in vis do if p:IsA("MeshPart")and p.MeshId~=""then byMesh[p.MeshId]=byMesh[p.MeshId]or p end end
+ local base,match
+ for _,p in actor:GetDescendants()do
+  if p:IsA("MeshPart")and byMesh[p.MeshId]and(not base or p.Size.Magnitude>base.Size.Magnitude)then base,match=p,byMesh[p.MeshId]end
+ end
+ if base then
+  actor:ScaleTo(actor:GetScale()*match.Size.X/base.Size.X)
+  actor:PivotTo(match.CFrame*base.CFrame:ToObjectSpace(actor:GetPivot()))
+ else
+  local _,size=actor:GetBoundingBox()
+  local want=hi-lo
+  actor:ScaleTo(actor:GetScale()*math.min(want.X/size.X,want.Z/size.Z)*1.02)
+  local cf;cf,size=actor:GetBoundingBox();actor.WorldPivot=cf
+  actor:PivotTo(frame*CFrame.new((lo.X+hi.X)/2,lo.Y+size.Y/2,(lo.Z+hi.Z)/2))
+ end
  for _,p in actor:GetDescendants()do if p:IsA("BasePart")then
   p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
   if p.Name:find("TeamCloth",1,true)then p.Color=team end
