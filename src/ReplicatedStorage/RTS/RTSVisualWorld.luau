@@ -410,11 +410,13 @@ end
 function Visual:retryPending()
 	for _,data in pairs(self.Pending) do self:create(data) end
 end
+local shadowRay=RaycastParams.new();shadowRay.FilterType=Enum.RaycastFilterType.Include
 local function projectileTrail(part,style)
  local colors={
   Ember={Color3.fromRGB(255,219,139),Color3.fromRGB(216,99,51),.13},
   Stone={Color3.fromRGB(226,214,192),Color3.fromRGB(176,164,146),.09}, -- short dust wake; .16 read as a grey pole
   Powder={Color3.fromRGB(217,214,184),Color3.fromRGB(122,133,131),.13},
+  Arcane={Color3.fromRGB(255,232,180),Color3.fromRGB(236,120,50),.2}, -- wizard fire orbs
  }
  colors.Shaft={Color3.fromRGB(255,246,220),Color3.fromRGB(205,190,160),.15,.14} -- plain arrows and bolts (visual audit fix 5)
  local palette=colors[style]
@@ -423,7 +425,7 @@ local function projectileTrail(part,style)
  local b=Instance.new("Attachment");b.Position=-a.Position;b.Parent=part
  local trail=Instance.new("Trail");trail.Name="ProjectileWake";trail.Attachment0=a;trail.Attachment1=b
  trail.FaceCamera=true;trail.Lifetime=palette[3];trail.MinLength=.15;trail.MaxLength=16
- trail.Color=ColorSequence.new(palette[1],palette[2]);trail.LightEmission=style=="Ember"and .34 or 0
+ trail.Color=ColorSequence.new(palette[1],palette[2]);trail.LightEmission=(style=="Ember"or style=="Arcane")and .34 or 0
  trail.WidthScale=NumberSequence.new(1,0);trail.Transparency=NumberSequence.new(.21,1);trail.Parent=part
 end
 
@@ -450,8 +452,8 @@ function Visual:apply(packet)
 			local part=Instance.new("Part");part.Name="Projectile";part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Size=data.Size;part.Color=data.Color;part.Material=(data.Material and Enum.Material[data.Material])or(data.Shape=="Ball"and Enum.Material.Slate or Enum.Material.Wood);part.Transparency=data.Transparency or 0;part.CFrame=data.CF
 			local shape=Enum.PartType[data.Shape];if shape then part.Shape=shape end
 			part.Parent=workspace
-   local camera=workspace.CurrentCamera
-   local trailStyle=data.Trail181 or(data.Shape=="Block"and data.Size.Z>=1 and data.Size.X<.5 and"Shaft")
+   local camera=workspace.CurrentCamera;local kind=self.FX.kind(data)
+   local trailStyle=data.Trail181 or(kind=="Magic"and"Arcane")or(data.Shape=="Block"and data.Size.Z>=1 and data.Size.X<.5 and"Shaft")
    if trailStyle and camera and (camera.CFrame.Position-data.CF.Position).Magnitude<170
     and Players.LocalPlayer:GetAttribute("RTS_Quality")~="Low" then projectileTrail(part,trailStyle)end
    local spell119=data.Spell119 and require(self.RTS.RTSSpellPresentation119).mount(part,data)
@@ -462,7 +464,18 @@ function Visual:apply(packet)
     part.Transparency=1
     if self.FX.isSplash(data.Color)then self.FX.blast(data.CF.Position,data.Size.Y/2)else self.FX.pulse(data.CF.Position)end
    end
-			r={Part=part,Target=data.CF,Spell119=spell119,Kind=self.FX.kind(data),Start=data.CF.Position,Arc=typeof(data.Arc)=="Vector3"and data.Arc or nil,Base=data.CF};self.Effects[data.Id]=r
+   local shadow
+   if kind=="Stone"and typeof(data.Arc)=="Vector3"then
+    self.FX.launch(data.CF.Position)
+    -- Ground shadow under a lobbed stone, so the top-down camera can read where it will land. Child of the stone: destroyed with it.
+    if Players.LocalPlayer:GetAttribute("RTS_Quality")~="Low"then
+     shadow=Instance.new("Part");shadow.Name="StoneShadow";shadow.Anchored=true;shadow.CanCollide=false;shadow.CanQuery=false;shadow.CanTouch=false;shadow.CastShadow=false
+     shadow.Transparency=1;shadow.Size=Vector3.new(2.6,.05,2.6);shadow.CFrame=CFrame.new(0,-500,0)
+     local d=Instance.new("Decal");d.Face=Enum.NormalId.Top;d.Texture="rbxasset://textures/particles/smoke_main.dds";d.Color3=Color3.new(0,0,0);d.Parent=shadow
+     shadow.Parent=part
+    end
+   end
+			r={Part=part,Target=data.CF,Spell119=spell119,Kind=kind,Shadow=shadow,Start=data.CF.Position,Arc=typeof(data.Arc)=="Vector3"and data.Arc or nil,Base=data.CF};self.Effects[data.Id]=r
 		else r.Target=data.CF end
 	end
 	for id,r in pairs(self.Effects) do if not seen[id] then
@@ -557,6 +570,12 @@ function Visual:render(dt)
    local a=math.clamp(e/math.max(r.Arc.Z,.05),0,1)
    local at=r.Base.Position+Vector3.new(0,4*r.Arc.X*a*(1-a),0);local step=at-r.Part.Position
    r.Part.CFrame=step.Magnitude>.01 and CFrame.lookAt(at,at+step)or CFrame.new(at)
+   if r.Shadow then
+    local map=workspace:FindFirstChild("RTSMap");shadowRay.FilterDescendantsInstances=map and{map}or{}
+    local hit=map and workspace:Raycast(at,Vector3.new(0,-60,0),shadowRay);local y=hit and hit.Position.Y or r.Base.Position.Y-1.5
+    local h=math.max(0,at.Y-y);local w=2.8-math.clamp(h/12,0,1)*1.2 -- smaller and fainter the higher the stone
+    r.Shadow.Size=Vector3.new(w,.05,w);r.Shadow.CFrame=CFrame.new(at.X,y+.08,at.Z);r.Shadow.Decal.Transparency=.35+.45*math.clamp(h/12,0,1)
+   end
   else r.Part.CFrame=r.Part.CFrame:Lerp(r.Target,1-math.exp(-25*frameDt))end;if detailed and r.Spell119 then require(self.RTS.RTSSpellPresentation119).render(r.Spell119,workspace:GetServerTimeNow())end end
 	local camera=workspace.CurrentCamera
 	local quality=Players.LocalPlayer:GetAttribute("RTS_Quality") or "Balanced"

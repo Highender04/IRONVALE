@@ -164,6 +164,12 @@ function FX.clash(pos)
  if opts.Shake and cam then opts.Shake(math.clamp(.25*(1-(cam.CFrame.Position-pos).Magnitude/CULL),.04,.22))end
  if opts.Audio then opts.Audio:play("Clash",pos)end
 end
+-- A catapult or trebuchet released its stone: a dust kick at the arm.
+function FX.launch(pos)
+ init()
+ if not near(pos)then return end
+ emit("Dust",pos-Vector3.new(0,1,0),5);emit("Puff",pos,3)
+end
 -- A projectile finished its flight. kind from FX.kind; dir = its flight direction.
 function FX.landing(kind,pos,dir)
  init()

@@ -44,10 +44,10 @@ The damage numbers are `AlwaysOnTop` in the game. Studio's MCP screen capture le
 
 | Area | Weight | Before | After | Note |
 |---|---|---|---|---|
-| Combat VFX & feedback | 2 | 2 | 4 | Before: a flat yellow disc for splash, silent landings and a tiny poof. Missing still: a first-contact clash burst and arcing arrow volleys. |
-| Unit readability | 3 | 4 | 4 | Team discs and cloth read well. The heavy hit flash turns units beige for 0.12 s. |
+| Combat VFX & feedback | 2 | 2 | 4.5 | Before: a flat yellow disc for splash, silent landings and a tiny poof. Now also first-contact clashes, arcing arrows and stones, stone ground shadows and fireball trails. |
+| Unit readability | 3 | 4 | 4.5 | Team discs and cloth read well. The hit flash is softer, so team colours survive crowded fights. |
 | Lighting | 2 | 4 | 4 | Preset A is active at runtime (ClockTime 15.6, Realistic, CC .12/.08, Bloom .3/1.6). |
-| Ground & terrain | 3 | 3 | 3 | Sandbox grass reads lime and flat at the close camera. A white haze patch shows in the lower-left of the default camera in every shot (not investigated). |
+| Ground & terrain | 3 | 3 | 3.5 | The white haze patch (sun glare on SmoothPlastic) is gone; scorch marks after blasts. Grass is still flat at the close camera. |
 | Post-effects | 1 | 3 | 3 | Unchanged. |
 | Performance | 1 | 3 | 3 | No regression in Studio; phones not measured. |
 
@@ -66,6 +66,7 @@ The UI, lobby and camera were not re-audited in this pass.
 - [x] **9. Scorch marks** (done). Each siege blast leaves a soft dark burn (a smoke-texture decal), held 1 s, faded over 4 s. Pooled: 6 at most (Low 3), the oldest reused.
 - [x] **10. Ground glare** (done). The lower-left white haze was the low sun reflecting off SmoothPlastic ground: `RTSTerrainPresentation140` turns battlefield ground into SmoothPlastic (visual audit fix 1). Flat tops now get Plastic, which keeps the flat stud colours but drops the glare, and the grass reads a little less lime. Cliffs and sides keep SmoothPlastic. Before/after: [haze](research/battle-audit/ground-haze-before-smoothplastic.jpg), [no haze](research/battle-audit/ground-haze-after-plastic.jpg). Turning environment specular to 0 did **not** remove it; the Grass material also removed it but adds a photo texture the art pass moved away from.
 - [x] **12. Softer hit flash** (done). The hit Highlight went from 0.35 to 0.62 fill transparency. In crowded fights whole squads flashed beige and lost their team colour ([before](research/battle-audit/after2-scorch-old-flash.jpg), [after](research/battle-audit/after2-soft-flash.jpg)).
+- [x] **13. Stone shadows, launch dust, fireball trails** (done, client-only). A lobbed catapult or trebuchet stone casts a soft round shadow on the ground (raycast to `RTSMap`), smaller and fainter the higher the stone, so the top-down camera can read where it will land; skipped on Low. The arm kicks up dust when it fires (`FX.launch`). Wizard fire orbs get a short glowing `Arcane` trail.
 - [ ] **11. Phone check.** Run Low and Balanced quality on a real phone during a 28 v 28 fight.
 
 ## Battle sounds (ElevenLabs)
@@ -96,6 +97,7 @@ In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take pla
 5. Cameras: default, focus (0,3,-45) + offset (0,79.5,56); close, offset (0,30,26). Both are bound with `BindToRenderStep` on the client.
 6. Second pass (clash, scorch, ground, flash): same steps in a fresh copy of the test place. A temporary counter in the copy only counted clashes (99 calls, 2 big). All six uploaded sound ids load from Roblox (`IsLoaded`, lengths 3.0/0.5/0.5/0.8/0.8/1.5 s). The 75 sandbox ground tiles came out Plastic. No new errors in the output (the `203785492` asset-type warning and `[ART98] Missing source` lines were there before).
 7. Third pass (arcs): same fight in the same test copy. Per-frame tracking on the client: 66 arrows rose 1.5 studs on average above their straight line (max 3.2; each is seen only ~9 frames, and tracking starts mid-flight), 19 siege stones rose 4.8 on average (max 5.5), and wizard orbs stayed flat as intended. No new errors. Screen capture rendered no 3D view in this Studio session, so there is no arc screenshot.
+9. Fourth pass (shadows, launch dust, fireball trails): same fight. 15 stones, every one with a shadow on the ground tiles (y 0.08) and always below the stone (gap 4.4 to 11.3 studs); 8 of 8 fire orbs had the trail. No new errors. No screenshot (the capture shows no 3D view in this session).
 8. Results: no script errors in the output. All four effects are visible in a real fight, and the timing is as listed above.
 
 ## Owner steps before merge or publish
