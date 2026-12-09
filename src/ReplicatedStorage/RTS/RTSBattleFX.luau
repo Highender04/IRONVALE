@@ -179,7 +179,7 @@ function FX.landing(kind,pos,dir)
  if kind=="Arrow"then emit("Puff",pos,2);emit("Splinter",pos,3,back)
  elseif kind=="Bolt"then emit("Puff",pos,4);emit("Splinter",pos,6,back);emit("Sparks",pos,4)
  elseif kind=="Ember"then emit("Embers",pos,6);emit("Puff",pos,2)
- elseif kind=="Magic"then emit("Core",pos,1);emit("Embers",pos,10);emit("RingSmall",pos,1);flash(pos,1.8,10,.18)
+ elseif kind=="Magic"then if opts.Audio then opts.Audio:play("MagicHit",pos)end;emit("Core",pos,1);emit("Embers",pos,10);emit("RingSmall",pos,1);flash(pos,1.8,10,.18)
  elseif kind=="Powder"then emit("Smoke",pos,3);emit("Sparks",pos,5);flash(pos,1.5,9,.12)
  elseif kind=="Stone"then emit("Dust",pos,4);emit("Earth",pos,5)end
 end

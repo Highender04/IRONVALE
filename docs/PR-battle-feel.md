@@ -79,6 +79,8 @@ Made with ElevenLabs Sound Effects v3, four takes per prompt. I picked the takes
 | `arrow1.ogg`, `arrow2.ogg` (0.5 s) | arrow thunk into a wooden shield | an arrow or bolt lands (a new cue) |
 | `clang1.ogg`, `clang2.ogg` (0.8 s) | sword on shield clang | a melee or cavalry attack (replaces the pitched `Sword Impact`) |
 | `fall.ogg` (1.5 s) | an armoured soldier falling | a unit dies (a new cue) |
+| `bow1.ogg`, `bow2.ogg` (0.75 s) | longbow string twang and arrow whoosh | a bow or crossbow shot is released (replaces the `Sword Impact` pitched to 1.7) |
+| `magic1.ogg`, `magic2.ogg` (1.3 s) | fireball fire burst | a wizard fire orb lands (a new cue, `MagicHit`) |
 
 In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take plays each time, at ±10% pitch. While a list is empty, the old sound plays; the two new cues (arrow hit and fall) stay silent. So this branch is safe to merge before the upload. The existing 12-voice cap and per-cue cooldowns apply (arrow hit 0.12 s, fall 0.3 s).
 
@@ -86,7 +88,7 @@ In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take pla
 
 **Licence:** these were made on an ElevenLabs **free** plan. ElevenLabs' free tier does not grant commercial use and requires attribution. Before a monetized game ships them, the owner should check ElevenLabs' current terms or upgrade to a paid plan.
 
-**Upload:** done on 2026-12-09 under the game owner's account (user 5091457932). Ids: blast 77586536237454, arrow1 103749820891734, arrow2 111735147110249, clang1 125433964083659, clang2 132753883464648, fall 99718432081689. They were in Roblox moderation review at upload time; until approved they may not play. Not yet heard in a real playtest.
+**Upload:** done on 2026-12-09 under the game owner's account (user 5091457932). Ids: blast 77586536237454, arrow1 103749820891734, arrow2 111735147110249, clang1 125433964083659, clang2 132753883464648, fall 99718432081689. Second batch, same day and account: bow1 137075547217318, bow2 108443012733739, magic1 123263538881859, magic2 99347329344714. All four load in the test copy (`IsLoaded`, 0.75 s and 1.3 s); in a 16 s fight the bow cue played 23 times. They were in Roblox moderation review at upload time; until approved they may not play. Not yet heard in a real playtest.
 
 ## Playtest steps (what I ran)
 

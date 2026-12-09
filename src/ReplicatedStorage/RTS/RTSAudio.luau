@@ -10,6 +10,8 @@ local SFX={
  ArrowHit={"rbxassetid://103749820891734","rbxassetid://111735147110249"}, -- arrow1.ogg, arrow2.ogg
  Clang={"rbxassetid://125433964083659","rbxassetid://132753883464648"},  -- clang1.ogg, clang2.ogg
  Fall={"rbxassetid://99718432081689"},   -- fall.ogg
+ Bow={"rbxassetid://137075547217318","rbxassetid://108443012733739"}, -- bow1.ogg, bow2.ogg
+ MagicHit={"rbxassetid://123263538881859","rbxassetid://99347329344714"}, -- magic1.ogg, magic2.ogg
 }
 Audio.SFX=SFX
 Audio.__index=Audio
@@ -59,7 +61,7 @@ function Audio:play(kind,position)
   Command={Cooldown=.22,Volume=.16,Pitch=1},
   Invalid={Cooldown=.7,Volume=.14,Pitch=.75},
   Blade={Cooldown=.20,Volume=.15,Pitch=1.12,Source="Sword Impact",Assets=SFX.Clang},
-  Bow={Cooldown=.22,Volume=.09,Pitch=1.7,Source="Sword Impact"},
+  Bow={Cooldown=.22,Volume=.11,Pitch=1,Source="Sword Impact",Assets=SFX.Bow}, -- bowstring twang on release; the old pitched sword ting while unuploaded
   Cavalry={Cooldown=.28,Volume=.17,Pitch=.88,Source="Sword Impact",Assets=SFX.Clang},
   Clash={Cooldown=1.5,Volume=.26,Pitch=.85,Assets=SFX.Clang,Only=true}, -- first contact of two lines: a lower, louder clang
   Siege={Cooldown=.65,Volume=.20,Pitch=.58,Source="Sword Impact"},
@@ -71,6 +73,7 @@ function Audio:play(kind,position)
   Work={Cooldown=.65,Volume=.07,Pitch=1.1,Source="Sword Impact"},
   Blast={Cooldown=.18,Volume=.26,Pitch=.92,Asset="rbxasset://sounds/impact_explosion_03.mp3",Assets=SFX.Blast}, -- siege landing (RTSBattleFX); the fallback file ships with every client
   ArrowHit={Cooldown=.12,Volume=.10,Pitch=1,Assets=SFX.ArrowHit,Only=true}, -- arrow/bolt landing (RTSBattleFX)
+  MagicHit={Cooldown=.25,Volume=.16,Pitch=1,Assets=SFX.MagicHit,Only=true}, -- wizard fire orb landing (RTSBattleFX)
   Fall={Cooldown=.30,Volume=.12,Pitch=1,Assets=SFX.Fall,Only=true}} -- unit death (RTSBattleFX)
  local profile=profiles[kind]
  if profile and profile.Only and #profile.Assets==0 then return end -- new cue with nothing uploaded yet: stay silent
