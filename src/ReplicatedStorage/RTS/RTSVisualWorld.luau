@@ -54,6 +54,7 @@ function Visual.new(RTS)
 	self.Buildings=workspace:FindFirstChild("RTSBuildings") or Instance.new("Folder");self.Buildings.Name="RTSBuildings";self.Buildings.Parent=workspace
 	self.Audio=require(RTS:WaitForChild("RTSAudio")).new()
 	self.Life=require(RTS:WaitForChild("RTSLivingWorld")).new(require(RTS.Constants))
+	self.FX=require(RTS:WaitForChild("RTSBattleFX"));self.FX.init({Shake=shake,Audio=self.Audio})
 	self.Effects={}
 	local E=RTS:WaitForChild("Events")
 	E:WaitForChild("WorldDelta").OnClientEvent:Connect(function(packet) self:apply(packet) end)
@@ -223,17 +224,26 @@ function Visual:attributes(record,attributes,clear)
    flash.FillTransparency=.35;flash.OutlineTransparency=1;flash.Parent=record.Model;record.HitFlash=flash
   end
   record.HitFlashUntil=os.clock()+.12;flash.Enabled=true
-  -- Hit sparks (visual audit fix 5): a short burst on units near the camera.
-  local camera=workspace.CurrentCamera
-  if record.Kind=="Unit"and m.PrimaryPart and camera and(camera.CFrame.Position-m.PrimaryPart.Position).Magnitude<220 then
-   local sparks=record.HitSparks
-   if not sparks or not sparks.Parent then
-    sparks=Instance.new("ParticleEmitter");sparks.Name="HitSparks";sparks.Texture="rbxasset://textures/particles/sparkles_main.dds"
-    sparks.Color=ColorSequence.new(Color3.fromRGB(255,236,180),Color3.fromRGB(255,150,70));sparks.LightEmission=.6
-    sparks.Size=NumberSequence.new(.55,0);sparks.Lifetime=NumberRange.new(.18,.32);sparks.Speed=NumberRange.new(7,13)
-    sparks.SpreadAngle=Vector2.new(180,180);sparks.Drag=6;sparks.Rate=0;sparks.Parent=m.PrimaryPart;record.HitSparks=sparks
+  -- Battle feel: sparks on every hit; a heavy hit (a fifth of the unit's health or a kill) also pops its damage number
+  -- (gold when your side dealt it, red when you took it) and a kill knocks the body back, away from the nearest enemy.
+  if record.Kind=="Unit"and m.PrimaryPart then
+   local pos=m.PrimaryPart.Position;local lost=record.LastHealth-hp
+   local heavy=lost>=max*.2 or hp<=0
+   self.FX.hit(pos,heavy)
+   if heavy then
+    local mine=team==Players.LocalPlayer:GetAttribute("RTS_TeamId")
+    self.FX.number(pos,tostring(math.max(1,math.round(lost))),mine and Color3.fromRGB(255,120,100)or Color3.fromRGB(255,214,96))
    end
-   sparks:Emit(Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"and 3 or 7)
+   if hp<=0 and not record.Knock then
+    local best,dir=20,nil
+    for _,o in self.Objects do
+     if o.Kind=="Unit"and o~=record and o.Model:GetAttribute("RTS_TeamId")~=team and o.Model.PrimaryPart then
+      local d=pos-o.Model.PrimaryPart.Position;d=Vector3.new(d.X,0,d.Z)
+      if d.Magnitude<best and d.Magnitude>.05 then best,dir=d.Magnitude,d.Unit end
+     end
+    end
+    record.Knock={Dir=dir or-m.PrimaryPart.CFrame.LookVector,At=os.clock()}
+   end
   end
 	end
 	if record.LastHealth and hp>record.LastHealth+3 and record.Under~=true and m:GetAttribute("RTS_UnderConstruction")~=true then self.Audio:play("Healing",m:GetPivot().Position)end
@@ -403,7 +413,7 @@ end
 local function projectileTrail(part,style)
  local colors={
   Ember={Color3.fromRGB(255,219,139),Color3.fromRGB(216,99,51),.13},
-  Stone={Color3.fromRGB(181,173,151),Color3.fromRGB(108,101,89),.16},
+  Stone={Color3.fromRGB(226,214,192),Color3.fromRGB(176,164,146),.09}, -- short dust wake; .16 read as a grey pole
   Powder={Color3.fromRGB(217,214,184),Color3.fromRGB(122,133,131),.13},
  }
  colors.Shaft={Color3.fromRGB(255,246,220),Color3.fromRGB(205,190,160),.15,.14} -- plain arrows and bolts (visual audit fix 5)
@@ -417,22 +427,12 @@ local function projectileTrail(part,style)
  trail.WidthScale=NumberSequence.new(1,0);trail.Transparency=NumberSequence.new(.21,1);trail.Parent=part
 end
 
--- Death poof (visual audit fix 5): team-coloured cubes burst and shrink where a unit fell.
+-- Death poof: team-coloured voxel chunks burst from where a unit fell (RTSBattleFX particles, no parts).
 -- Only for a unit whose last known health was 0, never for one that merely left vision.
-local TweenService=game:GetService("TweenService")
-local function deathPoof(record)
+function Visual:deathPoof(record)
  local root=record.Model.PrimaryPart
- local camera=workspace.CurrentCamera
- if not root or not camera or(camera.CFrame.Position-root.Position).Magnitude>220 then return end
- local color=record.Disc and record.Disc.Color or Color3.fromRGB(200,190,170)
- for i=1,(Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"and 4 or 8)do
-  local c=Instance.new("Part");c.Name="DeathCube";c.Size=Vector3.one*.7;c.Anchored=true;c.CanCollide=false;c.CanQuery=false;c.CanTouch=false;c.CastShadow=false
-  c.Material=Enum.Material.SmoothPlastic;c.Color=i%3==0 and Color3.fromRGB(235,228,210)or color;c.CFrame=CFrame.new(root.Position);c.Parent=workspace
-  local a=i/8*math.pi*2
-  TweenService:Create(c,TweenInfo.new(.45,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=Vector3.one*.1,
-   CFrame=CFrame.new(root.Position+Vector3.new(math.cos(a)*2.6,1.4+(i%3)*.5,math.sin(a)*2.6))*CFrame.Angles(a,a*2,0)}):Play()
-  game:GetService("Debris"):AddItem(c,.5)
- end
+ if not root then return end
+ self.FX.death(root.Position,record.Disc and record.Disc.Color or Color3.fromRGB(200,190,170),record.Knock and record.Knock.Dir)
 end
 function Visual:apply(packet)
 	if typeof(packet)~="table" or (packet.Epoch or -1)<self.Epoch then return end
@@ -457,11 +457,20 @@ function Visual:apply(packet)
    local spell119=data.Spell119 and require(self.RTS.RTSSpellPresentation119).mount(part,data)
    if not spell119 then require(self.RTS.RTSFieldEffectView).mount(part,data)end
    if data.Cue then self.Audio:play("Spell_"..data.Cue,data.CF.Position)end
-			r={Part=part,Target=data.CF,Spell119=spell119};self.Effects[data.Id]=r
+   -- Battle feel: the flat neon splash disc becomes a siege blast; other flat markers a small pulse.
+   if self.FX.flatMarker(data)then
+    part.Transparency=1
+    if self.FX.isSplash(data.Color)then self.FX.blast(data.CF.Position,data.Size.Y/2)else self.FX.pulse(data.CF.Position)end
+   end
+			r={Part=part,Target=data.CF,Spell119=spell119,Kind=self.FX.kind(data),Start=data.CF.Position};self.Effects[data.Id]=r
 		else r.Target=data.CF end
 	end
-	for id,r in pairs(self.Effects) do if not seen[id] then r.Part:Destroy();self.Effects[id]=nil end end
-	for _,id in ipairs(packet.Remove or {}) do local r=self.Objects[id];if r then if r.Kind=="Unit"and(r.LastHealth or 1)<=0 then deathPoof(r)end;r.Model:Destroy();self.Objects[id]=nil end;self.Pending[id]=nil end
+	for id,r in pairs(self.Effects) do if not seen[id] then
+  -- A projectile that left the stream has landed: impact at its last authorised position.
+  -- shortcut: a projectile that only left fog-of-war vision also gets an impact; add a server end flag if that shows.
+  if r.Kind then local at=r.Target.Position;local d=at-r.Start;self.FX.landing(r.Kind,at,d.Magnitude>.01 and d.Unit or nil)end
+  r.Part:Destroy();self.Effects[id]=nil end end
+	for _,id in ipairs(packet.Remove or {}) do local r=self.Objects[id];if r then if r.Kind=="Unit"and(r.LastHealth or 1)<=0 then self:deathPoof(r)end;r.Model:Destroy();self.Objects[id]=nil end;self.Pending[id]=nil end
 	for _,data in ipairs(packet.Create or {}) do self:create(data) end
 	for _,data in ipairs(packet.Update or {}) do
 		local r=self.Objects[data.Id]
@@ -539,6 +548,7 @@ function Visual:render(dt)
   end
  end
 	debug.profilebegin("RTS_Visuals")
+	self.FX.step(frameDt)
 	for _,r in pairs(self.Effects) do r.Part.CFrame=r.Part.CFrame:Lerp(r.Target,1-math.exp(-25*frameDt));if detailed and r.Spell119 then require(self.RTS.RTSSpellPresentation119).render(r.Spell119,workspace:GetServerTimeNow())end end
 	local camera=workspace.CurrentCamera
 	local quality=Players.LocalPlayer:GetAttribute("RTS_Quality") or "Balanced"
@@ -556,6 +566,10 @@ function Visual:render(dt)
    if r.Model:GetAttribute("RTS_Constructing")==true then
     local facing=r.Model:GetAttribute("RTS_BuildFacing177")
     if facing and facing.Magnitude>.01 then goal=CFrame.lookAt(goal.Position,goal.Position+facing) end
+   end
+   if r.Knock then -- death knockback: a 2-stud shove with a small hop while the fall pose plays
+    local t=math.clamp((os.clock()-r.Knock.At)/.35,0,1)
+    goal=goal+r.Knock.Dir*2*(1-(1-t)^2)+Vector3.yAxis*math.sin(math.pi*t)*1.1
    end
    local nextCF=cf:Lerp(goal,1-math.exp(-18*frameDt))
    if r.Kind=="Unit"then

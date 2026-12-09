@@ -58,7 +58,8 @@ function Audio:play(kind,position)
   Immobilized={Cooldown=.7,Volume=.10,Pitch=.8},
   Theft={Cooldown=2,Volume=.09,Pitch=1.3},
   Research={Cooldown=1.2,Volume=.08,Pitch=1.3},
-  Work={Cooldown=.65,Volume=.07,Pitch=1.1,Source="Sword Impact"}}
+  Work={Cooldown=.65,Volume=.07,Pitch=1.1,Source="Sword Impact"},
+  Blast={Cooldown=.18,Volume=.26,Pitch=.92,Asset="rbxasset://sounds/impact_explosion_03.mp3"}} -- siege landing (RTSBattleFX); the file ships with every client
  local profile=profiles[kind]
  local now=os.clock();local cooldown=profile and profile.Cooldown or horn and 5 or(kind=="Impact"and .16 or(kind=="Construction"or kind=="Upgrade"or kind=="Recruit")and 1.2 or .16)
  if self.Voices>=12 or now-(self.Last[kind] or -math.huge)<cooldown then return end
@@ -73,6 +74,7 @@ function Audio:play(kind,position)
  sound.PlaybackSpeed=kind=="FieldHorn"and 1.15 or(kind=="Warhorn"and .9 or(kind=="Impact"and .9+math.random()*.2 or 1))
  if kind=="Construction"then sound.PlaybackSpeed=.75 elseif kind=="Upgrade"then sound.PlaybackSpeed=1.2 elseif kind=="Recruit"then sound.PlaybackSpeed=1.35 end
  if profile then sound.Volume=volume*profile.Volume;sound.PlaybackSpeed=profile.Pitch end
+ if profile and profile.Asset then sound.SoundId=profile.Asset;sound.PlaybackSpeed=profile.Pitch*(.9+math.random()*.2)end
  if kind=="Magic"or kind=="Healing"then local eq=Instance.new("EqualizerSoundEffect");eq.LowGain=-4;eq.MidGain=-2;eq.HighGain=-9;eq.Parent=sound end
  if spell then sound.PlaybackSpeed=string.find(kind,"Meteor",1,true)and .55 or string.find(kind,"Frost",1,true)and 1.25 or string.find(kind,"Healing",1,true)and .85 or 1.05 end
  local anchor
