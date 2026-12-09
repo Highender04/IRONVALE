@@ -59,7 +59,7 @@ The UI, lobby and camera were not re-audited in this pass.
 - [x] **5. Camera shake and an explosion sound** on nearby siege blasts (this PR).
 - [ ] **6. First-contact clash.** When two melee lines first meet, play one bigger dust-and-spark burst and a short shake: the "big clash" moment from the TikTok research. Client only.
 - [ ] **7. Arrow volleys that arc.** Arrows fly in straight lines today, and an arc needs the `RTSServer` `fireProjectile` path to change, which is a shared file. Coordinate it with whoever owns `RTSServer`.
-- [x] **8. Sound layering** (code done; the assets still need uploading, see below). Six new battle sounds made with ElevenLabs.
+- [x] **8. Sound layering** (done; assets uploaded 2026-12-09). Six new battle sounds made with ElevenLabs.
 - [ ] **9. Scorch and crater marks** after siege blasts: a pooled ground decal that fades over 4 s.
 - [ ] **10. Ground and lighting.** Desaturate the sandbox grass a little and find the source of the lower-left white haze.
 - [ ] **11. Phone check.** Run Low and Balanced quality on a real phone during a 28 v 28 fight.
@@ -81,7 +81,7 @@ In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take pla
 
 **Licence:** these were made on an ElevenLabs **free** plan. ElevenLabs' free tier does not grant commercial use and requires attribution. Before a monetized game ships them, the owner should check ElevenLabs' current terms or upgrade to a paid plan.
 
-**Upload:** for each file in `assets/sfx/`, upload it as Audio from the account or group that owns the game, then put the `rbxassetid://` ids into `SFX` in `RTSAudio.luau`.
+**Upload:** done on 2026-12-09 under the game owner's account (user 5091457932). Ids: blast 77586536237454, arrow1 103749820891734, arrow2 111735147110249, clang1 125433964083659, clang2 132753883464648, fall 99718432081689. They were in Roblox moderation review at upload time; until approved they may not play. Not yet heard in a real playtest.
 
 ## Playtest steps (what I ran)
 

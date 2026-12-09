@@ -6,10 +6,10 @@ local Audio={}
 -- Battle SFX made with ElevenLabs (source files: assets/sfx/*.ogg). Each list picks a random take;
 -- an empty list keeps the older built-in sound, so the game works before the assets are uploaded.
 local SFX={
- Blast={},  -- blast.ogg
- ArrowHit={}, -- arrow1.ogg, arrow2.ogg
- Clang={},  -- clang1.ogg, clang2.ogg
- Fall={},   -- fall.ogg
+ Blast={"rbxassetid://77586536237454"},  -- blast.ogg
+ ArrowHit={"rbxassetid://103749820891734","rbxassetid://111735147110249"}, -- arrow1.ogg, arrow2.ogg
+ Clang={"rbxassetid://125433964083659","rbxassetid://132753883464648"},  -- clang1.ogg, clang2.ogg
+ Fall={"rbxassetid://99718432081689"},   -- fall.ogg
 }
 Audio.SFX=SFX
 Audio.__index=Audio
