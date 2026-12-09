@@ -3,6 +3,15 @@ local Players=game:GetService("Players")
 local SoundService=game:GetService("SoundService")
 local Debris=game:GetService("Debris")
 local Audio={}
+-- Battle SFX made with ElevenLabs (source files: assets/sfx/*.ogg). Each list picks a random take;
+-- an empty list keeps the older built-in sound, so the game works before the assets are uploaded.
+local SFX={
+ Blast={},  -- blast.ogg
+ ArrowHit={}, -- arrow1.ogg, arrow2.ogg
+ Clang={},  -- clang1.ogg, clang2.ogg
+ Fall={},   -- fall.ogg
+}
+Audio.SFX=SFX
 Audio.__index=Audio
 function Audio.new()
  if Audio.Current then return Audio.Current end
@@ -49,9 +58,9 @@ function Audio:play(kind,position)
  local profiles={
   Command={Cooldown=.22,Volume=.16,Pitch=1},
   Invalid={Cooldown=.7,Volume=.14,Pitch=.75},
-  Blade={Cooldown=.20,Volume=.15,Pitch=1.12,Source="Sword Impact"},
+  Blade={Cooldown=.20,Volume=.15,Pitch=1.12,Source="Sword Impact",Assets=SFX.Clang},
   Bow={Cooldown=.22,Volume=.09,Pitch=1.7,Source="Sword Impact"},
-  Cavalry={Cooldown=.28,Volume=.17,Pitch=.88,Source="Sword Impact"},
+  Cavalry={Cooldown=.28,Volume=.17,Pitch=.88,Source="Sword Impact",Assets=SFX.Clang},
   Siege={Cooldown=.65,Volume=.20,Pitch=.58,Source="Sword Impact"},
   Magic={Cooldown=.40,Volume=.12,Pitch=1.45,Source="Warhorn Signal"},
   Healing={Cooldown=2.5,Volume=.07,Pitch=1.65},
@@ -59,8 +68,11 @@ function Audio:play(kind,position)
   Theft={Cooldown=2,Volume=.09,Pitch=1.3},
   Research={Cooldown=1.2,Volume=.08,Pitch=1.3},
   Work={Cooldown=.65,Volume=.07,Pitch=1.1,Source="Sword Impact"},
-  Blast={Cooldown=.18,Volume=.26,Pitch=.92,Asset="rbxasset://sounds/impact_explosion_03.mp3"}} -- siege landing (RTSBattleFX); the file ships with every client
+  Blast={Cooldown=.18,Volume=.26,Pitch=.92,Asset="rbxasset://sounds/impact_explosion_03.mp3",Assets=SFX.Blast}, -- siege landing (RTSBattleFX); the fallback file ships with every client
+  ArrowHit={Cooldown=.12,Volume=.10,Pitch=1,Assets=SFX.ArrowHit,Only=true}, -- arrow/bolt landing (RTSBattleFX)
+  Fall={Cooldown=.30,Volume=.12,Pitch=1,Assets=SFX.Fall,Only=true}} -- unit death (RTSBattleFX)
  local profile=profiles[kind]
+ if profile and profile.Only and #profile.Assets==0 then return end -- new cue with nothing uploaded yet: stay silent
  local now=os.clock();local cooldown=profile and profile.Cooldown or horn and 5 or(kind=="Impact"and .16 or(kind=="Construction"or kind=="Upgrade"or kind=="Recruit")and 1.2 or .16)
  if self.Voices>=12 or now-(self.Last[kind] or -math.huge)<cooldown then return end
  local volume=Players.LocalPlayer:GetAttribute("RTS_SfxVolume") or 0.65;if volume<=0 then return end
@@ -74,7 +86,9 @@ function Audio:play(kind,position)
  sound.PlaybackSpeed=kind=="FieldHorn"and 1.15 or(kind=="Warhorn"and .9 or(kind=="Impact"and .9+math.random()*.2 or 1))
  if kind=="Construction"then sound.PlaybackSpeed=.75 elseif kind=="Upgrade"then sound.PlaybackSpeed=1.2 elseif kind=="Recruit"then sound.PlaybackSpeed=1.35 end
  if profile then sound.Volume=volume*profile.Volume;sound.PlaybackSpeed=profile.Pitch end
- if profile and profile.Asset then sound.SoundId=profile.Asset;sound.PlaybackSpeed=profile.Pitch*(.9+math.random()*.2)end
+ local takes=profile and profile.Assets
+ local asset=takes and #takes>0 and takes[math.random(#takes)]or profile and profile.Asset
+ if asset then sound.SoundId=asset;sound.PlaybackSpeed=profile.Pitch*(.9+math.random()*.2)end
  if kind=="Magic"or kind=="Healing"then local eq=Instance.new("EqualizerSoundEffect");eq.LowGain=-4;eq.MidGain=-2;eq.HighGain=-9;eq.Parent=sound end
  if spell then sound.PlaybackSpeed=string.find(kind,"Meteor",1,true)and .55 or string.find(kind,"Frost",1,true)and 1.25 or string.find(kind,"Healing",1,true)and .85 or 1.05 end
  local anchor

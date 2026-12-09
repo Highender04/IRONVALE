@@ -59,10 +59,29 @@ The UI, lobby and camera were not re-audited in this pass.
 - [x] **5. Camera shake and an explosion sound** on nearby siege blasts (this PR).
 - [ ] **6. First-contact clash.** When two melee lines first meet, play one bigger dust-and-spark burst and a short shake: the "big clash" moment from the TikTok research. Client only.
 - [ ] **7. Arrow volleys that arc.** Arrows fly in straight lines today, and an arc needs the `RTSServer` `fireProjectile` path to change, which is a shared file. Coordinate it with whoever owns `RTSServer`.
-- [ ] **8. Sound layering.** Only `Sword Impact`, `Warhorn Signal` and the engine explosion exist, so every melee, bow and siege sound is one sample pitched differently. **Owner:** pick or upload 3-4 sounds (arrow thunk, shield block, heavy crash, death grunt or armour clatter) and send the ids; the code change after that is small.
+- [x] **8. Sound layering** (code done; the assets still need uploading, see below). Six new battle sounds made with ElevenLabs.
 - [ ] **9. Scorch and crater marks** after siege blasts: a pooled ground decal that fades over 4 s.
 - [ ] **10. Ground and lighting.** Desaturate the sandbox grass a little and find the source of the lower-left white haze.
 - [ ] **11. Phone check.** Run Low and Balanced quality on a real phone during a 28 v 28 fight.
+
+## Battle sounds (ElevenLabs)
+
+Made with ElevenLabs Sound Effects v3, four takes per prompt. I picked the takes with the sharpest attack and a single hit, trimmed the silence before the hit, faded the tail, and normalized them. The files are mono OGG, 7 to 29 KB each, in `assets/sfx/`.
+
+| File | Sound | Plays when |
+|---|---|---|
+| `blast.ogg` (3.0 s) | catapult boulder hitting earth | a siege blast lands (replaces the engine explosion) |
+| `arrow1.ogg`, `arrow2.ogg` (0.5 s) | arrow thunk into a wooden shield | an arrow or bolt lands (a new cue) |
+| `clang1.ogg`, `clang2.ogg` (0.8 s) | sword on shield clang | a melee or cavalry attack (replaces the pitched `Sword Impact`) |
+| `fall.ogg` (1.5 s) | an armoured soldier falling | a unit dies (a new cue) |
+
+In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take plays each time, at ±10% pitch. While a list is empty, the old sound plays; the two new cues (arrow hit and fall) stay silent. So this branch is safe to merge before the upload. The existing 12-voice cap and per-cue cooldowns apply (arrow hit 0.12 s, fall 0.3 s).
+
+**Test:** I pointed a test copy at the local files (`rbxasset://sounds/ironvale_*.ogg`, copied into Studio's content folder) and ran the 28 v 28 sandbox fight. In about 20 s it played 290 cues, and every one loaded and played: 34 arrow hits, 48 blade clangs, 16 cavalry clangs, 28 blasts, 30 falls, plus the old bow, impact, magic and siege cues. I checked this from the play log; I can't hear the mix, so the volumes still need a listen.
+
+**Licence:** these were made on an ElevenLabs **free** plan. ElevenLabs' free tier does not grant commercial use and requires attribution. Before a monetized game ships them, the owner should check ElevenLabs' current terms or upgrade to a paid plan.
+
+**Upload:** for each file in `assets/sfx/`, upload it as Audio from the account or group that owns the game, then put the `rbxassetid://` ids into `SFX` in `RTSAudio.luau`.
 
 ## Playtest steps (what I ran)
 

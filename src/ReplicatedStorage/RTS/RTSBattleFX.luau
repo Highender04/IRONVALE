@@ -130,6 +130,7 @@ function FX.landing(kind,pos,dir)
  init()
  if not near(pos)then return end
  local back=dir and-dir
+ if(kind=="Arrow"or kind=="Bolt")and opts.Audio then opts.Audio:play("ArrowHit",pos)end
  if kind=="Arrow"then emit("Puff",pos,2);emit("Splinter",pos,3,back)
  elseif kind=="Bolt"then emit("Puff",pos,4);emit("Splinter",pos,6,back);emit("Sparks",pos,4)
  elseif kind=="Ember"then emit("Embers",pos,6);emit("Puff",pos,2)
@@ -150,6 +151,7 @@ function FX.death(pos,color,dir)
  if not near(pos)then return end
  emit(chunks(color),pos+Vector3.new(0,1,0),10,dir and(dir+Vector3.new(0,1.6,0)).Unit)
  emit("Dust",pos-Vector3.new(0,1.2,0),5)
+ if opts.Audio then opts.Audio:play("Fall",pos)end
 end
 -- Floating damage number for heavy hits; pooled, at most 8 at once (Low 4).
 function FX.number(pos,text,color)
