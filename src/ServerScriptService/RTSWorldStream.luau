@@ -273,7 +273,7 @@ function Stream:packet(p)
     if from and (not self:canSeePoint(p,from) or not self:canSeePoint(p,effect:GetAttribute("RTS_LightningTo"))) then continue end
 				local id=effect:GetAttribute("RTS_FXId")
 				if not id then id=HttpService:GenerateGUID(false);effect:SetAttribute("RTS_FXId",id) end
-				table.insert(packet.Effects,{Id=id,CF=effect.CFrame,Size=effect.Size,Color=effect.Color,Shape=effect.Shape.Name,Material=effect.Material.Name,Transparency=effect.Transparency,Trail181=effect:GetAttribute("RTS_ProjectileTrail181"),Ring=effect:GetAttribute("RTS_TacticalRing")==true,Cue=effect:GetAttribute("RTS_SpellCue"),Spell119=effect:GetAttribute("RTS_Spell119"),Phase119=effect:GetAttribute("RTS_SpellPhase119"),Start119=effect:GetAttribute("RTS_SpellStart119"),End119=effect:GetAttribute("RTS_SpellEnd119"),Radius119=effect:GetAttribute("RTS_SpellRadius119")})
+				table.insert(packet.Effects,{Id=id,CF=effect.CFrame,Size=effect.Size,Color=effect.Color,Shape=effect.Shape.Name,Material=effect.Material.Name,Transparency=effect.Transparency,Trail181=effect:GetAttribute("RTS_ProjectileTrail181"),Arc=effect:GetAttribute("RTS_Arc"),Ring=effect:GetAttribute("RTS_TacticalRing")==true,Cue=effect:GetAttribute("RTS_SpellCue"),Spell119=effect:GetAttribute("RTS_Spell119"),Phase119=effect:GetAttribute("RTS_SpellPhase119"),Start119=effect:GetAttribute("RTS_SpellStart119"),End119=effect:GetAttribute("RTS_SpellEnd119"),Radius119=effect:GetAttribute("RTS_SpellRadius119")})
 			end
 		end
 	end

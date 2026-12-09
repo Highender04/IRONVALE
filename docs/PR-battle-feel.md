@@ -28,6 +28,8 @@ The damage numbers are `AlwaysOnTop` in the game. Studio's MCP screen capture le
 - `src/ReplicatedStorage/RTS/RTSBattleFX.luau` (new ModuleScript): pooled impact effects. It also holds the projectile classifier, which mirrors the parts made in `RTSServer` `fireProjectile`, with an assert self-check.
 - `src/ReplicatedStorage/RTS/RTSVisualWorld.luau`: hooks hits, numbers, knockback, landings, blasts and the death burst into the existing replica code. The per-unit `HitSparks` emitter and the 8-part tweened death poof are removed, so the new effects create no new parts.
 - `src/ReplicatedStorage/RTS/RTSTerrainPresentation140.luau`: flat voxel ground tops use Plastic instead of SmoothPlastic (one line, client-only, restored by `T.restore` like before).
+- `src/ServerScriptService/RTSServer.server.luau` (shared): `fireProjectile` sets `RTS_Arc` on bow and siege shots; the siege stone's server tween is now one straight line (the client draws the curve).
+- `src/ServerScriptService/RTSWorldStream.luau`: forwards `RTS_Arc` in the effect packet.
 - `src/ReplicatedStorage/RTS/RTSAudio.luau`: a new `Blast` sound kind with `rbxasset://sounds/impact_explosion_03.mp3`. That file ships with every client, so there is no asset upload.
 
 ## Performance budget (mobile is about 80% of players)
@@ -59,7 +61,7 @@ The UI, lobby and camera were not re-audited in this pass.
 - [x] **4. Damage numbers** on heavy hits and kills, pooled and capped (this PR).
 - [x] **5. Camera shake and an explosion sound** on nearby siege blasts (this PR).
 - [x] **6. First-contact clash** (done). The first melee hit of a front (no clash within 30 studs in the last 8 s) plays a dust ring, a spark spray, a shockwave, a short shake and a lower, louder clang. In the 28 v 28 test: 99 melee hits, 2 big clashes.
-- [ ] **7. Arrow volleys that arc.** Arrows fly in straight lines today, and an arc needs the `RTSServer` `fireProjectile` path to change, which is a shared file. Coordinate it with whoever owns `RTSServer`.
+- [x] **7. Arrows and siege stones arc** (done). `fireProjectile` stamps a visual-only `RTS_Arc` attribute (peak height, fire time, flight time); `RTSWorldStream` forwards it; `RTSVisualWorld` adds a parabola to the streamed straight path and points the arrow along the curve. Bowmen and Longbowmen lob (peak 2.5 to 7 studs), Crossbowmen fire almost flat (0.5 to 1.5), and catapult and trebuchet stones now fly a smooth curve instead of the old two-segment V. Damage, hit timing and line-of-sight are unchanged. **Touches the shared `RTSServer` file** (5 lines in `fireProjectile`).
 - [x] **8. Sound layering** (done; assets uploaded 2026-12-09). Six new battle sounds made with ElevenLabs.
 - [x] **9. Scorch marks** (done). Each siege blast leaves a soft dark burn (a smoke-texture decal), held 1 s, faded over 4 s. Pooled: 6 at most (Low 3), the oldest reused.
 - [x] **10. Ground glare** (done). The lower-left white haze was the low sun reflecting off SmoothPlastic ground: `RTSTerrainPresentation140` turns battlefield ground into SmoothPlastic (visual audit fix 1). Flat tops now get Plastic, which keeps the flat stud colours but drops the glare, and the grass reads a little less lime. Cliffs and sides keep SmoothPlastic. Before/after: [haze](research/battle-audit/ground-haze-before-smoothplastic.jpg), [no haze](research/battle-audit/ground-haze-after-plastic.jpg). Turning environment specular to 0 did **not** remove it; the Grass material also removed it but adds a photo texture the art pass moved away from.
@@ -93,10 +95,11 @@ In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take pla
 4. In Play mode I clicked Skip tutorial, closed the daily reward and opened Army Sandbox. I called `SandboxAction:InvokeServer("Set", {Layout="Field", A={Shieldman=6,Swordsman=6,Knight=4,Bowman=6,Wizard=2,Catapult=4}, B={Spearman=6,Halberdier=4,LightCavalry=4,Crossbowman=6,Longbowman=4,Catapult=4}})`, then `"Start"`.
 5. Cameras: default, focus (0,3,-45) + offset (0,79.5,56); close, offset (0,30,26). Both are bound with `BindToRenderStep` on the client.
 6. Second pass (clash, scorch, ground, flash): same steps in a fresh copy of the test place. A temporary counter in the copy only counted clashes (99 calls, 2 big). All six uploaded sound ids load from Roblox (`IsLoaded`, lengths 3.0/0.5/0.5/0.8/0.8/1.5 s). The 75 sandbox ground tiles came out Plastic. No new errors in the output (the `203785492` asset-type warning and `[ART98] Missing source` lines were there before).
-7. Results: no script errors in the output. All four effects are visible in a real fight, and the timing is as listed above.
+7. Third pass (arcs): same fight in the same test copy. Per-frame tracking on the client: 66 arrows rose 1.5 studs on average above their straight line (max 3.2; each is seen only ~9 frames, and tracking starts mid-flight), 19 siege stones rose 4.8 on average (max 5.5), and wizard orbs stayed flat as intended. No new errors. Screen capture rendered no 3D view in this Studio session, so there is no arc screenshot.
+8. Results: no script errors in the output. All four effects are visible in a real fight, and the timing is as listed above.
 
 ## Owner steps before merge or publish
 
 - Review the clip and the frames. Taste-check the blast size and the colours of the damage numbers.
-- After merging, patch 4 scripts into the live place with the hash-check method (backup in `ServerStorage.RTSBackups`): new ModuleScript `ReplicatedStorage.RTS.RTSBattleFX`, plus `RTSVisualWorld`, `RTSAudio` and `RTSTerrainPresentation140`. No Studio content, asset or map changes are needed.
+- After merging, patch 6 scripts into the live place with the hash-check method (backup in `ServerStorage.RTSBackups`): new ModuleScript `ReplicatedStorage.RTS.RTSBattleFX`, plus `RTSVisualWorld`, `RTSAudio`, `RTSTerrainPresentation140`, and the server scripts `RTSServer` and `RTSWorldStream` (server and client must update together, or arcs simply stay flat). No Studio content, asset or map changes are needed.
 - Nothing was pushed, merged, saved or published.

@@ -462,7 +462,7 @@ function Visual:apply(packet)
     part.Transparency=1
     if self.FX.isSplash(data.Color)then self.FX.blast(data.CF.Position,data.Size.Y/2)else self.FX.pulse(data.CF.Position)end
    end
-			r={Part=part,Target=data.CF,Spell119=spell119,Kind=self.FX.kind(data),Start=data.CF.Position};self.Effects[data.Id]=r
+			r={Part=part,Target=data.CF,Spell119=spell119,Kind=self.FX.kind(data),Start=data.CF.Position,Arc=typeof(data.Arc)=="Vector3"and data.Arc or nil,Base=data.CF};self.Effects[data.Id]=r
 		else r.Target=data.CF end
 	end
 	for id,r in pairs(self.Effects) do if not seen[id] then
@@ -549,7 +549,15 @@ function Visual:render(dt)
  end
 	debug.profilebegin("RTS_Visuals")
 	self.FX.step(frameDt)
-	for _,r in pairs(self.Effects) do r.Part.CFrame=r.Part.CFrame:Lerp(r.Target,1-math.exp(-25*frameDt));if detailed and r.Spell119 then require(self.RTS.RTSSpellPresentation119).render(r.Spell119,workspace:GetServerTimeNow())end end
+	for _,r in pairs(self.Effects) do
+  if r.Arc then
+   -- Lob: the streamed straight path plus a parabola; the nose follows the curve.
+   r.Base=r.Base:Lerp(r.Target,1-math.exp(-25*frameDt))
+   local e=(workspace:GetServerTimeNow()-r.Arc.Y)%1000;if e>500 then e=0 end -- small clock skew wraps to ~999
+   local a=math.clamp(e/math.max(r.Arc.Z,.05),0,1)
+   local at=r.Base.Position+Vector3.new(0,4*r.Arc.X*a*(1-a),0);local step=at-r.Part.Position
+   r.Part.CFrame=step.Magnitude>.01 and CFrame.lookAt(at,at+step)or CFrame.new(at)
+  else r.Part.CFrame=r.Part.CFrame:Lerp(r.Target,1-math.exp(-25*frameDt))end;if detailed and r.Spell119 then require(self.RTS.RTSSpellPresentation119).render(r.Spell119,workspace:GetServerTimeNow())end end
 	local camera=workspace.CurrentCamera
 	local quality=Players.LocalPlayer:GetAttribute("RTS_Quality") or "Balanced"
  if self.Quality~=quality then self.Quality=quality;for _,record in pairs(self.Objects)do Materials.quality(record.Model,quality)end end

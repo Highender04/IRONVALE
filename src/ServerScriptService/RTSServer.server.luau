@@ -3191,10 +3191,11 @@ local function fireProjectile(attacker, target, damage, speed, color)
  if trail then arrow:SetAttribute("RTS_ProjectileTrail181",trail)end
  arrow.CFrame=siegeArc and CFrame.new(origin)or CFrame.lookAt(origin,destination);arrow.Parent=effectsFolder
  local travel=math.clamp(distance/(speed or 100),.06,.9)
+ -- Visual lob only (RTSVisualWorld draws it): X peak height, Y server fire time mod 1000 (Vector3 is float32), Z flight time. Hits and timing are unchanged.
+ local lob=siegeArc and math.clamp(distance*.18,5,18)or(unitType=="Bowman"or unitType=="Longbowman")and math.clamp(distance*.16,2.5,7)or unitType=="Crossbowman"and math.clamp(distance*.04,.5,1.5)
+ if lob then arrow:SetAttribute("RTS_Arc",Vector3.new(lob,workspace:GetServerTimeNow()%1000,travel))end
  if siegeArc then
-  local midpoint=(origin+destination)*.5+Vector3.new(0,math.clamp(distance*.18,5,18),0)
-  TweenService:Create(arrow,TweenInfo.new(travel*.5,Enum.EasingStyle.Linear),{CFrame=CFrame.new(midpoint)}):Play()
-  task.delay(travel*.5,function()if arrow.Parent then TweenService:Create(arrow,TweenInfo.new(travel*.5,Enum.EasingStyle.Linear),{CFrame=CFrame.new(destination)}):Play()end end)
+  TweenService:Create(arrow,TweenInfo.new(travel,Enum.EasingStyle.Linear),{CFrame=CFrame.new(destination)}):Play()
  else
   if splash then
    TweenService:Create(arrow,TweenInfo.new(travel,Enum.EasingStyle.Linear),{CFrame=CFrame.lookAt(destination,destination+delta.Unit)}):Play()
