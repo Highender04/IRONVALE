@@ -12,9 +12,10 @@ local SPARK="rbxasset://textures/particles/sparkles_main.dds"
 local NS,CS,NR,V3=NumberSequence.new,ColorSequence.new,NumberRange.new,Vector3.new
 local function seq(...)local k={};local a={...};for i=1,#a,2 do k[#k+1]=NumberSequenceKeypoint.new(a[i],a[i+1])end;return NS(k)end
 
-local anchor,attach,emitters,lights,numbers
+local anchor,attach,emitters,lights,numbers,scorches
 local tokens,tokenAt=0,os.clock()
 local blastAt={} -- recent blast times, at most 4 big blasts per 0.5 s
+local clashes={} -- {Pos,At} of recent first-contact clashes
 local opts={}
 
 local function low()return Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"end
@@ -69,7 +70,7 @@ local function init()
   local l=Instance.new("PointLight");l.Color=Color3.fromRGB(255,170,90);l.Range=22;l.Brightness=0;l.Shadows=false;l.Parent=p
   p.Parent=anchor;lights[i]={Part=p,Light=l,Until=0,Peak=0,Length=1}
  end
- numbers={}
+ numbers={};scorches={}
  anchor.Parent=workspace
 end
 -- Team chunks reuse one emitter per colour: changing an emitter's Color would recolour its live particles.
@@ -99,6 +100,24 @@ local function flash(pos,brightness,range,seconds)
  end
 end
 
+-- Burnt ground left by a siege blast: a soft dark smoke-texture decal that holds, then fades out over 4 s. Pooled (6, Low 3).
+local function scorch(pos,radius)
+ local slot
+ for _,s in scorches do if not s.Active then slot=s;break end end
+ if not slot then
+  if #scorches>=(low()and 3 or 6)then
+   for _,s in scorches do if not slot or s.Age>slot.Age then slot=s end end -- reuse the oldest
+  else
+   local p=Instance.new("Part");p.Name="RTS_Scorch";p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Transparency=1
+   local d=Instance.new("Decal");d.Face=Enum.NormalId.Top;d.Texture=SMOKE;d.Color3=Color3.fromRGB(34,26,20);d.Parent=p
+   p.Parent=anchor;slot={Part=p,Decal=d};table.insert(scorches,slot)
+  end
+ end
+ local w=math.clamp(radius*1.5,6,16)
+ slot.Part.Size=Vector3.new(w,.05,w);slot.Part.CFrame=CFrame.new(pos+Vector3.new(0,.06,0))*CFrame.Angles(0,math.random()*math.pi*2,0)
+ slot.Active=true;slot.Age=0;slot.Decal.Transparency=.15
+end
+
 function FX.init(o)opts=o or{};init()end
 
 -- Siege splash (catapult stones): the server's splash radius sets the scale.
@@ -112,6 +131,7 @@ function FX.blast(pos,radius)
  local k=math.clamp((radius or 7)/7,.7,1.6)
  emit("Core",pos+Vector3.new(0,1,0),2)
  emit("RingBig",pos+Vector3.new(0,.3,0),1)
+ scorch(pos,radius or 7)
  emit("Earth",pos,14*k);emit("Grass",pos,8*k);emit("Dust",pos,6*k);emit("Smoke",pos+Vector3.new(0,1,0),3*k) -- light dust: units must stay readable
  flash(pos,1.8,12*k,.2) -- low and short: a strong light tints the whole army orange
  local cam=workspace.CurrentCamera
@@ -124,6 +144,25 @@ function FX.pulse(pos)
  if not near(pos)then return end
  emit("RingSmall",pos+Vector3.new(0,.3,0),1)
  emit("Sparks",pos+Vector3.new(0,1,0),6)
+end
+-- Melee contact. Only the first contact of a front (no clash within 30 studs in the last 8 s) gets the big moment:
+-- a dust ring, a spark spray, a shockwave, a short shake and a doubled clang. Later swings stay normal.
+function FX.clash(pos)
+ init()
+ if not near(pos)then return end
+ local now=os.clock()
+ for i=#clashes,1,-1 do
+  local c=clashes[i]
+  if now-c.At>8 then table.remove(clashes,i)elseif(c.Pos-pos).Magnitude<30 then return end
+ end
+ table.insert(clashes,{Pos=pos,At=now})
+ local ground=pos-Vector3.new(0,1.5,0)
+ emit("RingBig",ground+Vector3.new(0,.3,0),1)
+ emit("Dust",ground,12);emit("Sparks",pos,18);emit("Splinter",pos,8,Vector3.yAxis)
+ flash(pos,1.2,10,.15)
+ local cam=workspace.CurrentCamera
+ if opts.Shake and cam then opts.Shake(math.clamp(.25*(1-(cam.CFrame.Position-pos).Magnitude/CULL),.04,.22))end
+ if opts.Audio then opts.Audio:play("Clash",pos)end
 end
 -- A projectile finished its flight. kind from FX.kind; dir = its flight direction.
 function FX.landing(kind,pos,dir)
@@ -176,6 +215,13 @@ function FX.step(dt)
  local now=os.clock()
  for _,l in lights do
   if l.Light.Brightness>0 then l.Light.Brightness=now<l.Until and l.Peak*(l.Until-now)/l.Length or 0 end
+ end
+ for _,s in scorches do
+  if s.Active then
+   s.Age+=dt
+   if s.Age>=5 then s.Active=false;s.Decal.Transparency=1;s.Part.CFrame=CFrame.new(0,-500,0)
+   else s.Decal.Transparency=.15+.85*math.clamp((s.Age-1)/4,0,1)end
+  end
  end
  for _,n in numbers do
   if n.Active then

@@ -221,7 +221,7 @@ function Visual:attributes(record,attributes,clear)
 		local flash=record.HitFlash
   if not flash or not flash.Parent then
    flash=Instance.new("Highlight");flash.Name="HitFlash";flash.FillColor=Color3.fromRGB(255,207,138)
-   flash.FillTransparency=.35;flash.OutlineTransparency=1;flash.Parent=record.Model;record.HitFlash=flash
+   flash.FillTransparency=.62;flash.OutlineTransparency=1;flash.Parent=record.Model;record.HitFlash=flash -- .62: at .35 crowded fights flashed whole squads beige and hid team colour
   end
   record.HitFlashUntil=os.clock()+.12;flash.Enabled=true
   -- Battle feel: sparks on every hit; a heavy hit (a fifth of the unit's health or a kill) also pops its damage number
@@ -590,7 +590,10 @@ function Visual:render(dt)
     local at=r.Model:GetAttribute("RTS_ActionImpactAt")or 0;local now=workspace:GetServerTimeNow()
     if at>0 and at~=r.LastSoundImpact81 and now>=at then
      r.LastSoundImpact81=at
-     if now-at<.3 then self.Audio:attack(r.Model:GetAttribute("RTS_UnitType"),r.Model:GetPivot().Position)end
+     if now-at<.3 then
+      local cue=self.Audio:attack(r.Model:GetAttribute("RTS_UnitType"),r.Model:GetPivot().Position)
+      if(cue=="Blade"or cue=="Cavalry")and r.Model.PrimaryPart then self.FX.clash(r.Model.PrimaryPart.Position+r.Model.PrimaryPart.CFrame.LookVector*1.5)end
+     end
     end
     TacticalPresentation.render(r,quality,camera)
     hoofDust(r,speed,quality,camera)

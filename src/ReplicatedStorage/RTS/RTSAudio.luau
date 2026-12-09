@@ -61,6 +61,7 @@ function Audio:play(kind,position)
   Blade={Cooldown=.20,Volume=.15,Pitch=1.12,Source="Sword Impact",Assets=SFX.Clang},
   Bow={Cooldown=.22,Volume=.09,Pitch=1.7,Source="Sword Impact"},
   Cavalry={Cooldown=.28,Volume=.17,Pitch=.88,Source="Sword Impact",Assets=SFX.Clang},
+  Clash={Cooldown=1.5,Volume=.26,Pitch=.85,Assets=SFX.Clang,Only=true}, -- first contact of two lines: a lower, louder clang
   Siege={Cooldown=.65,Volume=.20,Pitch=.58,Source="Sword Impact"},
   Magic={Cooldown=.40,Volume=.12,Pitch=1.45,Source="Warhorn Signal"},
   Healing={Cooldown=2.5,Volume=.07,Pitch=1.65},
@@ -111,6 +112,7 @@ function Audio:attack(kind,position)
  local name=cue and"Siege"or d.Ranged and"Bow"or d.CombatClass=="Cavalry"and"Cavalry"or"Blade"
  if kind=="Wizard"or kind=="Wyvern"then name="Magic"end
  self:play(name,position)
+ return name
 end
 
 return Audio

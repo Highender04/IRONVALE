@@ -453,7 +453,8 @@ function T.style(root,key,palette)
   local class=voxelEligible(p,root)
   if class then
    remember(state,p);state.Metrics.Voxel+=1
-   p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
+   -- Flat tops are Plastic: SmoothPlastic catches the low sun as a white glare patch over the battlefield.
+   p.Material=p.CFrame.UpVector.Y>.999 and Enum.Material.Plastic or Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
    p.Color=T.voxelColor(key,class,p.Position,p.Color)
    if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
    if class=="Rock"then rocks[#rocks+1]=p end

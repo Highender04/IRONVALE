@@ -27,6 +27,7 @@ The damage numbers are `AlwaysOnTop` in the game. Studio's MCP screen capture le
 
 - `src/ReplicatedStorage/RTS/RTSBattleFX.luau` (new ModuleScript): pooled impact effects. It also holds the projectile classifier, which mirrors the parts made in `RTSServer` `fireProjectile`, with an assert self-check.
 - `src/ReplicatedStorage/RTS/RTSVisualWorld.luau`: hooks hits, numbers, knockback, landings, blasts and the death burst into the existing replica code. The per-unit `HitSparks` emitter and the 8-part tweened death poof are removed, so the new effects create no new parts.
+- `src/ReplicatedStorage/RTS/RTSTerrainPresentation140.luau`: flat voxel ground tops use Plastic instead of SmoothPlastic (one line, client-only, restored by `T.restore` like before).
 - `src/ReplicatedStorage/RTS/RTSAudio.luau`: a new `Blast` sound kind with `rbxasset://sounds/impact_explosion_03.mp3`. That file ships with every client, so there is no asset upload.
 
 ## Performance budget (mobile is about 80% of players)
@@ -57,11 +58,12 @@ The UI, lobby and camera were not re-audited in this pass.
 - [x] **3. Death knockback** and a voxel chunk burst in team colour (this PR).
 - [x] **4. Damage numbers** on heavy hits and kills, pooled and capped (this PR).
 - [x] **5. Camera shake and an explosion sound** on nearby siege blasts (this PR).
-- [ ] **6. First-contact clash.** When two melee lines first meet, play one bigger dust-and-spark burst and a short shake: the "big clash" moment from the TikTok research. Client only.
+- [x] **6. First-contact clash** (done). The first melee hit of a front (no clash within 30 studs in the last 8 s) plays a dust ring, a spark spray, a shockwave, a short shake and a lower, louder clang. In the 28 v 28 test: 99 melee hits, 2 big clashes.
 - [ ] **7. Arrow volleys that arc.** Arrows fly in straight lines today, and an arc needs the `RTSServer` `fireProjectile` path to change, which is a shared file. Coordinate it with whoever owns `RTSServer`.
 - [x] **8. Sound layering** (done; assets uploaded 2026-12-09). Six new battle sounds made with ElevenLabs.
-- [ ] **9. Scorch and crater marks** after siege blasts: a pooled ground decal that fades over 4 s.
-- [ ] **10. Ground and lighting.** Desaturate the sandbox grass a little and find the source of the lower-left white haze.
+- [x] **9. Scorch marks** (done). Each siege blast leaves a soft dark burn (a smoke-texture decal), held 1 s, faded over 4 s. Pooled: 6 at most (Low 3), the oldest reused.
+- [x] **10. Ground glare** (done). The lower-left white haze was the low sun reflecting off SmoothPlastic ground: `RTSTerrainPresentation140` turns battlefield ground into SmoothPlastic (visual audit fix 1). Flat tops now get Plastic, which keeps the flat stud colours but drops the glare, and the grass reads a little less lime. Cliffs and sides keep SmoothPlastic. Before/after: [haze](research/battle-audit/ground-haze-before-smoothplastic.jpg), [no haze](research/battle-audit/ground-haze-after-plastic.jpg). Turning environment specular to 0 did **not** remove it; the Grass material also removed it but adds a photo texture the art pass moved away from.
+- [x] **12. Softer hit flash** (done). The hit Highlight went from 0.35 to 0.62 fill transparency. In crowded fights whole squads flashed beige and lost their team colour ([before](research/battle-audit/after2-scorch-old-flash.jpg), [after](research/battle-audit/after2-soft-flash.jpg)).
 - [ ] **11. Phone check.** Run Low and Balanced quality on a real phone during a 28 v 28 fight.
 
 ## Battle sounds (ElevenLabs)
@@ -90,10 +92,11 @@ In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take pla
 3. **Test-copy only:** the unpublished copy cannot reach DataStores, so `RTSProfileService` errored on `GetDataStore` and stopped the server script. In the copy, `self.Store` falls back to an in-memory table when `game.PlaceId==0`. **This is not in the repo.** Do the same in your own test copy, or test in a published test place.
 4. In Play mode I clicked Skip tutorial, closed the daily reward and opened Army Sandbox. I called `SandboxAction:InvokeServer("Set", {Layout="Field", A={Shieldman=6,Swordsman=6,Knight=4,Bowman=6,Wizard=2,Catapult=4}, B={Spearman=6,Halberdier=4,LightCavalry=4,Crossbowman=6,Longbowman=4,Catapult=4}})`, then `"Start"`.
 5. Cameras: default, focus (0,3,-45) + offset (0,79.5,56); close, offset (0,30,26). Both are bound with `BindToRenderStep` on the client.
-6. Results: no script errors in the output. All four effects are visible in a real fight, and the timing is as listed above.
+6. Second pass (clash, scorch, ground, flash): same steps in a fresh copy of the test place. A temporary counter in the copy only counted clashes (99 calls, 2 big). All six uploaded sound ids load from Roblox (`IsLoaded`, lengths 3.0/0.5/0.5/0.8/0.8/1.5 s). The 75 sandbox ground tiles came out Plastic. No new errors in the output (the `203785492` asset-type warning and `[ART98] Missing source` lines were there before).
+7. Results: no script errors in the output. All four effects are visible in a real fight, and the timing is as listed above.
 
 ## Owner steps before merge or publish
 
 - Review the clip and the frames. Taste-check the blast size and the colours of the damage numbers.
-- After merging, patch 3 scripts into the live place with the hash-check method (backup in `ServerStorage.RTSBackups`): new ModuleScript `ReplicatedStorage.RTS.RTSBattleFX`, plus `RTSVisualWorld` and `RTSAudio`. No Studio content, asset or map changes are needed.
+- After merging, patch 4 scripts into the live place with the hash-check method (backup in `ServerStorage.RTSBackups`): new ModuleScript `ReplicatedStorage.RTS.RTSBattleFX`, plus `RTSVisualWorld`, `RTSAudio` and `RTSTerrainPresentation140`. No Studio content, asset or map changes are needed.
 - Nothing was pushed, merged, saved or published.
