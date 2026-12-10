@@ -164,7 +164,7 @@ local function surface(state,p,face,image,u,v,offset,alpha)
  return t
 end
 local function patches(state,p)
- surface(state,p,Enum.NormalId.Top,PATCHES,PATCH_TILE,PATCH_TILE,-(p.Position.X-p.Size.X/2),.3).OffsetStudsV=-(p.Position.Z-p.Size.Z/2)%PATCH_TILE
+ surface(state,p,Enum.NormalId.Top,PATCHES,PATCH_TILE,PATCH_TILE,-(p.Position.X-p.Size.X/2),.45).OffsetStudsV=-(p.Position.Z-p.Size.Z/2)%PATCH_TILE
 end
 local function cliffFaces(state,p)
  if p.Size.Y<3 or p.CFrame.UpVector.Y<.98 then return end
@@ -185,9 +185,94 @@ end
 local CLOUD,CLOUD_TILE,CLOUD_ALPHA="rbxassetid://90745079535490",320,.5
 local function cloud(state,p)
  local t=Instance.new("Texture");t.Name="CloudShadow140";t.Face=Enum.NormalId.Top;t.Texture=CLOUD
- t.StudsPerTileU=CLOUD_TILE;t.StudsPerTileV=CLOUD_TILE;t.Transparency=CLOUD_ALPHA;t.ZIndex=2
+ local alpha=state.Key=="Snow"and .72 or CLOUD_ALPHA -- white snow shows the same shade far darker
+ t.StudsPerTileU=CLOUD_TILE;t.StudsPerTileV=CLOUD_TILE;t.Transparency=alpha;t.ZIndex=2
  t:SetAttribute("RTS_DecorativeOnly140",true);t.Parent=p
- state.Clouds[#state.Clouds+1]={Object=t,U=-(p.Position.X-p.Size.X/2),V=-(p.Position.Z-p.Size.Z/2)}
+ state.Clouds[#state.Clouds+1]={Object=t,Alpha=alpha,U=-(p.Position.X-p.Size.X/2),V=-(p.Position.Z-p.Size.Z/2)}
+end
+-- Border dressing: the land past the playable rectangle (RTSConnectedLandscape154, built by RTSHorizon132)
+-- gets the battlefield's own ground textures and drifting cloud shadows, plus a ring of pine clusters
+-- (boulders on ash and desert maps) that thins out with distance, so the world reads as continuing.
+-- Client-only and decorative; parented into the landscape folder so it goes when the landscape is rebuilt.
+local function wet(part)local n=part.Name:lower();return n:find("water")or n:find("sea")or n:find("strait")end
+local function dressBorder(state,land,quality)
+ local g=state.Root:FindFirstChild("Ground");local art=script.Parent:FindFirstChild("RTSEnvironmentArt135")
+ if not g or not g:IsA("BasePart")or not land.Parent then return end
+ local green=not GROUND_MATERIAL[state.Key]and state.Key~="Snow"
+ for i,p in land:GetDescendants()do
+  if i%300==0 then task.wait()end
+  if p:IsA("Part")and p.CFrame.UpVector.Y>.99 and not wet(p)and p.Transparency<.5 then
+   if green then meadow(state,p,state.Key)end
+   cloud(state,p)
+  end
+ end
+ local folder=Instance.new("Folder");folder.Name="BorderDressing140";folder:SetAttribute("RTS_DecorativeOnly140",true)
+ state.BorderFolder=folder
+ local rocky=state.Key=="Ash"or state.Key=="Desert"
+ local sources={}
+ local pool=art and(rocky and art:FindFirstChild("RockVariants189")or art:FindFirstChild("WoodedHeadland"))
+ if pool then for _,c in pool:GetChildren()do if rocky and c:IsA("BasePart")or not rocky and c:IsA("Model")and c.Name=="Pine tree"then sources[#sources+1]=c end end end
+ if #sources==0 then folder.Parent=land;return end
+ -- Landscape parts are CanQuery=false (raycasts skip them), so find the surface from their world bounds:
+ -- the highest part over a spot decides; trees go only on open land at field height, never on water or ridges.
+ local boxes,field,biggest={},nil,0
+ for _,p in land:GetDescendants()do if p:IsA("BasePart")then
+  local c,h=p.CFrame,p.Size/2
+  local ex=math.abs(c.RightVector.X)*h.X+math.abs(c.UpVector.X)*h.Y+math.abs(c.LookVector.X)*h.Z
+  local ez=math.abs(c.RightVector.Z)*h.X+math.abs(c.UpVector.Z)*h.Y+math.abs(c.LookVector.Z)*h.Z
+  local ey=math.abs(c.RightVector.Y)*h.X+math.abs(c.UpVector.Y)*h.Y+math.abs(c.LookVector.Y)*h.Z
+  -- exact footprint: the part's own two most horizontal axes (ridges are meshes lying on their side)
+  local ys={math.abs(c.RightVector.Y),math.abs(c.UpVector.Y),math.abs(c.LookVector.Y)}
+  local up=ys[1]>=ys[2]and ys[1]>=ys[3]and 1 or ys[2]>=ys[3]and 2 or 3
+  boxes[#boxes+1]={c.X-ex,c.X+ex,c.Z-ez,c.Z+ez,c.Y+ey,wet(p),c,h,up}
+  -- field height: the largest open land slab (the layout's Ground part sits below the playable tiles)
+  if p:IsA("Part")and not wet(p)and not p.Name:lower():find("underlay")and ex*ez>biggest then biggest,field=ex*ez,c.Y+ey end
+ end end
+ if not field then folder.Parent=land;return end
+ local function ground(x,z)
+  local top,water=-math.huge,false
+  for _,b in boxes do if x>=b[1]and x<=b[2]and z>=b[3]and z<=b[4]and b[5]>top then
+   local l=b[7]:PointToObjectSpace(Vector3.new(x,b[7].Y,z));local h=b[8]
+   local inside=(b[9]==1 or math.abs(l.X)<=h.X)and(b[9]==2 or math.abs(l.Y)<=h.Y)and(b[9]==3 or math.abs(l.Z)<=h.Z)
+   if inside then top,water=b[5],b[6]end
+  end end
+  if water or top==-math.huge or math.abs(top-field)>2.5 then return end
+  return top
+ end
+ local frame=g.CFrame;local hx,hz=g.Size.X/2,g.Size.Z/2
+ local rng=Random.new(#tostring(state.Root:GetAttribute("RTS_MapName"))*7919+math.floor(hx*3+hz))
+ local clusters=quality=="High"and 80 or 40;local placed,tried=0,0
+ for c=1,clusters do
+  if c%8==0 then task.wait()end
+  -- a point on the perimeter, pushed out; most clusters hug the edge, a few stand far out
+  local side=rng:NextInteger(1,4);local along=rng:NextNumber(-1,1);local out=10+rng:NextNumber()^2*190
+  local cx=side<=2 and(side==1 and -hx-out or hx+out)or along*(hx+out)
+  local cz=side>2 and(side==3 and -hz-out or hz+out)or along*(hz+out)
+  local grow=1+out/110 -- trees further out stand taller, so the ring reads at the zoomed-out camera
+  for _=1,rng:NextInteger(rocky and 1 or 4,rocky and 3 or 9)do
+   local lx,lz=cx+rng:NextNumber(-18,18)*grow,cz+rng:NextNumber(-18,18)*grow
+   if math.abs(lx)<hx+6 and math.abs(lz)<hz+6 then continue end -- never on the playable ground
+   local at=frame*CFrame.new(lx,0,lz)
+   tried+=1;local y=ground(at.X,at.Z);if not y then continue end
+   local hit={Position=Vector3.new(at.X,y,at.Z)}
+   local src=sources[rng:NextInteger(1,#sources)];local o=src:Clone()
+   local yaw=CFrame.Angles(0,rng:NextNumber(0,6.28),0)
+   if o:IsA("Model")then
+    o:ScaleTo(o:GetScale()*rng:NextNumber(.8,1.3)*grow)
+    o:PivotTo(CFrame.new(hit.Position)*yaw)
+    local cf,size=o:GetBoundingBox();o:PivotTo(o:GetPivot()+Vector3.new(0,hit.Position.Y-(cf.Y-size.Y/2)-.2,0))
+   else
+    local k=rng:NextNumber(5,11)*grow;o.Size=Vector3.new(k*rng:NextNumber(.8,1.4),k*rng:NextNumber(.5,.9),k*rng:NextNumber(.8,1.3))
+    o.CFrame=CFrame.new(hit.Position+Vector3.new(0,o.Size.Y*.3,0))*yaw
+   end
+   for _,d in(o:IsA("BasePart")and{o}or o:GetDescendants())do if d:IsA("BasePart")then
+    d.Anchored=true;d.CanCollide=false;d.CanQuery=false;d.CanTouch=false;d.CastShadow=quality=="High"
+   end end
+   o.Parent=folder;placed+=1
+  end
+ end
+ state.Metrics.Border=placed;folder:SetAttribute("Placed",placed);folder:SetAttribute("Tried",tried)
+ if land.Parent then folder.Parent=land;state.BorderDone=true else folder:Destroy()end
 end
 local function scatter(state,grass,key)
  local g=state.Root:FindFirstChild("Ground")
@@ -247,6 +332,23 @@ local function scatter(state,grass,key)
 end
 -- Grass caps (ground fix): every rock block with an open top gets a thin grass (snow/sand) slab
 -- that overhangs 0.2 studs, so ridges read as green plateaus over cliff faces, not brown clutter.
+-- Mountains read by height: stone darkens toward the field (shade at the foot) and lightens toward the peaks,
+-- so a stack of rock steps reads as one massif with form instead of flat grey stairs.
+local PEAK={Default=rgb(186,170,148),Snow=rgb(206,214,226),Desert=rgb(214,186,146),Ash=rgb(150,140,130)}
+local function shadeMountains(state,rocks,grass,key)
+ local tops={}
+ for i,p in grass do if i%7==0 then tops[#tops+1]=p.Position.Y+p.Size.Y/2 end end
+ table.sort(tops)
+ local g=state.Root:FindFirstChild("Ground")
+ local field=tops[math.max(1,math.floor(#tops/2))]or(g and g.Position.Y+g.Size.Y/2)or 0
+ local peak=PEAK[key]or PEAK.Default
+ for _,p in rocks do
+  if not p.Parent then continue end
+  local top=p.Position.Y+p.Size.Y/2
+  local lift=math.clamp((top-field)/36,0,1)
+  p.Color=p.Color:Lerp(rgb(58,54,52),(1-lift)*.16):Lerp(peak,lift*lift*.42)
+ end
+end
 local function capRocks(state,rocks,key)
  -- volcanic rock stays bare: green or grey crusts read as moss on a lava map
  if key=="Ash"then return end
@@ -254,7 +356,7 @@ local function capRocks(state,rocks,key)
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={state.Folder}
  for i,p in rocks do
   if i%150==0 then task.wait()end
-  if not p.Parent or p.CFrame.UpVector.Y<.98 or p.Size.X<5 or p.Size.Z<5 then continue end -- boulders stay bare
+  if not p.Parent or p.CFrame.UpVector.Y<.98 or p.Size.X<3.5 or p.Size.Z<3.5 then continue end -- boulders stay bare
   local top=p.CFrame:PointToWorldSpace(Vector3.new(0,p.Size.Y/2,0))
   local hit=workspace:Raycast(top+Vector3.new(0,8,0),Vector3.new(0,-8.5,0),params)
   while hit and hit.Instance~=p and hit.Instance.Transparency>=.95 do -- invisible boundary volumes
@@ -464,7 +566,7 @@ local function finishPine(state,part)
  end
 end
 function T.style(root,key,palette)
- local state={Root=root,Parts={},Physics={},Textures={},Meadow={},Clouds={},Surface={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
+ local state={Root=root,Parts={},Physics={},Textures={},Meadow={},Clouds={},Surface={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default,Key=key}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
  local roads,waters,support,bases,plots,grass,rocks={},{},{},{},{},{},{}
@@ -506,7 +608,7 @@ function T.style(root,key,palette)
     -- Keep foreground facets quiet. The natural imported texture belongs on
     -- mesh accents and distant formations, not every broad block face.
     p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Color=p.Color:Lerp(palette.Stone,.58);p.Reflectance=0 -- pass189 matte low-poly stone
-    cliffFaces(state,p)
+    cliffFaces(state,p);rocks[#rocks+1]=p
     local a=p.Parent
     while a and a~=root and a:GetAttribute("RTS_MapObjectType")~="Mountain"do a=a.Parent end
     if a and a~=root and(not bases[a]or p.Size.X*p.Size.Z>bases[a].Size.X*bases[a].Size.Z)then bases[a]=p end
@@ -537,6 +639,7 @@ function T.style(root,key,palette)
   end
  end
  if not root.Parent or not folder.Parent then return state end
+ shadeMountains(state,rocks,grass,key)
  capRocks(state,rocks,key)
  scatter(state,grass,key)
  voxelWater(state,pools,key)
@@ -560,11 +663,18 @@ function T.step(state,camera,quality,reduced,time)
   state.Animated=animated
   for _,r in state.Textures do if r.Object.Parent then r.Object.Transparency=animated and .982 or 1 end end
  end
+ local land=quality~="Low"and workspace:FindFirstChild("IronvaleHorizon132")
+ land=land and land:FindFirstChild("ConnectedLandscape154")
+ if land and state.BorderFor~=land and state.Root.Parent then state.BorderFor=land;task.spawn(dressBorder,state,land,quality)end
+ if state.BorderFolder and state.BorderFor and state.BorderDone then -- Low hides the border trees
+  local want=quality~="Low"and state.BorderFor.Parent and state.BorderFor or nil
+  if state.BorderFolder.Parent~=want then state.BorderFolder.Parent=want end
+ end
  -- Cloud shadows and surface detail: hidden on Low; clouds drift with the wind at 5 Hz (still under reduced motion).
  local clouds=quality~="Low"
  if state.CloudsOn~=clouds then
   state.CloudsOn=clouds;state.CloudAt=nil
-  for _,c in state.Clouds do c.Object.Transparency=clouds and CLOUD_ALPHA or 1 end
+  for _,c in state.Clouds do c.Object.Transparency=clouds and c.Alpha or 1 end
   for _,c in state.Surface do c.Object.Transparency=clouds and c.Alpha or 1 end
  end
  if clouds and #state.Clouds>0 and(not state.CloudAt or time-state.CloudAt>=.2 and not reduced)then
@@ -602,6 +712,7 @@ function T.restore(state)
  for _,c in state.Surface or{}do c.Object:Destroy()end
  for _,r in state.Banners do if r.Part.Parent then r.Part.CFrame=r.CF end end
  if state.Folder then state.Folder:Destroy()end
+ if state.BorderFolder then state.BorderFolder:Destroy()end
  table.clear(state.Parts);table.clear(state.Physics);table.clear(state.Textures);table.clear(state.Banners);table.clear(state.Fields)
 end
 return T
