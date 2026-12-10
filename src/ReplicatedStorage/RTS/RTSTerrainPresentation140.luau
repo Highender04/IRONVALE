@@ -160,6 +160,15 @@ local function meadow(state,p,style)
  t:SetAttribute("RTS_DecorativeOnly140",true);t.Parent=p
  state.Meadow[#state.Meadow+1]=t
 end
+-- Cloud shadows: one tiling soft-cloud texture (assets/textures/cloud_shadow.png) on every open ground top,
+-- world-aligned like the meadow, and T.step drifts them all with the wind. Units and buildings stay unshaded.
+local CLOUD,CLOUD_TILE,CLOUD_ALPHA="rbxassetid://90745079535490",320,.5
+local function cloud(state,p)
+ local t=Instance.new("Texture");t.Name="CloudShadow140";t.Face=Enum.NormalId.Top;t.Texture=CLOUD
+ t.StudsPerTileU=CLOUD_TILE;t.StudsPerTileV=CLOUD_TILE;t.Transparency=CLOUD_ALPHA;t.ZIndex=2
+ t:SetAttribute("RTS_DecorativeOnly140",true);t.Parent=p
+ state.Clouds[#state.Clouds+1]={Object=t,U=-(p.Position.X-p.Size.X/2),V=-(p.Position.Z-p.Size.Z/2)}
+end
 local function scatter(state,grass,key)
  local g=state.Root:FindFirstChild("Ground")
  if not g or not g:IsA("BasePart")or #grass==0 then return end
@@ -236,7 +245,7 @@ local function capRocks(state,rocks,key)
   local cap=cosmetic(state,"Grass cap",Vector3.new(p.Size.X+.4,t,p.Size.Z+.4),p.CFrame*CFrame.new(0,p.Size.Y/2-t/2+.06,0),T.voxelColor(key,capClass,top,p.Color):Lerp(rgb(52,74,44),.22),0,"Caps") -- a shade under the field, so the field stays brightest
   cap.Material=Enum.Material.SmoothPlastic
   local v=math.noise(top.X/70,top.Z/70,.37)+.5*math.noise(top.X/26,top.Z/26,1.91) -- slow noise, so cap tones drift gradually across the map
-  meadow(state,cap,capClass=="Snow"and"Snow"or capClass=="Sand"and"Desert"or key)
+  meadow(state,cap,capClass=="Snow"and"Snow"or capClass=="Sand"and"Desert"or key);cloud(state,cap)
   if capClass=="Grass"then cap.Color=cap.Color:Lerp(v>0 and rgb(146,178,92)or rgb(38,62,32),math.min(.2,math.abs(v)*.35))end
   -- a dark soil band under the lip, like the side of a grass block
   if capClass=="Grass"and p.Size.Y>2.5 then
@@ -435,7 +444,7 @@ local function finishPine(state,part)
  end
 end
 function T.style(root,key,palette)
- local state={Root=root,Parts={},Physics={},Textures={},Meadow={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
+ local state={Root=root,Parts={},Physics={},Textures={},Meadow={},Clouds={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
  local roads,waters,support,bases,plots,grass,rocks={},{},{},{},{},{},{}
@@ -462,6 +471,7 @@ function T.style(root,key,palette)
    -- roads read as worn tracks in the map's style: packed dirt, trampled snow, or sand
    if class=="Road"then p.Material=key=="Snow"and Enum.Material.Snow or key=="Desert"and Enum.Material.Sand or Enum.Material.Ground end
    if p.CFrame.UpVector.Y>.999 and(class=="Grass"or class=="Snow"or class=="Sand"or key=="Ash"and class=="Earth")then meadow(state,p,class=="Snow"and"Snow"or class=="Sand"and"Desert"or key)end
+   if p.CFrame.UpVector.Y>.999 and class~="Rock"then cloud(state,p)end
    continue
   end
   if root:GetAttribute("RTS_RuntimeBattlefield")==true and p:GetAttribute("RTS_WarTable190")==true and p.CFrame.UpVector.Y>.999 and role(p,root)=="Water"then pools[#pools+1]=p;continue end
@@ -471,6 +481,7 @@ function T.style(root,key,palette)
   local r=role(p,root)
   if r then
    remember(state,p);state.Metrics.Styled+=1
+   if r~="Rock"and r~="Water"and p.CFrame.UpVector.Y>.999 then cloud(state,p)end
    if r=="Rock"then
     -- Keep foreground facets quiet. The natural imported texture belongs on
     -- mesh accents and distant formations, not every broad block face.
@@ -527,6 +538,17 @@ function T.step(state,camera,quality,reduced,time)
   state.Animated=animated
   for _,r in state.Textures do if r.Object.Parent then r.Object.Transparency=animated and .982 or 1 end end
  end
+ -- Cloud shadows: hidden on Low; drift with the wind at 10 Hz (still under reduced motion).
+ local clouds=quality~="Low"
+ if state.CloudsOn~=clouds then
+  state.CloudsOn=clouds;state.CloudAt=nil
+  for _,c in state.Clouds do c.Object.Transparency=clouds and CLOUD_ALPHA or 1 end
+ end
+ if clouds and #state.Clouds>0 and(not state.CloudAt or time-state.CloudAt>=.1 and not reduced)then
+  state.CloudAt=time
+  local du,dv=time*2.6,time*1.1 -- studs: a slow breeze from the west
+  for _,c in state.Clouds do c.Object.OffsetStudsU=(c.U+du)%CLOUD_TILE;c.Object.OffsetStudsV=(c.V+dv)%CLOUD_TILE end
+ end
  local budget=0;local count=#state.Textures
  -- Rotate the small update budget; a distant or later pond must not remain
  -- permanently static merely because it came later in descendant order.
@@ -553,6 +575,7 @@ function T.restore(state)
  table.clear(state.RockVisibility)
  for _,r in state.Textures do r.Object:Destroy()end
  for _,t in state.Meadow or{}do t:Destroy()end
+ for _,c in state.Clouds or{}do c.Object:Destroy()end
  for _,r in state.Banners do if r.Part.Parent then r.Part.CFrame=r.CF end end
  if state.Folder then state.Folder:Destroy()end
  table.clear(state.Parts);table.clear(state.Physics);table.clear(state.Textures);table.clear(state.Banners);table.clear(state.Fields)
