@@ -17,11 +17,12 @@ local Campaign=require(game.ReplicatedStorage.RTS.RTSCampaign)
 local Sieges=require(game.ReplicatedStorage.RTS.RTSSieges)
 local Ranked=require(game.ReplicatedStorage.RTS.RTSRanked193) -- pass 193
 local Codes=require(script.Parent.RTSRedeemCodes211) -- pass 211
+local Pets=require(game.ReplicatedStorage.RTS.RTSPets) -- pets: chests, one equipped pet, one small match perk
 local Analytics=game:GetService("AnalyticsService")
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
-local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,Tutorial="",TutorialStep=0,AvatarSpeed=18,ReducedMotion=false}
+local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,Tutorial="",TutorialStep=0,AvatarSpeed=18,ReducedMotion=false,HideOtherPets=false}
 local BANNERS={{Name="Royal Blue",XP=0},{Name="King's Gold",XP=200},{Name="War Banner",XP=500},{Name="Forest Guard",XP=1000}}
 local function copy(value)
 	if typeof(value)~="table" then return value end
@@ -53,6 +54,7 @@ local function normalize(raw)
  d.Referral=Referral.normalize(typeof(raw)=="table"and raw.Referral) -- friend referrals (RTSReferralService)
  d.Campaign=Campaign.normalize(typeof(raw)=="table"and raw.Campaign)
  d.Codes=Codes.normalize(typeof(raw)=="table"and raw.Codes) -- pass 211: redeemed codes
+ d.Pets=Pets.normalize(typeof(raw)=="table"and raw.Pets)
  -- pass 210: best score per siege challenge (RTSSieges); only known ids, whole numbers
  d.Sieges={};if typeof(raw)=="table"and typeof(raw.Sieges)=="table"then for id,v in raw.Sieges do if Sieges.ById[id]and typeof(v)=="number"and v==v then d.Sieges[id]=math.clamp(math.floor(v),0,1000000)end end end
  d.Ranked=Ranked.normalize(typeof(raw)=="table"and raw.Ranked or nil) -- pass 193: ranked ratings per format
@@ -93,7 +95,17 @@ function ProfileService.new(options)
   end
  end
 
-	self.Store=options.Store or DataStoreService:GetDataStore(RunService:IsStudio() and "RTS_Profiles_Studio_v1" or "RTS_Profiles_v1")
+	self.Store=options.Store
+ if not self.Store then
+  local ok,store=pcall(DataStoreService.GetDataStore,DataStoreService,RunService:IsStudio() and "RTS_Profiles_Studio_v1" or "RTS_Profiles_v1")
+  if ok then self.Store=store
+  elseif RunService:IsStudio()then
+   -- An unpublished local copy has no DataStore access: keep profiles in memory for this session only.
+   warn("RTSProfileService: DataStore unavailable in Studio, using an in-memory profile store ("..tostring(store)..")")
+   local rows={}
+   self.Store={UpdateAsync=function(_,key,fn)local v=fn(rows[key]);if v~=nil then rows[key]=v end;return rows[key]end}
+  else error(store)end
+ end
 	local events=self.RTS:WaitForChild("Events")
  self.ChallengeRounds={};self.Now=options.Now or os.time;self.Clock=options.Clock or os.clock
  self.PublicRates={}
@@ -141,7 +153,7 @@ function ProfileService:snapshot(p)
  local orders=Challenges.snapshot(d.Challenges,self.Now(),d.Progression)
  local banners={}
 	for _,b in ipairs(BANNERS) do table.insert(banners,{Name=b.Name,RequiredXP=b.XP,Unlocked=d.XP>=b.XP}) end
-	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now()),Referral=Referral.snapshot(d.Referral or Referral.normalize(nil)),Campaign=copy(d.Campaign or{}),Sieges=copy(d.Sieges or{}),Ranked=copy(d.Ranked or{})}
+	return {UserId=p.UserId,DisplayName=p.DisplayName,Appearance=copy(d.Appearance),Status=profile and profile.Status or "Loading",Wins=d.Wins,Losses=d.Losses,Matches=d.Matches,XP=d.XP,Level=1+math.floor(d.XP/200),Banner=d.Banner,Settings=copy(d.Settings),Banners=banners,Challenges=orders,Title=orders.Title,TitleId=orders.TitleId,ChallengeReward=profile and copy(profile.LastChallengeReward)or nil,Progression=Progression.snapshot(d.Progression,profile and profile.PendingPurchase and profile.PendingPurchase.Id),ProgressionReward=profile and copy(profile.LastProgressionReward)or nil,Cosmetics=Cosmetics.snapshot(d.Cosmetics or Cosmetics.normalize(nil),self.Now()),Season=Season.snapshot(d.Season or Season.normalize(nil),self.Now()),Referral=Referral.snapshot(d.Referral or Referral.normalize(nil)),Campaign=copy(d.Campaign or{}),Sieges=copy(d.Sieges or{}),Ranked=copy(d.Ranked or{}),Pets=Pets.snapshot(d.Pets or Pets.normalize(nil))}
 end
 
 function ProfileService:publish(p)
@@ -154,6 +166,8 @@ function ProfileService:publish(p)
  p:SetAttribute("RTS_SkinUnits189",state.Cosmetics.Equipped.Units);p:SetAttribute("RTS_Crest190",state.Cosmetics.Equipped.Crest);p:SetAttribute("RTS_Effect190",state.Cosmetics.Equipped.Effect);p:SetAttribute("RTS_SkinBuildings189",state.Cosmetics.Equipped.Buildings)
  do local d=self.Profiles[p.UserId]and self.Profiles[p.UserId].Data;p:SetAttribute("RTS_SkinTypes190",d and d.Cosmetics and Cosmetics.encodeTypes(d.Cosmetics)or"")end
  p:SetAttribute("RTS_DailyReady189",state.Cosmetics.Daily.Available==true)
+ -- read by RTSKingPerks/RTSServer for the pet perk and by clients to show the pet; changes only in the lobby (EquipPet)
+ p:SetAttribute("RTS_Pet",state.Pets.Equipped or"");p:SetAttribute("RTS_HideOtherPets",state.Settings.HideOtherPets==true)
  p:SetAttribute("RTS_FeaturedMedals",HttpService:JSONEncode(state.Progression.Featured))
  local phase=p:GetAttribute("RTS_MatchPhase")or"Lobby"
  if p:GetAttribute("RTS_Queued")~=true and(phase=="Lobby"or phase=="Results"or phase=="Ready"and p:GetAttribute("RTS_RematchLoadout")==true and p:GetAttribute("RTS_LobbyReady")~=true)then p:SetAttribute("RTS_LobbyPerk",state.Progression.Selected)end
@@ -318,6 +332,8 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
   profile.LastProgressionReward={Round=roundKey,Gold=gold,Medals=medals,At=self.Now()}
   d.Season=d.Season or Season.normalize(nil)
   local sxp,boosted=Season.matchXPBoosted(d.Season,won,MatchModes.hasBots(mode));profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
+  d.Pets=d.Pets or Pets.normalize(nil)
+  if won or Random.new():NextNumber()<Pets.LossChestChance then profile.LastProgressionReward.PetChest=Pets.addChests(d.Pets,1)end
   if self.Referral then self.Referral:matchQualified(p)end
  else d.Progression.Stats.CurrentStreak=0;profile.LastProgressionReward={Round=roundKey,Gold=0,Medals={},At=self.Now(),Reason="Finish an active match lasting at least three minutes. Leaving or surrendering grants no Royal Gold."}end
  d.Matches+=1;if won then d.Wins+=1 else d.Losses+=1 end
@@ -402,7 +418,7 @@ function ProfileService:request(p,action,value)
 	if profile.ProgressionBusy then return {Ok=false,Message="Your unlock is saving. Please wait.",Profile=self:snapshot(p)}end
  if action=="UnlockPlaystyle"then return self:unlockPlaystyle(p,value)
  elseif action=="RedeemCode"then return self:redeemCode(p,value)
- elseif action=="ClaimDaily"or action=="BuySkin"or action=="EquipSkin"or action=="EquipSkinType"or action=="ClaimSeason"then return self:cosmeticAction(p,action,value)
+ elseif action=="ClaimDaily"or action=="BuySkin"or action=="EquipSkin"or action=="EquipSkinType"or action=="ClaimSeason"or action=="OpenPetChest"or action=="BuyPetChest"or action=="EquipPet"then return self:cosmeticAction(p,action,value)
  elseif action=="FeatureMedal"then
   local ok,why=Progression.feature(profile.Data.Progression,value)
   if not ok then return {Ok=false,Message=why,Profile=self:snapshot(p)}end
@@ -418,7 +434,7 @@ function ProfileService:request(p,action,value)
 			elseif k=="Quality" then if v~="Low" and v~="Balanced" and v~="High" then return {Ok=false} end;candidate.Settings[k]=v
 			elseif k=="CameraMode" then if v~="Overview" and v~="Follow" then return {Ok=false} end;candidate.Settings[k]="Follow"
    elseif QOL.Bindings[k]then if typeof(v)~="string"or not QOL.Keys[v]then return {Ok=false,Message="Choose an available shortcut."}end;candidate.Settings[k]=v
-   elseif k=="QOLShowPaths"then if typeof(v)~="boolean"then return {Ok=false}end;candidate.Settings[k]=v
+   elseif k=="QOLShowPaths"or k=="HideOtherPets"then if typeof(v)~="boolean"then return {Ok=false}end;candidate.Settings[k]=v
 			elseif k=="ShowTutorial"or k=="ReducedMotion"or k=="VisualGuideSeen132"then if typeof(v)~="boolean"then return {Ok=false}end;candidate.Settings[k]=v
    elseif k=="Tutorial"then if v~=""and v~="Skipped"and v~="Done"then return {Ok=false}end;candidate.Settings[k]=v
    elseif k=="TutorialStep"then if typeof(v)~="number"or v~=v then return {Ok=false}end;candidate.Settings[k]=math.clamp(math.floor(v),0,8)
@@ -600,7 +616,14 @@ function ProfileService:cosmeticAction(p,action,value)
  local d=profile.Data;d.Cosmetics=d.Cosmetics or Cosmetics.normalize(nil)
  local ok,res
  d.Season=d.Season or Season.normalize(nil)
- if action=="ClaimDaily"then ok,res=Cosmetics.claim(d.Cosmetics,d.Progression,self.Now());if ok then res.SeasonXP=Season.addXP(d.Season,Season.XP.Daily,self.Now())end
+ d.Pets=d.Pets or Pets.normalize(nil)
+ if action=="ClaimDaily"then ok,res=Cosmetics.claim(d.Cosmetics,d.Progression,self.Now());if ok then res.SeasonXP=Season.addXP(d.Season,Season.XP.Daily,self.Now());local row=Cosmetics.Daily[res.Slot];if row and row.PetChest then res.PetChest=Pets.addChests(d.Pets,row.PetChest)end end
+ elseif action=="OpenPetChest"then ok,res=Pets.open(d.Pets,d.Progression,Random.new())
+ elseif action=="BuyPetChest"then ok,res=Pets.buyChest(d.Pets,d.Progression)
+ elseif action=="EquipPet"then
+  local phase=p:GetAttribute("RTS_MatchPhase")or"Lobby"
+  if phase~="Lobby"and phase~="Results"then return {Ok=false,Message="Change your pet in the lobby. Pet perks lock when a match starts.",Profile=self:snapshot(p)}end
+  ok,res=Pets.equip(d.Pets,value)
  elseif action=="ClaimSeason"then ok,res=Season.claim(d.Season,d.Cosmetics,d.Progression,value,Random.new(),self.Now())
  elseif action=="BuySkin"then ok,res=Cosmetics.buy(d.Cosmetics,d.Progression,value)
  elseif action=="EquipSkinType"then
@@ -612,7 +635,7 @@ function ProfileService:cosmeticAction(p,action,value)
  profile.Revision=(profile.Revision or 0)+1
  local revision=profile.Revision
  local committed=true
- if action~="EquipSkin"and action~="EquipSkinType"then
+ if action~="EquipSkin"and action~="EquipSkinType"and action~="EquipPet"then
   profile.PendingPurchase={Id=action,Revision=revision};profile.ProgressionBusy=true
   local called,saved=pcall(function()return self:save(p,false)end)
   profile.ProgressionBusy=false
@@ -622,7 +645,10 @@ function ProfileService:cosmeticAction(p,action,value)
  self:publish(p)
  local skin=typeof(value)=="string"and Cosmetics.ById[value]or typeof(value)=="table"and Cosmetics.ById[value.Id]
  local function skinNames(list)local t={};for _,id in ipairs(list or{})do t[#t+1]=Cosmetics.ById[id]and Cosmetics.ById[id].Name or id end;return table.concat(t,", ")end
- local message=action=="ClaimDaily"and("Day "..res.Slot.." reward claimed: +"..res.Gold.." Royal Gold"..(res.Skin and(" and the "..Cosmetics.ById[res.Skin].Name.." skin!")or".")..((res.SeasonXP or 0)>0 and(" +"..res.SeasonXP.." Season XP")or""))
+ local message=action=="ClaimDaily"and("Day "..res.Slot.." reward claimed: +"..res.Gold.." Royal Gold"..(res.Skin and(" and the "..Cosmetics.ById[res.Skin].Name.." skin!")or".")..((res.SeasonXP or 0)>0 and(" +"..res.SeasonXP.." Season XP")or"")..((res.PetChest or 0)>0 and" +1 Pet Chest!"or""))
+  or action=="OpenPetChest"and(res.New and("New pet: "..res.Name.."!")or(res.Name.." again: +"..res.Gold.." Royal Gold."))
+  or action=="BuyPetChest"and"Pet Chest bought. Open it in Pets."
+  or action=="EquipPet"and(value==""and"Pet put away."or((Pets.ById[value]and Pets.ById[value].Name or"Pet").." now follows you. Its perk works in your next match."))
   or action=="ClaimSeason"and(function()local full=res;local t={};local prize={};local chestBoost=0
    for _,c in ipairs(full.Chests)do t[#t+1]="War Chest: "..c.Name..(c.Kind=="Title"and" title"or c.Kind=="Crest"and" crest"or c.Kind=="Skin"and" skin"or"");prize[c.Id]=true;if c.Kind=="Boost"then chestBoost+=tonumber(c.Id)or 0 end end
    -- chest prizes are also in the lists below; name each one once (a shadow copy, the real result is untouched)

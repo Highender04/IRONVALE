@@ -94,7 +94,7 @@ for i,r in ipairs(Cos.Daily)do
  txt(t,"Day "..i,15,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,10),Size=UDim2.new(1,0,0,22),ZIndex=23})
  local coin=UI.icon(t,i==7 and"Economy"or"Gold",54);coin.AnchorPoint=Vector2.new(.5,0);coin.Position=UDim2.new(.5,0,0,40);coin.ZIndex=23
  txt(t,"+"..r.Gold,18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,102),Size=UDim2.new(1,0,0,24),ZIndex=23})
- txt(t,r.Skin and(Cos.ById[r.Skin].Name.." skin")or"Royal Gold",11,{TextColor3=r.Skin and rgb(Cos.RarityColor.Rare)or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,128),Size=UDim2.new(1,-8,0,30),ZIndex=23})
+ txt(t,r.Skin and(Cos.ById[r.Skin].Name.." skin")or r.PetChest and"Gold + Pet Chest"or"Royal Gold",11,{TextColor3=r.Skin and rgb(Cos.RarityColor.Rare)or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,128),Size=UDim2.new(1,-8,0,30),ZIndex=23})
  local mark=txt(t,"✓",30,{Font=Enum.Font.BuilderSansBold,TextColor3=C.Green,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,0,1,-40),Size=UDim2.new(1,0,0,34),ZIndex=23,Visible=false})
  tiles[i]={Frame=t,Mark=mark}
 end

@@ -650,6 +650,7 @@ function V9.economyBreakdown(player)
  local marketIncome = V9.CombatRules.marketIncome(Constants,#markets,V9.hasUpgrade(player,"TradeRoutes"))
  local fishing=V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0
  local boost=V9.ModeRules and V9.ModeRules.IncomeMultiplier or 1 -- Swiftplay doubles every source
+ boost*=V9.Kings:petModifier(player,"Income") -- Piglet pet: a little gold from every source
  castleIncome,keepIncome,farmIncome,marketIncome,fishing=castleIncome*boost,keepIncome*boost,farmIncome*boost,marketIncome*boost,fishing*boost
 	return {
 		Castle = castleIncome,
@@ -839,7 +840,7 @@ local function setupBuildingAttributes(model, player, buildingType)
 		isFortification and "Fortification" or "Building"
 	)
 
-	model:SetAttribute("RTS_VisionRadius", def.VisionRadius or (Constants.FogOfWar and Constants.FogOfWar.DefaultBuildingVision) or 38)
+	model:SetAttribute("RTS_VisionRadius", (def.VisionRadius or (Constants.FogOfWar and Constants.FogOfWar.DefaultBuildingVision) or 38)*V9.Kings:petModifier(player,"Vision"))
 	model:SetAttribute("RTS_UnderConstruction", true)
 	model:SetAttribute("RTS_ConstructionProgress", 0)
 end
@@ -2324,7 +2325,7 @@ local function createUnit(player, unitType, spawnCF, guardPost, producer)
 	model:SetAttribute("RTS_VeterancyMoveMultiplier", 1)
 	model:SetAttribute("RTS_Wounded", false)
 	model:SetAttribute("RTS_LastDamagedAt", 0)
-	model:SetAttribute("RTS_VisionRadius", def.VisionRadius or (Constants.FogOfWar and Constants.FogOfWar.DefaultUnitVision) or 34)
+	model:SetAttribute("RTS_VisionRadius", (def.VisionRadius or (Constants.FogOfWar and Constants.FogOfWar.DefaultUnitVision) or 34)*V9.Kings:petModifier(player,"Vision"))
 
 	if unitType == "Trebuchet" then
 		model:SetAttribute("RTS_Deployed", false)
