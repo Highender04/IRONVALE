@@ -33,23 +33,26 @@ def density(u, v):
     return sum(octave(lat, n, u, v) * w for lat, (n, w) in zip(lattices, OCTAVES)) / total
 
 
-def main(out):
-    rows, covered = [], 0
-    for y in range(SIZE):
-        row = bytearray([0])  # PNG filter: none
-        for x in range(SIZE):
-            d = density(x / SIZE, y / SIZE)
-            c = smooth(min(1, max(0, (d - LOW) / (HIGH - LOW))))
-            covered += c > .5
-            row += bytes((*RGB, int(c * 255)))
-        rows.append(bytes(row))
-    raw = b"".join(rows)
+def png_bytes(size, pixels):
+    """RGBA pixels (row-major list of 4-tuples) -> PNG file bytes."""
+    raw = b"".join(b"\x00" + b"".join(bytes(p) for p in pixels[y * size:(y + 1) * size]) for y in range(size))
 
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+    return png + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+def main(out):
+    px, covered = [], 0
+    for y in range(SIZE):
+        for x in range(SIZE):
+            d = density(x / SIZE, y / SIZE)
+            c = smooth(min(1, max(0, (d - LOW) / (HIGH - LOW))))
+            covered += c > .5
+            px.append((*RGB, int(c * 255)))
+    png = png_bytes(SIZE, px)
     open(out, "wb").write(png)
     cover = covered / SIZE / SIZE
     # self-check: clouds, not a solid sheet or nothing; edges wrap (left/right columns match in shape)

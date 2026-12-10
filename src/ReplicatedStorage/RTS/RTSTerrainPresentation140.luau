@@ -152,8 +152,28 @@ end
 -- world-aligned so neighbouring parts tile on. Snow, ash and desert: Roblox's own Snow, Basalt and Sand materials.
 local MEADOW,MEADOW_TILE="rbxassetid://74273935343108",28 -- RTSArtStyle Meadow
 local GROUND_MATERIAL={Snow=Enum.Material.Snow,Ash=Enum.Material.Basalt,Desert=Enum.Material.Sand}
+-- Surface detail (assets/textures/make_terrain_textures.py), hidden on Low by T.step:
+-- grass gets large soft sun-dried and lush patches, so a field is not one flat green;
+-- cliff sides get blocky stone with strata seams, darker toward the base of each block.
+local PATCHES,PATCH_TILE="rbxassetid://73044947345486",260
+local CLIFF,CLIFF_TILE="rbxassetid://114369301166611",24
+local function surface(state,p,face,image,u,v,offset,alpha)
+ local t=Instance.new("Texture");t.Name="Surface140";t.Face=face;t.Texture=image;t.StudsPerTileU=u;t.StudsPerTileV=v
+ t.OffsetStudsU=offset%u;t.Transparency=alpha;t.ZIndex=1;t:SetAttribute("RTS_DecorativeOnly140",true);t.Parent=p
+ state.Surface[#state.Surface+1]={Object=t,Alpha=alpha}
+ return t
+end
+local function patches(state,p)
+ surface(state,p,Enum.NormalId.Top,PATCHES,PATCH_TILE,PATCH_TILE,-(p.Position.X-p.Size.X/2),.3).OffsetStudsV=-(p.Position.Z-p.Size.Z/2)%PATCH_TILE
+end
+local function cliffFaces(state,p)
+ if p.Size.Y<3 or p.CFrame.UpVector.Y<.98 then return end
+ for _,face in{Enum.NormalId.Front,Enum.NormalId.Back}do surface(state,p,face,CLIFF,CLIFF_TILE,p.Size.Y,-(p.Position.X-p.Size.X/2),.15)end
+ for _,face in{Enum.NormalId.Left,Enum.NormalId.Right}do surface(state,p,face,CLIFF,CLIFF_TILE,p.Size.Y,-(p.Position.Z-p.Size.Z/2),.15)end
+end
 local function meadow(state,p,style)
  if GROUND_MATERIAL[style]then p.Material=GROUND_MATERIAL[style];return end
+ patches(state,p)
  local t=Instance.new("Texture");t.Name="GroundTexture140";t.Face=Enum.NormalId.Top;t.Texture=MEADOW
  t.StudsPerTileU=MEADOW_TILE;t.StudsPerTileV=MEADOW_TILE;t.Transparency=.45;t.Color3=rgb(150,170,130)
  t.OffsetStudsU=-(p.Position.X-p.Size.X/2)%MEADOW_TILE;t.OffsetStudsV=-(p.Position.Z-p.Size.Z/2)%MEADOW_TILE
@@ -189,11 +209,11 @@ local function scatter(state,grass,key)
   piece("Grass blade",Vector3.new(.34,h,.34),cf*CFrame.new(0,h/2,0),color)
  end
  -- A world grid over the map: grass comes in long thin strips, so a per-part grid misses it.
- for x=-g.Size.X/2+6,g.Size.X/2-6,12 do for z=-g.Size.Z/2+6,g.Size.Z/2-6,12 do
-  if parts>=1600 then return end
+ for x=-g.Size.X/2+5,g.Size.X/2-5,10 do for z=-g.Size.Z/2+5,g.Size.Z/2-5,10 do
+  if parts>=2600 then return end
   local at=g.CFrame:PointToWorldSpace(Vector3.new(x,0,z))
   local rng=Random.new(math.abs(math.floor(at.X*3.31+at.Z*5.77)))
-  if rng:NextNumber()<.5 then continue end
+  if rng:NextNumber()<.4 then continue end
   at=Vector3.new(at.X+rng:NextNumber(-4,4),g.Position.Y+80,at.Z+rng:NextNumber(-4,4))
   tries+=1;if tries%200==0 then task.wait()end
   local hit=workspace:Raycast(at,Vector3.new(0,-160,0),blocked)
@@ -444,7 +464,7 @@ local function finishPine(state,part)
  end
 end
 function T.style(root,key,palette)
- local state={Root=root,Parts={},Physics={},Textures={},Meadow={},Clouds={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
+ local state={Root=root,Parts={},Physics={},Textures={},Meadow={},Clouds={},Surface={},Banners={},Fields={},RockVisibility={},Metrics={Styled=0,Voxel=0,Protected=0,Water=0,TrimParts=0,RockAccents=0,Fields=0,FieldRows=0},Look=looks[key]or looks.Default}
  local folder=Instance.new("Folder");folder.Name="TerrainFinish140";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;state.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return state end
  local roads,waters,support,bases,plots,grass,rocks={},{},{},{},{},{},{}
@@ -466,7 +486,7 @@ function T.style(root,key,palette)
    p.Material=p.CFrame.UpVector.Y>.999 and Enum.Material.Plastic or Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Reflectance=0
    p.Color=T.voxelColor(key,class,p.Position,p.Color)
    if class=="Grass"and p.CFrame.UpVector.Y>.999 then grass[#grass+1]=p end
-   if class=="Rock"then rocks[#rocks+1]=p end
+   if class=="Rock"then rocks[#rocks+1]=p;cliffFaces(state,p)end
    -- walkable tops get the ground texture in their own style (ash floors are Earth, snow floors are Snow)
    -- roads read as worn tracks in the map's style: packed dirt, trampled snow, or sand
    if class=="Road"then p.Material=key=="Snow"and Enum.Material.Snow or key=="Desert"and Enum.Material.Sand or Enum.Material.Ground end
@@ -486,6 +506,7 @@ function T.style(root,key,palette)
     -- Keep foreground facets quiet. The natural imported texture belongs on
     -- mesh accents and distant formations, not every broad block face.
     p.Material=Enum.Material.SmoothPlastic;p.MaterialVariant="";p.Color=p.Color:Lerp(palette.Stone,.58);p.Reflectance=0 -- pass189 matte low-poly stone
+    cliffFaces(state,p)
     local a=p.Parent
     while a and a~=root and a:GetAttribute("RTS_MapObjectType")~="Mountain"do a=a.Parent end
     if a and a~=root and(not bases[a]or p.Size.X*p.Size.Z>bases[a].Size.X*bases[a].Size.Z)then bases[a]=p end
@@ -494,6 +515,7 @@ function T.style(root,key,palette)
     roads[#roads+1]=p
    elseif r=="Grass"then
     p.Color=p.Color:Lerp(state.Look.Grass,.24);p.Reflectance=0
+    if p.CFrame.UpVector.Y>.999 then patches(state,p)end
    elseif r=="Earth"or r=="Sand"then
     p.Color=p.Color:Lerp(state.Look.Earth,r=="Sand"and .14 or .22);p.Reflectance=0
    elseif r=="Snow"then
@@ -538,13 +560,14 @@ function T.step(state,camera,quality,reduced,time)
   state.Animated=animated
   for _,r in state.Textures do if r.Object.Parent then r.Object.Transparency=animated and .982 or 1 end end
  end
- -- Cloud shadows: hidden on Low; drift with the wind at 10 Hz (still under reduced motion).
+ -- Cloud shadows and surface detail: hidden on Low; clouds drift with the wind at 5 Hz (still under reduced motion).
  local clouds=quality~="Low"
  if state.CloudsOn~=clouds then
   state.CloudsOn=clouds;state.CloudAt=nil
   for _,c in state.Clouds do c.Object.Transparency=clouds and CLOUD_ALPHA or 1 end
+  for _,c in state.Surface do c.Object.Transparency=clouds and c.Alpha or 1 end
  end
- if clouds and #state.Clouds>0 and(not state.CloudAt or time-state.CloudAt>=.1 and not reduced)then
+ if clouds and #state.Clouds>0 and(not state.CloudAt or time-state.CloudAt>=.2 and not reduced)then
   state.CloudAt=time
   local du,dv=time*2.6,time*1.1 -- studs: a slow breeze from the west
   for _,c in state.Clouds do c.Object.OffsetStudsU=(c.U+du)%CLOUD_TILE;c.Object.OffsetStudsV=(c.V+dv)%CLOUD_TILE end
@@ -576,6 +599,7 @@ function T.restore(state)
  for _,r in state.Textures do r.Object:Destroy()end
  for _,t in state.Meadow or{}do t:Destroy()end
  for _,c in state.Clouds or{}do c.Object:Destroy()end
+ for _,c in state.Surface or{}do c.Object:Destroy()end
  for _,r in state.Banners do if r.Part.Parent then r.Part.CFrame=r.CF end end
  if state.Folder then state.Folder:Destroy()end
  table.clear(state.Parts);table.clear(state.Physics);table.clear(state.Textures);table.clear(state.Banners);table.clear(state.Fields)
