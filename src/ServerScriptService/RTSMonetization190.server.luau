@@ -7,6 +7,7 @@ local RTS=game.ReplicatedStorage:WaitForChild("RTS")
 local Store=require(RTS:WaitForChild("RTSStore190"))
 local Season=require(RTS:WaitForChild("RTSSeason189"))
 local Cosmetics=require(RTS:WaitForChild("RTSCosmetics189"))
+local Pets=require(RTS:WaitForChild("RTSPets"))
 local PS=require(game.ServerScriptService:WaitForChild("RTSProfileService"))
 local function service()local t=os.clock()+60;while not PS.Current and os.clock()<t do task.wait(.2)end;return PS.Current end
 
@@ -75,6 +76,10 @@ local function receipt(info)
    d.Cosmetics=d.Cosmetics or Cosmetics.normalize(nil);d.Cosmetics.Owned=d.Cosmetics.Owned or{}
    for _,skin in product.Skins do d.Cosmetics.Owned[skin]=true end
    p:SetAttribute("RTS_LastStorePurchase190",product.Name.." unlocked. Equip it in Skins.")
+  elseif product.Chests then -- Pet Chests: stored, opened in the Pets menu
+   d.Pets=d.Pets or Pets.normalize(nil)
+   local got=Pets.addChests(d.Pets,product.Chests)
+   p:SetAttribute("RTS_LastStorePurchase190",product.Name..": +"..got.." Pet Chest"..(got==1 and""or"s")..". Open them in Pets.")
   else
    local got,refund=grantTiers(profile,product.Tiers or 1,os.time())
    p:SetAttribute("RTS_LastStorePurchase190",product.Name..": +"..got.." tier"..(got==1 and""or"s")..(refund>0 and(" (+"..refund.." Royal Gold for unused tiers)")or""))
@@ -96,7 +101,7 @@ if RunService:IsStudio()then
  local hook=game.ServerStorage:FindFirstChild("RTSStoreTest190")or Instance.new("BindableFunction")
  hook.Name="RTSStoreTest190";hook.Parent=game.ServerStorage
  hook.OnInvoke=function(userId,key)local p=Players:GetPlayerByUserId(userId);local pass=Store.PassByKey[key]
-  local bundle=Store.BundleByKey[key] -- bundles run the real receipt path with a fake purchase id
+  local bundle=Store.BundleByKey[key]or Store.ProductByKey[key] -- products run the real receipt path with a fake purchase id
   if p and bundle and bundle.Id>0 then return receipt({PlayerId=userId,ProductId=bundle.Id,PurchaseId="StudioTest"..os.clock()})==Enum.ProductPurchaseDecision.PurchaseGranted end
  if p and pass then applyPass(p,pass);return true end;return false end
 end

@@ -22,10 +22,17 @@ S.RetiredBundles={
  {Key="BrainrotBundle",Id=0,Price=1200,Name="Brainrot Bundle",Skins={"BrainrotSquad","BrainrotCastle"},Accent={214,72,170},
   Blurb="Brainrot skins for all 16 troop types and all 13 buildings: shark, cappuccino and toast heads, googly-eyed toast houses and cappuccino towers. Looks only."},
 }
+-- Pet Chests (developer products, consumable): Chests = how many stored chests a purchase adds (RTSPets odds apply).
+-- Id 0 = not on sale yet; the owner creates the products and fills the ids.
+S.PetChests={
+ {Key="PetChest1",Id=0,Price=99,Name="Pet Chest",Chests=1,Blurb="One Pet Chest. Pets give a small match perk; rarity only changes looks."},
+ {Key="PetChest5",Id=0,Price=399,Name="5 Pet Chests",Chests=5,Blurb="Five Pet Chests. Best value."},
+}
 S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={};S.BundleByKey={}
 for _,p in S.Passes do S.PassByKey[p.Key]=p;if p.Id>0 then S.PassById[p.Id]=p end end
 for _,p in S.Products do S.ProductByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
 for _,p in S.Bundles do S.BundleByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
+for _,p in S.PetChests do S.ProductByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
 -- effect cosmetics are owned through their game pass
 S.EffectPass={};for _,p in S.Passes do if p.Effect then S.EffectPass[p.Effect]=p end end
 return S

@@ -3,6 +3,7 @@ local Service = {}
 Service.__index = Service
 local Rules=require(game.ReplicatedStorage.RTS.RTSCovenantRules)
 local Range=require(game.ReplicatedStorage.RTS.RTSRangeRules)
+local Pets=require(game.ReplicatedStorage.RTS.RTSPets)
 
 function Service.new(options)
  local self=setmetatable({Options=options,Kings={},Chapels={},BuildingRecords={}},Service)
@@ -86,7 +87,11 @@ function Service:modifier(subject,effect,context)
  local owner=self.Options.Owner(subject);if not owner then return 1 end
  local id=self.Options.Get(owner,"RTS_KingPerk_1")
  local near=Rules.auraApplies(self.Options.Constants,id,subject)and self:nearKing(subject)or false
- return Rules.modifier(self.Options.Constants,id,subject,effect,near,context)
+ return Rules.modifier(self.Options.Constants,id,subject,effect,near,context)*self:petModifier(owner,effect)
+end
+-- The owner's equipped pet (RTS_Pet, set by the server profile and only changeable in the lobby). Bots have none.
+function Service:petModifier(owner,effect)
+ return typeof(owner)=="Instance"and owner:IsA("Player")and Pets.modifier(owner:GetAttribute("RTS_Pet"),effect)or 1
 end
 function Service:buffed(unit)
  local owner=self.Options.Owner(unit);if not owner then return false end

@@ -98,8 +98,8 @@ local function validKind(target,kind)return C.Kinds[target]~=nil and table.find(
 local function typeKey(target,kind)return target..":"..kind end
 C.RarityColor={Common={177,189,201},Rare={109,172,243},Epic={187,143,239},Legendary={244,192,91}}
 C.Daily={
- {Gold=15},{Gold=20},{Gold=25},{Gold=30},{Gold=40},{Gold=50},
- {Gold=100},
+ {Gold=15},{Gold=20},{Gold=25},{Gold=30,PetChest=1},{Gold=40},{Gold=50},
+ {Gold=100,PetChest=1}, -- PetChest: granted by RTSProfileService (RTSPets)
 }
 local function n(v)return typeof(v)=="number"and v==v and v~=math.huge and v~=-math.huge and math.floor(v)or nil end
 function C.today(now)return math.floor((now or os.time())/DAY)end
