@@ -48,7 +48,7 @@ The damage numbers are `AlwaysOnTop` in the game. Studio's MCP screen capture le
 | Unit readability | 3 | 4 | 4.5 | Team discs and cloth read well. The hit flash is softer, so team colours survive crowded fights. |
 | Lighting | 2 | 4 | 4 | Preset A is active at runtime (ClockTime 15.6, Realistic, CC .12/.08, Bloom .3/1.6). |
 | Ground & terrain | 3 | 3 | 3.5 | The white haze patch (sun glare on SmoothPlastic) is gone; scorch marks after blasts. Grass is still flat at the close camera. |
-| Post-effects | 1 | 3 | 3 | Unchanged. |
+| Post-effects | 1 | 3 | 3.5 | A depth-of-field effect that follows the zoom softens the far map in battle (not on Low or in the lobby). Measured on, not yet looked at. |
 | Performance | 1 | 3 | 3 | No regression in Studio; phones not measured. |
 
 The UI, lobby and camera were not re-audited in this pass.
@@ -67,6 +67,8 @@ The UI, lobby and camera were not re-audited in this pass.
 - [x] **10. Ground glare** (done). The lower-left white haze was the low sun reflecting off SmoothPlastic ground: `RTSTerrainPresentation140` turns battlefield ground into SmoothPlastic (visual audit fix 1). Flat tops now get Plastic, which keeps the flat stud colours but drops the glare, and the grass reads a little less lime. Cliffs and sides keep SmoothPlastic. Before/after: [haze](research/battle-audit/ground-haze-before-smoothplastic.jpg), [no haze](research/battle-audit/ground-haze-after-plastic.jpg). Turning environment specular to 0 did **not** remove it; the Grass material also removed it but adds a photo texture the art pass moved away from.
 - [x] **12. Softer hit flash** (done). The hit Highlight went from 0.35 to 0.62 fill transparency. In crowded fights whole squads flashed beige and lost their team colour ([before](research/battle-audit/after2-scorch-old-flash.jpg), [after](research/battle-audit/after2-soft-flash.jpg)).
 - [x] **13. Stone shadows, launch dust, fireball trails** (done, client-only). A lobbed catapult or trebuchet stone casts a soft round shadow on the ground (raycast to `RTSMap`), smaller and fainter the higher the stone, so the top-down camera can read where it will land; skipped on Low. The arm kicks up dust when it fires (`FX.launch`). Wizard fire orbs get a short glowing `Arcane` trail.
+- [x] **14. Sounds fade with distance** (done). A positioned battle sound plays only within about 55 studs of the camera's focus, plus a quarter of the zoom distance; volume falls off linearly to that edge and drops further when zoomed out (to 0.66 at the default zoom, 0.3 at most). Voices are capped at 8 (was 12); Blade, Bow and ArrowHit are about 20% quieter. In the 24 v 24 Field fight, 77 sounds played 55 to 68 studs from the focus at about a fifth of their old volume.
+- [x] **15. Diorama focus** (done, `RTSEnvironment134`). A `DepthOfFieldEffect` named IronvaleFocus follows the zoom every frame (focus = zoom distance, in-focus radius up to 50, far blur 0.22). It is off on Low, off in the lobby, and steps aside while the cutscene's own focus effect exists. Nobody has looked at it yet: screen capture shows only the UI.
 - [ ] **11. Phone check.** Run Low and Balanced quality on a real phone during a 28 v 28 fight.
 
 ## Battle sounds (ElevenLabs)
@@ -105,5 +107,5 @@ In `RTSAudio`, the `SFX` table at the top holds the asset ids. A random take pla
 ## Owner steps before merge or publish
 
 - Review the clip and the frames. Taste-check the blast size and the colours of the damage numbers.
-- After merging, patch 6 scripts into the live place with the hash-check method (backup in `ServerStorage.RTSBackups`): new ModuleScript `ReplicatedStorage.RTS.RTSBattleFX`, plus `RTSVisualWorld`, `RTSAudio`, `RTSTerrainPresentation140`, and the server scripts `RTSServer` and `RTSWorldStream` (server and client must update together, or arcs simply stay flat). No Studio content, asset or map changes are needed.
+- After merging, patch 7 scripts into the live place with the hash-check method (backup in `ServerStorage.RTSBackups`): new ModuleScript `ReplicatedStorage.RTS.RTSBattleFX`, plus `RTSVisualWorld`, `RTSAudio`, `RTSTerrainPresentation140`, `RTSEnvironment134`, and the server scripts `RTSServer` and `RTSWorldStream` (server and client must update together, or arcs simply stay flat). No Studio content, asset or map changes are needed.
 - Nothing was pushed, merged, saved or published.
