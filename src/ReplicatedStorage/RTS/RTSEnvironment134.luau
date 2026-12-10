@@ -42,7 +42,8 @@ end
 local function color(value,fallback)return typeof(value)=="Color3"and value or fallback end
 function E.settings(scene,lobby)
  local key=E.profileKey(scene);local p=E.Profiles[key]
- local v={Key=key,Time=p.Time,Brightness=p.Brightness or 2.6,Ambient=p.Ambient,Outdoor=p.Outdoor,Density=p.Density}
+ -- battle fill is 12% under the palette so shaded voxel faces separate from lit ones (visual audit 2026-12)
+ local v={Key=key,Time=p.Time,Brightness=p.Brightness or 2.6,Ambient=p.Ambient,Outdoor=p.Outdoor:Lerp(Color3.new(0,0,0),.12),Density=p.Density}
  if lobby and scene then
   v.Time=numeric(scene:GetAttribute(authored[1]),v.Time,0,24)
   v.Brightness=numeric(scene:GetAttribute(authored[2]),v.Brightness,.1,5)
@@ -94,14 +95,14 @@ function E:update(scene,lobby,force)
  Lighting.GlobalShadows=true;Lighting.ShadowSoftness=citadel and .3 or .2
  self:transition(Lighting,{ClockTime=citadel and math.min(18,v.Time+.49)or v.Time,Brightness=v.Brightness,
   Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=rgb(120,85,40),
-  ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=lobby and 1 or .6,EnvironmentSpecularScale=lobby and .35 or .15,
+  ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=lobby and 1 or .6,EnvironmentSpecularScale=lobby and .35 or .5,
   GeographicLatitude=lobby and 0 or 20,ExposureCompensation=citadel and .14 or lobby and .1 or(p.Exposure or 0)},first or reduced)
  local a=self:effect("Atmosphere","Atmosphere",{"Density","Offset","Color","Decay","Haze","Glare"})
  self:transition(a,{Density=v.Density,Offset=lobby and .12 or .2,Color=lobby and p.Color:Lerp(rgb(214,200,170),.45)or p.Color,Decay=p.Decay,Haze=p.Haze,Glare=lobby and .35 or 0},first or reduced)
  local grade=self:effect("ColorCorrectionEffect","IronvaleGrade",{"Enabled","Brightness","Contrast","Saturation","TintColor"})
- grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .12,Saturation=lobby and .12 or .08,TintColor=lobby and rgb(255,244,228)or rgb(255,247,235)},first or reduced) -- warm afternoon grade
+ grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .18,Saturation=lobby and .12 or .16,TintColor=lobby and rgb(255,244,228)or rgb(255,247,235)},first or reduced) -- warm afternoon grade
  local bloom=self:effect("BloomEffect","Bloom",{"Enabled","Intensity","Size","Threshold"})
- bloom.Enabled=quality~="Low";bloom.Intensity=lobby and .4 or v.Key=="Ash"and .5 or .3;bloom.Size=lobby and 28 or 24;bloom.Threshold=lobby and 1.4 or 1.6 -- only lit windows, fire and highlights glow
+ bloom.Enabled=quality~="Low";bloom.Intensity=lobby and .4 or v.Key=="Ash"and .55 or .42;bloom.Size=lobby and 28 or 24;bloom.Threshold=lobby and 1.4 or 1.15 -- only lit windows, fire and highlights glow
  -- Diorama focus: in battle (not on Low), the far map softens so the fight under the camera reads like a miniature.
  -- The focus follows the zoom every frame; the cutscene's own focus effect takes over while it exists.
  local dof=self:effect("DepthOfFieldEffect","IronvaleFocus",{"Enabled","FarIntensity","NearIntensity","FocusDistance","InFocusRadius"})

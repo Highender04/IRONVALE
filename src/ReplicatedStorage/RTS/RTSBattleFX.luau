@@ -187,8 +187,8 @@ end
 function FX.hit(pos,heavy)
  init()
  if not near(pos)then return end
- emit("Sparks",pos,heavy and 10 or 5)
- if heavy then emit("Puff",pos-Vector3.new(0,1.5,0),3)end
+ emit("Sparks",pos,heavy and 14 or 7)
+ emit("Puff",pos-Vector3.new(0,1.5,0),heavy and 4 or 1) -- a small dust kick on every hit, bigger on heavy ones
 end
 -- A unit fell: voxel chunks in its team colour fly up and away from the blow, with a dust puff at the feet.
 function FX.death(pos,color,dir)

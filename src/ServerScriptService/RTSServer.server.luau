@@ -511,8 +511,12 @@ function V9.kingAuraRadiusForKing(king)
 end
 local function unitHasLivingKingAura(unit)return V9.Kings:nearKing(unit)end
 V9.RangeRules=require(RTS.RTSRangeRules)
+V9.MarchBoost,V9.MarchCalm=1.25,6
 function V9.moveSpeedMultiplierForUnit(unit)
  local multiplier=V9.Kings:modifier(unit,"MoveSpeed")
+ -- March bonus: out of combat (not attacking, not hit for MarchCalm s) troops walk faster, so big maps get to the fight sooner.
+ -- Fights run at normal speed; the Speed cap (WalkSpeed*1.4) still applies.
+ if unit:GetAttribute("RTS_Attacking")~=true and os.clock()-(unit:GetAttribute("RTS_LastDamagedAt")or -math.huge)>=V9.MarchCalm then multiplier*=V9.MarchBoost end
  if unit:GetAttribute("RTS_Wounded")==true then multiplier*=Constants.Wounded.MoveSpeedMultiplier or .85 end
  if V9.Development then local owner=V9.ownerPlayerForObject(unit);local def=Constants.Units[unit:GetAttribute("RTS_UnitType")];if owner and def then multiplier*=V9.Development:research(owner,def,"MoveSpeed")end end
  if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=1.12 end

@@ -536,15 +536,18 @@ function W.buildHorizon(parent,root)
  local folder=Instance.new("Folder");folder.Name="Horizon201";folder:SetAttribute("RTS_DecorativeOnly140",true)
  folder:SetAttribute("Key",spec.Key)
  -- far underlay: sea on ocean maps, otherwise distant land, reaching past the fog
- local under=cosmetic(folder,"Far underlay",V3(2048,1,2048),spec.Frame*CFrame.new(0,(spec.Ocean and spec.Sea or spec.Field)-.6,0),
+ local under=cosmetic(folder,"Far underlay",V3(2048,1,2048),spec.Frame*CFrame.new(0,math.min(spec.Ocean and spec.Sea or spec.Field,0)-1.5,0), -- never above the Ground top: Field can be ~6 and the plane then covered the whole map
   spec.Ocean and spec.Pal.Water or spec.Pal.Grass[1]:Lerp(spec.Pal.Stone[3],.15),false)
  under.Material=Enum.Material.SmoothPlastic
  local mesh=Instance.new("BlockMesh");mesh.Scale=V3(4,1,4);mesh.Parent=under
  folder.Parent=parent
  local hx,hz=spec.HX,spec.HZ
  curb(spec,folder)
- ring(spec,folder,hx,hz,hx+264,hz+264,8,true)
- if not folder.Parent then return folder end
+ -- Phones and Low quality: coarser near hills and no far mountain ring (the horizon was ~12k parts on every map).
+ local uis=game:GetService("UserInputService")
+ local light=Players.LocalPlayer and Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"or(uis.TouchEnabled and not uis.KeyboardEnabled)
+ ring(spec,folder,hx,hz,hx+264,hz+264,light and 16 or 8,not light)
+ if light or not folder.Parent then return folder end
  ring(spec,folder,hx+264,hz+264,hx+1160,hz+1160,32,false)
  return folder
 end
