@@ -1,4 +1,5 @@
--- Server-only, session-locked profiles. Studio uses a separate data store.
+-- Server-only, session-locked profiles. Live servers use RTS_Profiles_v1; published places opened in
+-- Studio use the separate RTS_Profiles_Studio_v1 store; unpublished local Studio copies use temporary profiles.
 local FirstMatch = require(script.Parent.RTSFirstMatch149)
 local Players=game:GetService("Players")
 local DataStoreService=game:GetService("DataStoreService")
@@ -27,6 +28,57 @@ local function copy(value)
 	if typeof(value)~="table" then return value end
 	local result={};for k,v in pairs(value) do result[k]=copy(v) end;return result
 end
+-- Rejects values a published DataStore cannot store (Vector3, Instances, functions, NaN/inf, invalid UTF-8,
+-- mixed or sparse tables), so local Studio testing fails where the live game would.
+local function checkStorable(value, path)
+	local kind = typeof(value)
+	if kind == "boolean" then return end
+	if kind == "number" then
+		if value ~= value or value == math.huge or value == -math.huge then
+			error(path .. " is not a finite number and cannot be saved", 0)
+		end
+		return
+	end
+	if kind == "string" then
+		if utf8.len(value) == nil then error(path .. " is not valid UTF-8 and cannot be saved", 0) end
+		return
+	end
+	if kind ~= "table" then error(path .. " is a " .. kind .. " and cannot be saved", 0) end
+	local count, stringKeys, numberKeys = 0, false, false
+	for k, v in pairs(value) do
+		count += 1
+		if typeof(k) == "string" then
+			stringKeys = true
+			if utf8.len(k) == nil then error(path .. " has a key that is not valid UTF-8", 0) end
+		elseif typeof(k) == "number" then
+			numberKeys = true
+		else
+			error(path .. " has a " .. typeof(k) .. " key and cannot be saved", 0)
+		end
+		checkStorable(v, path .. "." .. tostring(k))
+	end
+	if stringKeys and numberKeys then error(path .. " mixes array and dictionary keys and cannot be saved", 0) end
+	if numberKeys and #value ~= count then error(path .. " is a sparse array and cannot be saved", 0) end
+end
+local function storedValue(value)
+	checkStorable(value, "profile")
+	return copy(value)
+end
+local function localProfileStore()
+	local profiles = {}
+	return {
+		UpdateAsync = function(_, key, transform)
+			local updated = transform(copy(profiles[key]))
+			if updated == nil then
+				return nil
+			end
+			local stored = storedValue(updated)
+			profiles[key] = stored
+			return copy(stored)
+		end,
+	}
+end
+
 local function defaults()
 	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil),Referral=Referral.normalize(nil),Campaign={},Sieges={},Ranked={}}
 end
@@ -93,7 +145,16 @@ function ProfileService.new(options)
   end
  end
 
-	self.Store=options.Store or DataStoreService:GetDataStore(RunService:IsStudio() and "RTS_Profiles_Studio_v1" or "RTS_Profiles_v1")
+	self.Store = options.Store
+	if not self.Store then
+		local inStudio = RunService:IsStudio()
+		if inStudio and game.GameId == 0 then
+			self.Store = localProfileStore()
+		else
+			local storeName = inStudio and "RTS_Profiles_Studio_v1" or "RTS_Profiles_v1"
+			self.Store = DataStoreService:GetDataStore(storeName)
+		end
+	end
 	local events=self.RTS:WaitForChild("Events")
  self.ChallengeRounds={};self.Now=options.Now or os.time;self.Clock=options.Clock or os.clock
  self.PublicRates={}
