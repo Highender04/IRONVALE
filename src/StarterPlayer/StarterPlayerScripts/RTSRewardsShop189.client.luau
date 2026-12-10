@@ -563,23 +563,47 @@ do -- same icon treatment as the other home cards
  local ic=UI.icon(inviteBtn,"Flag",44);ic.Position=UDim2.fromOffset(8,9);ic.ZIndex=inviteBtn.ZIndex+1
  for _,c in inviteBtn:GetChildren()do if c:IsA("TextLabel")then c.Position+=UDim2.fromOffset(44,0);c.Size-=UDim2.fromOffset(44,0)end end
 end
--- phones: the home cards become a row of icon buttons under the profile card
+-- Home redo (2026-12): the side cards are a 2-column grid of icon tiles (desktop) or a row of icons (phones).
+-- Any child of `side` with the HomeTile attribute joins the grid in that order (RTSPetsClient adds Pets as 8).
 do
- local cards={{dailyBtn,"Gold",0},{shopBtn,"Star",74},{seasonBtn,"Trophy",148},{storeBtn,"Gem",222},{inviteBtn,"Army",296},{lockerBtn,"Crown",370},{codeBtn,"Magic",444}}
- for _,c in cards do local i=UI.icon(c[1],c[2],30);i.AnchorPoint=Vector2.new(.5,.5);i.Position=UDim2.fromScale(.5,.5);i.Visible=false;c[4]=i end
+ for i,b in {dailyBtn,shopBtn,seasonBtn,storeBtn,inviteBtn,lockerBtn,codeBtn}do b:SetAttribute("HomeTile",i)end
+ local TW,TH,GAP=138,106,8
+ local function tiles()
+  local t={};for _,c in side:GetChildren()do if c:GetAttribute("HomeTile")then t[#t+1]=c end end
+  table.sort(t,function(a,b)return a:GetAttribute("HomeTile")<b:GetAttribute("HomeTile")end);return t
+ end
  local function layoutSide()
   if gui.AbsoluteSize.X<1 then return end
-  local phone=phoneHome()
+  local phone=phoneHome();local list=tiles()
   side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,10)
-  side.Size=phone and UDim2.fromOffset(#cards*52-4,48)or UDim2.fromOffset(240,506);fitSide()
-  for i,c in cards do
-   c[1].Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(0,c[3]);c[1].Size=phone and UDim2.fromOffset(48,48)or UDim2.new(1,0,0,62)
-   for _,t in c[1]:GetChildren()do if t:IsA("TextLabel")then t.Visible=not phone end end
-   c[4].Visible=phone
+  local rows=math.ceil(#list/2)
+  side.Size=phone and UDim2.fromOffset(#list*52-4,48)or UDim2.fromOffset(TW*2+GAP,rows*(TH+GAP)-GAP);fitSide()
+  for i,b in list do
+   local col,row=(i-1)%2,math.floor((i-1)/2)
+   b.Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(col*(TW+GAP),row*(TH+GAP))
+   b.Size=phone and UDim2.fromOffset(48,48)or UDim2.fromOffset(TW,TH)
+   local labels={};for _,t in b:GetChildren()do if t:IsA("TextLabel")and t.Name~="Badge"then labels[#labels+1]=t end end
+   table.sort(labels,function(a,c)return a.TextSize>c.TextSize end) -- title is the larger text
+   for k,t in labels do
+    t.Visible=not phone
+    t.TextXAlignment=Enum.TextXAlignment.Center;t.TextTruncate=Enum.TextTruncate.AtEnd;t.TextWrapped=false
+    t.Position=UDim2.fromOffset(4,k==1 and 56 or 78);t.Size=UDim2.new(1,-8,0,k==1 and 20 or 16)
+    t.TextSize=k==1 and 15 or 11
+   end
+   local icon=b:FindFirstChild("Sigil")
+   if icon then
+    local n=phone and 30 or 44;icon.Size=UDim2.fromOffset(n,n);icon.AnchorPoint=Vector2.new(.5,0)
+    icon.Position=phone and UDim2.new(.5,0,0,9)or UDim2.new(.5,0,0,8)
+   end
   end
-  for _,d in {dot,seasonDot}do d.Position=phone and UDim2.new(1,-7,0,7)or UDim2.new(1,-22,.5,0);d.Size=UDim2.fromOffset(phone and 12 or 16,phone and 12 or 16)end
+  for _,d in side:GetDescendants()do if d:GetAttribute("HomeDot")then
+   d.AnchorPoint=Vector2.new(.5,.5);d.Position=phone and UDim2.new(1,-7,0,7)or UDim2.new(1,-12,0,12);d.Size=UDim2.fromOffset(phone and 12 or 14,phone and 12 or 14)
+  end end
  end
+ dot:SetAttribute("HomeDot",true);seasonDot:SetAttribute("HomeDot",true)
  layoutSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutSide)
+ side.ChildAdded:Connect(function()task.defer(layoutSide)end)
+ side:GetAttributeChangedSignal("Relayout"):Connect(layoutSide)
 end
 fShade,fPanel=modal("InviteFriends",640,500,"Invite Friends")
 local fIntro=txt(fPanel,"",13,{TextColor3=C.Muted,Position=UDim2.fromOffset(26,68),Size=UDim2.new(1,-52,0,54),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=22})

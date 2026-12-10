@@ -618,8 +618,11 @@ function ProfileService:cosmeticAction(p,action,value)
  d.Season=d.Season or Season.normalize(nil)
  d.Pets=d.Pets or Pets.normalize(nil)
  if action=="ClaimDaily"then ok,res=Cosmetics.claim(d.Cosmetics,d.Progression,self.Now());if ok then res.SeasonXP=Season.addXP(d.Season,Season.XP.Daily,self.Now());local row=Cosmetics.Daily[res.Slot];if row and row.PetChest then res.PetChest=Pets.addChests(d.Pets,row.PetChest)end end
- elseif action=="OpenPetChest"then ok,res=Pets.open(d.Pets,d.Progression,Random.new())
- elseif action=="BuyPetChest"then ok,res=Pets.buyChest(d.Pets,d.Progression)
+ elseif action=="OpenPetChest"or action=="BuyPetChest"then
+  -- value picks the chest kind ("Pet" default, "Royal"); anything else from the client is refused
+  local kind=value==nil and"Pet"or(typeof(value)=="string"and Pets.Chests[value]and value)or nil
+  if not kind then return {Ok=false,Message="Unknown chest.",Profile=self:snapshot(p)}end
+  if action=="OpenPetChest"then ok,res=Pets.open(d.Pets,d.Progression,Random.new(),kind)else ok,res=Pets.buyChest(d.Pets,d.Progression,kind)end
  elseif action=="EquipPet"then
   local phase=p:GetAttribute("RTS_MatchPhase")or"Lobby"
   if phase~="Lobby"and phase~="Results"then return {Ok=false,Message="Change your pet in the lobby. Pet perks lock when a match starts.",Profile=self:snapshot(p)}end
@@ -647,7 +650,7 @@ function ProfileService:cosmeticAction(p,action,value)
  local function skinNames(list)local t={};for _,id in ipairs(list or{})do t[#t+1]=Cosmetics.ById[id]and Cosmetics.ById[id].Name or id end;return table.concat(t,", ")end
  local message=action=="ClaimDaily"and("Day "..res.Slot.." reward claimed: +"..res.Gold.." Royal Gold"..(res.Skin and(" and the "..Cosmetics.ById[res.Skin].Name.." skin!")or".")..((res.SeasonXP or 0)>0 and(" +"..res.SeasonXP.." Season XP")or"")..((res.PetChest or 0)>0 and" +1 Pet Chest!"or""))
   or action=="OpenPetChest"and(res.New and("New pet: "..res.Name.."!")or(res.Name.." again: +"..res.Gold.." Royal Gold."))
-  or action=="BuyPetChest"and"Pet Chest bought. Open it in Pets."
+  or action=="BuyPetChest"and((Pets.Chests[res.Kind]and Pets.Chests[res.Kind].Name or"Pet Chest").." bought. Open it in Pets.")
   or action=="EquipPet"and(value==""and"Pet put away."or((Pets.ById[value]and Pets.ById[value].Name or"Pet").." now follows you. Its perk works in your next match."))
   or action=="ClaimSeason"and(function()local full=res;local t={};local prize={};local chestBoost=0
    for _,c in ipairs(full.Chests)do t[#t+1]="War Chest: "..c.Name..(c.Kind=="Title"and" title"or c.Kind=="Crest"and" crest"or c.Kind=="Skin"and" skin"or"");prize[c.Id]=true;if c.Kind=="Boost"then chestBoost+=tonumber(c.Id)or 0 end end

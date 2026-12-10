@@ -221,9 +221,9 @@ function Visual:attributes(record,attributes,clear)
 		local flash=record.HitFlash
   if not flash or not flash.Parent then
    flash=Instance.new("Highlight");flash.Name="HitFlash";flash.FillColor=Color3.fromRGB(255,207,138)
-   flash.FillTransparency=.62;flash.OutlineTransparency=1;flash.Parent=record.Model;record.HitFlash=flash -- .62: at .35 crowded fights flashed whole squads beige and hid team colour
+   flash.FillTransparency=.5;flash.OutlineTransparency=.6;flash.OutlineColor=Color3.new(1,1,1);flash.Parent=record.Model;record.HitFlash=flash -- .62: at .35 crowded fights flashed whole squads beige and hid team colour
   end
-  record.HitFlashUntil=os.clock()+.12;flash.Enabled=true
+  record.HitFlashUntil=os.clock()+.16;flash.Enabled=true -- .5 fill + thin white outline for .16 s: the hit unit reads, its team colour still shows
   -- Battle feel: sparks on every hit; a heavy hit (a fifth of the unit's health or a kill) also pops its damage number
   -- (gold when your side dealt it, red when you took it) and a kill knocks the body back, away from the nearest enemy.
   if record.Kind=="Unit"and m.PrimaryPart then

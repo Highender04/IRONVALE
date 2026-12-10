@@ -162,7 +162,9 @@ function Shell:layout()
  local condensed=not short and ht<740
  local cardsTop=short and 106 or condensed and 146 or 181
  local step=condensed and 84 or 94
- local bannerY=short and 190 or cardsTop+#self.Cards*step+(condensed and 10 or 17) -- pass 210: below the three ways to play
+ -- New players (no finished match yet) see two ways to play; Siege, Sandbox and Survival unlock after the first match.
+ local shown={};for i,c in self.Cards do local on=not(self.Fresh and i>=3);c.Frame.Visible=on;if on then shown[#shown+1]=c end end
+ local bannerY=short and 190 or cardsTop+#shown*step+(condensed and 10 or 17) -- pass 210: below the three ways to play
  local contentBottom=bannerY+(short and 50 or 62)
  local heroWidth=math.min(440,w-2*margin);local heroTop=header+(short and 10 or math.clamp((ht-header-480)*.3+32,28,104))
  heroTop=math.max(header+10,math.min(heroTop,ht-66-contentBottom))
@@ -170,13 +172,13 @@ function Shell:layout()
  self.Eyebrow.Position=UDim2.fromOffset(0,0);self.Eyebrow.Size=UDim2.fromOffset(heroWidth,20)
  self.Title.Position=UDim2.fromOffset(-2,short and 22 or 30);self.Title.Size=UDim2.fromOffset(heroWidth+4,short and 44 or condensed and 60 or 74);self.Title.TextSize=short and 28 or w<500 and 31 or 44
  self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 14;self.Intro.Text=short and"Claim Farms and destroy the enemy Castle."or"Claim Farms. Control the passes.\nWin by destroying the enemy Castle."
- for i,card in self.Cards do
-  local row=short;local width=row and(heroWidth-10*(#self.Cards-1))/#self.Cards or heroWidth
+ for i,card in shown do
+  local row=short;local width=row and(heroWidth-10*(#shown-1))/#shown or heroWidth
   card.Frame.Position=UDim2.fromOffset(row and(i-1)*(width+10)or 0,cardsTop+(row and 0 or(i-1)*step));card.Frame.Size=UDim2.fromOffset(width,row and 72 or condensed and 74 or 82)
   card.Button.Position=UDim2.fromOffset(0,0);card.Button.Size=UDim2.fromScale(1,1)
   card.Index.Visible=false;card.Index.Position=UDim2.fromOffset(18,16);card.Index.Size=UDim2.fromOffset(26,20)
   local x=row and 14 or 20
-  card.Title.Position=UDim2.fromOffset(x,10);card.Title.Size=UDim2.new(1,-x-36,0,34);card.Title.TextSize=row and(#self.Cards>3 and 15 or 22)or 29
+  card.Title.Position=UDim2.fromOffset(x,10);card.Title.Size=UDim2.new(1,-x-36,0,34);card.Title.TextSize=row and(#shown>3 and 15 or 22)or 29
   card.Description.Position=UDim2.fromOffset(x,row and 43 or 49);card.Description.Size=UDim2.new(1,-x-20,0,20);card.Description.TextSize=row and 10 or 12
   card.Arrow.Position=UDim2.new(1,-58,.5,-24);card.Arrow.Size=UDim2.fromOffset(48,48)
   if card.Guided then
@@ -234,7 +236,8 @@ function Shell:update(data)
  local guided=canPlaySolo and duel and duel.Available==true and not data.Busy
   and (not queue or queue.Status=="Idle") and (p.Status=="Ready" or p.Status=="Guest")
  guided=guided==true
- if self.GuidedAvailable~=guided then self.GuidedAvailable=guided;self:layout() end
+ local fresh=data.Profile~=nil and(p.Matches or 0)<1
+ if self.GuidedAvailable~=guided or self.Fresh~=fresh then self.GuidedAvailable=guided;self.Fresh=fresh;self:layout() end
  self.BannerName.Text=perk and perk.Name or"Choose your playstyle"
  self.BannerAction.Text=h:perkLocked()and"Locked"or"Change"
 end
