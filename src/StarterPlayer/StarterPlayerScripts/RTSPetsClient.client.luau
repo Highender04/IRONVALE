@@ -61,8 +61,10 @@ Run.Heartbeat:Connect(function(dt)
    local m=Art.build(pet);if not m then continue end
    r={Id=id,Model=m,Pos=a.Position,Yaw=0};live[p]=r
   end
-  -- stand a little behind and to the side of the owner, on whatever ground is there
-  local goal=(a.CFrame*CFrame.new(1.8,0,2.4)).Position
+  -- stand a little behind and to the side of the owner (or where it was told to sit), on whatever ground is there
+  local sit=p:GetAttribute("RTS_PetSit");local phase=p:GetAttribute("RTS_MatchPhase")
+  if typeof(sit)~="Vector3"or(phase~="Playing"and phase~="Results")then sit=nil end
+  local goal=sit or(a.CFrame*CFrame.new(1.8,0,2.4)).Position
   local hit=workspace:Raycast(goal+V3(0,4,0),V3(0,-14,0),ray)
   goal=V3(goal.X,hit and hit.Position.Y or a.Position.Y-3,goal.Z)
   local visible=(goal-cam.CFrame.Position).Magnitude<CULL
@@ -78,6 +80,26 @@ Run.Heartbeat:Connect(function(dt)
   r.Model:PivotTo(CFrame.new(r.Pos+V3(0,hop,0))*CFrame.Angles(0,r.Yaw,0))
  end
 end)
+
+-- Sit / Follow (matches): the pet's perk only reaches your troops and buildings near it, so park it where it helps.
+do
+ local PetCommand=Events:WaitForChild("PetCommand",30)
+ local hud=UI.make("ScreenGui",pg,{Name="RTSPetCommand",ResetOnSpawn=false,DisplayOrder=12,Enabled=false})
+ local button=UI.make("TextButton",hud,{Name="SitFollow",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,0,108),Size=UDim2.fromOffset(150,40), -- under the King / Menu buttons
+  BackgroundColor3=Color3.fromRGB(38,32,26),TextColor3=Color3.fromRGB(255,214,110),Font=Enum.Font.GothamBold,TextSize=15,AutoButtonColor=true})
+ UI.make("UICorner",button,{CornerRadius=UDim.new(0,8)})
+ local function refresh()
+  local phase=player:GetAttribute("RTS_MatchPhase")
+  local id=player:GetAttribute("RTS_Pet")
+  hud.Enabled=PetCommand~=nil and phase=="Playing"and typeof(id)=="string"and id~=""
+  button.Text=typeof(player:GetAttribute("RTS_PetSit"))=="Vector3"and"Pet: Follow King"or"Pet: Sit here"
+ end
+ button.Activated:Connect(function()
+  PetCommand:FireServer(typeof(player:GetAttribute("RTS_PetSit"))=="Vector3"and"Follow"or"Sit")
+ end)
+ for _,k in{"RTS_MatchPhase","RTS_Pet","RTS_PetSit"}do player:GetAttributeChangedSignal(k):Connect(refresh)end
+ refresh()
+end
 
 -- Pets menu -------------------------------------------------------------------------------------------------
 -- Layout: left = equipped-pet showcase + the two chests; right = collection (found X/40) with kind filters.
