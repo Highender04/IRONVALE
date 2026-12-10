@@ -31,7 +31,7 @@ do
  new("UISizeConstraint",column,{MaxSize=Vector2.new(640,360)})
  local word=new("TextLabel",column,{Position=UDim2.fromOffset(0,30),Size=UDim2.new(1,0,0,120),BackgroundTransparency=1,Font=Enum.Font.LuckiestGuy,TextScaled=true,TextColor3=GOLD,TextStrokeColor3=Color3.fromRGB(40,24,8),TextStrokeTransparency=0,Text="IRONVALE"})
  new("UIGradient",word,{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(255,232,150),Color3.fromRGB(226,160,48))})
- new("TextLabel",column,{Position=UDim2.fromOffset(0,158),Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Font=Enum.Font.LuckiestGuy,TextSize=26,TextColor3=TEXT,TextStrokeTransparency=.4,Text="CASTLES  &  CONQUEST"})
+ new("TextLabel",column,{Position=UDim2.fromOffset(0,158),Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Font=Enum.Font.LuckiestGuy,TextSize=26,TextColor3=TEXT,TextStrokeTransparency=.4,Text="MEDIEVAL  RTS"})
  local bar=new("Frame",column,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,228),Size=UDim2.new(.8,0,0,18),BackgroundColor3=Color3.fromRGB(24,28,32),BackgroundTransparency=.15,BorderSizePixel=0})
  new("UICorner",bar,{CornerRadius=UDim.new(1,0)});new("UIStroke",bar,{Color=GOLD,Transparency=.55,Thickness=1.5})
  local fill=new("Frame",bar,{Size=UDim2.fromScale(0,1),BackgroundColor3=GOLD,BorderSizePixel=0});new("UICorner",fill,{CornerRadius=UDim.new(1,0)})

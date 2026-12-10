@@ -1805,7 +1805,7 @@ C.SingleplayerAI.Late.Farms=6
 C.SingleplayerAI.Late.Markets=2
 C.SingleplayerAI.StartingGold = C.Economy.StartingGold
 C.SingleplayerAI.EconomyInterval = C.Economy.IncomeInterval
-C.Launch = { Title = "IRONVALE", Subtitle = "Kingdoms at War", Version = "1.2", UnitTarget = 200, MaxParty = 3 }
+C.Launch = { Title = "IRONVALE", Subtitle = "Medieval RTS", Version = "1.2", UnitTarget = 200, MaxParty = 3 }
 
 -- Matchup guidance is shared with recruitment tooltips and the balance export.
 C.UnitRoles = {
