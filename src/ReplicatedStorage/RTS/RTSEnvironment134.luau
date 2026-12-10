@@ -102,6 +102,22 @@ function E:update(scene,lobby,force)
  grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .12,Saturation=lobby and .12 or .08,TintColor=lobby and rgb(255,244,228)or rgb(255,247,235)},first or reduced) -- warm afternoon grade
  local bloom=self:effect("BloomEffect","Bloom",{"Enabled","Intensity","Size","Threshold"})
  bloom.Enabled=quality~="Low";bloom.Intensity=lobby and .4 or v.Key=="Ash"and .5 or .3;bloom.Size=lobby and 28 or 24;bloom.Threshold=lobby and 1.4 or 1.6 -- only lit windows, fire and highlights glow
+ -- Diorama focus: in battle (not on Low), the far map softens so the fight under the camera reads like a miniature.
+ -- The focus follows the zoom every frame; the cutscene's own focus effect takes over while it exists.
+ local dof=self:effect("DepthOfFieldEffect","IronvaleFocus",{"Enabled","FarIntensity","NearIntensity","FocusDistance","InFocusRadius"})
+ dof.NearIntensity=0;dof.FarIntensity=.22
+ local focusOn=not lobby and quality~="Low"
+ if focusOn and not self.FocusConn then
+  self.FocusConn=game:GetService("RunService").RenderStepped:Connect(function()
+   local cam=workspace.CurrentCamera;if not cam or not dof.Parent then return end
+   local d=(cam.CFrame.Position-cam.Focus.Position).Magnitude
+   dof.Enabled=Lighting:FindFirstChild("RTSCutsceneFocus")==nil
+   dof.FocusDistance=math.clamp(d,10,200);dof.InFocusRadius=math.clamp(d*.6,25,50) -- Roblox limits: 200 and 50
+  end)
+ elseif not focusOn then
+  if self.FocusConn then self.FocusConn:Disconnect();self.FocusConn=nil end
+  dof.Enabled=false
+ end
  local rays=self:effect("SunRaysEffect","SunRays",{"Enabled","Intensity","Spread"})
  rays.Enabled=false;rays.Intensity=.012;rays.Spread=.82
  -- One aligned, illustrated daylight sky shared by the region and the Citadel.
@@ -116,6 +132,7 @@ function E:update(scene,lobby,force)
 end
 function E:destroy()
  self.Destroyed=true
+ if self.FocusConn then self.FocusConn:Disconnect();self.FocusConn=nil end
  for _,tween in self.Tweens do tween:Cancel()end
  for object,values in self.Saved do if object.Parent then for k,v in values do object[k]=v end end end
  for object in self.Created do object:Destroy()end

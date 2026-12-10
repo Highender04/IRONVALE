@@ -54,14 +54,24 @@ end
 function Audio:play(kind,position)
  -- Production has visual confirmation; horns are reserved for horn abilities.
  if kind=="Construction"or kind=="Recruit"or kind=="Upgrade"then return end
- if position and workspace.CurrentCamera and(workspace.CurrentCamera.CFrame.Position-position).Magnitude>160 then return end
  local spell=string.sub(kind,1,6)=="Spell_"
  local horn=kind=="Warhorn"or kind=="FieldHorn"
+ -- Battle sounds are heard only near where the camera looks, and quieter when zoomed out.
+ local gain=1
+ local cam=workspace.CurrentCamera
+ if position and cam then
+  local focus=cam.Focus.Position;local zoom=(cam.CFrame.Position-focus).Magnitude
+  local radius=(55+zoom*.25)*((horn or kind=="Result")and 2 or 1)
+  local d=Vector2.new(position.X-focus.X,position.Z-focus.Z).Magnitude
+  if d>radius then return end
+  gain=(1-d/radius)*math.clamp(1.3-zoom/150,.3,1)
+  if gain<.04 then return end
+ end
  local profiles={
   Command={Cooldown=.22,Volume=.16,Pitch=1},
   Invalid={Cooldown=.7,Volume=.14,Pitch=.75},
-  Blade={Cooldown=.20,Volume=.15,Pitch=1.12,Source="Sword Impact",Assets=SFX.Clang},
-  Bow={Cooldown=.22,Volume=.11,Pitch=1,Source="Sword Impact",Assets=SFX.Bow}, -- bowstring twang on release; the old pitched sword ting while unuploaded
+  Blade={Cooldown=.20,Volume=.12,Pitch=1.12,Source="Sword Impact",Assets=SFX.Clang},
+  Bow={Cooldown=.22,Volume=.09,Pitch=1,Source="Sword Impact",Assets=SFX.Bow}, -- bowstring twang on release; the old pitched sword ting while unuploaded
   Cavalry={Cooldown=.28,Volume=.17,Pitch=.88,Source="Sword Impact",Assets=SFX.Clang},
   Clash={Cooldown=1.5,Volume=.26,Pitch=.85,Assets=SFX.Clang,Only=true}, -- first contact of two lines: a lower, louder clang
   Siege={Cooldown=.65,Volume=.20,Pitch=.58,Source="Sword Impact"},
@@ -72,13 +82,13 @@ function Audio:play(kind,position)
   Research={Cooldown=1.2,Volume=.08,Pitch=1.3},
   Work={Cooldown=.65,Volume=.07,Pitch=1.1,Source="Sword Impact"},
   Blast={Cooldown=.18,Volume=.26,Pitch=.92,Asset="rbxasset://sounds/impact_explosion_03.mp3",Assets=SFX.Blast}, -- siege landing (RTSBattleFX); the fallback file ships with every client
-  ArrowHit={Cooldown=.12,Volume=.10,Pitch=1,Assets=SFX.ArrowHit,Only=true}, -- arrow/bolt landing (RTSBattleFX)
+  ArrowHit={Cooldown=.12,Volume=.08,Pitch=1,Assets=SFX.ArrowHit,Only=true}, -- arrow/bolt landing (RTSBattleFX)
   MagicHit={Cooldown=.25,Volume=.16,Pitch=1,Assets=SFX.MagicHit,Only=true}, -- wizard fire orb landing (RTSBattleFX)
   Fall={Cooldown=.30,Volume=.12,Pitch=1,Assets=SFX.Fall,Only=true}} -- unit death (RTSBattleFX)
  local profile=profiles[kind]
  if profile and profile.Only and #profile.Assets==0 then return end -- new cue with nothing uploaded yet: stay silent
  local now=os.clock();local cooldown=profile and profile.Cooldown or horn and 5 or(kind=="Impact"and .16 or(kind=="Construction"or kind=="Upgrade"or kind=="Recruit")and 1.2 or .16)
- if self.Voices>=12 or now-(self.Last[kind] or -math.huge)<cooldown then return end
+ if self.Voices>=8 or now-(self.Last[kind] or -math.huge)<cooldown then return end
  local volume=Players.LocalPlayer:GetAttribute("RTS_SfxVolume") or 0.65;if volume<=0 then return end
  self.Last[kind]=now;self.Voices+=1
  local source=profile and profile.Source and SoundService:FindFirstChild(profile.Source)or(horn or kind=="Upgrade")and SoundService:FindFirstChild("Warhorn Signal")or((kind=="Impact"or kind=="Construction"or kind=="Recruit")and SoundService:FindFirstChild("Sword Impact"))
@@ -95,10 +105,12 @@ function Audio:play(kind,position)
  if asset then sound.SoundId=asset;sound.PlaybackSpeed=profile.Pitch*(.9+math.random()*.2)end
  if kind=="Magic"or kind=="Healing"then local eq=Instance.new("EqualizerSoundEffect");eq.LowGain=-4;eq.MidGain=-2;eq.HighGain=-9;eq.Parent=sound end
  if spell then sound.PlaybackSpeed=string.find(kind,"Meteor",1,true)and .55 or string.find(kind,"Frost",1,true)and 1.25 or string.find(kind,"Healing",1,true)and .85 or 1.05 end
+ sound.Volume*=gain
  local anchor
  if position then
+  -- Spatial only for left/right panning; the distance fade is the gain above, so Roblox rolloff stays flat.
   anchor=Instance.new("Part");anchor.Name="SoundPoint";anchor.Anchored=true;anchor.CanCollide=false;anchor.CanTouch=false;anchor.CanQuery=false;anchor.Transparency=1;anchor.Size=Vector3.new(0.1,0.1,0.1);anchor.Position=position;anchor.Parent=workspace
-  sound.RollOffMaxDistance=160;sound.RollOffMinDistance=15;sound.Parent=anchor
+  sound.RollOffMode=Enum.RollOffMode.Linear;sound.RollOffMinDistance=1000;sound.RollOffMaxDistance=1001;sound.Parent=anchor
  else sound.Parent=SoundService end
  sound:Play()
  local cleaned=false
