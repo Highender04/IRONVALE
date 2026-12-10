@@ -4,22 +4,25 @@
 --  * Royal Pet Chest: Royal Gold only; it never drops a Common pet.
 -- Stored in profile Data.Pets = {Owned={[petId]=true}, Equipped=petId|nil, Chests=n, RoyalChests=n}.
 local P={}
+-- In a match the pet follows its owner's King, or stays where it was told to (RTSKingPerks:petCommand). Its perk only
+-- reaches troops and buildings within P.Radius studs of the pet (Income: while the pet is near the Castle).
+P.Radius=30
 P.MaxChests=999 -- high enough that a Robux purchase never hits the cap
 P.ChestGoldPrice=250 -- kept for older callers: the Pet Chest price
 -- Effect keys are read through RTSKingPerks:modifier (FarmIncome, BuildSpeed, ProductionSpeed, MoveSpeed, AttackSpeed, Damage,
 -- DamageTaken, SplashRadius) plus Income and Vision, which RTSServer applies to the economy breakdown and to new units and buildings.
 -- DamageTaken multiplies incoming damage, so below 1 is the good direction.
 P.Species={
- {Id="Hen",Name="Hen",Effect="FarmIncome",Mult=1.08,Perk="Farms produce 8% more gold."},
- {Id="Beaver",Name="Beaver",Effect="BuildSpeed",Mult=1.08,Perk="Builders build 8% faster."},
- {Id="Owl",Name="Owl",Effect="Vision",Mult=1.10,Perk="Your troops and buildings see 10% farther."},
- {Id="Piglet",Name="Piglet",Effect="Income",Mult=1.04,Perk="+4% gold from every source."},
- {Id="Fox",Name="Fox",Effect="MoveSpeed",Mult=1.04,Perk="Your troops march 4% faster."},
- {Id="Ram",Name="Ram",Effect="ProductionSpeed",Mult=1.06,Perk="Buildings train troops 6% faster."},
- {Id="Tortoise",Name="Tortoise",Effect="DamageTaken",Mult=.95,Perk="Your troops and buildings take 5% less damage."},
- {Id="Hawk",Name="Hawk",Effect="AttackSpeed",Mult=1.04,Perk="Your troops attack 4% faster."},
- {Id="Cat",Name="Cat",Effect="Damage",Mult=1.03,Perk="Your troops and towers deal 3% more damage."},
- {Id="Dragonling",Name="Dragonling",Effect="SplashRadius",Mult=1.12,Perk="Splash attacks (wizards, siege) cover 12% more area."},
+ {Id="Hen",Name="Hen",Effect="FarmIncome",Mult=1.08,Perk="Farms near your pet produce 8% more gold."},
+ {Id="Beaver",Name="Beaver",Effect="BuildSpeed",Mult=1.08,Perk="Builders near your pet build 8% faster."},
+ {Id="Owl",Name="Owl",Effect="Vision",Mult=1.10,Perk="Troops and buildings near your pet see 10% farther."},
+ {Id="Piglet",Name="Piglet",Effect="Income",Mult=1.04,Perk="+4% gold from every source while your pet is near your Castle."},
+ {Id="Fox",Name="Fox",Effect="MoveSpeed",Mult=1.04,Perk="Troops near your pet march 4% faster."},
+ {Id="Ram",Name="Ram",Effect="ProductionSpeed",Mult=1.06,Perk="Buildings near your pet train troops 6% faster."},
+ {Id="Tortoise",Name="Tortoise",Effect="DamageTaken",Mult=.95,Perk="Troops and buildings near your pet take 5% less damage."},
+ {Id="Hawk",Name="Hawk",Effect="AttackSpeed",Mult=1.04,Perk="Troops near your pet attack 4% faster."},
+ {Id="Cat",Name="Cat",Effect="Damage",Mult=1.03,Perk="Troops and towers near your pet deal 3% more damage."},
+ {Id="Dragonling",Name="Dragonling",Effect="SplashRadius",Mult=1.12,Perk="Splash attacks (wizards, siege) near your pet cover 12% more area."},
 }
 P.Rarities={"Common","Rare","Epic","Legendary"}
 P.RarityLook={

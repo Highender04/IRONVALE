@@ -6,11 +6,11 @@ local Range=require(game.ReplicatedStorage.RTS.RTSRangeRules)
 local Pets=require(game.ReplicatedStorage.RTS.RTSPets)
 
 function Service.new(options)
- local self=setmetatable({Options=options,Kings={},Chapels={},BuildingRecords={}},Service)
+ local self=setmetatable({Options=options,Kings={},Chapels={},BuildingRecords={},PetSit={}},Service)
  local function indexKing(unit)
   if unit.Parent~=options.Units or unit:GetAttribute("RTS_UnitType")~="King" then return end
   local id=tonumber(unit:GetAttribute("RTS_OwnerUserId"))
-  if id and id~=0 then self.Kings[id]=unit end
+  if id and id~=0 then self.Kings[id]=unit;self:setPetSit(id,nil)end -- a new King (new match): the pet follows again
  end
  options.Units.ChildAdded:Connect(function(unit)task.defer(indexKing,unit)end)
  options.Units.ChildRemoved:Connect(function(unit)
@@ -87,11 +87,32 @@ function Service:modifier(subject,effect,context)
  local owner=self.Options.Owner(subject);if not owner then return 1 end
  local id=self.Options.Get(owner,"RTS_KingPerk_1")
  local near=Rules.auraApplies(self.Options.Constants,id,subject)and self:nearKing(subject)or false
- return Rules.modifier(self.Options.Constants,id,subject,effect,near,context)*self:petModifier(owner,effect)
+ return Rules.modifier(self.Options.Constants,id,subject,effect,near,context)*self:petModifier(owner,effect,subject)
 end
 -- The owner's equipped pet (RTS_Pet, set by the server profile and only changeable in the lobby). Bots have none.
-function Service:petModifier(owner,effect)
- return typeof(owner)=="Instance"and owner:IsA("Player")and Pets.modifier(owner:GetAttribute("RTS_Pet"),effect)or 1
+-- The pet follows the King or stays where it was told to; its perk only reaches subjects within Pets.Radius of it.
+function Service:setPetSit(id,pos)
+ self.PetSit[id]=pos
+ local p=game:GetService("Players"):GetPlayerByUserId(id);if p then p:SetAttribute("RTS_PetSit",pos)end -- clients draw the pet there
+end
+function Service:petPosition(owner)
+ local sit=self.PetSit[owner.UserId];if sit then return sit end
+ local king=self:king(owner,true);return king and king:GetPivot().Position
+end
+function Service:petModifier(owner,effect,subject)
+ local mult=typeof(owner)=="Instance"and owner:IsA("Player")and Pets.modifier(owner:GetAttribute("RTS_Pet"),effect)or 1
+ if mult==1 or typeof(subject)~="Instance"or not subject.Parent then return 1 end
+ local pos=self:petPosition(owner);if not pos then return 1 end
+ local d=(subject:GetPivot().Position-pos)*Vector3.new(1,0,1)
+ return d.Magnitude<=Pets.Radius and mult or 1
+end
+-- "Sit": the pet stays where the King stands now. "Follow": it goes back to the King. Matches only.
+function Service:petCommand(owner,command)
+ if not self.Options.Playing()or(command~="Sit"and command~="Follow")then return false end
+ local king=command=="Sit"and self:king(owner,true)
+ if command=="Sit"and not king then return false end
+ self:setPetSit(owner.UserId,king and king:GetPivot().Position or nil)
+ return true
 end
 function Service:buffed(unit)
  local owner=self.Options.Owner(unit);if not owner then return false end

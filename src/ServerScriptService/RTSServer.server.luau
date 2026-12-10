@@ -505,6 +505,11 @@ V9.Kings = require(script.Parent.RTSKingPerks).new({
  Owner=V9.ownerPlayerForObject,Get=V9.getSecret,Set=V9.setSecret,
  Playing=function()return not matchEnded and V9.Match~=nil and V9.Match.Phase=="Playing"end,
 })
+ensureRemote("PetCommand").OnServerEvent:Connect(function(p,command)if typeof(command)=="string"then V9.Kings:petCommand(p,command)end end)
+function V9.castleOf(player)for _,c in V9.CastleSpace:GetChildren()do if V9.ownerPlayerForObject(c)==player then return c end end end
+V9.Hill=require(script.Parent.RTSKingsHill).new({Kings=V9.Kings,Castles=V9.CastleSpace,Profiles=function()return V9.Profiles end,
+ Playing=function()return not matchEnded and V9.Match~=nil and V9.Match.Phase=="Playing"end,
+ Message=function(p,text)if p.Parent==Players then GameMessage:FireClient(p,"INFO",text)end end})
 function V9.kingAuraRadiusForKing(king)
  local owner=V9.ownerPlayerForObject(king)
  return owner and V9.Kings:radius(owner)or Constants.King.AuraRadius
@@ -654,7 +659,7 @@ function V9.economyBreakdown(player)
  local marketIncome = V9.CombatRules.marketIncome(Constants,#markets,V9.hasUpgrade(player,"TradeRoutes"))
  local fishing=V9.Expansion and(V9.Expansion.Fishing[player.UserId]or 0)or 0
  local boost=V9.ModeRules and V9.ModeRules.IncomeMultiplier or 1 -- Swiftplay doubles every source
- boost*=V9.Kings:petModifier(player,"Income") -- Piglet pet: a little gold from every source
+ boost*=V9.Kings:petModifier(player,"Income",V9.castleOf(player)) -- Piglet pet: a little gold from every source while near the Castle
  castleIncome,keepIncome,farmIncome,marketIncome,fishing=castleIncome*boost,keepIncome*boost,farmIncome*boost,marketIncome*boost,fishing*boost
 	return {
 		Castle = castleIncome,
@@ -8515,6 +8520,7 @@ function V9.startMatch(participants, requestedMode)
 	elseif MatchModes.hasBots(requestedMode)then AI.startSingleplayerAI(participants[1],MatchModes.isCoop(requestedMode)and participants or nil)end
 	local chapter=not siege and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
 	if chapter then V9.directStory(participants[1],chapter)end
+ if not siege and not V9.sandbox()and not chapter then V9.Hill:start(map,participants)end -- maybe a King's Hill this match
 	sendAllStates()
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end

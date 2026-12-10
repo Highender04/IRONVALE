@@ -395,6 +395,17 @@ function ProfileService:recordSiege(p,id,score)
  return d.Sieges[id],true
 end
 
+-- One stored Pet Chest earned in a match (the King's Hill). Returns how many were added (0 when the profile is not loaded).
+function ProfileService:addPetChest(p)
+ local profile=self.Profiles[p.UserId]
+ if not profile or profile.Released then return 0 end
+ local got=Pets.addChests(profile.Data.Pets,1)
+ profile.Revision=(profile.Revision or 0)+1
+ self:publish(p)
+ if not profile.Closing then task.spawn(function()self:save(p,false)end)end
+ return got
+end
+
 -- pass 211: redeem codes; the server owns the list and the once-per-player check
 function ProfileService:redeemCode(p,value)
  local profile=self.Profiles[p.UserId];local d=profile.Data
