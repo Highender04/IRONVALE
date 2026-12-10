@@ -509,6 +509,7 @@ ensureRemote("PetCommand").OnServerEvent:Connect(function(p,command)if typeof(co
 function V9.castleOf(player)for _,c in V9.CastleSpace:GetChildren()do if V9.ownerPlayerForObject(c)==player then return c end end end
 V9.Hill=require(script.Parent.RTSKingsHill).new({Kings=V9.Kings,Castles=V9.CastleSpace,Profiles=function()return V9.Profiles end,
  Playing=function()return not matchEnded and V9.Match~=nil and V9.Match.Phase=="Playing"end,
+ Remote=ensureRemote("KingsHillEvent"),
  Message=function(p,text)if p.Parent==Players then GameMessage:FireClient(p,"INFO",text)end end})
 function V9.kingAuraRadiusForKing(king)
  local owner=V9.ownerPlayerForObject(king)

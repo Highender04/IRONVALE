@@ -7,6 +7,7 @@ Hill.Chance=.35 -- share of matches that get a hill
 Hill.Radius=14 -- studs
 Hill.Hold=15 -- seconds
 Hill.Tick=.25
+Hill.Linger=5.5 -- seconds the circle stays after a win (cutscene)
 
 function Hill.new(options)
  return setmetatable({Options=options,Model=nil},Hill)
@@ -63,15 +64,19 @@ function Hill:start(map,participants,force)
     held+=dt
    elseif #inCircle==0 then holder,held=nil,0 end -- two or more: contested, the timer waits
    model:SetAttribute("RTS_HillHolder",holder and holder.UserId or 0);model:SetAttribute("RTS_HillProgress",held/Hill.Hold)
+   model:SetAttribute("RTS_HillContested",#inCircle>1) -- clients draw the circle from these three
    label.Text=#inCircle>1 and"KING'S HILL\nContested!"or holder and string.format("%s\n%d / %d",holder.DisplayName,math.min(held,Hill.Hold),Hill.Hold)
     or"KING'S HILL\nHold 15s with your King: Pet Chest"
    if holder and held>=Hill.Hold then
     local profiles=self.Options.Profiles()
     local got=profiles and profiles:addPetChest(holder)or 0
+    model:SetAttribute("RTS_HillProgress",1)
     for _,p in participants do
+     if p.Parent then self.Options.Remote:FireClient(p,"Won",{Centre=centre,Winner=p==holder,Name=holder.DisplayName,Chest=got>0})end
      self.Options.Message(p,p==holder and(got>0 and"You held the King's Hill: +1 Pet Chest! Open it in Pets."or"You held the King's Hill!")
       or(holder.DisplayName.." held the King's Hill."))
     end
+    task.wait(Hill.Linger) -- keep the circle while the chest cutscene plays
     break
    end
   end
