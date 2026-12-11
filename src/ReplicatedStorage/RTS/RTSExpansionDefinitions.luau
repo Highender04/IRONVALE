@@ -36,6 +36,8 @@ function E.apply(C)
  for id,n in {FishingBoat=3,Ferry=2,ArrowGalley=3,FireBarge=2,Gryphon=5,Wyvern=3}do C.UnitLimits.Overrides[id]=n end
  for _,id in {"WallTower","Watchtower","Keep","Outpost","WizardTower"}do C.Buildings[id].CanTargetGround=true;C.Buildings[id].CanTargetSea=true;C.Buildings[id].CanTargetAir=false end
  C.Units.Bola.CanTargetSea=false;C.Units.BeastTamer.CanTargetSea=false
+ -- bows, slings and spells reach fliers too; melee, siege and ships keep their own rules
+ for _,id in {"Bowman","Longbowman","MountedArcher","Bola","Wizard","BeastTamer"}do C.Units[id].CanTargetAir=true end
  C.Units.Scout.Tooltip..=" Scouts reveal enemy traps within 20 studs with clear sight."
  C.Castle.CanTargetGround=true;C.Castle.CanTargetSea=true;C.Castle.CanTargetAir=false
  local research={
