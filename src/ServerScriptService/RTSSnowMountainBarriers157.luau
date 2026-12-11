@@ -1,22 +1,23 @@
--- Rebuild narrow solid cores from the authored peak pieces on each Snowy Valley
--- match clone. The open gap between pass summits and the plateaus stay usable.
+-- Mountains are natural barriers: on every match clone, each blocking rock piece of a Mountain gets a tall
+-- invisible solid core that pathfinding never crosses (label SnowMountain157, cost math.huge in RTSServer).
+-- Started on Snowy Valley (pass 157); now every map. Walkable plateau tops (RTS_WalkSurface) stay walkable, and
+-- each core sits inside its own piece, so the open gaps between separate peaks (passes) stay usable.
 local Barriers={}
-local peaks={TwinPeaks72=true,AlpineNeedle72=true,MountainPass72=true,SerratedRidge72=true}
 local V=Vector3.new
+Barriers.MinFootprint=3 -- studs; smaller rocks are scenery, not walls
 
 function Barriers.apply(map)
- if map:GetAttribute("RTS_MapName")~="Snowy Valley" then return nil end
- local static=map:FindFirstChild("Static")
- if not static then return nil end
+ local static=map:FindFirstChild("Static")or map
  local existing=static:FindFirstChild("SnowMountainCores157")
  if existing then return existing end
  local root=Instance.new("Folder")
  root.Name="SnowMountainCores157"
  for _,mountain in static:GetChildren() do
-  if mountain:GetAttribute("RTS_MapObjectType")~="Mountain" or not peaks[mountain:GetAttribute("RTS_EditorAsset57")] then continue end
+  if mountain:GetAttribute("RTS_MapObjectType")~="Mountain" then continue end
   for _,piece in mountain:GetDescendants() do
-   if not piece:IsA("BasePart") or not piece.CanCollide or piece:GetAttribute("RTS_BlocksGroundUnits")~=true
-    or piece:GetAttribute("RTS_WalkSurface")==true then continue end
+   -- visual-only rock (CanCollide off) counts too: it is still meant to block
+   if not piece:IsA("BasePart") or piece:GetAttribute("RTS_BlocksGroundUnits")~=true
+    or piece:GetAttribute("RTS_WalkSurface")==true or math.min(piece.Size.X,piece.Size.Z)<Barriers.MinFootprint then continue end
    -- Keep the core within each rock piece. Using the whole mountain's bounding
    -- box would seal off the open passage between separate peaks.
    local fraction=piece.Size.Y<6 and .48 or .68
