@@ -649,7 +649,12 @@ function ProfileService:cosmeticAction(p,action,value)
  profile.Revision=(profile.Revision or 0)+1
  local revision=profile.Revision
  local committed=true
- if action~="EquipSkin"and action~="EquipSkinType"and action~="EquipPet"then
+ if action=="ClaimDaily"then
+  -- Answer at once: the profile was written moments ago on join, and a second write to the same key within ~6 s is
+  -- throttled by DataStore, which made the claim hang. Nothing is spent, so a crash before this save only means the
+  -- day can be claimed again; autosave and leave-save retry it.
+  task.spawn(function()pcall(self.save,self,p,false)end)
+ elseif action~="EquipSkin"and action~="EquipSkinType"and action~="EquipPet"then
   profile.PendingPurchase={Id=action,Revision=revision};profile.ProgressionBusy=true
   local called,saved=pcall(function()return self:save(p,false)end)
   profile.ProgressionBusy=false
