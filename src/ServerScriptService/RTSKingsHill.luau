@@ -39,6 +39,7 @@ function Hill:build(map,centre)
  local text=Instance.new("TextLabel");text.Name="Text";text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1
  text.Font=Enum.Font.LuckiestGuy;text.TextScaled=true;text.TextColor3=Color3.fromRGB(255,214,110);text.TextStrokeTransparency=.2
  text.Text="KING'S HILL\nHold 15s with your King: Pet Chest";text.Parent=board
+ model:SetAttribute("RTS_HillAt",workspace:GetServerTimeNow()) -- clients play the entrance only for a fresh hill
  model.PrimaryPart=disc;model.Parent=map
  return model,text
 end
