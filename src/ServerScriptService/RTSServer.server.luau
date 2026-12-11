@@ -8122,11 +8122,22 @@ function V9.enterLobby(player)
 		if humanoid then humanoid.WalkSpeed = Constants.Avatar.DefaultWalkSpeed or 16 end
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if root then
-   root.Anchored=false
+   -- The lobby is ~1200 studs from the battlefield, past the streaming radius: moving there before it has streamed
+   -- in makes Roblox show "Gameplay Paused". Hold the avatar still, stream the lobby in, then move (per player, so
+   -- the round reset loop is not held up).
+   local spawnAt=require(script.Parent.RTSLobbyWorld).spawnFor(player)
+   local token={};V9.LobbyMoves=V9.LobbyMoves or setmetatable({},{__mode="k"});V9.LobbyMoves[player]=token
+   root.Anchored=true
+   task.spawn(function()
+    pcall(player.RequestStreamAroundAsync,player,spawnAt.Position,4)
+    if V9.LobbyMoves[player]~=token or root.Parent~=character or player.Character~=character then return end
+    root.Anchored=false
+    if player:GetAttribute("RTS_PlayerSlot")~=0 then return end -- joined a match while loading
 			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = require(script.Parent.RTSLobbyWorld).spawnFor(player)
+			root.CFrame = spawnAt
 			avatarLastSafeCFrame[player.UserId] = root.CFrame
-   if V9.AvatarMotion then V9.AvatarMotion:reset(player,root.CFrame)end
+    if V9.AvatarMotion then V9.AvatarMotion:reset(player,root.CFrame)end
+   end)
 		end
 	end
 end
