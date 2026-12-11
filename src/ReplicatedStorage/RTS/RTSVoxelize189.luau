@@ -11,8 +11,11 @@ local function aabb(p)
  return mn,mx
 end
 V.aabb=aabb
+V.Calls=0
 function V.part(p,opts)
  opts=opts or{}
+ -- Columns from overlapping source parts would share top/side planes and z-fight: give each call its own tiny lift and spread.
+ V.Calls+=1;local eps=(V.Calls%7+1)*.012
  local mn,mx=aabb(p)
  local w,d=mx.X-mn.X,mx.Z-mn.Z
  local cell=math.clamp(math.max(w,d)/(opts.Cells or 8),opts.MinCell or 2,opts.MaxCell or 10)
@@ -57,8 +60,8 @@ function V.part(p,opts)
    local b=Instance.new("Part");b.Name="StudVoxel189";b.Anchored=true;b.CanCollide=false;b.CanQuery=false;b.CanTouch=false
    b.Material=Enum.Material.SmoothPlastic;b.TopSurface=Enum.SurfaceType.Smooth;b.BottomSurface=Enum.SurfaceType.Smooth
    local sx,sz=(i2-i+1)*cx,(k2-k+1)*cz
-   b.Size=V3(sx,h-floor,sz)
-   b.CFrame=CFrame.new(mn.X+(i-1)*cx+sx/2,floor+(h-floor)/2,mn.Z+(k-1)*cz+sz/2)
+   b.Size=V3(sx+eps,h-floor+eps,sz+eps)
+   b.CFrame=CFrame.new(mn.X+(i-1)*cx+sx/2,floor+(h-floor+eps)/2,mn.Z+(k-1)*cz+sz/2)
    b.Color=shade(h);b.CastShadow=opts.Shadows~=false
    if false and opts.Studs and sx*sz>=4 then
     local t=Instance.new("Texture");t.Name="Studs189";t.Face=Enum.NormalId.Top;t.Texture=STUD;t.StudsPerTileU=16;t.StudsPerTileV=16
