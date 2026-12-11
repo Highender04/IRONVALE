@@ -6807,7 +6807,10 @@ function AI.aiDevelopment()
    for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(aiController,b)and b:GetAttribute("RTS_BuildingType")=="Farm"and distanceXZ(b:GetPivot().Position,claim.Spot.Position)<8 then ours=true;break end end
    if not ours then aiBrain.CentreClaim=nil;return nil end
   elseif claim.Done then return nil end
-  return claim.Spot.Position
+  -- guard beside the plot, on our side: a King standing on it blocks the Farm's footprint ("Clear site") forever
+  local spot=claim.Spot.Position;local own=AI.aiCastle();local o=own and getObjectPosition(own)
+  local d=o and Vector3.new(o.X-spot.X,0,o.Z-spot.Z)
+  return d and d.Magnitude>20 and AI.landPoint(spot+d.Unit*16,d.Unit)or spot
  end
  function AI.kingOpening()
   local king=AI.aiKing();local post=AI.kingPost()

@@ -5,7 +5,7 @@
 -- one consistent rock style, a bold central spine that splits the field into two routes (three in 2v2), buildable
 -- high ground (plateau + ramp) beside each route, clustered woods, a landmark at every objective, staggered farms,
 -- castles in partly walled pockets. 1v1 maps are point-symmetric for fairness; chapter 6 is a deliberately unfair finale.
--- Usage: run this chunk (defines _G.StoryMaps), then _G.StoryMaps.build("C1") .. ("C6") and .validate(id).
+-- Usage: run this chunk (defines _G.StoryMaps), then _G.StoryMaps.build("C1") .. ("C6") (or "H1", the harbour side story) and .validate(id).
 -- Maps are saved RTS_StoryOnly=true, RTS_LaunchReady=false: only story mode (MatchService:mapOptions(mode,true)) plays them.
 local SS=game.ServerStorage
 local A=require(SS:FindFirstChild("RTSMapWorkshopAssets57",true))
@@ -701,10 +701,91 @@ B.X1=function()
  c:farm("home",1,-160,32) c:farm("home",2,160,-32) -- one plot per bowl: nothing on the plain
  return c:finish("1v1","Army Sandbox: an open plain, and a narrow pass behind the ridge.","Grassland")
 end
+-- Side story S1 "The Harbour of Ironvale" (RTSCampaign S1). A sea map: the open sea runs off the south and west edges
+-- (Ocean water and the Ocean landscape profile, so the scenery past the edge is sea too). The player holds the west
+-- coast; the raiders hold the east hill and an inner harbour closed by a rock mole. A channel of about 22 studs runs
+-- through the mole: the navy-first raider bot strings its Harbour Chain there (RTSServer AI.chainSites picks the shortest
+-- crossing near its Dockyard). A deep bay cuts into the middle; a land road runs along the north (chapter Role="Guard").
+-- woods hug the cliffs: trees on carved ground just inside the rock edge, clear of farms, castles and water
+function Ctx:edgeWoods(ids,chance,step)
+ local n=0 step=step or 7
+ for z=-self.HZ+20,self.HZ-20,step do for x=-self.HX+20,self.HX-20,step do
+  local px,pz=x+self.Rng:NextNumber(-2,2),z+self.Rng:NextNumber(-2,2)
+  if self:open(px,pz,2) and not self:open(px,pz,12) and not self:wet(px,pz,6) and self.Rng:NextNumber()<chance
+   and self:free(px,pz,3,{farm=4,castle=8,water=4}) and self:put(ids[self.Rng:NextInteger(1,#ids)],px,pz,{Scale=self.Rng:NextNumber(.9,1.4),Fit=.5}) then n+=1 end
+ end end
+ return n
+end
+B.H1=function()
+ local c=new("S1","Story: The Harbour of Ironvale",384,256,"Greenlands",901,"Pine Highlands") c.NoMirror=true
+ -- dry zones beat the sea: the harbour mole (with the channel gap), the inner harbour's east shore and the islands
+ local islands={{-30,-62,14},{44,-100,11}}
+ c.Dry={{112,-140,112,-84,8},{112,-48,112,-18,8},{190,-140,190,-18,12}}
+ for _,i in islands do c.Dry[#c.Dry+1]={i[1],i[2],i[1],i[2],i[3]} end
+ function c:wet(x,z,m) m=m or 0
+  for _,d in self.Dry do if seg(x,z,d[1],d[2],d[3],d[4])<d[5]-m then return false end end
+  return Ctx.wet(self,x,z,m) end
+ c:castle(1,1,-140,40) c:castle(2,2,142,46)
+ c:pocket(-140,40,56,.85)                                    -- the player's coast
+ c:pocket(-84,8,22,.85) c:valley({{-112,22},{-84,8}},18)     -- the fishing village on the bay
+ c:pocket(142,46,56,.85)                                     -- the raiders' hill
+ c:pocket(148,-18,28,.85)                                    -- the raiders' quay on the inner harbour
+ c:pocket(112,-40,11,.85) c:valley({{112,-40},{140,-22}},14) -- the north chain bank, on the mole
+ c:pocket(112,-92,10,.85)                                    -- the south chain bank
+ c:valley({{-110,86},{-60,98},{0,92},{60,98},{112,86}},22)   -- the land road along the north
+ c:pocket(0,94,24,.85) c:pocket(118,104,16,.85)
+ for _,i in islands do c:pocket(i[1],i[2],i[3]+4,.8) end
+ c:lake(-40,-84,165,84)        -- the open sea, running off the south and west edges
+ c:lake(4,18,58,36)            -- the bay
+ c:lake(162,-70,34,30)         -- the raiders' inner harbour
+ c:lake(112,-66,26,14)         -- the channel through the mole
+ c.RockColor=Color3.fromRGB(110,104,96)
+ c:carve()
+ -- ships must sail from the open sea into the inner harbour, and only through the channel (one Harbour Chain span)
+ do local st,seen,q=4,{},{} local function key(x,z)return x..","..z end
+  q[1]={-60,-90} seen[key(-60,-90)]=true local reached=false
+  while #q>0 do local p=table.remove(q) if math.abs(p[1]-164)<8 and math.abs(p[2]+72)<8 then reached=true break end
+   for _,d in {{st,0},{-st,0},{0,st},{0,-st}} do local x,z=p[1]+d[1],p[2]+d[2] local k=key(x,z)
+    if not seen[k] and math.abs(x)<c.HX and math.abs(z)<c.HZ and c:wet(x,z,0) then seen[k]=true q[#q+1]={x,z} end end end
+  assert(reached,"Harbour map: the open sea does not reach the inner harbour")
+  local w=0 for z=-c.HZ,c.HZ,2 do if c:wet(112,z,0) then w+=2 end end
+  assert(w>=14 and w<=60,"Harbour map: the channel must stay inside one Harbour Chain span (is "..w..")")
+ end
+ local fish=SS.RTSMaps["Pine Highlands"].NavalSites:FindFirstChildWhichIsA("BasePart")
+ for i,p in {{-100,-70},{-20,-40},{50,-60},{-40,-110},{166,-80},{10,20}} do if fish and c:wet(p[1],p[2],4) then
+  local m=fish:Clone() m.Name="HarbourFishing_"..i m.CFrame=CFrame.new(p[1],fish.Position.Y,p[2]) m.Parent=c.Map.NavalSites end end
+ c:farmRing(1,-140,40,1,1) c:farmRing(2,142,46,-1,1)
+ c:farm("expansion",1,-90,14) c:farm("expansion",2,118,104) c:farm("central",0,0,94)
+ c:put("PirateWatchtower75",122,-36,{Rot=200,Force=true,Zone=true})
+ c:put("PirateCamp75",172,-10,{Rot=250,Force=true,Zone=true})
+ c:put("FishingHut",-74,0,{Rot=180,Force=true,Zone=true})
+ c:put("Ruined tower",0,108,{Scale=1.1,Force=true,Zone=true})
+ c:put("Ruined tower",islands[1][1],islands[1][2],{Scale=.8,Force=true})
+ c:put("BoatWreck75",islands[2][1],islands[2][2],{Rot=20,Force=true})
+ local avoid={farm=6,castle=12,water=4} local made,tries=0,0
+ while made<16 and tries<600 do tries+=1
+  local x,z=c.Rng:NextNumber(-c.HX+20,c.HX-20),c.Rng:NextNumber(-c.HZ+20,c.HZ-20)
+  if c:open(x,z,8) and c:free(x,z,6,avoid) then if c:grove(x,z,c.Rng:NextNumber(8,13),c.Rng:NextInteger(4,8),{"Pine tree","Pine tree","Cherry tree"},.9,1.4,avoid)>0 then made+=1 end end
+ end
+ local props=0 for _=1,300 do if props>=40 then break end
+  local x,z=c.Rng:NextNumber(-c.HX+12,c.HX-12),c.Rng:NextNumber(-c.HZ+12,c.HZ-12)
+  local shore=c:wet(x,z,8) and not c:wet(x,z,0)
+  local id=shore and({"Reed bed","Pebbled rock bank","Pebbled rock bank"})[c.Rng:NextInteger(1,3)] or({"Boulder","Fallen log","Shrub patch","Wildflowers","Rock cluster","Tree stump"})[c.Rng:NextInteger(1,6)]
+  if c:open(x,z,3) and c:put(id,x,z,{Scale=c.Rng:NextNumber(.8,1.2),Fit=.7}) then props+=1 end
+ end
+ c:edgeWoods({"Pine tree","Pine tree","Cherry tree","Rock cluster"},.55)
+ local msg=c:finish("1v1","The Harbour of Ironvale: win the open sea, break the raiders' chain across the harbour channel and take their harbour.","Ocean")
+ -- sea water, not river water: Ocean class and an ocean colour; "Ocean" above also makes the scenery past the edge sea
+ for _,t in c.Map.TerrainTiles:GetChildren() do if t:IsA("BasePart") and t:GetAttribute("RTS_MapObjectType")=="Water" then
+  t.Name="Harbour sea" t:SetAttribute("RTS_WaterClass73","Ocean") t:SetAttribute("RTS_LiquidType63","OceanWater") t:SetAttribute("RTS_SurfaceStyle63","OceanWater")
+  t.Material=Enum.Material.SmoothPlastic t.Transparency=.12 t.Color=Color3.fromRGB(70,112,146) end end
+ c.Map:SetAttribute("RTS_NavalEnabled",true) c.Map:SetAttribute("RTS_NavalMode59","Auto") c.Map:SetAttribute("RTS_NavalRouteCount151",1)
+ return msg
+end
 function M.build(id) return B[id]() end
 function M.validate(id)
  local names={C1="Story: The Border Farms",C2="Story: Snowbound Watch",C3="Story: The Orc Vanguard",C4="Story: Brothers in Arms",C5="Story: Fire Mountain",C6="Story: The Iron Crown",
-  T1="Siege: The Last Bridge",X1="Sandbox: Proving Grounds",V1="Survival: The Crossroads",V2="Survival: Frostfang Gate",V3="Survival: Ravenmoor Fen",S1="Amberleaf Hollow",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
+  T1="Siege: The Last Bridge",X1="Sandbox: Proving Grounds",V1="Survival: The Crossroads",V2="Survival: Frostfang Gate",V3="Survival: Ravenmoor Fen",S1="Amberleaf Hollow",H1="Story: The Harbour of Ironvale",S2="Frostfang Pass",S3="Ravenmoor",S4="Millbrook Downs",S5="Kingsreach Plains",S6="Ashen Steppes"}
  local map=SS.RTSMaps:FindFirstChild(names[id]) if not map then return id.." missing" end
  local ok,errs=require(game.ServerScriptService.RTSMapValidation).check(map,map:GetAttribute("RTS_GameMode"),require(game.ReplicatedStorage.RTS.Constants))
  local d={} for _,e in errs do d[e]=(d[e] or 0)+1 end local t={} for e,c in pairs(d) do t[#t+1]=e.." x"..c end
