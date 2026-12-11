@@ -64,7 +64,7 @@ function Home.new(o)
  for i,char in {"I","R","O","N","V","A","L","E"}do
   self.Letters[i]=text(self.Wordmark,"Letter_"..i,char,60,{Font=Enum.Font.LuckiestGuy,TextColor3=T.Text,TextWrapped=false,TextYAlignment=Enum.TextYAlignment.Center})
  end
- self.Subtitle=text(root,"Genre","MEDIEVAL STRATEGY",12,{TextColor3=Color3.fromRGB(194,174,134),ZIndex=8})
+ self.Subtitle=text(root,"Genre","MEDIEVAL RTS",12,{TextColor3=Color3.fromRGB(194,174,134),ZIndex=8})
  self.Rule=make("Frame",root,{Name="SignatureRule",BackgroundColor3=T.Gold,BackgroundTransparency=.1,BorderSizePixel=0,ZIndex=8})
  self.Nav=make("ScrollingFrame",root,{Name="HomeNavigation",BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=2,ScrollBarImageColor3=T.Gold,ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=8});self.Nav.AutomaticCanvasSize=Enum.AutomaticSize.None
  self.Utilities=make("Frame",root,{Name="UtilityNavigation",BackgroundTransparency=1,ZIndex=8})

@@ -51,7 +51,7 @@ function Shell.new(h)
  for _,id in {"Perks","Sieges","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
  self.Hero=make("Frame",root,{Name="CampaignWelcome112",BackgroundTransparency=1,ZIndex=8})
  self.Eyebrow=label(self.Hero,"Eyebrow","",11,{TextColor3=C.Gold,Font=Theme.Strong,Visible=false})
- self.Title=label(self.Hero,"Title","Castles & Conquest",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=C.Gold,TextStrokeColor3=C.Edge,TextStrokeTransparency=.1})
+ self.Title=label(self.Hero,"Title","Medieval RTS",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=C.Gold,TextStrokeColor3=C.Edge,TextStrokeTransparency=.1})
  self.Intro=label(self.Hero,"Introduction","Build your economy. Lead your army.\nBring down the enemy Castle.",15,{TextColor3=C.Muted})
  for i,id in {"Play","Practice"}do
   local card=panel(self.Hero,id.."Card");local primary=i==1
