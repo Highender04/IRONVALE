@@ -55,7 +55,8 @@ local function burst(pos,colors,count,speed,lifetime)
 end
 
 -- The circle ----------------------------------------------------------------------------------------------------
-function FX.decorate(model)
+-- hold=true: stays underground until handle.start() (the entrance cutscene starts it); otherwise rises at once.
+function FX.decorate(model,hold)
  local disc=model:WaitForChild("Circle",5);if not disc then return end
  disc.LocalTransparencyModifier=1 -- the server's flat disc is the fallback; we draw our own
  local label=disc:FindFirstChild("Label");if label then label.Enabled=false end
@@ -145,18 +146,42 @@ function FX.decorate(model)
  local fill=Instance.new("Frame");fill.Size=UDim2.fromScale(0,1);fill.BackgroundColor3=GOLD;fill.Parent=bar
  Instance.new("UICorner",fill).CornerRadius=UDim.new(1,0)
 
- -- intro: everything rises out of the ground while the beam slams down
+ -- intro: everything rises out of the ground while the beam slams down and the crown falls from the sky
  local reduced=Players.LocalPlayer:GetAttribute("RTS_ReducedMotion")==true
  local intro=reduced and 1 or 0
+ local started=false
+ local crownDrop=0 -- studs above its rest spot
  if not reduced then for _,e in parts do e[1].CFrame=e[2]-V3(0,6,0) end end
- shockwave(centre,GOLD,R*3.2,1)
- sfx("MagicHit",centre,1,.7)
+ local handle={Root=root,Centre=centre,CrownLand=1.7}
+ function handle.start()
+  if started then return end
+  started=true
+  beam.Enabled=true;sparkle.Enabled=true;glints.Enabled=true;board.Enabled=true
+  shockwave(centre,GOLD,R*3.2,1)
+  sfx("MagicHit",centre,1,.7)
+ end
+ if hold and not reduced then
+  beam.Enabled=false;sparkle.Enabled=false;glints.Enabled=false;board.Enabled=false
+  crownDrop=60
+ else handle.start() end
 
  local clock=0
  local conn
  conn=Run.RenderStepped:Connect(function(dt)
   if not model.Parent then conn:Disconnect();root:Destroy();a0:Destroy();a1:Destroy();return end
   clock+=dt
+  if not started then for _,c in crown do c.Part.CFrame=CF(crownBase+V3(0,crownDrop,0))*c.Off end;return end
+  if crownDrop>0 then
+   handle.DropT=(handle.DropT or 0)+dt
+   local k=math.clamp(handle.DropT/handle.CrownLand,0,1)
+   crownDrop=60*(1-k)^2.2
+   if k>=1 then
+    crownDrop=0
+    shockwave(centre+V3(0,.5,0),GOLD_HI,R*2.2,.6)
+    burst(crownBase,{GOLD_HI,GOLD},60,35,1.4)
+    sfx("Blast",centre,.9,1.25)
+   end
+  end
   if intro<1 then
    intro=math.min(1,intro+dt/1.2)
    for i,e in parts do
@@ -191,7 +216,7 @@ function FX.decorate(model)
    for i,c in caps do c.Transparency=.15+.35*(.5+.5*math.sin(clock*3+i));c.Color=col end
   end
   -- crown: bob and spin; lifts higher and spins faster as the capture fills
-  local cc=CF(crownBase+V3(0,math.sin(clock*1.8)*.6+progress*3,0))*CFrame.Angles(0,clock*(1+progress*4),0)*CFrame.Angles(rad(8)*math.sin(clock),0,0)
+  local cc=CF(crownBase+V3(0,crownDrop+math.sin(clock*1.8)*.6+progress*3,0))*CFrame.Angles(0,clock*(1+progress*4)+crownDrop*.25,0)*CFrame.Angles(rad(8)*math.sin(clock),0,0)
   for _,c in crown do c.Part.CFrame=cc*c.Off end
   light.Color=col;light.Brightness=2+progress*3+math.sin(clock*4)*.5
   beam.Color=ColorSequence.new(col);sparkle.Color=ColorSequence.new(col:Lerp(Color3.new(1,1,1),.4));glints.Color=ColorSequence.new(col)
@@ -202,7 +227,101 @@ function FX.decorate(model)
   sub.TextColor3=contested and ENEMY or Color3.new(1,1,1)
   fill.Size=UDim2.fromScale(progress,1);fill.BackgroundColor3=col
  end)
- return root
+ return handle
+end
+
+-- Entrance cutscene ---------------------------------------------------------------------------------------------
+-- Plays once when a match starts with a King's Hill: cinema bars, the camera swoops in from high above, the beam
+-- slams down, the circle rises, the crown falls from the sky, then the title. Skippable; reduced motion keeps the
+-- camera still and shows the title only.
+function FX.entrance(handle)
+ local player=Players.LocalPlayer
+ local cam=workspace.CurrentCamera
+ local centre=handle.Centre
+ local reduced=player:GetAttribute("RTS_ReducedMotion")==true
+ local START,TITLE,BACK,END=.5,.5+handle.CrownLand+.2,4.4,5.1
+ local gui=Instance.new("ScreenGui");gui.Name="RTSHillEntrance";gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
+ gui.Parent=player:WaitForChild("PlayerGui")
+ local top=Instance.new("Frame");top.BackgroundColor3=Color3.new(0,0,0);top.BorderSizePixel=0;top.Size=UDim2.fromScale(1,0);top.Parent=gui
+ local bot=top:Clone();bot.AnchorPoint=Vector2.new(0,1);bot.Position=UDim2.fromScale(0,1);bot.Parent=gui
+ if not reduced then
+  Tween:Create(top,TweenInfo.new(.45,Enum.EasingStyle.Quad),{Size=UDim2.fromScale(1,.12)}):Play()
+  Tween:Create(bot,TweenInfo.new(.45,Enum.EasingStyle.Quad),{Size=UDim2.fromScale(1,.12)}):Play()
+ end
+ local flash=Instance.new("Frame");flash.BackgroundColor3=Color3.fromRGB(255,240,200);flash.BackgroundTransparency=1;flash.BorderSizePixel=0
+ flash.Size=UDim2.fromScale(1,1);flash.ZIndex=5;flash.Parent=gui
+ local kicker=Instance.new("TextLabel");kicker.BackgroundTransparency=1;kicker.AnchorPoint=Vector2.new(.5,.5);kicker.Position=UDim2.fromScale(.5,.2)
+ kicker.Size=UDim2.fromScale(.5,.04);kicker.Font=Enum.Font.GothamBlack;kicker.TextScaled=true;kicker.TextColor3=GOLD;kicker.TextTransparency=1
+ kicker.Text="THIS BATTLE";kicker.ZIndex=6;kicker.Parent=gui
+ local title=Instance.new("TextLabel");title.BackgroundTransparency=1;title.AnchorPoint=Vector2.new(.5,.5);title.Position=UDim2.fromScale(.5,.29)
+ title.Size=UDim2.fromScale(.8,.13);title.Font=Enum.Font.LuckiestGuy;title.TextScaled=true;title.TextColor3=Color3.new(1,1,1);title.ZIndex=6
+ title.Text="A KING'S HILL APPEARS!";title.Parent=gui
+ local st=Instance.new("UIStroke");st.Thickness=4;st.Color=Color3.fromRGB(50,26,6);st.Parent=title
+ local grad=Instance.new("UIGradient");grad.Color=ColorSequence.new(GOLD_HI,GOLD);grad.Rotation=90;grad.Parent=title
+ local scale=Instance.new("UIScale");scale.Scale=0;scale.Parent=title
+ local sub=Instance.new("TextLabel");sub.BackgroundTransparency=1;sub.AnchorPoint=Vector2.new(.5,.5);sub.Position=UDim2.fromScale(.5,.39)
+ sub.Size=UDim2.fromScale(.7,.045);sub.Font=Enum.Font.GothamBlack;sub.TextScaled=true;sub.TextColor3=Color3.new(1,1,1);sub.TextTransparency=1;sub.ZIndex=6
+ sub.Text="Stand your King in the circle for 15 seconds to win a Pet Chest";sub.Parent=gui
+ local ss=Instance.new("UIStroke");ss.Thickness=2.5;ss.Transparency=1;ss.Parent=sub
+ local skip=Instance.new("TextButton");skip.AnchorPoint=Vector2.new(1,1);skip.Position=UDim2.new(1,-24,.88,-12);skip.Size=UDim2.fromOffset(110,34)
+ skip.BackgroundColor3=Color3.fromRGB(20,16,12);skip.BackgroundTransparency=.3;skip.TextColor3=Color3.new(1,1,1);skip.Font=Enum.Font.GothamBold;skip.TextSize=14
+ skip.Text="Skip >";skip.ZIndex=7;skip.Parent=gui;Instance.new("UICorner",skip).CornerRadius=UDim.new(0,8)
+
+ local saved=cam.CFrame
+ local t0=os.clock()
+ local shake=0
+ local function camAt(t)
+  local k=ease(math.clamp(t/3.6,0,1))
+  local a=rad(20)+k*rad(70)
+  local dist=58-28*k
+  local pos=centre+V3(math.sin(a)*dist,46-32*k,math.cos(a)*dist)
+  local cf=CFrame.lookAt(pos,centre+V3(0,2+4*k,0))
+  if shake>0 then cf*=CFrame.Angles((math.random()-.5)*shake*.07,(math.random()-.5)*shake*.07,0)end
+  return cf
+ end
+ if not reduced then
+  Run:BindToRenderStep("RTSHillEntrance",Enum.RenderPriority.Last.Value+50,function(dt) -- after the RTS camera
+   local t=os.clock()-t0
+   shake=math.max(0,shake-dt*2.5)
+   local blend=ease(math.clamp(t/.8,0,1))*(1-ease(math.clamp((t-BACK)/(END-BACK),0,1)))
+   cam.CFrame=saved:Lerp(camAt(t),blend)
+  end)
+ end
+ local finished,begun,landed,titled=false,false,false,false
+ local step
+ local function finish()
+  if finished then return end
+  finished=true
+  if step then step:Disconnect()end
+  if not reduced then Run:UnbindFromRenderStep("RTSHillEntrance");cam.CFrame=saved end
+  handle.start()
+  for _,f in {top,bot}do Tween:Create(f,TweenInfo.new(.4),{Size=UDim2.fromScale(1,0)}):Play()end
+  for _,o in {title,sub,kicker}do Tween:Create(o,TweenInfo.new(.35),{TextTransparency=1}):Play()end
+  for _,o in {st,ss}do Tween:Create(o,TweenInfo.new(.35),{Transparency=1}):Play()end
+  skip:Destroy();Debris:AddItem(gui,.6)
+ end
+ skip.Activated:Connect(finish)
+ step=Run.RenderStepped:Connect(function()
+  local t=os.clock()-t0
+  if not begun and t>=START then
+   begun=true;shake=1.2;handle.start()
+   flash.BackgroundTransparency=.2;Tween:Create(flash,TweenInfo.new(.5),{BackgroundTransparency=1}):Play()
+   burst(centre+V3(0,1,0),{Color3.fromRGB(140,120,100),Color3.fromRGB(90,80,70)},60,30,1.2) -- dust
+   sfx("Blast",centre,1.1,.7)
+   kicker.TextTransparency=0;kicker.Position=UDim2.fromScale(.5,.17)
+   Tween:Create(kicker,TweenInfo.new(.4,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Position=UDim2.fromScale(.5,.2)}):Play()
+  end
+  if not landed and t>=START+handle.CrownLand then landed=true;shake=.8 end
+  if not titled and t>=TITLE then
+   titled=true
+   Tween:Create(scale,TweenInfo.new(.55,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+   title.Rotation=6;Tween:Create(title,TweenInfo.new(.6,Enum.EasingStyle.Elastic,Enum.EasingDirection.Out),{Rotation=0}):Play()
+   task.delay(.3,function()if finished then return end
+    Tween:Create(sub,TweenInfo.new(.3),{TextTransparency=0}):Play();Tween:Create(ss,TweenInfo.new(.3),{Transparency=0}):Play()end)
+  end
+  if titled then grad.Offset=Vector2.new(0,math.sin(t*4)*.25)end
+  if t>=END then finish()end
+ end)
 end
 
 -- The chest ----------------------------------------------------------------------------------------------------
