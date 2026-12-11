@@ -20,6 +20,7 @@ Cast.People={
  Fenn={Name="Fenn",Title="The Duke's courier",Color=Color3.fromRGB(150,170,190),Icon="Hourglass"},
  Selka={Name="Marshal Selka",Title="Marshal of the Ash",Color=Color3.fromRGB(156,150,146),Icon="Tower"},
  Edric={Name="Edric Hale",Title="Warden of Last Light",Color=Color3.fromRGB(184,186,206),Icon="Ward"},
+ Gull={Name="Black Gull",Title="Raider of the Bay",Color=Color3.fromRGB(70,118,150),Icon="Flag"}, -- side story S1
  Vhar={Name="Vhar",Title="The Ashen King",Color=Color3.fromRGB(236,96,44),Icon="Magic"},
 }
 -- The tutorial (the guided first match) is the Chronicle's prologue: Brenna teaches the new commander.

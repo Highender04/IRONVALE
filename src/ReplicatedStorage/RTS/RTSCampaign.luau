@@ -110,14 +110,16 @@ K.Chapters={
  -- Side story: optional, opens after chapter III, outside the Hero of Ironvale count (Side=true).
  -- After: the chapter that unlocks it. AltMaps: fallbacks when Map is missing. PlayerGold/EnemyGold: extra
  -- starting gold. NavalFocus: the enemy bot goes navy first (Dockyard, chain, coastal guns).
- {Id="S1",Title="The Harbour of Ironvale",Mode="Singleplayer",Difficulty="Normal",Map="Pine Highlands",AltMaps={"Map by quinten200411"},Reward=70,
-  Side=true,After="C3",PlayerGold=150,EnemyGold=180,NavalFocus=true,Role="Guard",
-  Beat={At=180,Warn=30,Units={"PatrolShip","PatrolShip"},Target="Harbour",Speaker="Tamsin",
-   Warning="Enemy warships sail on the harbour in 30 seconds! A Fire Ship burns through a chain or a packed fleet; a Coastal Battery guards your shore.",
-   Launch="Enemy warships are sailing on your harbour!"},
-  Story="Raiders have chained off the bay and their warships rule the water. Build a Dockyard, launch your own fleet and take the harbour back.",
-  Goal="Break their harbour chain, win the bay and destroy the enemy Castle.",
-  Lines={Start={{"Brenna","Ships are just castles that float, commander. Build a Dockyard and show them."}}}},
+ {Id="S1",Title="The Harbour of Ironvale",Mode="Singleplayer",Difficulty="Normal",Map="Story: The Harbour of Ironvale",AltMaps={"Pine Highlands","Map by quinten200411"},Reward=70,
+  Side=true,After="C3",PlayerGold=150,EnemyGold=180,NavalFocus=true,Role="Guard",Foes={"Gull"},
+  Beat={At=180,Warn=30,Units={"PatrolShip","PatrolShip"},Target="Harbour",Speaker="Tamsin",LaunchSpeaker="Gull",
+   Warning="Black Gull's warships are coming out of the channel in 30 seconds! A Coastal Battery guards your quay; a Fire Ship burns through a packed fleet.",
+   Launch="Out through the chain, lads! Sink their quay!"},
+  Story="While the orcs march, Black Gull's raiders have taken Ironvale's old harbour. They chained the narrow channel and their warships rule the bay. You hold the fishing coast: build a Dockyard and take the harbour back.",
+  Goal="Win the open sea, burn the chain across the harbour channel and destroy the raiders' harbour Castle.",
+  Lines={Start={{"Brenna","Ships are just castles that float, commander. Build a Dockyard on the quay and show them."},{"Gull","Fishermen with a Dockyard? My chain has held better fleets than yours."}},
+   EnemyHalf={{"Gull","The chain's gone? Cut the moorings, we're leaving!"},{"Tamsin","They're running for the open sea! Finish the harbour fort!"}},
+   EnemyDown={{"Brenna","The harbour of Ironvale is ours again."}}}},
 }
 -- Cutscenes (RTSCutscene): Intro plays as the chapter's battle opens, Outro after a win. Speaker: a cast id (none = narration).
 -- Shots: Overview (whole field) | Enemy (their Castle) | Home (yours) | Front (between) | Ruins (their fallen Castle) | Rise (up from yours)
@@ -234,8 +236,9 @@ local scenes={
 }
 scenes.S1={Intro={
    S("Overview","Tamsin","The bay of Ironvale. Whoever holds the water holds the coast."),
-   S("Enemy","Tamsin","Raiders strung an iron chain across the harbour and moored their warships behind it."),
-   S("Home","Brenna","Build a Dockyard. A Work Boat raises water works, and a Fire Ship can burn that chain.")},
+   S("Enemy","Tamsin","Black Gull holds the old harbour. His chain closes the narrow channel, and his warships wait behind it."),
+   S("Home","Brenna","Build a Dockyard on our quay and win the open sea first. A Fire Ship burns through that chain."),
+   S("Front","Gull","Come and knock, fishermen. The chain doesn't open for anyone.")},
   Outro={
    S("Ruins","Brenna","The chain sinks, their fleet burns and the bay is ours again."),
    S("Rise","Tamsin","The fishing boats will be back in the harbour by morning!")}}
