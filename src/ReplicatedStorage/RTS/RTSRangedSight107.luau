@@ -15,6 +15,8 @@ local function intersects(a,b,cf,size)
  return high>.0001 and low<.9999
 end
 Sight.intersects=intersects
+-- Towers shoot over walls: a defensive building's shots are never blocked by wall pieces (its own or anyone's).
+Sight.Walls={Wall=true,LinkedWall=true,WallTower=true,Gatehouse=true}
 function Sight.clear(attacker,target,origin,destination,map,buildings,castles)
  if not origin or not destination then return false end
  local delta=destination-origin;if delta.Magnitude<.01 then return true end
@@ -29,8 +31,9 @@ function Sight.clear(attacker,target,origin,destination,map,buildings,castles)
   if hit.Instance~=attacker and not hit.Instance:IsDescendantOf(attacker)then return false end
   at=hit.Position+delta.Unit*.03
  end
+ local fromBuilding=attacker and attacker:GetAttribute('RTS_BuildingType')~=nil
  for _,folder in {buildings,castles}do if folder then for _,model in folder:GetChildren()do
-  if model~=attacker and model~=target and model:IsA('Model')and(model:GetAttribute('RTS_Health')or 0)>0 and model:GetAttribute('RTS_UnderConstruction')~=true then
+  if model~=attacker and model~=target and model:IsA('Model')and not(fromBuilding and Sight.Walls[model:GetAttribute('RTS_BuildingType')])and(model:GetAttribute('RTS_Health')or 0)>0 and model:GetAttribute('RTS_UnderConstruction')~=true then
    local bounds,size=model:GetBoundingBox()
    if intersects(origin,destination,bounds,size)then
     local parts=colliders[model]
