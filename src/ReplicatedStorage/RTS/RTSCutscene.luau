@@ -24,6 +24,7 @@ local function castles()
  end
  return mine,enemy
 end
+Cutscene.castles=castles -- pass 214: the match intro remembers both Castles for the finale
 -- Two camera frames (from, to) for a shot. home/enemy are castle positions; enemy may be remembered from the intro.
 local function frames(shot,home,enemy)
  home=home or enemy or Vector3.zero;enemy=enemy or home+Vector3.new(0,0,200)
@@ -50,6 +51,7 @@ local function make(class,parent,props)local x=Instance.new(class);for k,v in pr
 local function tw(obj,t,goal,style)local x=Tween:Create(obj,TweenInfo.new(t,style or Enum.EasingStyle.Quad,Enum.EasingDirection.InOut),goal);x:Play();return x end
 
 -- scene = {Number=3, Title="The Orc Vanguard", Kind="Intro"|"Outro", Shots={{Shot="Enemy",Text="..."},...}, Final=bool, Goal=string?}
+-- pass 214: optional TitleSeconds / ShotSeconds (short match intro and finale) and Kicker on an Outro (e.g. "DEFEAT").
 -- enemyMemory: an enemy Castle position remembered from the intro (the Castle is gone by the outro).
 function Cutscene.play(scene,enemyMemory)
  local camera=workspace.CurrentCamera
@@ -112,6 +114,7 @@ function Cutscene.play(scene,enemyMemory)
  end
 
  local home,enemy=castles();enemy=enemy or script.Parent:GetAttribute("RTS_StoryEnemyCastle")or enemyMemory
+ if typeof(scene.Focus)=="Vector3"then enemy=scene.Focus end -- pass 214: the finale films whichever Castle fell
  -- outro only: the fallen enemy Castle burns (smoke, flames, embers, glow). Intros film the real Castle,
  -- which the server reveals for the length of the intro, so nothing burns before the battle has started.
  local beacon
@@ -128,13 +131,13 @@ function Cutscene.play(scene,enemyMemory)
  -- title card over black
  local outro=scene.Kind=="Outro"
  local interlude=scene.Kind=="Interlude"
- kicker.Text=interlude and"INTERLUDE"or outro and(scene.Final and"THE WAR IS WON"or"VICTORY")or((scene.Boss and"BOSS BATTLE · "or"")..(scene.Kicker or("CHAPTER "..(ROMAN[scene.Number]or tostring(scene.Number)))))
+ kicker.Text=interlude and"INTERLUDE"or outro and scene.Kicker or outro and(scene.Final and"THE WAR IS WON"or"VICTORY")or((scene.Boss and"BOSS BATTLE · "or"")..(scene.Kicker or("CHAPTER "..(ROMAN[scene.Number]or tostring(scene.Number)))))
  title.Text=outro and(scene.Final and"Hero of Ironvale"or scene.Title)or scene.Title
  title.Size=UDim2.new(1,0,0,90);title.TextSize=60
  tw(kicker,.7,{TextTransparency=0});tw(title,1.1,{TextTransparency=0,TextStrokeTransparency=.4,TextSize=72},Enum.EasingStyle.Quart)
  tw(rule,1.1,{Size=UDim2.fromOffset(320,2)},Enum.EasingStyle.Quart)
  pcall(function()local s=make("Sound",gui,{SoundId="rbxasset://sounds/swordslash.wav",Volume=.45});s:Play()end)
- waitFor(Cutscene.TitleSeconds-.8)
+ waitFor((scene.TitleSeconds or Cutscene.TitleSeconds)-.8)
  tw(kicker,.6,{TextTransparency=1});tw(title,.6,{TextTransparency=1,TextStrokeTransparency=1});tw(rule,.6,{Size=UDim2.fromOffset(0,2)})
  -- interlude: a slow circle round your Castle at dusk while the cast talks, each line with its speaker's crest
  if interlude then
@@ -170,8 +173,9 @@ function Cutscene.play(scene,enemyMemory)
   say(text)
   -- slow dolly plus a gentle push-in (narrowing field of view) so every shot breathes
   camera.FieldOfView=52
-  local move=Tween:Create(camera,TweenInfo.new(Cutscene.ShotSeconds,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{CFrame=b,FieldOfView=44});move:Play()
-  hold(Cutscene.ShotSeconds-.45,text)
+  local shotSeconds=scene.ShotSeconds or Cutscene.ShotSeconds
+  local move=Tween:Create(camera,TweenInfo.new(shotSeconds,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{CFrame=b,FieldOfView=44});move:Play()
+  hold(shotSeconds-.45,text)
   move:Cancel()
   if index<#scene.Shots and not skipped then tw(fade,.4,{BackgroundTransparency=0});waitFor(.42)end
  end

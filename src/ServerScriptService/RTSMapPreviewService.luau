@@ -8,8 +8,7 @@ local function visualChild(o)
  return o:IsA("DataModelMesh")or o:IsA("Decal")or o:IsA("Texture")or o:IsA("SurfaceAppearance")
 end
 function Service.ensure(map)
- local root=RTS:FindFirstChild("MapPreviews")
- if not root then root=Instance.new("Folder");root.Name="MapPreviews";root.Parent=RTS end
+ local root=require(script.Parent.RTSAssetDelivery213).folder("MapPreviews") -- pass 213: server-side, sent on request
  local old=root:FindFirstChild(map.Name)
  local floodVersion=Flood.isDense(map) and FLOOD_PREVIEW or nil
  if old and old:GetAttribute("RTS_PreviewVersion")==VERSION and old:GetAttribute("RTS_ContentSource")==map:GetAttribute("RTS_MapContentVersion")and old:GetAttribute("RTS_PreviewReady") and old:GetAttribute("RTS_FloodPreview170")==floodVersion then return old.Name end

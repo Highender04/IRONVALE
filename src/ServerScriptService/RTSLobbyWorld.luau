@@ -50,8 +50,8 @@ function World.ensure(RTS)
   for _,m in Rules.markers(root)do local id=m:GetAttribute("RTS_LobbyMarker74");local d=Rules.Definitions[id];local anchor=m:FindFirstChild("Anchor")
    if d.Action and anchor then
     local prompt=Instance.new("ProximityPrompt");prompt.Name="Lobby_"..id;prompt.ActionText="Open";prompt.ObjectText=d.Name;prompt.HoldDuration=0;prompt.MaxActivationDistance=14;prompt.RequiresLineOfSight=false;prompt.Parent=anchor
-    if root:GetAttribute("RTS_LobbyRevision112")then
-     local labels={LobbyParty="Party",LobbyPerks="Playstyles",LobbyInfo="Guide",LobbyRanks="Leaderboards"}
+    if root:GetAttribute("RTS_LobbyRevision112")or root:GetAttribute("RTS_LobbyHub213")then
+     local labels={LobbyParty="Party",LobbyPerks="Playstyles",LobbyInfo="Guide",LobbyRanks="Leaderboards",LobbyPlay="PLAY",LobbyShop="Shop",LobbyPets="Pets",LobbyDaily="Daily reward"}
      local sign=Instance.new("BillboardGui");sign.Name="CitadelWayfinding112";sign.Size=UDim2.fromOffset(104,26);sign.StudsOffset=V(0,5.4,0);sign.MaxDistance=48;sign.AlwaysOnTop=true;sign.Parent=anchor
      local text=Instance.new("TextLabel");text.Size=UDim2.fromScale(1,1);text.Text=labels[id]or d.Name;text.TextSize=12;text.Font=Enum.Font.BuilderSansBold;text.TextColor3=Color3.fromRGB(225,207,163);text.BackgroundColor3=Color3.fromRGB(18,28,31);text.BackgroundTransparency=.24;text.BorderSizePixel=0;text.Parent=sign
      local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,7);corner.Parent=text

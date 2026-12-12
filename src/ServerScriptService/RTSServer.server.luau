@@ -10,6 +10,7 @@ local Teams = game:GetService("Teams")
 local PathfindingService = game:GetService("PathfindingService")
 local RunService = game:GetService("RunService")
 require(script.Parent.RTSRuntimeCleanup).prepare()
+require(script.Parent.RTSAssetDelivery213).init(game.ReplicatedStorage:WaitForChild("RTS")) -- pass 213: big visual libraries leave the join download
 local TweenService = game:GetService("TweenService")
 require(script.Parent.RTSCollision).install()
 

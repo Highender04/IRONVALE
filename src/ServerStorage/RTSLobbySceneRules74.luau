@@ -7,9 +7,14 @@ R.Definitions={
  LobbyPerks={Name="Covenant shrine",Description="Opens lobby perk selection. Existing match locking remains authoritative.",Action="Perks"},
  LobbyInfo={Name="Information board",Description="Opens the existing field manual.",Action="Info"},
  LobbyRanks={Name="Hall of Champions",Description="Optional. Opens the leaderboards; RTSLobbyRanks192 draws the top commanders on the Hall's screens.",Action="Ranks",Optional=true},
+ -- pass 213 (Compact Hub): optional stations that open the matching menus
+ LobbyPlay={Name="Play gate",Description="Optional. Opens Play (queue and modes).",Action="Play",Optional=true},
+ LobbyShop={Name="Shop stall",Description="Optional. Opens the skin shop.",Action="Shop",Optional=true},
+ LobbyPets={Name="Pet stall",Description="Optional. Opens your pets and chests.",Action="Pets",Optional=true},
+ LobbyDaily={Name="Daily rewards",Description="Optional. Opens the daily reward.",Action="Daily",Optional=true},
  LobbyView={Name="Council camera",Description="Optional menu camera. Move up and rotate its arrow to frame your lobby. The first camera is used.",Camera=true}
 }
-R.Order={"LobbySpawn","LobbyParty","LobbyPerks","LobbyInfo","LobbyRanks","LobbyView"}
+R.Order={"LobbySpawn","LobbyParty","LobbyPerks","LobbyInfo","LobbyRanks","LobbyPlay","LobbyShop","LobbyPets","LobbyDaily","LobbyView"}
 local legacyQueue={LobbyQueue1v1=true,LobbyQueue2v2=true,LobbyQueue3v3=true,LobbyPractice=true}
 
 function R.clearQueueStations(scene)

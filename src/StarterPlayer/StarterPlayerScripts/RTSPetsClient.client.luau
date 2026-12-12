@@ -348,7 +348,10 @@ function reveal(reward)
   revealing=pet.Id;revealDone.Visible=true
  end)
 end
-petBtn.Activated:Connect(function()if profile and profile.Pets then shade.Visible=true;redraw()end end)
+local function openPets()if profile and profile.Pets then shade.Visible=true;redraw()end end
+petBtn.Activated:Connect(openPets)
+local openEvent=Instance.new("BindableEvent");openEvent.Name="RTSOpenPets213";openEvent.Parent=player.PlayerScripts -- lobby Pet stall
+openEvent.Event:Connect(openPets)
 player:GetAttributeChangedSignal("RTS_HideOtherPets"):Connect(function()redraw()end)
 Changed.OnClientEvent:Connect(function(p)if typeof(p)=="table"and p.Pets then profile=p;redraw()end end)
 task.spawn(function()

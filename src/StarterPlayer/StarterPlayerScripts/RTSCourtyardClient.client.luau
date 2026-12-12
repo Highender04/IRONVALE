@@ -32,6 +32,18 @@ local function restore()
  if blurTween then blurTween:Cancel();blurTween=nil end;blur.Enabled=false;blur.Size=0;blurTarget=-1
  local lobby=workspace:FindFirstChild("RTSLobby");if lobby then for _,x in lobby:GetDescendants()do if x:IsA("BillboardGui")then x.Enabled=true end end;lobby:SetAttribute("CinematicSignsHidden",nil)end
 end
+-- pass 214: on the first view of the courtyard the camera glides down from high above the walls (after the loading screen)
+local arrivalStart,arrived=nil,false
+local function arrival(final)
+ if arrived or player:GetAttribute("RTS_ReducedMotion")==true then arrived=true;return final end
+ local loading=player.PlayerGui:FindFirstChild("RTSLoadingScreen")
+ local from=CFrame.lookAt(final.Position-final.LookVector*95+Vector3.new(0,70,0),final.Position+final.LookVector*60)
+ if loading and loading.Enabled then return from end
+ arrivalStart=arrivalStart or os.clock()
+ local k=math.clamp((os.clock()-arrivalStart)/3.4,0,1);k=k*k*(3-2*k)
+ if k>=1 then arrived=true end
+ return from:Lerp(final,k)
+end
 local nextWorldUpdate=0
 local sceneConnection=Run.Heartbeat:Connect(function()
  if os.clock()<nextWorldUpdate then return end;nextWorldUpdate=os.clock()+.2
@@ -56,7 +68,7 @@ Run:BindToRenderStep("IronvaleLobbyComposition",Enum.RenderPriority.Camera.Value
   -- Reframe the authored view without moving its marker or altering the scene.
   local panorama=view and lobby:GetAttribute("RTS_UpperCitadel171")==true and cam.ViewportSize.X>=cam.ViewportSize.Y*1.3
   if panorama then base*=CFrame.new(-6,-1,-19) end
-  cam.CFrame=base*CFrame.new(player:GetAttribute("RTS_ReducedMotion")==true and 0 or math.sin(t*.06)*.18,0,0)
+  cam.CFrame=arrival(base*CFrame.new(player:GetAttribute("RTS_ReducedMotion")==true and 0 or math.sin(t*.06)*.18,0,0))
   if blur.Parent~=cam then blur.Parent=cam end
   local page=player:GetAttribute("RTS_HomePage")or"Home"
   local target=0
