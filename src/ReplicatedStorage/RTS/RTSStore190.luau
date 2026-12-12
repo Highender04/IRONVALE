@@ -25,7 +25,7 @@ S.RetiredBundles={
 -- Pet Chests (developer products, consumable): Chests = how many stored chests a purchase adds (RTSPets odds apply).
 -- Id 0 = not on sale yet; the owner creates the products and fills the ids.
 S.PetChests={
- {Key="PetChest1",Id=0,Price=99,Name="Pet Chest",Chests=1,Blurb="One Pet Chest. Pets give a small match perk; rarity only changes looks."},
+ {Key="PetChest1",Id=0,Price=99,Name="Pet Chest",Chests=1,Blurb="One Pet Chest. Each pet gives a small match perk; rarer pets have a stronger perk and a fancier look."},
  {Key="PetChest5",Id=0,Price=399,Name="5 Pet Chests",Chests=5,Blurb="Five Pet Chests. Best value."},
 }
 S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={};S.BundleByKey={}
