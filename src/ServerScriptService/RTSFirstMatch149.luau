@@ -31,6 +31,7 @@ local function record(player, session, name, detail, amount)
 	local fields = {
 		[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = session.Route or "Unselected",
 		[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = detail or "None",
+		[Enum.AnalyticsCustomFieldKeys.CustomField03.Name] = player:GetAttribute("RTS_TutorialVariant216") or "Classic", -- pass 216 A/B split
 	}
 	if steps[name] then
 		pcall(Analytics.LogOnboardingFunnelStepEvent, Analytics, player, steps[name], name, fields)
