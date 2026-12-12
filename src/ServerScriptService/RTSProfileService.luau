@@ -58,6 +58,9 @@ local function normalize(raw)
  -- pass 210: best score per siege challenge (RTSSieges); only known ids, whole numbers
  d.Sieges={};if typeof(raw)=="table"and typeof(raw.Sieges)=="table"then for id,v in raw.Sieges do if Sieges.ById[id]and typeof(v)=="number"and v==v then d.Sieges[id]=math.clamp(math.floor(v),0,1000000)end end end
  d.Ranked=Ranked.normalize(typeof(raw)=="table"and raw.Ranked or nil) -- pass 193: ranked ratings per format
+ -- lifetime funnel flags (RTSFirstMatch149.sessionStarted / firstWin)
+ local f=typeof(raw)=="table"and typeof(raw.Funnel)=="table"and raw.Funnel or{}
+ d.Funnel={FirstSeen=typeof(f.FirstSeen)=="number"and f.FirstSeen==f.FirstSeen and math.max(0,math.floor(f.FirstSeen))or 0,Second=f.Second==true,FirstWin=f.FirstWin==true or d.Wins>0}
  if Campaign.allWon(d.Campaign)then d.Cosmetics.Owned[Campaign.RewardSkin]=true end -- pass 201: story King skin, also for earlier winners
  d.Receipts={} -- pass 190: processed Robux purchase ids (last 60)
  if typeof(raw)=="table"and typeof(raw.Receipts)=="table"then for i=math.max(1,#raw.Receipts-59),#raw.Receipts do if typeof(raw.Receipts[i])=="string"then table.insert(d.Receipts,raw.Receipts[i])end end end
@@ -211,7 +214,8 @@ function ProfileService:load(p)
 			end)
 		end)
 		if ok and value and value.Session and value.Session.Id==self.Session then
-			profile.Data=normalize(value.Data);profile.Loaded=true;profile.Status="Ready";succeeded=true;break
+			profile.Data=normalize(value.Data);profile.Loaded=true;profile.Status="Ready";succeeded=true
+			FirstMatch.sessionStarted(p,profile.Data.Funnel,os.time());break
 		end
 		if not ok then profile.LastError=tostring(value) end
 		if profile.Closing then break end
@@ -336,6 +340,7 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
   if Random.new():NextNumber()<(won and Pets.WinChestChance or Pets.LossChestChance)then profile.LastProgressionReward.PetChest=Pets.addChests(d.Pets,1)end
   if self.Referral then self.Referral:matchQualified(p)end
  else d.Progression.Stats.CurrentStreak=0;profile.LastProgressionReward={Round=roundKey,Gold=0,Medals={},At=self.Now(),Reason="Finish an active match lasting at least three minutes. Leaving or surrendering grants no Royal Gold."}end
+ if won and d.Wins==0 then FirstMatch.firstWin(p,d.Funnel,d.Matches)end
  d.Matches+=1;if won then d.Wins+=1 else d.Losses+=1 end
 	d.XP+=MatchModes.hasBots(mode)and (won and 25 or 10) or (won and 75 or 35)
 	self:publish(p)
