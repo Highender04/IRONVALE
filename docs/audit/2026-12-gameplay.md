@@ -1,6 +1,6 @@
 # IRONVALE gameplay research, December 2026
 
-Scope: the match itself (pace, economy, roster, tech, maps and modes, controls, feedback). Growth, monetisation and tech are in [2026-12-audit.md](2026-12-audit.md).
+Scope: the match itself (pace, economy, roster, tech, maps and modes, controls, feedback). Playstyle balance (rush, boom, turtle, raid, siege, air) is in [2026-12-playstyles.md](2026-12-playstyles.md). Growth, monetisation and tech are in [2026-12-audit.md](2026-12-audit.md).
 
 All numbers come from the assembled `ReplicatedStorage.RTS.Constants`, read in Studio Edit mode from the open live place, plus the source on `claude/game-audit`. They include balance pass 214 (`RTSBalance214`), which is merged on `main` but not yet synced to the live place. Nothing was played, edited or saved in the live place.
 
