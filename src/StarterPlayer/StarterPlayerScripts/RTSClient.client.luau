@@ -943,7 +943,7 @@ function V9.refreshQueueFooter()
    local def=Constants.Units[entry.Kind];local chip=Instance.new("TextLabel");chip.Name="Queued_"..index
    chip.Text=(index==1 and"▶ "or"")..(require(RTS.RTSTransportRules).displayName(Constants,entry.Kind,building))..(entry.Count>1 and(" ×"..entry.Count)or"")
    chip.Font=Enum.Font.BuilderSansBold;chip.TextSize=11;chip.TextColor3=V9.Theme90.Accent;chip.BackgroundColor3=V9.Theme90.Raised;chip.BackgroundTransparency=.18;chip.BorderSizePixel=0
-   chip.Size=UDim2.fromOffset(110,UserInputService.TouchEnabled and 34 or 22);chip.LayoutOrder=index;chip.ZIndex=104;chip.Parent=V9.QueuePreview
+   chip.Size=UDim2.fromOffset(110,V9.Mobile and 34 or 22);chip.LayoutOrder=index;chip.ZIndex=104;chip.Parent=V9.QueuePreview
    V9.UI38.surface(chip,true,.18,8)
    V9.attachTooltip(chip,function()return (require(RTS.RTSTransportRules).displayName(Constants,entry.Kind,building)).." ×"..entry.Count.."\nRecruitment stays sequential. Use Cancel to manage the queue; blocked exits wait safely."end)
   end
@@ -989,7 +989,7 @@ local function updateFloatingTrainPosition()
  floatingTrainGui.Size=UDim2.fromScale(1,1)
  floatingTrainGui.Position=UDim2.fromOffset(0,0)
  floatingTrainButtons.Position=UDim2.fromOffset(0,0)
- local queueHeight=UserInputService.TouchEnabled and 44 or 26
+ local queueHeight=V9.Mobile and 44 or 26
  floatingTrainButtons.Size=UDim2.new(1,0,1,-queueHeight-50)
  V9.QueuePreview.Position=UDim2.new(0,0,1,-queueHeight-46);V9.QueuePreview.Size=UDim2.new(1,0,0,queueHeight)
  floatingTrainGrid.CellSize=UDim2.new(gui.AbsoluteSize.X<900 and .5 or 1/3,-6,0,gui.AbsoluteSize.Y<440 and 58 or 68)
@@ -3179,7 +3179,8 @@ end)
 
 
 V9.Camera = require(RTS:WaitForChild("RTSCamera")).new()
-V9.Mobile = UserInputService.TouchEnabled
+V9.Input216=require(RTS:WaitForChild("RTSInput216"))
+V9.Mobile = V9.Input216.touch()
 pcall(function() local sg=game:GetService("StarterGui");sg:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false);sg:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,false);sg:SetCoreGuiEnabled(Enum.CoreGuiType.Health,false);sg:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu,false) end)
 V9.TouchPoint = nil
 function V9.pointer()
@@ -3964,3 +3965,11 @@ refreshActionPanels()
 print("[RTS] Client KINGDOMS v9.0.1 READY • combat performance fix: cached fog/minimap + reduced UI churn")
 
 V9.BeastView=require(RTS.RTSBeastView).new({Gui=gui,Units=unitsFolder,Player=player,Selected=function()return selectedUnits end,Active=rtsUIIsActive})
+
+-- Pass 216: follow PreferredInput when a hybrid device switches between touch and keyboard/mouse.
+V9.Input216.changed(function(touch)
+ V9.Mobile=touch
+ if V9.Hud then V9.Hud.Options.Mobile=touch;V9.Hud.Dirty=true end
+ if V9.Spellbook119 and V9.Spellbook119.O then V9.Spellbook119.O.Mobile=touch end
+ if V9.BuildTray and V9.BuildTray.layout then pcall(V9.BuildTray.layout,V9.BuildTray)end
+end)

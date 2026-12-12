@@ -620,7 +620,7 @@ RunService.Heartbeat:Connect(function(dt)
   local kind=nextStep.Complete and"Trophy"or GuideBeacon.icon(nextStep.Action)
   if guideIcon:GetAttribute("Kind")~=kind then local fresh=UI.icon(tutorial,kind,52);fresh:SetAttribute("Kind",kind);fresh.Position=guideIcon.Position;guideIcon:Destroy();guideIcon=fresh end
   -- phones: a slim strip (step icon, "2/8" and the instruction, a Go button) instead of the full card
-  local slim=viewport.Y<440 and game:GetService("UserInputService").TouchEnabled
+  local slim=viewport.Y<440 and require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
   if slim then
    tutorial.Size=UDim2.fromOffset(math.min(300,viewport.X-24),60)
    guide.Text=string.format("%d/%d  ",n,nextStep.Total or 8)..guide.Text

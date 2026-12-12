@@ -215,7 +215,7 @@ function Hud:update()
  local signature=tostring(squad)..tostring(demolish)..tostring(self.ActionCount110)..tostring(compact)..tostring(tray)..tostring(size)..tostring(hasSelection)..tostring(state.Builder)..tostring(state.UnitCount)..tostring(state.BuildingType)..tostring(details)..tostring(state.Production)..tostring(underConstruction)..tostring(state.BuildMode)..tostring(self.More)..tostring(self.MapOpen)..tostring(overlay)..tostring(self.Menu.Visible)
  if signature==self.Signature and not self.Dirty then return end
  self.Signature=signature;self.Dirty=false
- local mobile=self.Options.Mobile or game:GetService("UserInputService").TouchEnabled or width<860;local short=height<440
+ local mobile=self.Options.Mobile or width<860;local short=height<440
  local narrow=mobile and width<520
  local dockBottom=narrow and height>600 and 190 or 12
  local available=math.max(220,width-(tray and 330 or(narrow and 24 or 184)))
@@ -382,7 +382,7 @@ function Hud:phoneLayout(phone,state,phoneScale,width)
 end
 -- Phones: the RTS has no use for Roblox's jump button during a match; restore jumping outside matches.
 function Hud:phoneJump(playing)
- local touch=game:GetService("UserInputService").TouchEnabled
+ local touch=require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
  local character=self.Options.Player.Character;local humanoid=character and character:FindFirstChildOfClass("Humanoid")
  local off=touch and playing and humanoid~=nil
  if humanoid==self.JumpHumanoid and off==self.JumpOff then return end

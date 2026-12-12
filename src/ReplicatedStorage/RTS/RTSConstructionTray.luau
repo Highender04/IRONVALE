@@ -39,7 +39,7 @@ function Tray:layout(animate)
  local o=self.O;local playing=o.Playing();self.Frame.Visible=playing and o.Player:GetAttribute("RTS_OverlayOpen")~=true
  for name,b in self.TabButtons do UI.selected(b,o.Hud.Category==name)end
  local size=o.Gui.AbsoluteSize;local expanded=self.Expanded and not o.BuildingPlacement()
- local touch=game:GetService("UserInputService").TouchEnabled or size.X<600
+ local touch=require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch() or size.X<600
  self.Frame.AnchorPoint=touch and Vector2.new(1,1)or Vector2.new(0,1)
  self.Frame.Position=touch and UDim2.new(1,-12,1,expanded and-12 or-156)or UDim2.new(0,12,1,-12)
  o.Player:SetAttribute("RTS_BuildTrayExpanded",expanded)

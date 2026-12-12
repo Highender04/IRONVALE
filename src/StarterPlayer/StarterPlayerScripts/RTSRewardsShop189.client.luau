@@ -57,7 +57,7 @@ local function act(action,value,after)
 end
 local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,506),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
-local function phoneHome()local vs=gui.AbsoluteSize;return game:GetService("UserInputService").TouchEnabled and vs.Y<440 end
+local function phoneHome()local vs=gui.AbsoluteSize;return require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch() and vs.Y<440 end
 local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
 fitSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSide)
 local dailyBtn=btn(side,"",true);dailyBtn.Size=UDim2.new(1,0,0,62)

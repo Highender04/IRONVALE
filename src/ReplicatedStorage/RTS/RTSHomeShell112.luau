@@ -147,7 +147,7 @@ function Shell:layout()
  local linkX=stacked and margin or margin+(short and 210 or 284)
  self.Links.Position=UDim2.fromOffset(linkX,stacked and 77 or 24);self.Links.Size=UDim2.fromOffset(stacked and w-2*margin or math.max(100,w-linkX-accountWidth-margin-20),44)
  -- phones: icon links (the words did not fit beside the profile card)
- local iconLinks=short and game:GetService("UserInputService").TouchEnabled
+ local iconLinks=short and require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
  local linkWidth=iconLinks and 52 or stacked and math.max(70,(w-2*margin)/5)or short and 96 or 120
  for i,id in {"Perks","Sieges","Party","Contracts","People"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*linkWidth,0);b.Size=UDim2.fromOffset(linkWidth-4,44);b.TextSize=w<500 and 11 or 13;b.BackgroundTransparency=1
   local icon=b:FindFirstChild("PhoneLinkIcon")or UI.icon(b,({Perks="Crown",Sieges="Castle",Ranks="Trophy",Party="Army",Contracts="Book",People="Flag"})[id],28)

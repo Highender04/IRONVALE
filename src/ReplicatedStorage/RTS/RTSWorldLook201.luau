@@ -544,8 +544,7 @@ function W.buildHorizon(parent,root)
  local hx,hz=spec.HX,spec.HZ
  curb(spec,folder)
  -- Phones and Low quality: coarser near hills and no far mountain ring (the horizon was ~12k parts on every map).
- local uis=game:GetService("UserInputService")
- local light=Players.LocalPlayer and Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"or(uis.TouchEnabled and not uis.KeyboardEnabled)
+ local light=Players.LocalPlayer and Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"or require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
  ring(spec,folder,hx,hz,hx+264,hz+264,light and 16 or 8,not light)
  if light or not folder.Parent then return folder end
  ring(spec,folder,hx+264,hz+264,hx+1160,hz+1160,32,false)
