@@ -11,6 +11,10 @@
 -- * Pass 216 (docs/audit/2026-12-gameplay.md): bots give up waiting for research before their first wave sooner
 --   (TechWaitCap Normal 600 -> 420 s, Hard 540 -> 360 s). AssaultDelay is unchanged, so no bot attacks earlier
 --   than before; a bot that is short of research just stops idling for up to 10 minutes.
+-- * Bola 25 -> 20 gold, Beast Tamer 90 -> 70 gold: least damage per gold in the roster (docs/balance/table.md).
+-- * Rookie bots: in a player's first 3 matches, Easy and Normal bots attack sooner with a smaller first wave,
+--   so the first fight comes earlier and is winnable (AI.level in RTSServer picks SingleplayerAI.Rookie).
+-- * Each finished Market adds one full-yield Farm (up to 2), so the Market is a mid-game economy choice.
 local B={}
 B.Units={
  Swordsman={GoldCost=20},
@@ -20,8 +24,12 @@ B.Units={
  Gryphon={AttackDamage=4},
  Catapult={BuildingDamageMultiplier=.65},
  Ballista={BuildingDamageMultiplier=.35},
+ Bola={GoldCost=20},
+ BeastTamer={GoldCost=70},
 }
 B.AI={Normal={TechWaitCap=420},Hard={TechWaitCap=360}}
+B.Rookie={Easy={AssaultDelay=240,AttackSize=4},Normal={AssaultDelay=180,AttackSize=6,TechBeforeAttack=0,RaidAfter=420}}
+B.RookieMatches=3
 function B.apply(C)
  if C.Balance214 then return end
  C.Balance214=true
@@ -34,16 +42,24 @@ function B.apply(C)
  end
  local levels=C.SingleplayerAI and C.SingleplayerAI.Difficulties
  if levels then for id,fields in B.AI do if levels[id]then for k,v in fields do levels[id][k]=v end end end end
+ if levels then
+  local rookie={}
+  for id,fields in B.Rookie do if levels[id]then rookie[id]=table.clone(levels[id]);for k,v in fields do rookie[id][k]=v end end end
+  C.SingleplayerAI.Rookie=rookie;C.SingleplayerAI.RookieMatches=B.RookieMatches
+ end
+ if C.Economy then C.Economy.FarmsPerMarket=1;C.Economy.MaxMarketFarms=2 end
 end
 function B.test()
  local C={UnitPrices={Knight=35,Swordsman=15},Units={Knight={GoldCost=35,MaxHealth=30},Swordsman={GoldCost=15},Gryphon={AttackDamage=2},
   Catapult={BuildingDamageMultiplier=.45},Ballista={BuildingDamageMultiplier=.55}},
-  SingleplayerAI={Difficulties={Normal={TechWaitCap=600,AssaultDelay=240},Hard={TechWaitCap=540}}}}
+  SingleplayerAI={Difficulties={Easy={AssaultDelay=360,AttackSize=6},Normal={TechWaitCap=600,AssaultDelay=240,AttackSize=10},Hard={TechWaitCap=540}}},Economy={}}
  B.apply(C);B.apply(C) -- applying twice changes nothing; missing units are skipped
  assert(C.Units.Knight.GoldCost==45 and C.UnitPrices.Knight==45 and C.Units.Knight.MaxHealth==30)
  assert(C.Units.Swordsman.GoldCost==20 and C.UnitPrices.Swordsman==20 and C.UnitPrices.Crossbowman==nil)
  assert(C.Units.Gryphon.AttackDamage==4 and C.Units.Catapult.BuildingDamageMultiplier==.65 and C.Units.Ballista.BuildingDamageMultiplier==.35)
  local L=C.SingleplayerAI.Difficulties;assert(L.Normal.TechWaitCap==420 and L.Normal.AssaultDelay==240 and L.Hard.TechWaitCap==360)
- return "RTSBalance214: 4/4 checks passed"
+ local R=C.SingleplayerAI.Rookie;assert(R.Easy.AssaultDelay==240 and R.Easy.AttackSize==4 and R.Normal.AssaultDelay==180 and R.Normal.TechWaitCap==420 and not R.Hard)
+ assert(L.Easy.AssaultDelay==360 and C.Economy.FarmsPerMarket==1 and C.Economy.MaxMarketFarms==2)
+ return "RTSBalance214: 6/6 checks passed"
 end
 return B

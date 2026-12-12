@@ -651,7 +651,7 @@ function V9.economyBreakdown(player)
 		if V9.hasUpgrade(player, "CropRotation") then income *= Constants.Upgrades.CropRotation.Effects.FarmIncomeMultiplier end
   if(farm:GetAttribute("RTS_SabotagedUntil145")or 0)>workspace:GetServerTimeNow()then income=0 end
 		income *= V9.Kings:modifier(farm,"FarmIncome")
-		local yield=require(RTS.RTSGameplayRules).farmYield(Constants,index)
+		local yield=require(RTS.RTSGameplayRules).farmYield(Constants,index,#markets)
   income*=yield;farm:SetAttribute("RTS_KingdomYield",yield)
   farm:SetAttribute("RTS_IncomePerTick",income)
   farmIncome += income
@@ -5131,6 +5131,11 @@ function AI.createBrain(botSlot)
  function AI.level()
   local id=V9.Difficulty or"Normal"
   if id=="Boss"and aiBrain.Ally then id="Hard"end
+  -- pass 216: a player's first matches face a rookie bot that attacks sooner with a smaller wave (RTSBalance214)
+  local rookie=Constants.SingleplayerAI.Rookie and Constants.SingleplayerAI.Rookie[id]
+  local human=aiBrain.HumanPlayer
+  local played=human and human.Parent and human:GetAttribute("RTS_Matches")
+  if rookie and typeof(played)=="number"and played<(Constants.SingleplayerAI.RookieMatches or 0)then return rookie end
   return Constants.SingleplayerAI.Difficulties[id]or Constants.SingleplayerAI.Difficulties.Normal
  end
 

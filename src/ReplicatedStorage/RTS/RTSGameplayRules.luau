@@ -18,7 +18,12 @@ do -- self-check: two tiers stack instead of the higher replacing the lower
  assert(math.abs(R.effect(C,all,"M",1)-1.32)<1e-9 and math.abs(R.effect(C,all,"T",1,true)-.72)<1e-9)
  assert(R.effect(C,all,"Cap",0)==2 and R.effect(C,all,"P",.2)==.25 and R.effect(C,function(id)return id=="A"end,"M",1)==1.1)
 end
-function R.farmYield(C,index)return 1/(1+math.max(0,index-C.Economy.FullYieldFarms)*C.Economy.FarmDiminishing)end
+-- markets: finished Markets; each adds FarmsPerMarket full-yield Farms, up to MaxMarketFarms (pass 216)
+function R.farmYield(C,index,markets)
+ local E=C.Economy
+ local full=E.FullYieldFarms+math.min((markets or 0)*(E.FarmsPerMarket or 0),E.MaxMarketFarms or 0)
+ return 1/(1+math.max(0,index-full)*E.FarmDiminishing)
+end
 function R.repairReady(C,building)return os.clock()-(building:GetAttribute("RTS_LastDamagedAt")or -math.huge)>=C.Repair.DamageLock end
 function R.canDemolish(C,object,ownerId)
  if not object or not object.Parent or object:GetAttribute("RTS_OwnerUserId")~=ownerId
