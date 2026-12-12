@@ -277,7 +277,8 @@ function Stream:packet(p)
 			end
 		end
 	end
-	for id in pairs(previous) do if not nextVisible[id] then table.insert(packet.Remove,id) end end
+	for id in pairs(previous) do if not nextVisible[id] then table.insert(packet.Remove,id)
+		if self.Fallen and self.Fallen[id] then packet.Fallen=packet.Fallen or {};table.insert(packet.Fallen,id)end end end
 	for name in previousFarms do if nextFarms[name]==nil then packet.Farms[name]=false end end
  self.PreviousFarms[p]=nextFarms
  self.Previous[p]=nextVisible
@@ -304,7 +305,11 @@ function Stream:start()
 			debug.profilebegin("RTS_Visibility")
 			local start=os.clock();local visible=0
    self.FrameCache={} -- Immutable snapshots shared across this tick; private order fields have a separate redacted table.
-			for id,record in pairs(self.Objects) do if not record.Model.Parent then self.Objects[id]=nil end end
+			-- pass 214: remember which objects were killed (health 0) rather than lost from sight, so clients can play the fall
+			self.Fallen={}
+			for id,record in pairs(self.Objects) do if not record.Model.Parent then
+				if(record.Model:GetAttribute("RTS_Health")or 1)<=0 then self.Fallen[id]=true end
+				self.Objects[id]=nil end end
 			for _,p in ipairs(Players:GetPlayers()) do
 				local packet=self:packet(p)
 				visible+=#packet.Create+#packet.Update

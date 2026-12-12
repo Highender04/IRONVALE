@@ -259,6 +259,7 @@ function Visual:attributes(record,attributes,clear)
  local under=m:GetAttribute("RTS_UnderConstruction")==true
 	if under~=record.Under then
   if record.Under==true and not under and m:GetAttribute("RTS_OwnerUserId")==Players.LocalPlayer.UserId then self.Audio:play("Construction",m:GetPivot().Position)end
+  if record.Under==true and not under then self.FX.built(m)end -- pass 214
 		record.Under=under
   local scaffold=record.Life and record.Life.Scaffold
 		for _,p in ipairs(record.Parts) do
@@ -483,7 +484,12 @@ function Visual:apply(packet)
   -- shortcut: a projectile that only left fog-of-war vision also gets an impact; add a server end flag if that shows.
   if r.Kind then local at=r.Target.Position;local d=at-r.Start;self.FX.landing(r.Kind,at,d.Magnitude>.01 and d.Unit or nil)end
   r.Part:Destroy();self.Effects[id]=nil end end
-	for _,id in ipairs(packet.Remove or {}) do local r=self.Objects[id];if r then if r.Kind=="Unit"and(r.LastHealth or 1)<=0 then self:deathPoof(r)end;r.Model:Destroy();self.Objects[id]=nil end;self.Pending[id]=nil end
+	local fallen={};for _,id in ipairs(packet.Fallen or {})do fallen[id]=true end -- pass 214: killed, not just out of sight
+	for _,id in ipairs(packet.Remove or {}) do local r=self.Objects[id];if r then
+		local dead=fallen[id]or(r.LastHealth or 1)<=0
+		if r.Kind=="Unit"and dead then self:deathPoof(r)end
+		if r.Kind~="Unit"and dead then self.FX.collapse(r.Model)else r.Model:Destroy()end -- pass 214: buildings fall down
+		self.Objects[id]=nil end;self.Pending[id]=nil end
 	for _,data in ipairs(packet.Create or {}) do self:create(data) end
 	for _,data in ipairs(packet.Update or {}) do
 		local r=self.Objects[data.Id]

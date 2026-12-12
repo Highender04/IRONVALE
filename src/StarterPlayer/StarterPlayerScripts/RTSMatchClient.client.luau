@@ -285,6 +285,7 @@ local function displayMap(value)return tostring(value or ""):gsub("^Solo_",""):g
 
 -- Story mode: intro cutscene as a chapter's battle opens, outro after a chapter win (once per round).
 local storyIntro,storyOutro,storyEnemy
+local quickCastles -- pass 214: both Castle positions, remembered at the intro for the finale
 local apply -- defined below; a cutscene re-applies the state because hiding the screen closed its modal panels
 local function storyScenes(state)
  local chapter=state.Campaign and state.Participant and require(game.ReplicatedStorage.RTS.RTSCampaign).ById[state.Campaign]
@@ -301,7 +302,33 @@ local function storyScenes(state)
   end
   return
  end
- if not chapter then return end
+ if not chapter then
+  -- pass 214: every other battle gets a short flyover as it opens and a finale on the fallen Castle
+  local RTS=game.ReplicatedStorage.RTS
+  if not state.Participant or RTS:GetAttribute("RTS_SiegeId")or RTS:GetAttribute("RTS_Sandbox")or player:GetAttribute("RTS_ReducedMotion")==true then return end
+  if state.Phase=="Playing"and storyIntro~=key then
+   storyIntro=key
+   task.delay(.8,function()
+    local home,enemy=Cutscene.castles();quickCastles={Home=home,Enemy=enemy}
+    if not home or not enemy then return end
+    Cutscene.play({Kind="Intro",Kicker=string.upper(state.DisplayMode or state.Mode or"Battle"),Title=displayMap(state.SelectedMap),TitleSeconds=2.2,ShotSeconds=3.2,
+     Shots={{Shot="Overview",Text="Destroy the enemy Castle. Guard your own."}}})
+    if latest then apply(latest)end
+   end)
+  elseif state.Phase=="Results"and storyOutro~=key and quickCastles then
+   storyOutro=key
+   local home,enemy=Cutscene.castles()
+   local fallen=state.Won and not enemy and quickCastles.Enemy or not state.Won and not home and quickCastles.Home -- only when a Castle really fell
+   if not fallen then return end
+   task.spawn(function()
+    while player:GetAttribute("RTS_CutscenePlaying")==true do task.wait(.2)end
+    Cutscene.play({Kind="Outro",Kicker=state.Won and"VICTORY"or"DEFEAT",Title=state.Won and"The enemy Castle falls!"or"Your Castle has fallen",TitleSeconds=2,ShotSeconds=3.4,
+     Focus=fallen,Shots={{Shot="Ruins",Text=state.Won and"The field is yours."or"Regroup and take your revenge."}}})
+    if latest then apply(latest)end
+   end)
+  end
+  return
+ end
  if state.Phase=="Playing"and storyIntro~=key then
   storyIntro=key
   -- after the camera's own Playing reset (0.4 s) so the flight is not overwritten

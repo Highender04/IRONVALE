@@ -198,6 +198,50 @@ function FX.death(pos,color,dir)
  emit("Dust",pos-Vector3.new(0,1.2,0),5)
  if opts.Audio then opts.Audio:play("Fall",pos)end
 end
+-- Pass 214: a destroyed building collapses. The local replica (not a gameplay instance) tilts and sinks into the
+-- ground in a cloud of dust and chunks of its own colour, then is removed. FX owns and destroys the model.
+function FX.collapse(model)
+ init()
+ local ok,cf,size=pcall(model.GetBoundingBox,model)
+ if not ok or not near(cf.Position)then model:Destroy();return end
+ local base=cf.Position-Vector3.new(0,size.Y/2,0)
+ local big,colour=0,Color3.fromRGB(150,140,128)
+ for _,p in model:GetDescendants()do
+  if p:IsA("BasePart")then
+   p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+   local v=p.Size.X*p.Size.Y*p.Size.Z;if p.Transparency<.5 and v>big then big,colour=v,p.Color end
+  elseif p:IsA("BillboardGui")or p:IsA("Highlight")then p:Destroy()end
+ end
+ local k=math.clamp(math.max(size.X,size.Z)/14,.8,2)
+ emit("RingBig",base+Vector3.new(0,.3,0),1);scorch(base,6*k)
+ emit("Dust",base,10*k);emit("Smoke",base+Vector3.new(0,2,0),5*k);emit(chunks(colour),base+Vector3.new(0,size.Y*.5,0),16*k)
+ emit("Splinter",base+Vector3.new(0,size.Y*.3,0),10*k)
+ flash(base,1.4,14*k,.25)
+ local cam=workspace.CurrentCamera
+ if opts.Shake and cam then opts.Shake(math.clamp(.5*(1-(cam.CFrame.Position-base).Magnitude/CULL),.08,.45))end
+ if opts.Audio then opts.Audio:play("Blast",base)end
+ if low()or Players.LocalPlayer:GetAttribute("RTS_ReducedMotion")==true then model:Destroy();return end
+ local start=model:GetPivot();local tilt=(math.random()<.5 and-1 or 1)*math.rad(9);local t0=os.clock();local dusted=false
+ task.spawn(function()
+  while model.Parent do
+   local a=math.clamp((os.clock()-t0)/1.5,0,1)
+   model:PivotTo(CFrame.new(0,-size.Y*1.05*a*a,0)*start*CFrame.Angles(tilt*a,0,tilt*.5*a))
+   if not dusted and a>.45 then dusted=true;emit("Dust",base,8*k);emit("Smoke",base+Vector3.new(0,1,0),4*k)end
+   if a>=1 then break end
+   task.wait()
+  end
+  model:Destroy()
+ end)
+end
+-- Pass 214: construction finished: a dust ring at the base and a burst of golden sparks.
+function FX.built(model)
+ init()
+ local ok,cf,size=pcall(model.GetBoundingBox,model)
+ if not ok or not near(cf.Position)then return end
+ local base=cf.Position-Vector3.new(0,size.Y/2,0)
+ emit("RingBig",base+Vector3.new(0,.3,0),1);emit("Dust",base,8)
+ emit("Embers",cf.Position+Vector3.new(0,size.Y/2,0),14)
+end
 -- Floating damage number for heavy hits; pooled, at most 8 at once (Low 4).
 function FX.number(pos,text,color)
  init()

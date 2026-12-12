@@ -50,22 +50,21 @@ local function tree(parent,cf,s)
  part(parent,"Leaves",V(6.5,2.6,6.5)*s,cf*CFrame.new(0,9.3*s,0),C.leaf)
  part(parent,"Leaves",V(4,2,4)*s,cf*CFrame.new(0,11.6*s,0),C.leaf)
 end
--- market stall: counter in front, posts, striped awning in the stall colour
-local function stall(parent,name,cf,colour)
+-- Pass 214: the Play gate, fountain and stalls are stud-voxel models from Blender (art/hub, tools/hub_to_luau.py)
+local Shapes=require(SS:WaitForChild("RTSHubShapes213"))
+local function shape(parent,name,key,cf,stallColour)
  local m=group(parent,name)
- part(m,"Floor",V(12,.3,8),cf*CFrame.new(0,.35,0),C.woodDark,{Walk=true})
- part(m,"Counter",V(11,3.4,2),cf*CFrame.new(0,2.2,-3),C.wood)
- part(m,"Counter top",V(11.6,.4,2.6),cf*CFrame.new(0,4.1,-3),C.woodDark)
- part(m,"Counter front",V(9,2,.2),cf*CFrame.new(0,2.4,-4.05),colour,{Collide=false})
- part(m,"Back wall",V(12,8,.6),cf*CFrame.new(0,4.4,3.7),C.wood)
- for _,x in {-5.6,5.6}do for _,z in {-3.6,3.6}do part(m,"Post",V(.8,9,.8),cf*CFrame.new(x,4.8,z),C.woodDark)end end
- for i=0,5 do
-  local x=-5.5+i*2.2
-  part(m,"Awning",V(2.2,.5,9.6),cf*CFrame.new(x,9.6,-.4)*CFrame.Angles(math.rad(-12),0,0),i%2==0 and colour or C.cream,{Collide=false})
+ for _,b in Shapes[key]do
+  local col=b[4]
+  local colour=col=="Stall"and stallColour or col=="Stall-"and stallColour:Lerp(Color3.new(0,0,0),.22)or Color3.fromHex(col)
+  local p=part(m,b[1],b[2],cf*CFrame.new(b[3]),colour,{Neon=b[5]=="Neon",Collide=b[5]=="Solid",Smooth=b[5]~="Solid"})
+  if b[5]=="Water"then p.Material=Enum.Material.Glass;p.Transparency=.3 end
  end
- part(m,"Awning trim",V(13.4,.6,.4),cf*CFrame.new(0,8.75,-5.2),colour,{Collide=false})
  return m
 end
+-- market stall: the model's counter faces local -Z; counter top is 4.1 above the stall floor
+local function stall(parent,name,cf,colour)return shape(parent,name,"Stall",cf,colour)end
+local COUNTER=4.1
 
 function Hub.build()
  local root=Instance.new("Model");root.Name="Compact Hub"
@@ -110,41 +109,27 @@ function Hub.build()
   part(walls,"Banner crest",V(1.6,1.6,.4),cf*CFrame.new(0,6.4,-.5),C.gold,{Collide=false})
  end
 
- -- the Play gate: a big arch with a glowing portal, steps up to it
+ -- the Play gate: steps up to a stone platform carrying the voxel gate, front turned to the courtyard
  local gate=group(static,"Play gate")
  for i,s in {{30,10},{24,7},{18,4}}do part(gate,"Step",V(s[1],.8,s[2]),CFrame.new(0,.3+i*.8,-42+s[2]/2),C.trim,{Walk=true})end
- for _,x in {-10,10}do
-  part(gate,"Pillar",V(6,22,6),CFrame.new(x,13.4,-44),C.wall,{Material=Enum.Material.Brick})
-  part(gate,"Pillar cap",V(7.4,1.4,7.4),CFrame.new(x,25,-44),C.wallDark)
-  part(gate,"Pillar base",V(7.4,2,7.4),CFrame.new(x,3.4,-44),C.wallDark)
-  part(gate,"Torch bowl",V(2.4,1,2.4),CFrame.new(x,26.2,-44),C.woodDark)
-  local f=part(gate,"Torch flame",V(1.4,2,1.4),CFrame.new(x,27.6,-44),C.portal,{Neon=true,Collide=false})
-  local l=Instance.new("PointLight");l.Color=rgb(255,190,110);l.Range=18;l.Brightness=1.1;l.Parent=f
+ part(gate,"Gate platform",V(32,2.8,9),CFrame.new(0,1.7,-44),C.wallDark)
+ local arch=shape(gate,"Gate","Gate",at(0,3.1,-44,180))
+ for _,p in arch:GetChildren()do
+  if p.Name=="F2"then local l=Instance.new("PointLight");l.Color=rgb(255,190,110);l.Range=18;l.Brightness=1.1;l.Parent=p
+  elseif p.Name=="PT"then p.Transparency=.25;local l=Instance.new("PointLight");l.Color=C.portal;l.Range=24;l.Brightness=1.2;l.Parent=p
+  elseif p.Name=="P2"then p.Transparency=.45 end
  end
- part(gate,"Lintel",V(28,5,7),CFrame.new(0,26.6,-44),C.wall,{Material=Enum.Material.Brick})
- part(gate,"Lintel crest",V(8,4,1),CFrame.new(0,26.6,-40.2),C.gold,{Collide=false})
- part(gate,"Lintel crown",V(10,2,7.6),CFrame.new(0,30,-44),C.roof)
- local glow=part(gate,"Portal",V(14,21,.6),CFrame.new(0,13.4,-44),C.portal,{Neon=true,Collide=false})
- glow.Transparency=.25
- part(gate,"Portal frame",V(14.6,.8,1),CFrame.new(0,24,-44),C.gold,{Collide=false})
- local pl=Instance.new("PointLight");pl.Color=C.portal;pl.Range=24;pl.Brightness=1.2;pl.Parent=glow
 
- -- fountain with a crown on top, the courtyard centrepiece
- local fountain=group(static,"Crown fountain")
- part(fountain,"Basin",V(2.2,20,20),upright(CFrame.new(0,1.1,0)),C.wallDark,{Cylinder=true,Smooth=true})
- part(fountain,"Water",V(.4,17.6,17.6),upright(CFrame.new(0,2.1,0)),C.water,{Cylinder=true,Smooth=true,Collide=false,Material=Enum.Material.Glass})
- part(fountain,"Column",V(2.6,9,2.6),CFrame.new(0,5.4,0),C.trim)
- part(fountain,"Bowl",V(1.2,8,8),upright(CFrame.new(0,9.6,0)),C.wallDark,{Cylinder=true,Smooth=true})
- part(fountain,"Crown band",V(4,1.4,4),CFrame.new(0,10.9,0),C.gold)
- for _,o in {V(-1.6,0,-1.6),V(1.6,0,-1.6),V(-1.6,0,1.6),V(1.6,0,1.6)}do part(fountain,"Crown point",V(.9,1.6,.9),CFrame.new(o+V(0,12.4,0)),C.gold)end
- part(fountain,"Crown gem",V(1,1,1),CFrame.new(0,12,-2.05),C.red,{Neon=true,Collide=false})
+ -- the crown fountain, the courtyard centrepiece
+ shape(static,"Crown fountain","Fountain",CFrame.new(0,.3,0))
 
  -- left: Shop (gold) and Pets (green); right: Daily rewards (purple) and the Hall of Champions
- local shop=stall(static,"Shop stall",at(-34,0,-16,-90),C.gold)
- for i=0,2 do part(shop,"Coin stack",V(.8,2.2,2.2),upright(CFrame.new(-34,4.7,-20+i*3)),C.gold,{Cylinder=true,Smooth=true,Collide=false})end
- part(shop,"Crate",V(3,3,3),at(-30,1.5,-24,10),C.wood)
- part(shop,"Crate",V(2.4,2.4,2.4),at(-29.6,4.2,-23.8,30),C.woodDark)
- stall(static,"Pet stall",at(-34,0,12,-90),C.green)
+ local shopCF=at(-34,.3,-16,-90)
+ local shop=stall(static,"Shop stall",shopCF,C.gold)
+ for i=-1,1 do part(shop,"Coin stack",V(.8,2.2,2.2),upright(shopCF*CFrame.new(i*1.6,COUNTER+.4,-2.6)),C.gold,{Cylinder=true,Smooth=true,Collide=false})end
+ part(shop,"Crate",V(3,3,3),at(-29,1.8,-23.5,10),C.wood)
+ part(shop,"Crate",V(2.4,2.4,2.4),at(-28.8,4.5,-23.3,30),C.woodDark)
+ stall(static,"Pet stall",at(-34,.3,12,-90),C.green)
  local pen=group(static,"Pet pen")
  for i=0,4 do part(pen,"Fence",V(.5,2.4,.5),CFrame.new(-23,1.2,4+i*4),C.wood)end
  part(pen,"Fence rail",V(.4,.5,16.4),CFrame.new(-23,2,12),C.wood,{Collide=false})
@@ -159,11 +144,12 @@ function Hub.build()
    end
   end
  end
- local daily=stall(static,"Daily stall",at(34,0,-16,90),C.purple)
- part(daily,"Chest",V(5,3,3.4),at(34,5.8,-16,90),C.wood)
- part(daily,"Chest lid",V(5.2,1.4,3.6),at(34,8,-16,90),C.woodDark)
- part(daily,"Chest band",V(5.4,4.6,.5),at(34,6.6,-16,90),C.gold,{Collide=false})
- part(daily,"Chest lock",V(.4,1,1),CFrame.new(32.2,6.9,-16),C.gold,{Collide=false})
+ local dailyCF=at(34,.3,-16,90)
+ local daily=stall(static,"Daily stall",dailyCF,C.purple)
+ part(daily,"Chest",V(4.4,2.6,2.6),dailyCF*CFrame.new(0,COUNTER+1.3,-3),C.wood)
+ part(daily,"Chest lid",V(4.6,1.2,2.8),dailyCF*CFrame.new(0,COUNTER+3.2,-3),C.woodDark)
+ part(daily,"Chest band",V(.5,4,2.9),dailyCF*CFrame.new(0,COUNTER+1.9,-3),C.gold,{Collide=false})
+ part(daily,"Chest lock",V(1,1,.4),dailyCF*CFrame.new(0,COUNTER+2.4,-4.35),C.gold,{Collide=false})
  local hall=group(static,"Hall of Champions")
  local hcf=CFrame.lookAt(V(42,0,12),V(0,0,12)) -- front faces the courtyard (-X)
  part(hall,"Plinth",V(24,1.2,4),hcf*CFrame.new(0,.6,0),C.wallDark)
