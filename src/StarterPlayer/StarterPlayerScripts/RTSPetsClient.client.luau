@@ -238,12 +238,24 @@ for i,kind in ipairs(Pets.ChestKinds)do
 end
 local robuxRow=UI.make("Frame",left,{Position=UDim2.fromOffset(0,434),Size=UDim2.fromOffset(310,32),BackgroundTransparency=1,ZIndex=22})
 UI.make("UIListLayout",robuxRow,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,8)})
-for _,product in ipairs(Store.PetChests)do
- local b=btn(robuxRow,product.Id>0 and("R$ "..product.Price.." · "..product.Name)or(product.Name.." · soon"),false,function()
-  if product.Id>0 then pcall(function()MPS:PromptProductPurchase(player,product.Id)end)end
- end)
- b.Size=UDim2.fromOffset(151,32);b.TextSize=12;b.ZIndex=23;UI.enabled(b,product.Id>0)
+-- Paid random items: hidden until the server has checked this player's policy, and for good if it is restricted.
+local function robuxChestsAllowed()return player:GetAttribute("RTS_PaidRandomRestricted")==false end
+local robuxButtons={}
+local function refreshRobuxChests()
+ local allowed=robuxChestsAllowed()
+ for product,b in robuxButtons do
+  b.Text=not allowed and(product.Name.." · unavailable")or product.Id>0 and("R$ "..product.Price.." · "..product.Name)or(product.Name.." · soon")
+  UI.enabled(b,allowed and product.Id>0)
+ end
 end
+for _,product in ipairs(Store.PetChests)do
+ local b=btn(robuxRow,"",false,function()
+  if product.Id>0 and robuxChestsAllowed()then pcall(function()MPS:PromptProductPurchase(player,product.Id)end)end
+ end)
+ b.Size=UDim2.fromOffset(151,32);b.TextSize=12;b.ZIndex=23;robuxButtons[product]=b
+end
+refreshRobuxChests()
+player:GetAttributeChangedSignal("RTS_PaidRandomRestricted"):Connect(refreshRobuxChests)
 txt(left,string.format("Duplicates turn into Royal Gold (%d / %d / %d / %d). Rarer pets have stronger perks. Free Pet Chests: most wins, some losses, daily days 4 and 7.",
  Pets.DuplicateGold.Common,Pets.DuplicateGold.Rare,Pets.DuplicateGold.Epic,Pets.DuplicateGold.Legendary),11,{TextColor3=C.Muted,Position=UDim2.fromOffset(0,470),Size=UDim2.fromOffset(310,40),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=22})
 -- right: filters + collection -------------------------------------------------------------------------------
