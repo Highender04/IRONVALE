@@ -11,10 +11,10 @@
 | # | Proposal | Type | Work | Playtest? |
 |---|---|---|---|---|
 | 1 | Make King's Hill a real objective: holding it pays gold, every match (#B1) | New mechanic | M | Yes |
-| 2 | Burnt Farms: a raided Farm plot can't be rebuilt for 45 s; Bandits steal 24 → 32 (#A1) | Small mechanic + numbers | S | Yes |
-| 3 | Siege fix: Catapult range 33 → 38, building multiplier .65 → .8; Castle damage 12.5 → 10 (#A2) | Numbers | S | Yes |
+| 2 | **Built.** Burnt Farms: a raided Farm plot can't be rebuilt for 45 s; Thief theft 24 → 32 (#A1) | Small mechanic + numbers | S | Yes |
+| 3 | **Built.** Siege fix: Catapult range 33 → 38, building multiplier .65 → .8; Castle damage 12.5 → 10 (#A2) | Numbers | S | Yes |
 | 4 | Doctrine pick at minute 5: a second, smaller choice (#B2) | New mechanic | M | Yes |
-| 5 | Revive air: Gryphon 100 → 70 g, Wyvern 100 → 80 g and HP 14.5 → 20 (#A3) | Numbers | S | Yes |
+| 5 | **Built.** Revive air: Gryphon 100 → 70 g, Wyvern 100 → 80 g and HP 14.5 → 20 (#A3) | Numbers | S | Yes |
 | 6 | Tone down Citizen Levy (25% → 15% cheaper) and buff the Keep's income (20 → 30 g/min) (#A4) | Numbers | S | Light |
 | 7 | Mid-match events: Dusk raid, Harvest fair, Supply caravan (#B3) | New mechanic | M-L | Yes |
 | 8 | Mercenary camp: hire neutral troops on the map (#B4) | New mechanic | L | Yes |
@@ -178,7 +178,27 @@ Each row says how that playstyle does against each column. **W** = usually wins,
 
 ## What changed in code
 
-Nothing. This is research only. All proposals need the owner's pick, and every A or B item marked "Playtest" needs one before it ships.
+Pass 217 built #2, #3 and #5 on `claude/game-audit`. Everything else here is still a proposal.
+
+| Change | Where |
+|---|---|
+| A Farm destroyed in combat (0 HP) burns its plot for 45 s. The server refuses a Farm there with "This plot was burnt in a raid. It can be farmed again in N s." The plot turns dark and its label counts down ("BURNT 45s"). Bots skip burnt plots. Selling a Farm or a new round doesn't burn anything. | `RTSServer` (`V9.plotBurnt`, `releaseFarmSpot`, Farm placement, AI plot picks); `Economy.BurntFarmSeconds` in `RTSBalance214` |
+| Theft takes up to 32 gold (was 24); the Thief tooltip number follows the value. | `RTSBalance214` (`C.Theft.Gold`) |
+| Catapult range 33 → 38 and building multiplier .65 → .8; Castle damage 12.5 → 10. | `RTSBalance214` |
+| Gryphon 100 → 70 gold; Wyvern 100 → 80 gold, HP 14.5 → 20. | `RTSBalance214` |
+
+**Correction:** the 24-gold steal belongs to the **Thief** (`C.Theft`), not the Bandit. Bandits don't steal; they fight. Section 1 above has the original wording.
+
+**Checks run:**
+- `rojo build` passes.
+- In Studio Edit, read-only: `RTSServer` with these edits compiles on top of the live source.
+- `RTSBalance214.test()` passes 8/8.
+- Applied to a copy of the live Constants, the final values are: Catapult range 38 and multiplier 0.8; Castle damage 10 at range 40; Gryphon 70 g; Wyvern 80 g and 20 HP; theft 32; burnt plots 45 s; Thief tooltip "up to 32".
+
+**Not tested:** nothing was played. Still unchecked:
+- the burn timer and its label in a live match;
+- whether a Catapult at 38 range feels right against towers;
+- whether air is now too strong.
 
 ## Sources
 

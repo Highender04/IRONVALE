@@ -152,6 +152,7 @@ local waterParts = {}
 local roadParts = {}
 local bridgeParts = {}
 local EMPTY_PLOT_COLOR = Color3.fromRGB(112, 78, 45)
+local BURNT_PLOT_COLOR = Color3.fromRGB(44, 34, 30)
 
 local function ensurePathModifier(part, label, passThrough)
 	local modifier = part:FindFirstChildOfClass("PathfindingModifier")
@@ -190,13 +191,24 @@ local function ensureFarmPlotLabel(spot)
 	return gui
 end
 
+-- pass 217: seconds left before a raided plot can be farmed again (0 when it can)
+function V9.plotBurnt(spot)
+	return math.max(0,(spot:GetAttribute("RTS_BurntUntil") or 0)-workspace:GetServerTimeNow())
+end
+
 local function setFarmSpotVisual(spot, occupied)
 	if not spot:IsA("BasePart") then return end
 	local label = ensureFarmPlotLabel(spot)
+	local burnt = not occupied and V9.plotBurnt(spot) or 0
 	spot.Transparency = 0
 	spot.Material = Enum.Material.Ground
-	spot.Color = EMPTY_PLOT_COLOR
+	spot.Color = burnt>0 and BURNT_PLOT_COLOR or EMPTY_PLOT_COLOR
 	label.Enabled = true
+	local text = label:FindFirstChildOfClass("TextLabel")
+	if text then
+		text.Text = burnt>0 and string.format("BURNT %ds", math.ceil(burnt)) or "FARM FIELD"
+		text.TextColor3 = burnt>0 and Color3.fromRGB(255, 150, 110) or Color3.fromRGB(245, 220, 155)
+	end
 end
 
 for _, spot in ipairs(farmSpots:GetChildren()) do
@@ -1313,6 +1325,18 @@ local function releaseFarmSpot(building)
 	local spot = name and farmSpots:FindFirstChild(name)
 	if spot and spot:IsA("BasePart") then
 		V9.FarmOccupancy[spot] = nil
+		-- pass 217: a Farm destroyed in combat (0 HP; not sold, not a round reset) burns its plot for a while
+		local seconds = Constants.Economy.BurntFarmSeconds or 0
+		if seconds > 0 and (tonumber(building:GetAttribute("RTS_Health")) or 1) <= 0 then
+			local untilAt = workspace:GetServerTimeNow() + seconds
+			spot:SetAttribute("RTS_BurntUntil", untilAt)
+			task.spawn(function()
+				while spot.Parent and spot:GetAttribute("RTS_BurntUntil") == untilAt and V9.FarmOccupancy[spot] ~= true and V9.plotBurnt(spot) > 0 do
+					setFarmSpotVisual(spot, false); task.wait(1)
+				end
+				if spot.Parent and V9.FarmOccupancy[spot] ~= true then setFarmSpotVisual(spot, false) end
+			end)
+		end
 		-- No replicated occupancy.
 		setFarmSpotVisual(spot, false)
 	end
@@ -1842,6 +1866,8 @@ function V9.tryBuild(player,buildingType,target,builder,queueBuild)
 			sendInfo(player, "Farm must be placed on an empty farm plot."); return
 		end
 		if V9.FarmOccupancy[target] == true then sendInfo(player, "That farm plot is already occupied."); return end
+		local burnt = V9.plotBurnt(target)
+		if burnt > 0 then sendInfo(player, string.format("This plot was burnt in a raid. It can be farmed again in %d s.", math.ceil(burnt))); return end
 		local FarmSizes=require(RTS.RTSFarmPlots68)
   if not FarmSizes.validPlot(target)then sendInfo(player,"This Farm plot needs a valid size set in the Map Workshop.");return end
   def=table.clone(def);def.Size=FarmSizes.footprint(target,def.Size)
@@ -5401,13 +5427,13 @@ function AI.createBrain(botSlot)
 		local claim = aiBrain.CentreClaim
 		if claim and not claim.Done then
 			claim.Tries = (claim.Tries or 0) + 1
-			if claim.Spot.Parent and V9.FarmOccupancy[claim.Spot] ~= true and claim.Tries <= 8 then return claim.Spot end
+			if claim.Spot.Parent and V9.FarmOccupancy[claim.Spot] ~= true and V9.plotBurnt(claim.Spot) <= 0 and claim.Tries <= 8 then return claim.Spot end
 			claim.Done = true
 		end
 
 		local candidates = {}
 		for _, spot in ipairs(farmSpots:GetChildren()) do
-			if spot:IsA("BasePart") and V9.FarmOccupancy[spot] ~= true then
+			if spot:IsA("BasePart") and V9.FarmOccupancy[spot] ~= true and V9.plotBurnt(spot) <= 0 then
 				local distance = (Vector3.new(spot.Position.X, 0, spot.Position.Z) - Vector3.new(castlePos.X, 0, castlePos.Z)).Magnitude
 				table.insert(candidates, { Spot = spot, Distance = distance })
 			end
@@ -5519,7 +5545,8 @@ function AI.createBrain(botSlot)
 				or not farmSpot:IsA("BasePart")
 				or not farmSpots
 				or not farmSpot:IsDescendantOf(farmSpots)
-				or V9.FarmOccupancy[farmSpot] == true then
+				or V9.FarmOccupancy[farmSpot] == true
+				or V9.plotBurnt(farmSpot) > 0 then
 				return false
 			end
 			local FarmSizes=require(RTS.RTSFarmPlots68)
@@ -5581,7 +5608,7 @@ function AI.createBrain(botSlot)
 			end
 
 			-- Navigation yields; another builder may have claimed the contested plot meanwhile.
-   if farmSpot and(not farmSpot.Parent or V9.FarmOccupancy[farmSpot]==true)then
+   if farmSpot and(not farmSpot.Parent or V9.FarmOccupancy[farmSpot]==true or V9.plotBurnt(farmSpot)>0)then
     builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return
    end
 			state.Gold -= def.GoldCost or 0
@@ -7154,7 +7181,7 @@ function AI.aiDevelopment()
    for _,e in AI.aiEnemyUnits()do local d,p=unitDef(e),getObjectPosition(e)
     if d and not d.CanBuild and p and distanceXZ(p,spot.Position)<=32 and AI.canSee(e)then near[#near+1]=e end
    end
-   info[i]={Ours=ours,Theirs=theirs,Empty=not ours and not theirs and V9.FarmOccupancy[spot]~=true,Threat=Tactics.strength(facts(near)),Distance=distanceXZ(spot.Position,op)}
+   info[i]={Ours=ours,Theirs=theirs,Empty=not ours and not theirs and V9.FarmOccupancy[spot]~=true and V9.plotBurnt(spot)<=0,Threat=Tactics.strength(facts(near)),Distance=distanceXZ(spot.Position,op)}
   end
   local i,job=Tactics.centreTask(info,Tactics.strength(facts(guard)))
   if not i then return end
@@ -7902,6 +7929,7 @@ local function refreshLiveMapReferences(requestedMode)
 			spot.CanTouch = false
 			spot.CanQuery = true
 			spot:SetAttribute("RTS_ObjectType", "FarmSpot")
+			spot:SetAttribute("RTS_BurntUntil", nil)
 			if V9.FarmOccupancy[spot] == nil then V9.FarmOccupancy[spot] = nil end
 			setFarmSpotVisual(spot, V9.FarmOccupancy[spot] == true)
 		end
