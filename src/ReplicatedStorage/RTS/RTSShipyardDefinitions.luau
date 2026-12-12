@@ -13,17 +13,17 @@ function D.apply(C)
   local x,y=C.Units[a].GoldCost,C.Units[b].GoldCost
   return x==y and C.Units[a].DisplayName<C.Units[b].DisplayName or x<y
  end)
- yard.Description="Produces Fishing Skiffs, Scout Ships, transports and warships. Build on a supported shore beside water or lava. Each vessel needs room to launch; lava requires Obsidian Hulls. Two maximum."
+ yard.Description="Trains Fishing Skiffs, Scout Ships, transports and warships. Build it on a shore next to water, or lava with Obsidian Hulls. Ships need room to launch. Max 2."
  local repair=C.Buildings.Dock
  repair.DisplayName="Shipyard";repair.Trains=nil;repair.TrainDisplayNames=nil
  repair.ProvidesUpgrades=false
  repair.ShipRepairRadius=C.Buildings.Well.HealingRadius
  repair.ShipRepairPerSecond=C.Units.Surgeon.HealPerSecond
  repair.ShipRepairCombatLock=C.Buildings.Well.CombatLockSeconds
- repair.Description=string.format("Repairs nearby friendly ships only: %g HP/s within %g studs, after %g seconds without taking damage or attacking. Overlapping Shipyards do not stack. No recruitment or research. Build on a supported water or lava shore.",repair.ShipRepairPerSecond,repair.ShipRepairRadius,repair.ShipRepairCombatLock)
+ repair.Description=string.format("Repairs your ships at %g HP/s within %g studs once they have been out of combat for %g seconds. Doesn't train ships. Build it on a shore.",repair.ShipRepairPerSecond,repair.ShipRepairRadius,repair.ShipRepairCombatLock)
  for _,level in C.BuildingLevels.Dock or{}do
   level.Production=nil
-  level.Summary=string.format("+%g HP; reinforced repair wharf. Repair rate and range are unchanged.",level.HP or 0)
+  level.Summary=string.format("+%g HP. Sturdier repair wharf.",level.HP or 0)
  end
  -- The retired compact warships stay as legacy definitions, never in a producer.
  for _,building in C.Buildings do if building.Trains then

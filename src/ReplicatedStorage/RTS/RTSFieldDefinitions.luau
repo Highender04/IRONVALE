@@ -13,7 +13,7 @@ function D.apply(C)
  for id,cost in C.BuildingPrices do C.Buildings[id].GoldCost=cost end
  C.Units.Bowman.DisplayName="Archer";C.Buildings.BuildHut.DisplayName="Builder Hut"
  C.Walls={MaxRise=24,MaxSlope=1.2,SectionLength=2.8,ManualPlayerLinks=true}
- C.Buildings.Gatehouse.Description="30 gold. Insert into a straight allied wall on supported level ground. Auto, Hold Open or Locked; open gates also admit enemies."
+ C.Buildings.Gatehouse.Description="Place it in a straight wall on flat ground. Set it to Auto, Open or Locked. Enemies can walk through an open gate too."
  C.Buildings.WallTower.Description="Select a Tower, then Shift-click another and choose Connect wall. Maximum 38 studs, two links per Tower. Walls rise with terrain; use intermediate Towers on steep slopes."
  C.Buildings.WallTower.DisplayName="Tower";C.Buildings.SpellFactory.DisplayName="Spell Maker"
  local other={ArcheryRange=45,Chapel=65,WizardTower=70,Blacksmith=80,Keep=180,Gatehouse=30,TrebuchetWorkshop=150,TrainingYard=75,StableYard=80,Warhorn=100,Well=45}
@@ -28,8 +28,8 @@ function D.apply(C)
  for id,cost in C.UnitPrices do if C.Units[id]then C.Units[id].GoldCost=cost end end
  for id,cost in {Scout=15,Commander=45,Hornbearer=45,Bola=25,Thief=30,BatteringRam=70,Catapult=90,Ballista=100,Trebuchet=130,BeastTamer=90}do if C.Units[id]then C.Units[id].GoldCost=cost end end
  C.BuildingLimits={Keep=1,Warhorn=1,Outpost=1}
- C.Buildings.Keep.Description="One Keep per player, including construction. Forward muster support, shelter and 20 gold/min. Your Castle remains the victory objective."
- C.Buildings.Farm.Description="Any player may build on any empty Farm plot. The Farm and its income belong to its builder. 15 / 25 gold/min before bonuses; maximum level 2. First three Farms have full yield, then diminishing returns."
+ C.Buildings.Keep.Description="A forward base that earns 20 gold/min and shelters troops. One per player. It doesn't replace your Castle."
+ C.Buildings.Farm.Description="Build it on any empty Farm plot. Earns 15 gold/min, or 25 after its upgrade. Your first three Farms earn full gold, extra Farms earn less."
  C.Buildings.WallTower.Damage=24;C.Buildings.WallTower.AttackCooldown=1.6;C.Buildings.WallTower.AttackRange=40
  C.Buildings.Watchtower.Damage=32;C.Buildings.Watchtower.AttackRange=40
  C.Buildings.Keep.AttackRange=40;C.Castle.AttackRange=40
@@ -54,12 +54,12 @@ function D.apply(C)
  C.Upgrades.CropRotation.Description="Farms earn 20% more before kingdom yield. Level I becomes 18 gold/min; level II becomes 30."
  C.BuildingLevels.House[1].Cost=60
  C.Buildings.SpellFactory.Description="Prepare one of eight tactical spells. Target visible ground within the chosen spell\'s 80–90 stud range. One charge per Maker; eight seconds between casts per player. Gold is committed on preparation."
- C.Buildings.Market.Description="Invest 150, 300, or 600 gold for 3½ minutes to earn 20% profit before playstyle bonuses. Up to two active investments. Emergency Withdrawal refunds the full principal when you cancel."
+ C.Buildings.Market.Description="Invest 150, 300 or 600 gold and get it back with 20% profit after 3½ minutes. Up to two at once. With Emergency Withdrawal, cancelling gives back everything you put in."
  C.Spells.Lightning={Name="Lightning Strike",Cost=55,Prepare=18,Cooldown=40,Range=80,Radius=6,Delay=.9,Damage=85,Description="0.9s warning, then 85 splash damage in a small area. Move out or spread; never targets buildings."}
  C.Spells.HealingAura={Name="Healing Aura",Cost=45,Prepare=16,Cooldown=45,Range=80,Radius=12,Duration=8,HealPerSecond=6,Description="An eight-second allied healing zone: 6 HP/s, halved while under fire. Overlapping zones do not add healing. No buildings."}
- C.Spells.BattleCry={Name="Battle Cry",Cost=50,Prepare=18,Cooldown=55,Range=80,Radius=15,Duration=8,DamageMultiplier=1.12,Description="Allied combat troops gain 12% damage for 8s. Replaces a weaker field-horn buff; multiple cries never stack."}
+ C.Spells.BattleCry={Name="Battle Cry",Cost=50,Prepare=18,Cooldown=55,Range=80,Radius=15,Duration=8,DamageMultiplier=1.12,Description="Your troops deal 12% more damage for 8 seconds. Doesn't stack."}
  C.Spells.Meteor={Name="Meteor Strike",Cost=100,Prepare=32,Cooldown=90,Range=80,Radius=11,Delay=2.5,Damage=140,BuildingDamage=70,Description="2.5s visible warning. Impact deals up to 140 splash damage, falling to 35% at the edge; buildings take 70. Leave the warning zone."}
- C.Spells.FrostNova={Name="Frost Nova",Cost=40,Prepare=16,Cooldown=40,Range=80,Radius=13,Duration=5,SlowMultiplier=.7,Description="Enemy ground troops move 30% slower for 5s. Attacks still work; repeated Nova refreshes, never stacks or permanently roots."}
+ C.Spells.FrostNova={Name="Frost Nova",Cost=40,Prepare=16,Cooldown=40,Range=80,Radius=13,Duration=5,SlowMultiplier=.7,Description="Enemy ground troops move 30% slower for 5 seconds. Doesn't stack."}
  for _,id in {"Lightning","HealingAura","BattleCry","Meteor","FrostNova"}do if not table.find(C.SpellOrder,id)then table.insert(C.SpellOrder,id)end end
 end
 return D

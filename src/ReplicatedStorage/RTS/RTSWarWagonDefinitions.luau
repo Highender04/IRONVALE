@@ -40,6 +40,6 @@ function D.apply(C)
  end
  local shop=C.Buildings.SiegeWorkshop
  if not table.find(shop.Trains,"WarWagon")then table.insert(shop.Trains,"WarWagon")end
- shop.Description="Produces rams, catapults and War Wagons."
+ shop.Description="Builds rams, catapults and War Wagons."
 end
 return D

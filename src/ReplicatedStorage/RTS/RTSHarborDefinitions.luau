@@ -36,7 +36,7 @@ function D.apply(C)
   MaxHealth=C.Buildings.LinkedWall.MaxHealth,MaxLevel=1,Size=Vector3.new(4,3,4),PlacementPivotHeight=.1,FoundationHeight76=.12,
   VisionRadius=20,WaterWorks=true,WaterPlacement=true,ChainMaxSpan=post.ChainMaxSpan,ChainBlockMargin=3,ChainLinks=2,ChainAnchor=.8,
  }
- C.Buildings.ChainBuoy.Description=string.format("Place on open water. Links by chain to another buoy or a Harbor Chain Post up to %g studs away; each buoy holds two chains, so a row of buoys closes a whole bay. As tough as a wall. Eight per player. Built by a Work Boat.",post.ChainMaxSpan)
+ C.Buildings.ChainBuoy.Description=string.format("Place on open water. Chains to another buoy or a Harbor Chain Post up to %g studs away. Each buoy holds two chains, so a row of buoys can close off a whole bay. As tough as a wall. Eight per player. Built by a Work Boat.",post.ChainMaxSpan)
 
  if C.Buildings.SeaMine then C.Buildings.SeaMine.WaterWorks=true end
 

@@ -27,10 +27,10 @@ function G.apply(C)
  C.Castle.AttackRange=44
  C.Buildings.WizardTower.MaxHealth=300;C.Buildings.WizardTower.Damage=38;C.Buildings.WizardTower.AttackCooldown=2.8
  C.Buildings.WizardTower.Description="300HP splash defense.38 range,38 damage,2.8s reload. Outranges ordinary troops; fragile against Trebuchets and coordinated attacks."
- C.Formations.Spread={Columns=5,SpacingMultiplier=1.65,Description="Loose ranks reduce splash losses; require a wide approach."}
- C.Formations.Box.Description="Compact balanced block; vulnerable to splash."
- C.Formations.Line.Description="Broad frontage and ranged fire; needs room."
- C.Formations.Column.Description="Narrow travel formation for bridges and gates."
+ C.Formations.Spread={Columns=5,SpacingMultiplier=1.65,Description="Loose ranks take less splash damage. Needs lots of room."}
+ C.Formations.Box.Description="Tight, balanced block. Weak to splash."
+ C.Formations.Line.Description="Wide front, good for archers. Needs room."
+ C.Formations.Column.Description="Narrow marching line for bridges and gates."
  C.FormationOrder={"Box","Line","Column","Spread"}
  C.Minimap.Enabled=false
  C.ResearchBranches={"INFANTRY","ARCHERY","CAVALRY","SIEGE","ECONOMY","DEFENSE"}

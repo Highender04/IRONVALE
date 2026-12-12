@@ -12,7 +12,7 @@ function D.apply(C)
   NavalBeam=4.4,NavalLength=9.5,NavalClearance=2.5,NavalDraft=.8,CombatClass="Transport",TransportCapacity=2,SiegeTransport=true,NoResearchUpgrades=true,
   Role="Siege transport",Strength="Moving two siege engines across water",Weakness="Unarmed; needs escorts",Tooltip="Carries exactly two friendly siege engines. No foot troops, cavalry or Kings. Fixed capacity; no research upgrades. Harbor only. Board and disembark beside a clear shore with enough room for the engines. Passengers are lost if sunk."}do boat[key]=value end
  boat.TransportUpgrade=nil;boat.UpgradedTransportCapacity=nil;boat.RequiresUpgrades=nil;boat.RequiresBuilding=nil
- boat.Tags={Navy=true};boat.BonusDamage={};boat.CounterHint="Unarmed; protect the ferry and secure a wide landing site."
+ boat.Tags={Navy=true};boat.BonusDamage={};boat.CounterHint="Unarmed. Escort it and land on a wide, open shore."
  C.Units.SiegeFerry=boat;C.UnitRoles.SiegeFerry={Role=boat.Role,StrongAgainst=boat.Strength,WeakAgainst=boat.Weakness}
  C.UnitLimits.Overrides.SiegeFerry=2;C.UnitPrices.SiegeFerry=boat.GoldCost
  local harbor=C.Buildings.OceanDock

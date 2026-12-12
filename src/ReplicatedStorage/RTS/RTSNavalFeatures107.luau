@@ -12,7 +12,7 @@ function N.apply(C)
  for _,kind in {"FishingBoat","Ferry"} do
   if not table.find(harbor.Trains,kind) then table.insert(harbor.Trains,kind) end
  end
- C.Buildings.SeaMine={DisplayName='Moored Naval Mine',Factory='SeaMine',Category='Navy',GoldCost=60,BuildTime=8,BuildWeight=.25,MaxHealth=65,Size=Vector3.new(3.5,.5,3.5),PlacementPivotHeight=.1,FoundationHeight76=.12,VisionRadius=0,Trap=true,WaterTrap107=true,TriggerRadius107=4.5,TrapDamage107=26,TrapEdgeDamageMultiplier169=.55,Description='One-use naval defense. Damage is strongest at the centre and drops toward the edge. Scouts and Patrol Ships can reveal it. Build in open water within Builder reach of shore.'}
+ C.Buildings.SeaMine={DisplayName='Moored Naval Mine',Factory='SeaMine',Category='Navy',GoldCost=60,BuildTime=8,BuildWeight=.25,MaxHealth=65,Size=Vector3.new(3.5,.5,3.5),PlacementPivotHeight=.1,FoundationHeight76=.12,VisionRadius=0,Trap=true,WaterTrap107=true,TriggerRadius107=4.5,TrapDamage107=26,TrapEdgeDamageMultiplier169=.55,Description='Blows up once when an enemy ship comes close. Hits hardest in the middle. Scouts and Patrol Ships can spot it. Build in open water near the shore.'}
  C.Features.SeaMine=true;C.BuildingLimits.SeaMine=4
  if not table.find(C.BuildMenuOrder,'SeaMine')then table.insert(C.BuildMenuOrder,table.find(C.BuildMenuOrder,'OceanDock')+1,'SeaMine')end
 end

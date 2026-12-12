@@ -22,10 +22,10 @@ function T.apply(C)
  if U.Gryphon then U.Gryphon.Tooltip="Flying interceptor that hunts Wyverns and exposed support troops. Not a siege weapon; cannot enter caves or shoot through roofs."end
  if U.Wyvern then U.Wyvern.Tooltip="Flying beast that breathes splash fire on ground and sea units. Fragile and expensive; cannot hit other flyers. Troops under cover are safe."end
  U.Commander.Tooltip="Leads up to 24 troops. Shieldmen take the front, then other melee, then ranged. The Commander leads from the rear. His troops take 10% less damage from ranged attacks. Select him to order the whole squad."
- role(C,"Shieldman","Screening allies from most direct hits","Wizard splash first, then siege splash and flanks")
+ role(C,"Shieldman","Protecting the troops behind him","Wizards, siege splash and flanks")
  role(C,"Wizard","Shieldmen and tightly packed troops","Spread formations, archers and flanking cavalry")
- role(C,"Bola","Cavalry and fast raiders: a hit roots them for 3 seconds","Ranged focus fire and spread attacks")
- role(C,"Hornbearer","Boosting a nearby army in a big fight (+8% damage for 6s)",nil)
+ role(C,"Bola","Cavalry and fast raiders","Ranged focus fire and spread attacks")
+ role(C,"Hornbearer","Boosting a nearby army in big fights",nil)
  role(C,"Commander","Leading a large army as one group",nil)
  -- ships: drop the repeated hull-clearance boilerplate, keep the useful part
  for _,d in U do if type(d.Tooltip)=="string"then
