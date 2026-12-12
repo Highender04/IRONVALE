@@ -9,17 +9,17 @@ local L={}
 L.Defaults={
  TutorialVariant="Classic",      -- A/B hook: "Classic" or "FightFirst"; sent to the client as RTS_TutorialVariant216
  CoPlayXPBonus=0.5,              -- extra Season XP share when a Roblox friend played the same match (0 = off)
- WeeklySiegeEnabled=true,        -- scheduled weekly live siege (RTSLiveEvents216)
+ WeeklySiegeEnabled=true,        -- scheduled weekly live siege (RTSLive216)
  WeeklySiegeWeekday=7,           -- 1 = Monday ... 7 = Sunday, UTC
  WeeklySiegeHourUTC=18,          -- start hour, UTC
  WeeklySiegeMinutes=60,          -- how long the event window stays open
  FeaturedModeEnabled=true,       -- weekly rotating limited-time mode
  FeaturedModeXPMultiplier=2,     -- Season XP multiplier in the featured mode
- ShopRotationEnabled=true,       -- daily rotating cosmetic shop (RTSShopRotation216)
+ ShopRotationEnabled=true,       -- daily rotating cosmetic shop (RTSLive216 deals)
  ShopRotationSize=4,             -- items on sale per day
- ClanGoalEnabled=true,           -- weekly clan goal (RTSClanGoal216)
+ ClanGoalEnabled=true,           -- weekly clan goal (RTSLive216)
  ClanGoalTarget=3000,            -- clan XP needed to fill the weekly chest
- RatingPromptEnabled=true,       -- ask for a rating after a win (RTSSocial216)
+ RatingPromptEnabled=true,       -- ask for a rating after a win (RTSLive216)
 }
 local global=nil
 local function load()
