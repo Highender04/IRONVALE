@@ -24,7 +24,7 @@ All numbers come from the assembled `ReplicatedStorage.RTS.Constants`, read in S
 | 9 | Fog of war forgets enemy buildings the moment they leave vision | Mechanic | 3 | 3 | 9 |
 | 10 | Overlapping or weak units: Bola, Beast Tamer, Hornbearer, four siege engines | Numbers | 2 | 4 | 8 |
 
-**Changed on the branch:** one numbers-only change, the first point of #2 (Normal and Hard bots stop idling for research). See "What I changed".
+**Changed on the branch:** #2, #3, #5, #6, #7 and #10 are built (see "What I changed"). #1, #4, #8 and #9 are still proposals.
 
 ---
 
@@ -112,10 +112,10 @@ All numbers come from the assembled `ReplicatedStorage.RTS.Constants`, read in S
 - **Evidence (economy):**
   - Starting gold is 100. The Castle pays 20 g/min.
   - A Farm costs 10 g and pays 15 g/min, so it pays back in 40 s. Its upgrade (25 g) takes it to 25 g/min.
-  - The first 3 Farms give full yield, and every extra one gives 35% (`FarmDiminishing`).
+  - The first 3 Farms give full yield; Farm n beyond that yields 1/(1+0.35×(n−3)), so the 4th gives 74% and the 5th 59% (`RTSGameplayRules.farmYield`).
   - A Keep costs 180 g for 20 g/min.
   - The Market costs 150 g. Its investments lock 150/300/600 g for 210 s at 20% profit, or 25% researched (`C.Investments`). 150 g earns 30 g, which is 8.6 g/min.
-  - Even a fourth, diminished Farm (5.25 g/min for 10 g) beats it per gold. Only the Merchant Charter perk (35%) makes the Market a plan.
+  - Even a fourth, diminished Farm (11 g/min for 10 g) beats it per gold. Only the Merchant Charter perk (35%) makes the Market a plan.
 - **Healthy parts to keep:**
   - Farm diminishing returns and Loans (100-400 g at 25% interest) are good anti-snowball tools. Researchers recommend mostly built-in, subtle diminishing returns over rubber-banding ([Wayward Strategy](https://waywardstrategy.com/2020/07/06/anti-snowball-design/), [GameDev.net](https://nene.gamedev.net/forums/topic/698684-rts-design-techniques)).
   - Veterancy is mild (+10% at Elite).
@@ -177,13 +177,20 @@ All numbers come from the assembled `ReplicatedStorage.RTS.Constants`, read in S
 
 ## What I changed
 
-| File | Change | Why |
+| # | Commit | Change |
 |---|---|---|
-| `ReplicatedStorage/RTS/RTSBalance214.luau` | `SingleplayerAI.Difficulties` Normal `TechWaitCap` 600 → 420 s, Hard 540 → 360 s | A bot short on research no longer idles up to 10 minutes before its first wave. `AssaultDelay` is unchanged, so no bot attacks earlier than before. |
+| 2 | `8929b7d` | `TechWaitCap` Normal 600 → 420 s, Hard 540 → 360 s (`RTSBalance214`). |
+| 2 | `ddc8c47` | Rookie bots for a player's first 3 matches: Easy attacks at 240 s with 4 troops (was 360 s, 6); Normal at 180 s with 6 and no research wait (was 240 s, 10). `AI.level` reads the opponent's `RTS_Matches`. Hard and Boss are unchanged. |
+| 10 | `ddc8c47` | Bola 25 → 20 gold, Beast Tamer 90 → 70 gold. The Bola root stays 3 s, because its role text (tooltip-cleanup branch) says 3 seconds. |
+| 7 | `ddc8c47` | Each finished Market adds one full-yield Farm, up to 2 (`farmYield(C,index,markets)`). The Market's stats panel shows the bonus. |
+| 3 | `2cca9ad` | The Play page opens on Swiftplay; the classic speed is labelled "Full war". A party of three falls back to Full war. |
+| 5 | `6f82c47` | `RTSMapNames216`: Tidewater Crossing, Volcano Pass, Rocky Forest, Saltwind Coast. The maker is credited in the map inspector. Template names are unchanged. |
+| 6 | `577d67b` | The server samples army value per team and Farms per player every 15 s and counts troops killed by Castle fire. The results screen shows a you-vs-strongest-enemy bar graph and one tip. |
 
 - `RTSBalance214` is already applied last in `Constants` (`Constants.luau:2137`), so the change reaches the final values.
-- Its `test()` passes 4/4 in Studio Edit.
-- Applied to a copy of the live assembled Constants, it gives Normal 420, Hard 360 and Boss 420 (Boss already had 420), with Easy unchanged.
+- Its `test()` passes 6/6 in Studio Edit. All edited files compile in Studio Edit (big files patched onto the live source). The sampler was tested with fake folders, and the map-name self-test passes.
+- Applied to a copy of the live Constants: Bola 20, Beast Tamer 70, rookie Easy 240 s/4, rookie Normal 180 s/6, Easy itself still 360 s.
+- Owner may want to rename the four map templates in Studio later. The friendly names are only in code for now.
 - No playtest.
 
 ## Sources
