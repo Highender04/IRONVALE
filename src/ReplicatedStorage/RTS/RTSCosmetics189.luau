@@ -33,6 +33,11 @@ C.Skins={
  {Id="StormRim",Target="Crest",Crest={Rim={140,170,230},Rim2={40,52,96},Gem={250,250,140}},Accent={40,52,96},Name="Storm Rim",Rarity="Epic",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Thunderclouds around a spark of lightning."},
  {Id="DragonEye",Target="Crest",Crest={Rim={200,50,40},Rim2={70,14,14},Gem={255,170,40}},Accent={96,20,20},Name="Dragon's Eye",Rarity="Epic",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Red scales around a burning amber eye."},
  {Id="TreasureCrown",Target="Crest",Crest={Rim={255,220,110},Rim2={150,90,20},Gem={80,230,255}},Accent={150,100,30},Name="Treasure Crown",Rarity="Legendary",Price=0,Season="S1",Chest=true,Blurb="War Chest prize. Heaped gold set with a diamond."},
+ -- pass 216 (RTSLive216): Event = earned at a live event; Robux = sold as a developer product / subscription (RTSStore190)
+ {Id="SiegeNight",Target="Crest",Crest={Rim={120,130,150},Rim2={40,44,60},Gem={255,120,60}},Accent={48,52,70},Name="Siege Night",Rarity="Epic",Price=0,Event=true,Blurb="Event crest. Finish the weekly siege during Siege Night."},
+ {Id="StarterBanner",Target="Crest",Crest={Rim={90,140,220},Rim2={40,60,120},Gem={250,220,120}},Accent={40,60,120},Name="Starter Banner",Rarity="Rare",Price=0,Robux="StarterPack",RobuxLabel="Starter Pack",Blurb="Starter Pack crest. Royal blue with a gold star."},
+ {Id="PatronCrest",Target="Crest",Crest={Rim={150,60,170},Rim2={70,24,90},Gem={255,215,90}},Accent={70,24,90},Name="Royal Patron",Rarity="Legendary",Price=0,Robux="Patron",RobuxLabel="Royal Patron",Blurb="Royal Patron crest. Yours to keep."},
+ {Id="ArmouryCrest",Target="Crest",Crest={Rim={170,176,186},Rim2={90,60,30},Gem={230,60,40}},Accent={80,70,60},Name="Grand Armoury",Rarity="Legendary",Price=0,Robux="GrandArmoury",RobuxLabel="Grand Armoury pack",Blurb="Grand Armoury crest. Steel and oak around a ruby."},
  -- pass 190: walking / battle effects (owned through Robux game passes, see RTSStore190)
  {Id="NoEffect",Default=true,Target="Effect",Name="No Effect",Rarity="Common",Price=0,Accent={60,52,42},Blurb="No trail."},
  {Id="EmberTrail",Target="Effect",Robux="EmberTrail",Name="Ember Trail",Rarity="Rare",Price=0,Accent={150,60,24},Blurb="Glowing embers follow you."},
@@ -165,6 +170,7 @@ function C.buy(state,progression,id)
  if skin.Story then return false,"Story reward: win every chapter of The Ironvale Chronicle."end
  if skin.Chest then return false,"War Chest prize: open War Chests in the Season Pass for a chance at it."end
  if skin.Referral then return false,"Referral reward: invite "..skin.Referral.." friends who finish their first match."end
+ if skin.Event then return false,"Event reward: finish the weekly siege during Siege Night."end
  if skin.Season then return false,"Season reward: reach tier "..(skin.SeasonTier or"?").." of the Season Pass to unlock it."end
  local gold=progression.Gold or 0
  if gold<skin.Price then return false,"You need "..(skin.Price-gold).." more Royal Gold. Finish matches and claim daily rewards."end

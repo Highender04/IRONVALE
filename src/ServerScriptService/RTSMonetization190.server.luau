@@ -91,7 +91,9 @@ local function receipt(info)
   if product.Skins then -- skin bundle: unlock its skins
    d.Cosmetics=d.Cosmetics or Cosmetics.normalize(nil);d.Cosmetics.Owned=d.Cosmetics.Owned or{}
    for _,skin in product.Skins do d.Cosmetics.Owned[skin]=true end
-   p:SetAttribute("RTS_LastStorePurchase190",product.Name.." unlocked. Equip it in Skins.")
+   if product.Gold then d.Progression.Gold=math.min(100000000,(d.Progression.Gold or 0)+product.Gold)end -- pass 216: Starter Pack
+   if product.Starter and d.Live216 then d.Live216.StarterBought=true end
+   p:SetAttribute("RTS_LastStorePurchase190",product.Name.." unlocked"..(product.Gold and(" (+"..product.Gold.." Royal Gold)")or"")..". Equip it in Skins.")
   elseif product.Chests then -- Pet Chests: stored, opened in the Pets menu
    d.Pets=d.Pets or Pets.normalize(nil)
    local got=Pets.addChests(d.Pets,product.Chests)

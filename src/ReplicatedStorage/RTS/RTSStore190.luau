@@ -16,7 +16,17 @@ S.Products={
 }
 -- Skin bundles: one-time developer products shown in the Skins menu "Bundles" tab. Skins = RTSCosmetics189 ids
 -- (entries with Robux=<Key>), granted by RTSMonetization190.ProcessReceipt. Id 0 = "Coming soon".
-S.Bundles={}
+-- pass 216: skin packs of Royal Gold skins (still buyable with gold). OWNER: create each developer product, then fill Id.
+S.Bundles={
+ {Key="OrcPack",Id=0,Price=250,Name="Orc Pack",Skins={"OrcWarband","OrcStronghold"},Accent={78,100,52},Blurb="Orc Warband units and the Orc Stronghold buildings. Looks only."},
+ {Key="FrostPack",Id=0,Price=400,Name="Frost Pack",Skins={"FrostVanguard","FrostHold"},Accent={70,104,140},Blurb="Frost Vanguard units and the Frost Hold buildings. Looks only."},
+ {Key="SunPack",Id=0,Price=500,Name="Sun Pack",Skins={"SunLegion","SunCourt"},Accent={150,104,40},Blurb="Sun Legion units and the Sun Court buildings. Looks only."},
+ {Key="GrandArmoury",Id=0,Price=1250,Name="Grand Armoury",Skins={"OrcWarband","OrcStronghold","FrostVanguard","FrostHold","SunLegion","SunCourt","ArmouryCrest"},Accent={80,70,60},Blurb="All three Orc, Frost and Sun sets plus the Grand Armoury crest. Looks only."},
+}
+-- pass 216: one-time Starter Pack (developer product), offered for 24 h after the first finished match. OWNER: fill Id.
+S.StarterPack={Key="StarterPack",Id=0,Price=49,Name="Starter Pack",Skins={"StarterBanner"},Gold=300,Starter=true,Blurb="The Starter Banner crest and 300 Royal Gold."}
+-- pass 216: Royal Patron subscription. OWNER: create it in the Creator Hub and paste its id ("EXP-...").
+S.Patron={Id="",Price=199,Name="Royal Patron",Blurb="40 Royal Gold every day, +50% Season XP and the Royal Patron crest. Looks and rewards only."}
 -- retired 6 Dec 2026 (the owner sells the Brainrot Pack game pass instead); kept, not sold. Move back into S.Bundles to sell.
 S.RetiredBundles={
  {Key="BrainrotBundle",Id=0,Price=1200,Name="Brainrot Bundle",Skins={"BrainrotSquad","BrainrotCastle"},Accent={214,72,170},
@@ -32,6 +42,7 @@ S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={};S.BundleByKey={}
 for _,p in S.Passes do S.PassByKey[p.Key]=p;if p.Id>0 then S.PassById[p.Id]=p end end
 for _,p in S.Products do S.ProductByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
 for _,p in S.Bundles do S.BundleByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
+S.ProductByKey.StarterPack=S.StarterPack;if S.StarterPack.Id>0 then S.ProductById[S.StarterPack.Id]=S.StarterPack end
 for _,p in S.PetChests do S.ProductByKey[p.Key]=p;if p.Id>0 then S.ProductById[p.Id]=p end end
 -- effect cosmetics are owned through their game pass
 S.EffectPass={};for _,p in S.Passes do if p.Effect then S.EffectPass[p.Effect]=p end end
