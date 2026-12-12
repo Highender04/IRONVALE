@@ -2624,7 +2624,7 @@ TrainRequested.OnServerEvent:Connect(function(player,unitType,building)
  if not ok then
   if V9.CanPlay(player) then V9.FirstMatch149.mark(player,"Blocked","Recruitment") end
   sendInfo(player,why)
- else sendAllStates() end
+ else sendState(player) end
 end)
 
 V9.ProductionQueueRequested.OnServerEvent:Connect(function(player, action, building)
@@ -2672,7 +2672,7 @@ V9.ProductionQueueRequested.OnServerEvent:Connect(function(player, action, build
 		building:GetAttribute("RTS_TrainingProgress")
 	)
 
-	sendAllStates()
+	sendState(player) -- only this player's gold and queue changed
 end)
 
 -- Release active and queued reservations exactly once when a producer is destroyed.
@@ -7989,7 +7989,7 @@ function V9.cancelResearch(player,building)
  local refund=math.floor((def.GoldCost or 0)*Constants.Research.CancelRefund)
  ensurePlayerState(player).Gold+=refund
  building:SetAttribute("RTS_Researching",nil);building:SetAttribute("RTS_ResearchProgress",nil)
- sendInfo(player,"Research cancelled. Refunded "..refund.." Gold.");sendAllStates()
+ sendInfo(player,"Research cancelled. Refunded "..refund.." Gold.");sendState(player)
  return true
 end
 function V9.canResearch(player)
