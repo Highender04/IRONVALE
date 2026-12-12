@@ -40,7 +40,7 @@ local function flow(parent,gap)
  make("UIPadding",parent,{PaddingRight=UDim.new(0,6),PaddingBottom=UDim.new(0,8)})
 end
 function Home.new(o)
- local self=setmetatable({O=o,Mode="1v1",SoloFormat="1v1",Difficulty="Normal",NavButtons={},PageScroll={}},Home)
+ local self=setmetatable({O=o,Mode="1v1",SoloFormat="1v1",Difficulty="Normal",Speed="Swift",NavButtons={},PageScroll={}},Home)
  local root=make("Frame",o.Gui,{Name="IronvaleHome83",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,Active=false,ZIndex=5});self.Root=root
  -- 14 px text floor for the whole menu (visual audit fix 9): 11-12 px labels were unreadable at phone size
  -- and fit their 18-20 px rows at 14. Menus only, so the match HUD keeps its layout.
@@ -333,6 +333,7 @@ function Home:renderPlay(solo)
    self:section("All formats")
   end
  end
+ if partySize>2 then self.Speed="Standard"end -- no Swiftplay format seats a party of three
  local swift=not solo and self.Speed=="Swift"
  if swift and partyLeads and partySize>(Modes.teamSize(self.SwiftMode or"Swift1v1")or 1)then
   self.SwiftMode=partySize==2 and"Swift2v2"or self.SwiftMode
@@ -342,8 +343,9 @@ function Home:renderPlay(solo)
   -- Swiftplay: same battlefields, faster economy and training, and a starting army.
   self:section("Match speed")
   local speedRow=make("Frame",self.Content,{Name="MatchSpeed",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
-  for i,id in {"Standard","Swift"}do
-   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Standard",function()self.Speed=id;self.O.Refresh()end,(self.Speed or"Standard")==id)
+  -- pass 216: Swiftplay is the default quick match; the classic economy is "Full war"
+  for i,id in {"Swift","Standard"}do
+   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Full war",function()self.Speed=id;self.O.Refresh()end,(self.Speed or"Swift")==id)
    b.Position=UDim2.new((i-1)/2,0,0,0);b.Size=UDim2.new(1/2,-6,0,44)
   end
   if swift then
