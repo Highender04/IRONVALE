@@ -1,5 +1,5 @@
 -- Pet models in the stud-voxel style, built from blocks on the client (no Studio assets needed).
--- Every pet faces -Z like the unit art, stands on y=0 and is about 2 studs tall. Rarity only changes colours and effects:
+-- Every pet faces -Z like the unit art, stands on y=0 and is about 2 studs tall (Blender models, see SHAPES). Rarity only changes colours and effects:
 -- Rare = second coat + ribbon collar, Epic = third coat + gold collar + sparkles, Legendary = gold-trim coat + crown + glow.
 local A={}
 local rgb=Color3.fromRGB
@@ -48,53 +48,18 @@ local COATS={
   {Body=rgb(240,200,90),Accent=rgb(255,120,60),Beak=rgb(255,250,230),Legs=rgb(200,150,60)}},
 }
 local EYE,PUPIL=rgb(250,250,250),rgb(28,26,30)
--- blocks per species: {name, size, centre, colour key}; colour keys index the coat, or "Eye"/"Pupil"
-local SHAPES={
- Hen={{"Body",V3(1.3,1.1,1.5),V3(0,1.05,0),"Body"},{"Head",V3(.9,.9,.9),V3(0,1.75,-.7),"Body"},{"Comb",V3(.2,.4,.6),V3(0,2.35,-.7),"Accent"},
-  {"Beak",V3(.4,.25,.35),V3(0,1.7,-1.3),"Beak"},{"Wattle",V3(.2,.3,.15),V3(0,1.42,-1.2),"Accent"},{"WingL",V3(.2,.7,1),V3(-.75,1.1,0),"Body"},{"WingR",V3(.2,.7,1),V3(.75,1.1,0),"Body"},
-  {"Tail",V3(.8,.7,.35),V3(0,1.55,.85),"Body"},{"LegL",V3(.2,.5,.2),V3(-.3,.25,0),"Legs"},{"LegR",V3(.2,.5,.2),V3(.3,.25,0),"Legs"},
-  {"EyeL",V3(.05,.2,.2),V3(-.46,1.85,-.85),"Pupil"},{"EyeR",V3(.05,.2,.2),V3(.46,1.85,-.85),"Pupil"}},
- Beaver={{"Body",V3(1.3,1.1,1.7),V3(0,.75,0),"Body"},{"Head",V3(1,.9,.9),V3(0,1.25,-1),"Body"},{"Nose",V3(.3,.2,.15),V3(0,1.35,-1.5),"Legs"},
-  {"Teeth",V3(.3,.25,.1),V3(0,1,-1.47),"Beak"},{"EarL",V3(.25,.25,.15),V3(-.4,1.75,-.9),"Accent"},{"EarR",V3(.25,.25,.15),V3(.4,1.75,-.9),"Accent"},
-  {"Tail",V3(.9,.2,1.1),V3(0,.3,1.35),"Accent"},{"LegFL",V3(.3,.3,.3),V3(-.45,.15,-.55),"Legs"},{"LegFR",V3(.3,.3,.3),V3(.45,.15,-.55),"Legs"},
-  {"LegBL",V3(.3,.3,.3),V3(-.45,.15,.55),"Legs"},{"LegBR",V3(.3,.3,.3),V3(.45,.15,.55),"Legs"},
-  {"EyeL",V3(.2,.2,.05),V3(-.28,1.5,-1.46),"Pupil"},{"EyeR",V3(.2,.2,.05),V3(.28,1.5,-1.46),"Pupil"}},
- Owl={{"Body",V3(1.3,1.5,1.2),V3(0,1,0),"Body"},{"Belly",V3(.9,1,.1),V3(0,.95,-.61),"Accent"},{"Head",V3(1.4,1,1.2),V3(0,2.2,0),"Body"},
-  {"EyeL",V3(.45,.45,.1),V3(-.34,2.25,-.62),"Eye"},{"EyeR",V3(.45,.45,.1),V3(.34,2.25,-.62),"Eye"},{"PupilL",V3(.2,.2,.05),V3(-.34,2.25,-.69),"Pupil"},{"PupilR",V3(.2,.2,.05),V3(.34,2.25,-.69),"Pupil"},
-  {"Beak",V3(.2,.3,.2),V3(0,1.95,-.68),"Beak"},{"TuftL",V3(.25,.35,.25),V3(-.55,2.85,0),"Body"},{"TuftR",V3(.25,.35,.25),V3(.55,2.85,0),"Body"},
-  {"WingL",V3(.2,1.1,.9),V3(-.75,1.1,.05),"Body"},{"WingR",V3(.2,1.1,.9),V3(.75,1.1,.05),"Body"},{"FootL",V3(.35,.15,.35),V3(-.3,.08,-.15),"Legs"},{"FootR",V3(.35,.15,.35),V3(.3,.08,-.15),"Legs"}},
- Piglet={{"Body",V3(1.3,1.1,1.7),V3(0,.9,0),"Body"},{"Head",V3(1.1,1,.9),V3(0,1.25,-1.05),"Body"},{"Snout",V3(.55,.4,.2),V3(0,1.1,-1.6),"Beak"},
-  {"EarL",V3(.35,.15,.35),V3(-.4,1.82,-1),"Accent"},{"EarR",V3(.35,.15,.35),V3(.4,1.82,-1),"Accent"},{"Tail",V3(.2,.2,.3),V3(0,1.3,.95),"Accent"},
-  {"LegFL",V3(.3,.4,.3),V3(-.4,.2,-.55),"Legs"},{"LegFR",V3(.3,.4,.3),V3(.4,.2,-.55),"Legs"},{"LegBL",V3(.3,.4,.3),V3(-.4,.2,.55),"Legs"},{"LegBR",V3(.3,.4,.3),V3(.4,.2,.55),"Legs"},
-  {"EyeL",V3(.15,.15,.05),V3(-.3,1.45,-1.51),"Pupil"},{"EyeR",V3(.15,.15,.05),V3(.3,1.45,-1.51),"Pupil"}},
- Fox={{"Body",V3(1,.9,1.7),V3(0,.95,0),"Body"},{"Chest",V3(.7,.6,.1),V3(0,.9,-.86),"Accent"},{"Head",V3(1,.9,.9),V3(0,1.55,-.95),"Body"},
-  {"Muzzle",V3(.5,.35,.45),V3(0,1.35,-1.55),"Accent"},{"Nose",V3(.2,.15,.1),V3(0,1.45,-1.8),"Beak"},{"EarL",V3(.3,.45,.15),V3(-.32,2.2,-.9),"Body"},{"EarR",V3(.3,.45,.15),V3(.32,2.2,-.9),"Body"},
-  {"Tail",V3(.55,.55,1.2),V3(0,1.2,1.35),"Body"},{"TailTip",V3(.56,.56,.35),V3(0,1.2,2.05),"Accent"},
-  {"LegFL",V3(.25,.5,.25),V3(-.3,.25,-.6),"Legs"},{"LegFR",V3(.25,.5,.25),V3(.3,.25,-.6),"Legs"},{"LegBL",V3(.25,.5,.25),V3(-.3,.25,.6),"Legs"},{"LegBR",V3(.25,.5,.25),V3(.3,.25,.6),"Legs"},
-  {"EyeL",V3(.15,.15,.05),V3(-.25,1.7,-1.41),"Pupil"},{"EyeR",V3(.15,.15,.05),V3(.25,1.7,-1.41),"Pupil"}},
- Ram={{"Body",V3(1.5,1.2,1.8),V3(0,1.1,0),"Body"},{"Head",V3(.75,.8,.8),V3(0,1.55,-1.15),"Accent"},{"WoolTop",V3(.8,.3,.6),V3(0,2.05,-1.05),"Body"},
-  {"HornL",V3(.3,.6,.6),V3(-.55,1.6,-.95),"Beak"},{"HornR",V3(.3,.6,.6),V3(.55,1.6,-.95),"Beak"},
-  {"LegFL",V3(.25,.55,.25),V3(-.45,.28,-.6),"Legs"},{"LegFR",V3(.25,.55,.25),V3(.45,.28,-.6),"Legs"},{"LegBL",V3(.25,.55,.25),V3(-.45,.28,.6),"Legs"},{"LegBR",V3(.25,.55,.25),V3(.45,.28,.6),"Legs"},
-  {"EyeL",V3(.15,.15,.05),V3(-.2,1.65,-1.56),"Eye"},{"EyeR",V3(.15,.15,.05),V3(.2,1.65,-1.56),"Eye"}},
- Tortoise={{"Shell",V3(1.5,.8,1.7),V3(0,.85,0),"Body"},{"ShellTop",V3(1.1,.35,1.3),V3(0,1.4,0),"Accent"},{"Rim",V3(1.6,.15,1.8),V3(0,.45,0),"Accent"},
-  {"Head",V3(.6,.55,.65),V3(0,.75,-1.15),"Legs"},{"Beak",V3(.3,.15,.15),V3(0,.65,-1.5),"Beak"},
-  {"LegFL",V3(.35,.35,.35),V3(-.6,.18,-.6),"Legs"},{"LegFR",V3(.35,.35,.35),V3(.6,.18,-.6),"Legs"},{"LegBL",V3(.35,.35,.35),V3(-.6,.18,.6),"Legs"},{"LegBR",V3(.35,.35,.35),V3(.6,.18,.6),"Legs"},
-  {"Tail",V3(.2,.15,.3),V3(0,.45,1.05),"Legs"},{"EyeL",V3(.05,.15,.15),V3(-.31,.85,-1.25),"Pupil"},{"EyeR",V3(.05,.15,.15),V3(.31,.85,-1.25),"Pupil"}},
- Hawk={{"Body",V3(1,1.2,1.1),V3(0,1,0),"Body"},{"Chest",V3(.7,.8,.1),V3(0,.95,-.56),"Accent"},{"Head",V3(.8,.75,.8),V3(0,1.95,-.15),"Accent"},
-  {"Beak",V3(.25,.3,.35),V3(0,1.85,-.7),"Beak"},{"WingL",V3(.2,1,1.2),V3(-.6,1.15,.1),"Body"},{"WingR",V3(.2,1,1.2),V3(.6,1.15,.1),"Body"},
-  {"Tail",V3(.7,.2,.8),V3(0,.7,.85),"Body"},{"FootL",V3(.3,.2,.35),V3(-.25,.1,-.1),"Legs"},{"FootR",V3(.3,.2,.35),V3(.25,.1,-.1),"Legs"},
-  {"EyeL",V3(.05,.15,.15),V3(-.41,2.05,-.35),"Pupil"},{"EyeR",V3(.05,.15,.15),V3(.41,2.05,-.35),"Pupil"}},
- Cat={{"Body",V3(1,.9,1.6),V3(0,.85,.1),"Body"},{"Head",V3(1,.85,.85),V3(0,1.55,-.85),"Body"},{"Muzzle",V3(.5,.3,.2),V3(0,1.35,-1.35),"Accent"},
-  {"Nose",V3(.15,.1,.05),V3(0,1.5,-1.45),"Beak"},{"EarL",V3(.25,.35,.15),V3(-.3,2.12,-.85),"Body"},{"EarR",V3(.25,.35,.15),V3(.3,2.12,-.85),"Body"},
-  {"Tail",V3(.2,.2,1),V3(0,1.25,1.25),"Body"},{"TailTip",V3(.22,.22,.25),V3(0,1.25,1.8),"Accent"},
-  {"LegFL",V3(.25,.45,.25),V3(-.3,.22,-.5),"Legs"},{"LegFR",V3(.25,.45,.25),V3(.3,.22,-.5),"Legs"},{"LegBL",V3(.25,.45,.25),V3(-.3,.22,.6),"Legs"},{"LegBR",V3(.25,.45,.25),V3(.3,.22,.6),"Legs"},
-  {"EyeL",V3(.18,.15,.05),V3(-.25,1.65,-1.29),"Pupil"},{"EyeR",V3(.18,.15,.05),V3(.25,1.65,-1.29),"Pupil"}},
- Dragonling={{"Body",V3(1.1,1,1.5),V3(0,1,0),"Body"},{"Belly",V3(.7,.7,.1),V3(0,.95,-.76),"Accent"},{"Head",V3(.9,.8,1),V3(0,1.75,-.9),"Body"},
-  {"Snout",V3(.6,.4,.4),V3(0,1.6,-1.55),"Body"},{"Teeth",V3(.4,.1,.1),V3(0,1.42,-1.76),"Beak"},{"HornL",V3(.15,.4,.15),V3(-.3,2.3,-.75),"Accent"},{"HornR",V3(.15,.4,.15),V3(.3,2.3,-.75),"Accent"},
-  {"WingL",V3(.9,.15,.8),V3(-.95,1.55,.1),"Accent"},{"WingR",V3(.9,.15,.8),V3(.95,1.55,.1),"Accent"},{"Tail",V3(.4,.35,1.1),V3(0,.8,1.25),"Body"},{"TailTip",V3(.3,.3,.3),V3(0,.8,1.9),"Accent"},
-  {"LegFL",V3(.3,.45,.3),V3(-.35,.22,-.45),"Legs"},{"LegFR",V3(.3,.45,.3),V3(.35,.22,-.45),"Legs"},{"LegBL",V3(.3,.45,.3),V3(-.35,.22,.5),"Legs"},{"LegBR",V3(.3,.45,.3),V3(.35,.22,.5),"Legs"},
-  {"EyeL",V3(.05,.18,.18),V3(-.46,1.85,-1.1),"Eye"},{"EyeR",V3(.05,.18,.18),V3(.46,1.85,-1.1),"Eye"}},
-}
+-- Block models per species, built in Blender (art/pets) and generated into RTSPetShapes by tools/pets_to_luau.py.
+local SHAPES=require(script.Parent:WaitForChild("RTSPetShapes"))
+-- colour keys: a coat key (Body/Accent/Beak/Legs) with "+" lighter, "-" darker, "--" darkest (same mix as art/pets/petkit.py),
+-- Eye/Pupil, or a fixed "#rrggbb"
+local TONE={["+"]={Color3.new(1,1,1),.22},["-"]={Color3.new(0,0,0),.15},["--"]={Color3.new(0,0,0),.28}}
+local function paint(coat,key)
+ if key=="Eye"then return EYE elseif key=="Pupil"then return PUPIL end
+ if key:sub(1,1)=="#"then return Color3.fromHex(key:sub(2))end
+ local base,mod=key:match("^(%a+)(.*)$")
+ local c=coat[base]or coat.Body
+ local t=TONE[mod];return t and c:Lerp(t[1],t[2])or c
+end
 local RARITY_INDEX={Common=1,Rare=2,Epic=3,Legendary=4}
 local GOLD=rgb(240,196,80)
 local function block(model,name,size,cf,color)
@@ -115,8 +80,7 @@ function A.build(pet)
  m.PrimaryPart=root
  local head
  for _,b in shape do
-  local color=b[4]=="Eye"and EYE or b[4]=="Pupil"and PUPIL or coat[b[4]]
-  local p=block(m,b[1],b[2],CFrame.new(b[3]),color)
+  local p=block(m,b[1],b[2],CFrame.new(b[3]),paint(coat,b[4]))
   if b[1]=="Head"then head=p end
  end
  head=head or root

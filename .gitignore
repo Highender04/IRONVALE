@@ -8,3 +8,5 @@
 /.tools/
 .env
 .env.*
+art/pets/out/
+art/pets/__pycache__/
