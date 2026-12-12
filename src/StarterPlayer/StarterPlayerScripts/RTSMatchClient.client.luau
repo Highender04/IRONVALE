@@ -9,6 +9,7 @@ local stateRemote = events:WaitForChild("MatchState")
 local snapshotRemote = events:WaitForChild("GetMatchState")
 local Constants=require(game.ReplicatedStorage.RTS:WaitForChild("Constants"))
 local MapPreview=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapPreview"))
+local MapNames=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapNames216"))
 local previous = playerGui:FindFirstChild("RTSMatchGui")
 if previous then previous:Destroy() end
 local gui = Instance.new("ScreenGui")
@@ -129,7 +130,9 @@ end
 local function showInspector(map)
  if not latest or(latest.Phase~="Voting"and latest.Phase~="Countdown")then return end
  closeInspector();inspectedMap=map;inspectShade.Visible=true
- inspectTitle.Text=tostring(map.Name):gsub("^Solo_",""):gsub("(%l)(%u)","%1 %2");inspectDescription.Text=map.Description or""
+ inspectTitle.Text=MapNames.display(map.Name)
+ local author=MapNames.author(map.Name)
+ inspectDescription.Text=(author and("Map by "..author..". ")or"")..(map.Description or"")
  inspectView=MapPreview.mount(inspectPanel,map.Preview or map.Name);inspectView.ZIndex=122
  inspectView.Position=UDim2.fromOffset(16,100);inspectView.Size=UDim2.new(1,-32,1,-164)
  refreshInspector()
@@ -281,7 +284,7 @@ leaveButton.Activated:Connect(function()
 	if latest and latest.Phase=="Results" then action:FireServer("ReturnLobby") else action:FireServer("Leave") end
 end)
 
-local function displayMap(value)return tostring(value or ""):gsub("^Solo_",""):gsub("(%l)(%u)","%1 %2")end
+local function displayMap(value)return MapNames.display(value)end
 
 -- Story mode: intro cutscene as a chapter's battle opens, outro after a chapter win (once per round).
 local storyIntro,storyOutro,storyEnemy
