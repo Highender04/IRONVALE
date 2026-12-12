@@ -22,6 +22,10 @@ local Analytics=game:GetService("AnalyticsService")
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
+-- ProfileService:request rate gates: actions in one group share a 0.35 s gate; unknown actions share "Other".
+local RATE_GROUPS={UnlockPlaystyle="Unlock",RedeemCode="Code",ClaimDaily="Claim",ClaimSeason="Claim",BuySkin="Buy",BuyPetChest="Buy",
+ OpenPetChest="Chest",EquipSkin="Equip",EquipSkinType="Equip",EquipPet="Pet",FeatureMedal="Profile",Appearance="Appearance",Settings="Settings",
+ Title="Profile",Banner="Profile"}
 local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,Tutorial="",TutorialStep=0,AvatarSpeed=18,ReducedMotion=false,HideOtherPets=false}
 local BANNERS={{Name="Royal Blue",XP=0},{Name="King's Gold",XP=200},{Name="War Banner",XP=500},{Name="Forest Guard",XP=1000}}
 local function copy(value)
@@ -429,8 +433,11 @@ end
 function ProfileService:request(p,action,value)
 	local profile=self.Profiles[p.UserId]
 	if not profile or profile.Closing or profile.Status=="Loading" or profile.Status=="Locked" then return {Ok=false,Message="Your profile is still loading.",Profile=self:snapshot(p)} end
-	local now=os.clock();if now-(self.Rates[p.UserId] or -math.huge)<0.35 then return {Ok=false,Message="Please wait a moment."} end
-	self.Rates[p.UserId]=now
+	-- One gate per kind of action (equip a pet, then change a setting, both go through), plus a short shared gap against spam.
+	local now=os.clock();local gates=self.Rates[p.UserId] or {};self.Rates[p.UserId]=gates
+	local gate=typeof(action)=="string" and RATE_GROUPS[action] or "Other"
+	if now-(gates[gate] or -math.huge)<0.35 or now-(gates.Any or -math.huge)<0.08 then return {Ok=false,Message="Please wait a moment."} end
+	gates[gate]=now;gates.Any=now
 	if profile.ProgressionBusy then return {Ok=false,Message="Your unlock is saving. Please wait.",Profile=self:snapshot(p)}end
  if action=="UnlockPlaystyle"then return self:unlockPlaystyle(p,value)
  elseif action=="RedeemCode"then return self:redeemCode(p,value)
