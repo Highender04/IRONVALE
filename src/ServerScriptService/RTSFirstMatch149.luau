@@ -31,6 +31,7 @@ local function record(player, session, name, detail, amount)
 	local fields = {
 		[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = session.Route or "Unselected",
 		[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = detail or "None",
+		[Enum.AnalyticsCustomFieldKeys.CustomField03.Name] = player:GetAttribute("RTS_TutorialVariant216") or "Classic", -- pass 216 A/B split
 	}
 	if steps[name] then
 		pcall(Analytics.LogOnboardingFunnelStepEvent, Analytics, player, steps[name], name, fields)
@@ -121,6 +122,27 @@ function FirstMatch.mark(player, name, detail)
 	if not session then return end
  if steps[name] or timed[name] and session.Phase~="Playing" then return end
 	record(player, session, name, detail)
+end
+
+-- Lifetime funnel past the first match. Profile-backed so each fires once per player: FirstWin (value = matches it took)
+-- and SecondSession (value = whole days since the first session). A teleport between our own servers is not a session.
+local function logOnce(player,name,amount)
+	if isStudio then return end
+	pcall(Analytics.LogCustomEvent,Analytics,player,"Funnel_"..name,amount)
+end
+function FirstMatch.sessionStarted(player,funnel,now)
+	if typeof(funnel)~="table" then return end
+	local ok,join=pcall(function()return player:GetJoinData()end)
+	local teleported=ok and typeof(join)=="table" and join.SourcePlaceId~=nil
+	if (funnel.FirstSeen or 0)<=0 then funnel.FirstSeen=now;return end
+	if teleported or funnel.Second or now-funnel.FirstSeen<600 then return end
+	funnel.Second=true
+	logOnce(player,"SecondSession",math.floor((now-funnel.FirstSeen)/86400))
+end
+function FirstMatch.firstWin(player,funnel,matchesBefore)
+	if typeof(funnel)~="table" or funnel.FirstWin then return end
+	funnel.FirstWin=true
+	logOnce(player,"FirstWin",matchesBefore+1)
 end
 
 function FirstMatch.handoff(player)

@@ -49,7 +49,8 @@ function S.describe(C,kind,b)
   lines[#lines+1]=string.format("Training speed: %.0f%%",(b and b:GetAttribute("RTS_EffectiveProductionSpeed")or 1)*100)
  end
  if kind=="Farm"then lines[#lines+1]=string.format("Income %.1f gold/min; kingdom yield %.0f%%",(b and b:GetAttribute("RTS_IncomePerTick")or C.Economy.FarmIncome)*60,(b and b:GetAttribute("RTS_KingdomYield")or 1)*100)
- elseif kind=="Market"then lines[#lines+1]="No passive income;210-second investments"end
+ elseif kind=="Market"then lines[#lines+1]="No passive income;210-second investments"
+  if(C.Economy.FarmsPerMarket or 0)>0 then lines[#lines+1]=string.format("+%d full-yield Farm per Market (up to %d)",C.Economy.FarmsPerMarket,C.Economy.MaxMarketFarms or 0)end end
  local garrison=C.Garrison and C.Garrison.Buildings[kind]
  if garrison then
   local eligible={AnyMilitary="foot troops",Ranged="ordinary foot archers; no Wizards or siege",HealEligible="wounded non-siege troops",Hornbearer="Hornbearer only"}

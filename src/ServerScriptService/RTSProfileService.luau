@@ -19,9 +19,14 @@ local Ranked=require(game.ReplicatedStorage.RTS.RTSRanked193) -- pass 193
 local Codes=require(script.Parent.RTSRedeemCodes211) -- pass 211
 local Pets=require(game.ReplicatedStorage.RTS.RTSPets) -- pets: chests, one equipped pet, one small match perk
 local Analytics=game:GetService("AnalyticsService")
+local Live=require(script.Parent.RTSLive216) -- pass 216: badges, co-play, live siege, clan goal
 local ProfileService={}
 ProfileService.__index=ProfileService
 local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
+-- ProfileService:request rate gates: actions in one group share a 0.35 s gate; unknown actions share "Other".
+local RATE_GROUPS={UnlockPlaystyle="Unlock",RedeemCode="Code",ClaimDaily="Claim",ClaimSeason="Claim",BuySkin="Buy",BuyPetChest="Buy",
+ OpenPetChest="Chest",EquipSkin="Equip",EquipSkinType="Equip",EquipPet="Pet",FeatureMedal="Profile",Appearance="Appearance",Settings="Settings",
+ Title="Profile",Banner="Profile"}
 local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,Tutorial="",TutorialStep=0,AvatarSpeed=18,ReducedMotion=false,HideOtherPets=false}
 local BANNERS={{Name="Royal Blue",XP=0},{Name="King's Gold",XP=200},{Name="War Banner",XP=500},{Name="Forest Guard",XP=1000}}
 local function copy(value)
@@ -29,7 +34,7 @@ local function copy(value)
 	local result={};for k,v in pairs(value) do result[k]=copy(v) end;return result
 end
 local function defaults()
-	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil),Referral=Referral.normalize(nil),Campaign={},Sieges={},Ranked={}}
+	return {Schema=3,Wins=0,Losses=0,Matches=0,XP=0,Banner="Royal Blue",Settings=copy(DEFAULT_SETTINGS),RecentRounds={},Challenges=Challenges.normalize(nil,os.time()),Progression=Progression.normalize(nil,nil,os.time()),Appearance=Appearance.normalize(nil),Cosmetics=Cosmetics.normalize(nil),Season=Season.normalize(nil),Referral=Referral.normalize(nil),Campaign={},Sieges={},Ranked={},Live216=Live.normalize(nil)}
 end
 local function normalize(raw)
 	local d=defaults()
@@ -58,6 +63,10 @@ local function normalize(raw)
  -- pass 210: best score per siege challenge (RTSSieges); only known ids, whole numbers
  d.Sieges={};if typeof(raw)=="table"and typeof(raw.Sieges)=="table"then for id,v in raw.Sieges do if Sieges.ById[id]and typeof(v)=="number"and v==v then d.Sieges[id]=math.clamp(math.floor(v),0,1000000)end end end
  d.Ranked=Ranked.normalize(typeof(raw)=="table"and raw.Ranked or nil) -- pass 193: ranked ratings per format
+ d.Live216=Live.normalize(typeof(raw)=="table"and raw.Live216 or nil)
+ -- lifetime funnel flags (RTSFirstMatch149.sessionStarted / firstWin)
+ local f=typeof(raw)=="table"and typeof(raw.Funnel)=="table"and raw.Funnel or{}
+ d.Funnel={FirstSeen=typeof(f.FirstSeen)=="number"and f.FirstSeen==f.FirstSeen and math.max(0,math.floor(f.FirstSeen))or 0,Second=f.Second==true,FirstWin=f.FirstWin==true or d.Wins>0}
  if Campaign.allWon(d.Campaign)then d.Cosmetics.Owned[Campaign.RewardSkin]=true end -- pass 201: story King skin, also for earlier winners
  d.Receipts={} -- pass 190: processed Robux purchase ids (last 60)
  if typeof(raw)=="table"and typeof(raw.Receipts)=="table"then for i=math.max(1,#raw.Receipts-59),#raw.Receipts do if typeof(raw.Receipts[i])=="string"then table.insert(d.Receipts,raw.Receipts[i])end end end
@@ -211,7 +220,8 @@ function ProfileService:load(p)
 			end)
 		end)
 		if ok and value and value.Session and value.Session.Id==self.Session then
-			profile.Data=normalize(value.Data);profile.Loaded=true;profile.Status="Ready";succeeded=true;break
+			profile.Data=normalize(value.Data);profile.Loaded=true;profile.Status="Ready";succeeded=true
+			FirstMatch.sessionStarted(p,profile.Data.Funnel,os.time());break
 		end
 		if not ok then profile.LastError=tostring(value) end
 		if profile.Closing then break end
@@ -224,6 +234,7 @@ function ProfileService:load(p)
 	end
 	self:publish(p)
  if succeeded and self.Referral and not profile.Closing then task.spawn(self.Referral.onReady,self.Referral,p)end
+ if succeeded then task.spawn(function()if Live.onReady(p,profile.Data)and self.Profiles[p.UserId]==profile and not profile.Released then profile.Revision=(profile.Revision or 0)+1;self:publish(p)end end)end
 	if profile.Closing then
   if profile.Loaded then self:save(p,true)else profile.Released=true end
  end
@@ -331,13 +342,17 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
   local gold,medals=Progression.match(d.Progression,won,MatchModes.hasBots(mode),round.Metrics,self.Now(),{Mode=MatchModes.battlefield(mode),Seconds=self.Clock()-round.Started,Playstyle=round.Playstyle})
   profile.LastProgressionReward={Round=roundKey,Gold=gold,Medals=medals,At=self.Now()}
   d.Season=d.Season or Season.normalize(nil)
-  local sxp,boosted=Season.matchXPBoosted(d.Season,won,MatchModes.hasBots(mode));profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
+  local sxp,boosted=Season.matchXPBoosted(d.Season,won,MatchModes.hasBots(mode))
+  local mult,why=Live.seasonMultiplier(p,mode,self.Now());sxp=math.floor(sxp*mult+.5);profile.LastProgressionReward.SeasonBonus=#why>0 and table.concat(why," + ")or nil
+  profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
   d.Pets=d.Pets or Pets.normalize(nil)
   if Random.new():NextNumber()<(won and Pets.WinChestChance or Pets.LossChestChance)then profile.LastProgressionReward.PetChest=Pets.addChests(d.Pets,1)end
   if self.Referral then self.Referral:matchQualified(p)end
  else d.Progression.Stats.CurrentStreak=0;profile.LastProgressionReward={Round=roundKey,Gold=0,Medals={},At=self.Now(),Reason="Finish an active match lasting at least three minutes. Leaving or surrendering grants no Royal Gold."}end
+ if won and d.Wins==0 then FirstMatch.firstWin(p,d.Funnel,d.Matches)end
  d.Matches+=1;if won then d.Wins+=1 else d.Losses+=1 end
 	d.XP+=MatchModes.hasBots(mode)and (won and 25 or 10) or (won and 75 or 35)
+ Live.afterMatch(p,d,won,mode,qualified==true,self.Now())
 	self:publish(p)
 	if not profile.Closing then task.spawn(function() self:save(p,false) end)end
 end
@@ -359,6 +374,7 @@ function ProfileService:completeChapter(p,id)
  if chapter.Final then g.Badges=g.Badges or{};g.Badges[Campaign.FinalTitle]=g.Badges[Campaign.FinalTitle]or math.max(1,math.floor(self.Now()))end
  local hero=Campaign.allWon(d.Campaign)and d.Cosmetics and not d.Cosmetics.Owned[Campaign.RewardSkin]
  if hero then d.Cosmetics.Owned[Campaign.RewardSkin]=true end
+ Live.chapterDone(p,d,Campaign.allWon(d.Campaign))
  profile.Revision=(profile.Revision or 0)+1
  self:publish(p)
  if not profile.Closing then task.spawn(function()self:save(p,false)end)end
@@ -388,7 +404,11 @@ function ProfileService:recordSiege(p,id,score)
  if not profile or profile.Released or not Sieges.ById[id]then return score,false end
  local d=profile.Data;d.Sieges=d.Sieges or{}
  local old=d.Sieges[id]or 0
- if score<=old then return old,false end
+ local live=Live.siegeFinished(p,d,id,self.Now()) -- pass 216: Siege Night reward
+ if score<=old then
+  if live then profile.Revision=(profile.Revision or 0)+1;self:publish(p);if not profile.Closing then task.spawn(function()self:save(p,false)end)end end
+  return old,false
+ end
  d.Sieges[id]=math.floor(score);profile.Revision=(profile.Revision or 0)+1
  self:publish(p)
  if not profile.Closing then task.spawn(function()self:save(p,false)end)end
@@ -424,8 +444,11 @@ end
 function ProfileService:request(p,action,value)
 	local profile=self.Profiles[p.UserId]
 	if not profile or profile.Closing or profile.Status=="Loading" or profile.Status=="Locked" then return {Ok=false,Message="Your profile is still loading.",Profile=self:snapshot(p)} end
-	local now=os.clock();if now-(self.Rates[p.UserId] or -math.huge)<0.35 then return {Ok=false,Message="Please wait a moment."} end
-	self.Rates[p.UserId]=now
+	-- One gate per kind of action (equip a pet, then change a setting, both go through), plus a short shared gap against spam.
+	local now=os.clock();local gates=self.Rates[p.UserId] or {};self.Rates[p.UserId]=gates
+	local gate=typeof(action)=="string" and RATE_GROUPS[action] or "Other"
+	if now-(gates[gate] or -math.huge)<0.35 or now-(gates.Any or -math.huge)<0.08 then return {Ok=false,Message="Please wait a moment."} end
+	gates[gate]=now;gates.Any=now
 	if profile.ProgressionBusy then return {Ok=false,Message="Your unlock is saving. Please wait.",Profile=self:snapshot(p)}end
  if action=="UnlockPlaystyle"then return self:unlockPlaystyle(p,value)
  elseif action=="RedeemCode"then return self:redeemCode(p,value)

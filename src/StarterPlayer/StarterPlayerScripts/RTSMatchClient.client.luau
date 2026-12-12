@@ -9,6 +9,7 @@ local stateRemote = events:WaitForChild("MatchState")
 local snapshotRemote = events:WaitForChild("GetMatchState")
 local Constants=require(game.ReplicatedStorage.RTS:WaitForChild("Constants"))
 local MapPreview=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapPreview"))
+local MapNames=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapNames216"))
 local previous = playerGui:FindFirstChild("RTSMatchGui")
 if previous then previous:Destroy() end
 local gui = Instance.new("ScreenGui")
@@ -97,6 +98,41 @@ for i,key in ipairs({"GoldEarned","UnitsLost","UnitsDefeated","BuildingsDestroye
  statValues[key]=UI.text(f,"Value","0",26,{Font=UI.Heading,TextColor3=UI.C.Bright,Position=UDim2.fromOffset(10,7),Size=UDim2.new(1,-20,0,30),TextXAlignment=Enum.TextXAlignment.Center})
  UI.text(f,"Caption",({"Gold earned","Troops lost","Enemies defeated","Buildings razed"})[i],12,{TextColor3=UI.C.Muted,Position=UDim2.new(0,8,1,-28),Size=UDim2.new(1,-16,0,22),TextXAlignment=Enum.TextXAlignment.Center})
 end
+-- pass 216: army value over the match (server samples every 15 s), you vs the strongest enemy team
+local GRAPH_EXTRA=90
+local armyGraph=UI.make("Frame",panel,{Name="ArmyTimeline",BackgroundTransparency=1,Visible=false})
+local armyCaption=UI.text(armyGraph,"Caption","",11,{TextColor3=UI.C.Muted,Size=UDim2.new(1,0,0,16),TextXAlignment=Enum.TextXAlignment.Left})
+local armyBars=UI.make("Frame",armyGraph,{Name="Bars",Position=UDim2.fromOffset(0,18),Size=UDim2.new(1,0,1,-18),BackgroundTransparency=1})
+local function drawArmy(row)
+ armyBars:ClearAllChildren()
+ local mine,theirs=row and row.Army or{},row and row.EnemyArmy or{}
+ local n=math.max(#mine,#theirs)
+ armyGraph:SetAttribute("HasData",n>=2)
+ if n<2 then return end
+ local cols=math.min(n,30);local top=1
+ for i=1,n do top=math.max(top,mine[i]or 0,theirs[i]or 0)end
+ for c=1,cols do
+  local i=math.max(1,math.round(c*n/cols))
+  for k,v in {mine[i]or 0,theirs[i]or 0}do
+   UI.make("Frame",armyBars,{Name=(k==1 and"You"or"Enemy")..c,AnchorPoint=Vector2.new(0,1),Position=UDim2.new((c-1)/cols+(k-1)/(cols*2),0,1,0),
+    Size=UDim2.new(1/(cols*2),-1,v/top,0),BorderSizePixel=0,BackgroundColor3=k==1 and Color3.fromRGB(70,145,231)or Color3.fromRGB(224,89,80)})
+  end
+ end
+ armyCaption.Text=string.format("Army value over %d min · blue: you · red: strongest enemy · peak %d gold",math.ceil(n*(row.SampleSeconds or 15)/60),top)
+end
+-- One concrete lesson from the match, or nil (then the older highlight text is used).
+local function battleTip(state,row)
+ local lost=not state.Won
+ if lost and(row.LostToCastle or 0)>=5 then return string.format("%d troops fell to Castle fire. Bring siege first.",row.LostToCastle)end
+ local mineFarms,theirFarms=row.PeakFarms or 0,0
+ for _,r in state.Results or{}do if r.Team~=row.Team then theirFarms=math.max(theirFarms,r.PeakFarms or 0)end end
+ if theirFarms>=mineFarms+2 then return string.format("Your Farms peaked at %d; theirs at %d. Expand earlier.",mineFarms,theirFarms)end
+ if lost and mineFarms<4 then return string.format("Only %d Farms at your peak. Build 4-6 early.",mineFarms)end
+ local a,e=row.Army or{},row.EnemyArmy or{}
+ local mineEnd,theirEnd=a[#a]or 0,e[#e]or 0
+ if lost and theirEnd>100 and theirEnd>mineEnd*1.5 then return string.format("Their army ended worth %d gold, yours %d.",theirEnd,mineEnd)end
+ return nil
+end
 local mapSignature=""
 local mapButtons={}
 local legend=label(panel,"MapLegend",UDim2.new(.04,0,0,84),UDim2.new(.92,0,0,18),11)
@@ -129,7 +165,9 @@ end
 local function showInspector(map)
  if not latest or(latest.Phase~="Voting"and latest.Phase~="Countdown")then return end
  closeInspector();inspectedMap=map;inspectShade.Visible=true
- inspectTitle.Text=tostring(map.Name):gsub("^Solo_",""):gsub("(%l)(%u)","%1 %2");inspectDescription.Text=map.Description or""
+ inspectTitle.Text=MapNames.display(map.Name)
+ local author=MapNames.author(map.Name)
+ inspectDescription.Text=(author and("Map by "..author..". ")or"")..(map.Description or"")
  inspectView=MapPreview.mount(inspectPanel,map.Preview or map.Name);inspectView.ZIndex=122
  inspectView.Position=UDim2.fromOffset(16,100);inspectView.Size=UDim2.new(1,-32,1,-164)
  refreshInspector()
@@ -190,6 +228,10 @@ layoutMaps=function()
     local caption=value.Parent:FindFirstChild("Caption");if caption then caption.Position=UDim2.new(0,8,1,tiny and -20 or -28);caption.Size=UDim2.new(1,-16,0,tiny and 16 or 22)end
    end
    ordersButton.Position=UDim2.new(.05,0,1,-136);ordersButton.Size=UDim2.new(.9,0,0,44)
+   local graphTop=resultStats.Position.Y.Offset+resultStats.Size.Y.Offset+10
+   local graphHeight=panel.AbsoluteSize.Y-136-8-graphTop
+   armyGraph.Position=UDim2.new(.05,0,0,graphTop);armyGraph.Size=UDim2.new(.9,0,0,math.max(0,graphHeight))
+   armyGraph.Visible=armyGraph:GetAttribute("HasData")==true and graphHeight>=50
   end
  end
   message.TextWrapped=not(short and voting);message.TextTruncate=short and voting and Enum.TextTruncate.AtEnd or Enum.TextTruncate.None
@@ -281,7 +323,7 @@ leaveButton.Activated:Connect(function()
 	if latest and latest.Phase=="Results" then action:FireServer("ReturnLobby") else action:FireServer("Leave") end
 end)
 
-local function displayMap(value)return tostring(value or ""):gsub("^Solo_",""):gsub("(%l)(%u)","%1 %2")end
+local function displayMap(value)return MapNames.display(value)end
 
 -- Story mode: intro cutscene as a chapter's battle opens, outro after a chapter win (once per round).
 local storyIntro,storyOutro,storyEnemy
@@ -361,12 +403,13 @@ function apply(state)
  covenant.Text=state.CanChoosePerk and"Choose covenant  ›"or"Review locked covenant  ›"
  covenant.Visible=state.Participant==true and state.Phase=="Ready"
  resultStats.Visible=state.Phase=="Results"
+ if state.Phase=="Results"then local row;for _,r in state.Results or{}do if r.UserId==player.UserId then row=r end end;drawArmy(row)else armyGraph.Visible=false;armyGraph:SetAttribute("HasData",false)end
  ordersButton.Visible=state.Phase=="Results"
  local resultColor=state.Won and UI.C.Gold or Color3.fromRGB(225,151,139)
  title.TextColor3=state.Phase=="Results" and resultColor or UI.C.Bright
  local panelEdge=panel:FindFirstChild("IronEdge")
  if panelEdge then panelEdge.Color=state.Phase=="Results" and resultColor or UI.C.Highlight end
- sizeConstraint.MaxSize=Vector2.new(900,state.Phase=="Results"and(gui.AbsoluteSize.X<560 and 450 or 380)or 650)
+ sizeConstraint.MaxSize=Vector2.new(900,state.Phase=="Results"and(gui.AbsoluteSize.X<560 and 450 or 380)+(armyGraph:GetAttribute("HasData")and GRAPH_EXTRA or 0)or 650)
 	local participating=state.Participant==true
 	backdrop.Visible=participating and state.Phase~="Playing" and state.Phase~="Lobby"
 	tutorial.Visible=participating and state.Phase=="Playing" and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and game.ReplicatedStorage.RTS:GetAttribute("RTS_Sandbox")==nil and game.ReplicatedStorage.RTS:GetAttribute("RTS_SiegeId")==nil -- pass 211/214: no build steps in the sandbox or a siege
@@ -425,7 +468,7 @@ function apply(state)
     highlight, nextStep=displayMap(state.SelectedMap),"Try a different opening next match."
    end
    message.Text=outcome.."\n"..highlight
-   roster.Text=nextStep
+   roster.Text=battleTip(state,row)or nextStep
    break
   end
   local canRematch=state.RematchAvailable~=false
@@ -620,7 +663,7 @@ RunService.Heartbeat:Connect(function(dt)
   local kind=nextStep.Complete and"Trophy"or GuideBeacon.icon(nextStep.Action)
   if guideIcon:GetAttribute("Kind")~=kind then local fresh=UI.icon(tutorial,kind,52);fresh:SetAttribute("Kind",kind);fresh.Position=guideIcon.Position;guideIcon:Destroy();guideIcon=fresh end
   -- phones: a slim strip (step icon, "2/8" and the instruction, a Go button) instead of the full card
-  local slim=viewport.Y<440 and game:GetService("UserInputService").TouchEnabled
+  local slim=viewport.Y<440 and require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
   if slim then
    tutorial.Size=UDim2.fromOffset(math.min(300,viewport.X-24),60)
    guide.Text=string.format("%d/%d  ",n,nextStep.Total or 8)..guide.Text

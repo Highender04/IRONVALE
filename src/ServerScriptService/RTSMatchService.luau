@@ -6,6 +6,7 @@ local Modes=require(game.ReplicatedStorage.RTS.RTSMatchModes86)
 local FirstMatch = require(script.Parent.RTSFirstMatch149)
 local Funnel=require(script.Parent.RTSQueueFunnel)
 local Campaign=require(game.ReplicatedStorage.RTS.RTSCampaign)
+local LiveConfig=require(script.Parent.RTSLiveConfig216) -- pass 216: tutorial A/B hook
 local MatchService = {}
 MatchService.__index = MatchService
 
@@ -205,6 +206,7 @@ function MatchService:publish(message)
   player:SetAttribute("RTS_RematchLoadout",self:isParticipant(player)and self.Phase=="Ready"and self.RematchLoadout==true)
   player:SetAttribute("RTS_LobbyReady",self.Ready[player.UserId]==true)
   player:SetAttribute("RTS_GuidedOpening149",self.Guided==true and self:isParticipant(player))
+  if self.Guided==true and self:isParticipant(player)then LiveConfig.tutorialVariant(player)end
 		self.State:FireClient(player, self:snapshot(player))
 	end
 end

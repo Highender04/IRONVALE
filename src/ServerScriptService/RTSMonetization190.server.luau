@@ -12,6 +12,17 @@ local PS=require(game.ServerScriptService:WaitForChild("RTSProfileService"))
 local function service()local t=os.clock()+60;while not PS.Current and os.clock()<t do task.wait(.2)end;return PS.Current end
 
 local owned={} -- [userId][passKey]=true
+-- Paid random items (Robux Pet Chests): players whose policy restricts them never see or get them. A failed lookup counts
+-- as restricted. The client reads RTS_PaidRandomRestricted to hide the buy buttons.
+local Policy=game:GetService("PolicyService")
+local restrictedCache={}
+local function paidRandomRestricted(p)
+ local cached=restrictedCache[p.UserId];if cached~=nil then return cached end
+ local ok,info=pcall(function()return Policy:GetPolicyInfoForPlayerAsync(p)end)
+ local restricted=not ok or typeof(info)~="table"or info.ArePaidRandomItemsRestricted~=false
+ if p.Parent==Players then restrictedCache[p.UserId]=restricted;p:SetAttribute("RTS_PaidRandomRestricted",restricted)end
+ return restricted
+end
 local function ownsPass(p,pass)
  if pass.Id<=0 then return false end
  local ok,res=pcall(function()return MPS:UserOwnsGamePassAsync(p.UserId,pass.Id)end)
@@ -41,9 +52,9 @@ local function sync(p)
   if ownsPass(p,pass)or(RunService:IsStudio()and p:GetAttribute("RTS_TestPass_"..pass.Key)==true)then applyPass(p,pass)end
  end
 end
-Players.PlayerAdded:Connect(function(p)task.spawn(sync,p)end)
-for _,p in Players:GetPlayers()do task.spawn(sync,p)end
-Players.PlayerRemoving:Connect(function(p)owned[p.UserId]=nil end)
+Players.PlayerAdded:Connect(function(p)task.spawn(sync,p);task.spawn(paidRandomRestricted,p)end)
+for _,p in Players:GetPlayers()do task.spawn(sync,p);task.spawn(paidRandomRestricted,p)end
+Players.PlayerRemoving:Connect(function(p)owned[p.UserId]=nil;restrictedCache[p.UserId]=nil end)
 MPS.PromptGamePassPurchaseFinished:Connect(function(p,id,purchased)
  local pass=Store.PassById[id]
  if purchased and pass then applyPass(p,pass)end
@@ -71,11 +82,18 @@ local function receipt(info)
  if not profile or not profile.Loaded or profile.Status=="Loading"or profile.Closing then return Enum.ProductPurchaseDecision.NotProcessedYet end
  local d=profile.Data;d.Receipts=d.Receipts or{}
  local id=tostring(info.PurchaseId)
+ -- The buy buttons are hidden for restricted players, so this only stops a scripted prompt. Never grant the random item.
+ if product.Chests and not table.find(d.Receipts,id)and paidRandomRestricted(p)then
+  warn("[RTS STORE] Pet Chest purchase refused: paid random items are restricted for",p.UserId)
+  return Enum.ProductPurchaseDecision.NotProcessedYet
+ end
  if not table.find(d.Receipts,id)then
   if product.Skins then -- skin bundle: unlock its skins
    d.Cosmetics=d.Cosmetics or Cosmetics.normalize(nil);d.Cosmetics.Owned=d.Cosmetics.Owned or{}
    for _,skin in product.Skins do d.Cosmetics.Owned[skin]=true end
-   p:SetAttribute("RTS_LastStorePurchase190",product.Name.." unlocked. Equip it in Skins.")
+   if product.Gold then d.Progression.Gold=math.min(100000000,(d.Progression.Gold or 0)+product.Gold)end -- pass 216: Starter Pack
+   if product.Starter and d.Live216 then d.Live216.StarterBought=true end
+   p:SetAttribute("RTS_LastStorePurchase190",product.Name.." unlocked"..(product.Gold and(" (+"..product.Gold.." Royal Gold)")or"")..". Equip it in Skins.")
   elseif product.Chests then -- Pet Chests: stored, opened in the Pets menu
    d.Pets=d.Pets or Pets.normalize(nil)
    local got=Pets.addChests(d.Pets,product.Chests)

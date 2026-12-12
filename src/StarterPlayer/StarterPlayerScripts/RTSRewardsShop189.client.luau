@@ -57,7 +57,7 @@ local function act(action,value,after)
 end
 local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,506),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
-local function phoneHome()local vs=gui.AbsoluteSize;return game:GetService("UserInputService").TouchEnabled and vs.Y<440 end
+local function phoneHome()local vs=gui.AbsoluteSize;return require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch() and vs.Y<440 end
 local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
 fitSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSide)
 local dailyBtn=btn(side,"",true);dailyBtn.Size=UDim2.new(1,0,0,62)
@@ -131,7 +131,7 @@ do local coin=UI.icon(sPanel,"Gold",34);coin.AnchorPoint=Vector2.new(1,0);coin.P
 local tab="Units"
 local tabs={}
 local tabList={{"Locker","My Locker"},{"Units","Troop Skins"},{"Buildings","Building Skins"},{"Bundles","Bundles"},{"Crest","Crests"},{"Customize","Customize"}}
-if #require(RTS:WaitForChild("RTSStore190")).Bundles==0 then table.remove(tabList,4)end -- no bundle on sale: no Bundles tab
+do local live=false;for _,b in require(RTS:WaitForChild("RTSStore190")).Bundles do live=live or b.Id>0 end;if not live then table.remove(tabList,4)end end -- no bundle on sale: no Bundles tab
 for i,t in ipairs(tabList)do
  local b=btn(sPanel,t[2]);b.Position=UDim2.fromOffset(26+(i-1)*118,72);b.Size=UDim2.fromOffset(112,40);b.ZIndex=22
  tabs[t[1]]=b
@@ -288,9 +288,10 @@ local function drawShop()
   elseif skin.Story then label="Story reward  ·  win every chapter"
   elseif skin.Chest then label="War Chest prize"
   elseif skin.Season then label="Season Pass  ·  Tier "..(skin.SeasonTier or"?")
+  elseif skin.Event then label="Event reward  ·  Siege Night"
   elseif skin.Robux then -- pass 213: sold as a game pass (RTSStore190)
    local pass=require(RTS:WaitForChild("RTSStore190")).PassByKey[skin.Robux]
-   label=pass and pass.Id>0 and("R$ "..pass.Price.."  ·  "..pass.Name)or"Coming soon";primary=true
+   label=pass and pass.Id>0 and("R$ "..pass.Price.."  ·  "..pass.Name)or skin.RobuxLabel or"Coming soon";primary=true
    if pass and pass.Id>0 then fn=function()pcall(function()game:GetService("MarketplaceService"):PromptGamePassPurchase(player,pass.Id)end)end end
   else
    label=skin.Daily and(skin.Price.." G  ·  or Day 7 reward")or(skin.Price.." Royal Gold");primary=true
@@ -298,7 +299,7 @@ local function drawShop()
   end
   local b=btn(card,label,primary,fn);b.Position=UDim2.new(0,12,1,-54);b.Size=UDim2.new(1,-24,0,42);b.ZIndex=24
   if equipped then UI.enabled(b,false,"Equipped")
-  elseif not owned and(skin.Season or skin.Story)then UI.enabled(b,false)
+  elseif not owned and(skin.Season or skin.Story or skin.Event)then UI.enabled(b,false)
   elseif not owned and skin.Robux then UI.enabled(b,fn~=nil)
   elseif not owned then UI.enabled(b,(profile.Progression and profile.Progression.Gold or 0)>=skin.Price and profile.Status=="Ready")end
  end end
@@ -365,7 +366,7 @@ drawCustomize=function()
     pcall(typePreview,vp,target,kind,skin)
     if not owned then vp.ImageTransparency=.5 end
     txt(card,skin.Default and"Standard"or skin.Name,12,{Font=Theme.Strong,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,104),Size=UDim2.new(1,-8,0,18),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=26})
-    local status=on and"Selected"or owned and"Select"or skin.Story and"Story reward"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or skin.Robux and"Robux pack"or(skin.Price.." G · in shop")
+    local status=on and"Selected"or owned and"Select"or skin.Story and"Story reward"or skin.Chest and"War Chest prize"or skin.Season and("Season tier "..(skin.SeasonTier or"?"))or skin.Event and"Event reward"or skin.Robux and"Robux pack"or(skin.Price.." G · in shop")
     txt(card,status,11,{TextColor3=on and C.Gold or owned and C.Text or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,124),Size=UDim2.new(1,-8,0,18),ZIndex=26})
     card.Activated:Connect(function()
      if on then return end

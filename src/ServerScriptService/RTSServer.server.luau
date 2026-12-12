@@ -152,6 +152,7 @@ local waterParts = {}
 local roadParts = {}
 local bridgeParts = {}
 local EMPTY_PLOT_COLOR = Color3.fromRGB(112, 78, 45)
+local BURNT_PLOT_COLOR = Color3.fromRGB(44, 34, 30)
 
 local function ensurePathModifier(part, label, passThrough)
 	local modifier = part:FindFirstChildOfClass("PathfindingModifier")
@@ -190,13 +191,24 @@ local function ensureFarmPlotLabel(spot)
 	return gui
 end
 
+-- pass 217: seconds left before a raided plot can be farmed again (0 when it can)
+function V9.plotBurnt(spot)
+	return math.max(0,(spot:GetAttribute("RTS_BurntUntil") or 0)-workspace:GetServerTimeNow())
+end
+
 local function setFarmSpotVisual(spot, occupied)
 	if not spot:IsA("BasePart") then return end
 	local label = ensureFarmPlotLabel(spot)
+	local burnt = not occupied and V9.plotBurnt(spot) or 0
 	spot.Transparency = 0
 	spot.Material = Enum.Material.Ground
-	spot.Color = EMPTY_PLOT_COLOR
+	spot.Color = burnt>0 and BURNT_PLOT_COLOR or EMPTY_PLOT_COLOR
 	label.Enabled = true
+	local text = label:FindFirstChildOfClass("TextLabel")
+	if text then
+		text.Text = burnt>0 and string.format("BURNT %ds", math.ceil(burnt)) or "FARM FIELD"
+		text.TextColor3 = burnt>0 and Color3.fromRGB(255, 150, 110) or Color3.fromRGB(245, 220, 155)
+	end
 end
 
 for _, spot in ipairs(farmSpots:GetChildren()) do
@@ -651,7 +663,7 @@ function V9.economyBreakdown(player)
 		if V9.hasUpgrade(player, "CropRotation") then income *= Constants.Upgrades.CropRotation.Effects.FarmIncomeMultiplier end
   if(farm:GetAttribute("RTS_SabotagedUntil145")or 0)>workspace:GetServerTimeNow()then income=0 end
 		income *= V9.Kings:modifier(farm,"FarmIncome")
-		local yield=require(RTS.RTSGameplayRules).farmYield(Constants,index)
+		local yield=require(RTS.RTSGameplayRules).farmYield(Constants,index,#markets)
   income*=yield;farm:SetAttribute("RTS_KingdomYield",yield)
   farm:SetAttribute("RTS_IncomePerTick",income)
   farmIncome += income
@@ -1313,6 +1325,18 @@ local function releaseFarmSpot(building)
 	local spot = name and farmSpots:FindFirstChild(name)
 	if spot and spot:IsA("BasePart") then
 		V9.FarmOccupancy[spot] = nil
+		-- pass 217: a Farm destroyed in combat (0 HP; not sold, not a round reset) burns its plot for a while
+		local seconds = Constants.Economy.BurntFarmSeconds or 0
+		if seconds > 0 and (tonumber(building:GetAttribute("RTS_Health")) or 1) <= 0 then
+			local untilAt = workspace:GetServerTimeNow() + seconds
+			spot:SetAttribute("RTS_BurntUntil", untilAt)
+			task.spawn(function()
+				while spot.Parent and spot:GetAttribute("RTS_BurntUntil") == untilAt and V9.FarmOccupancy[spot] ~= true and V9.plotBurnt(spot) > 0 do
+					setFarmSpotVisual(spot, false); task.wait(1)
+				end
+				if spot.Parent and V9.FarmOccupancy[spot] ~= true then setFarmSpotVisual(spot, false) end
+			end)
+		end
 		-- No replicated occupancy.
 		setFarmSpotVisual(spot, false)
 	end
@@ -1842,6 +1866,8 @@ function V9.tryBuild(player,buildingType,target,builder,queueBuild)
 			sendInfo(player, "Farm must be placed on an empty farm plot."); return
 		end
 		if V9.FarmOccupancy[target] == true then sendInfo(player, "That farm plot is already occupied."); return end
+		local burnt = V9.plotBurnt(target)
+		if burnt > 0 then sendInfo(player, string.format("This plot was burnt in a raid. It can be farmed again in %d s.", math.ceil(burnt))); return end
 		local FarmSizes=require(RTS.RTSFarmPlots68)
   if not FarmSizes.validPlot(target)then sendInfo(player,"This Farm plot needs a valid size set in the Map Workshop.");return end
   def=table.clone(def);def.Size=FarmSizes.footprint(target,def.Size)
@@ -2624,7 +2650,7 @@ TrainRequested.OnServerEvent:Connect(function(player,unitType,building)
  if not ok then
   if V9.CanPlay(player) then V9.FirstMatch149.mark(player,"Blocked","Recruitment") end
   sendInfo(player,why)
- else sendAllStates() end
+ else sendState(player) end
 end)
 
 V9.ProductionQueueRequested.OnServerEvent:Connect(function(player, action, building)
@@ -2672,7 +2698,7 @@ V9.ProductionQueueRequested.OnServerEvent:Connect(function(player, action, build
 		building:GetAttribute("RTS_TrainingProgress")
 	)
 
-	sendAllStates()
+	sendState(player) -- only this player's gold and queue changed
 end)
 
 -- Release active and queued reservations exactly once when a producer is destroyed.
@@ -5131,6 +5157,11 @@ function AI.createBrain(botSlot)
  function AI.level()
   local id=V9.Difficulty or"Normal"
   if id=="Boss"and aiBrain.Ally then id="Hard"end
+  -- pass 216: a player's first matches face a rookie bot that attacks sooner with a smaller wave (RTSBalance214)
+  local rookie=Constants.SingleplayerAI.Rookie and Constants.SingleplayerAI.Rookie[id]
+  local human=aiBrain.HumanPlayer
+  local played=human and human.Parent and human:GetAttribute("RTS_Matches")
+  if rookie and typeof(played)=="number"and played<(Constants.SingleplayerAI.RookieMatches or 0)then return rookie end
   return Constants.SingleplayerAI.Difficulties[id]or Constants.SingleplayerAI.Difficulties.Normal
  end
 
@@ -5396,13 +5427,13 @@ function AI.createBrain(botSlot)
 		local claim = aiBrain.CentreClaim
 		if claim and not claim.Done then
 			claim.Tries = (claim.Tries or 0) + 1
-			if claim.Spot.Parent and V9.FarmOccupancy[claim.Spot] ~= true and claim.Tries <= 8 then return claim.Spot end
+			if claim.Spot.Parent and V9.FarmOccupancy[claim.Spot] ~= true and V9.plotBurnt(claim.Spot) <= 0 and claim.Tries <= 8 then return claim.Spot end
 			claim.Done = true
 		end
 
 		local candidates = {}
 		for _, spot in ipairs(farmSpots:GetChildren()) do
-			if spot:IsA("BasePart") and V9.FarmOccupancy[spot] ~= true then
+			if spot:IsA("BasePart") and V9.FarmOccupancy[spot] ~= true and V9.plotBurnt(spot) <= 0 then
 				local distance = (Vector3.new(spot.Position.X, 0, spot.Position.Z) - Vector3.new(castlePos.X, 0, castlePos.Z)).Magnitude
 				table.insert(candidates, { Spot = spot, Distance = distance })
 			end
@@ -5514,7 +5545,8 @@ function AI.createBrain(botSlot)
 				or not farmSpot:IsA("BasePart")
 				or not farmSpots
 				or not farmSpot:IsDescendantOf(farmSpots)
-				or V9.FarmOccupancy[farmSpot] == true then
+				or V9.FarmOccupancy[farmSpot] == true
+				or V9.plotBurnt(farmSpot) > 0 then
 				return false
 			end
 			local FarmSizes=require(RTS.RTSFarmPlots68)
@@ -5576,7 +5608,7 @@ function AI.createBrain(botSlot)
 			end
 
 			-- Navigation yields; another builder may have claimed the contested plot meanwhile.
-   if farmSpot and(not farmSpot.Parent or V9.FarmOccupancy[farmSpot]==true)then
+   if farmSpot and(not farmSpot.Parent or V9.FarmOccupancy[farmSpot]==true or V9.plotBurnt(farmSpot)>0)then
     builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return
    end
 			state.Gold -= def.GoldCost or 0
@@ -7149,7 +7181,7 @@ function AI.aiDevelopment()
    for _,e in AI.aiEnemyUnits()do local d,p=unitDef(e),getObjectPosition(e)
     if d and not d.CanBuild and p and distanceXZ(p,spot.Position)<=32 and AI.canSee(e)then near[#near+1]=e end
    end
-   info[i]={Ours=ours,Theirs=theirs,Empty=not ours and not theirs and V9.FarmOccupancy[spot]~=true,Threat=Tactics.strength(facts(near)),Distance=distanceXZ(spot.Position,op)}
+   info[i]={Ours=ours,Theirs=theirs,Empty=not ours and not theirs and V9.FarmOccupancy[spot]~=true and V9.plotBurnt(spot)<=0,Threat=Tactics.strength(facts(near)),Distance=distanceXZ(spot.Position,op)}
   end
   local i,job=Tactics.centreTask(info,Tactics.strength(facts(guard)))
   if not i then return end
@@ -7897,6 +7929,7 @@ local function refreshLiveMapReferences(requestedMode)
 			spot.CanTouch = false
 			spot.CanQuery = true
 			spot:SetAttribute("RTS_ObjectType", "FarmSpot")
+			spot:SetAttribute("RTS_BurntUntil", nil)
 			if V9.FarmOccupancy[spot] == nil then V9.FarmOccupancy[spot] = nil end
 			setFarmSpotVisual(spot, V9.FarmOccupancy[spot] == true)
 		end
@@ -7989,7 +8022,7 @@ function V9.cancelResearch(player,building)
  local refund=math.floor((def.GoldCost or 0)*Constants.Research.CancelRefund)
  ensurePlayerState(player).Gold+=refund
  building:SetAttribute("RTS_Researching",nil);building:SetAttribute("RTS_ResearchProgress",nil)
- sendInfo(player,"Research cancelled. Refunded "..refund.." Gold.");sendAllStates()
+ sendInfo(player,"Research cancelled. Refunded "..refund.." Gold.");sendState(player)
  return true
 end
 function V9.canResearch(player)
@@ -8823,7 +8856,7 @@ V9.Match = require(script.Parent.RTSMatchService).new({
 
 V9.LobbyWorld=require(script.Parent.RTSLobbyWorld).ensure(RTS)
 V9.Feedback=require(script.Parent.RTSBattleFeedback).new({
- RTS=RTS,Playing=function(p)return V9.CanPlay(p)end,Position=getObjectPosition,
+ RTS=RTS,Playing=function(p)return V9.CanPlay(p)end,Position=getObjectPosition,Units=unitsFolder,Buildings=buildingsFolder,
  Progress=function(p,metric,amount,token,active,detail)V9.Profiles:challengeEvent(p,metric,amount,tostring(token),active,detail)end,
  Visible=function(p,pos)return V9.Stream:canSeePoint(p,pos)end,
  Ground=function(pos)local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Include;ray.FilterDescendantsInstances={map}

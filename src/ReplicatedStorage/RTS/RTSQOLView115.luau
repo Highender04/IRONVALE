@@ -86,17 +86,17 @@ function View:beginTarget(purpose,objects)
 end
 function View:pickTroop(original,hit)
  local point=self.O.ScreenPoint();if not point then return original end
- local camera=workspace.CurrentCamera;local best,dist;local threshold=Input.TouchEnabled and 32 or 15
+ local camera=workspace.CurrentCamera;local best,dist;local touch=require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch();local threshold=touch and 32 or 15
  for _,u in self.O.Units:GetChildren()do if Selection.available(u,self.O.Player.UserId)then
   -- viewport space: tap and mouse points include the top-bar inset, WorldToScreenPoint does not (a 58px miss)
   local p=u:GetPivot().Position;local s,visible=camera:WorldToViewportPoint(p)
   local d=(Vector2.new(s.X,s.Y)-point).Magnitude
   -- touch: a finger covers the unit and the wall behind it, so the tap only needs to land near the unit on screen
   -- and buildings may not hide it (the tapped wall point can be far from the unit's feet)
-  if visible and d<threshold and(not dist or d<dist)and(Input.TouchEnabled or typeof(hit)~="Vector3"or(p-hit).Magnitude<12)then
+  if visible and d<threshold and(not dist or d<dist)and(touch or typeof(hit)~="Vector3"or(p-hit).Magnitude<12)then
    local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude
    local skip={};if self.O.Player.Character then table.insert(skip,self.O.Player.Character)end
-   if Input.TouchEnabled and workspace:FindFirstChild("RTSBuildings")then table.insert(skip,workspace.RTSBuildings)end
+   if touch and workspace:FindFirstChild("RTSBuildings")then table.insert(skip,workspace.RTSBuildings)end
    ray.FilterDescendantsInstances=skip
    local h=workspace:Raycast(camera.CFrame.Position,p-camera.CFrame.Position,ray)
    -- unit parts may not be queryable: a clear ray, or one stopping at the unit's feet, also counts as visible
