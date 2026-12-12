@@ -1,6 +1,6 @@
 -- Detailed static previews use a separate Camera and never alter the player's camera.
 local Preview={}
-local RTS=game.ReplicatedStorage:WaitForChild("RTS")
+local Assets=require(script.Parent:WaitForChild("RTSAssets213")) -- pass 213: previews arrive on demand
 local function status(parent,text)
  local l=Instance.new("TextLabel");l.Name="PreviewStatus";l.Size=UDim2.fromScale(1,1);l.BackgroundTransparency=1
  l.Text=text;l.TextColor3=Color3.fromRGB(175,187,183);l.Font=Enum.Font.BuilderSansMedium;l.TextSize=12;l.Parent=parent;return l
@@ -11,10 +11,10 @@ function Preview.mount(parent,name)
  view.Active=false;view:SetAttribute("MapName",name or "");view.Parent=parent
  local loading=status(view,"Preview loading…")
  task.spawn(function()
-  local deadline=os.clock()+12;local library,template
+  local deadline=os.clock()+12;local template
   repeat
    if not view.Parent then return end
-   library=RTS:FindFirstChild("MapPreviews");template=library and library:FindFirstChild(name or "")
+   template=Assets.find("MapPreviews",name or "")
    if template and template:GetAttribute("RTS_PreviewReady")and #template:GetChildren()>=(template:GetAttribute("RTS_PreviewPartCount")or math.huge)then break end
    task.wait(.1)
   until os.clock()>deadline

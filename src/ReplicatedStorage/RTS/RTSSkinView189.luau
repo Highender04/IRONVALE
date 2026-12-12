@@ -52,15 +52,18 @@ local function rigMap(model)
  return map
 end
 local function unitKind(model)return model:GetAttribute("RTS_UnitType")or model:GetAttribute("RTS_SkinPreviewKind190")end
+-- Pass 213: skin models arrive on demand; the second result says one is on its way (callers wait instead of giving up).
+local Assets=require(script.Parent:WaitForChild("RTSAssets213"))
 function V.modelFor(skin,kind)
  local name=skin and skin.Models and kind and skin.Models[kind]
- local lib=name and script.Parent:FindFirstChild("StudSkins190")
- return lib and lib:FindFirstChild("StudVoxel_"..name)
+ if not name then return nil,false end
+ local m=Assets.find("StudSkins190","StudVoxel_"..name)
+ return m,m==nil
 end
 local function swapModel(model,skin)
  local kind=unitKind(model)
- local src=V.modelFor(skin,kind)
- if not src then return "none"end
+ local src,pending=V.modelFor(skin,kind)
+ if not src then return pending and"wait"or"none"end
  local old=model:FindFirstChild("StudUnit189")
  if not old then return "wait"end
  local team
@@ -93,8 +96,8 @@ local function visibleArt(art,actor)
 end
 local function swapBuilding(model,skin)
  local kind=model:GetAttribute("RTS_BuildingType")or model:GetAttribute("RTS_SkinPreviewKind190")
- local src=V.modelFor(skin,kind)
- if not src then return "none"end
+ local src,pending=V.modelFor(skin,kind)
+ if not src then return pending and"wait"or"none"end
  local art=artOf(model);if not art then return "wait"end
  local vis=visibleArt(art);if #vis==0 then return "wait"end
  local root=model.PrimaryPart or vis[1]
@@ -145,8 +148,8 @@ local function shipArt(model,root,actor)
  return t
 end
 local function swapShip(model,skin)
- local src=V.modelFor(skin,unitKind(model))
- if not src then return "none"end
+ local src,pending=V.modelFor(skin,unitKind(model))
+ if not src then return pending and"wait"or"none"end
  local root=model.PrimaryPart or model:FindFirstChild("HumanoidRootPart");if not root then return "wait"end
  local vis=shipArt(model,root);if #vis==0 then return "wait"end
  local lo,hi=Vector3.new(math.huge,math.huge,math.huge),Vector3.new(-math.huge,-math.huge,-math.huge)

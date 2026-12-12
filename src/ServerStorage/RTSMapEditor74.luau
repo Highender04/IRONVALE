@@ -230,7 +230,7 @@ function E.removeSaved(name)
   local solos=SS:FindFirstChild("RTSSoloMaps");local solo=solos and solos:FindFirstChild("Solo_"..name)
   if solo then solo.Parent=r;solo:SetAttribute("OriginalLibrary74","RTSSoloMaps")end
   local a=SS:FindFirstChild("RTSMapSettings");a=a and a:FindFirstChild("ActiveMap");if a and a.Value==name then a.Value=""end
-  local previews=game.ReplicatedStorage.RTS:FindFirstChild("MapPreviews");if previews then for _,id in {name,"Solo_"..name}do local v=previews:FindFirstChild(id);if v then v.Parent=nil end end end
+  local previews=(game.ServerStorage:FindFirstChild("RTSDeliveredAssets213")or game.ReplicatedStorage.RTS):FindFirstChild("MapPreviews");if previews then for _,id in {name,"Solo_"..name}do local v=previews:FindFirstChild(id);if v then v.Parent=nil end end end
  end
  return r.Name
 end

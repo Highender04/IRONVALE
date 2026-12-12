@@ -1,6 +1,7 @@
 -- Pass 189 (client): Daily Rewards calendar + Skin Shop on the Home screen. Server owns gold, rewards and ownership.
 local Players=game:GetService("Players")
 local RTS=game.ReplicatedStorage:WaitForChild("RTS")
+local Assets=require(RTS:WaitForChild("RTSAssets213")) -- pass 213: skin models arrive on demand; redraw when they land
 local UI=require(RTS:WaitForChild("IronvaleUI"))
 local Theme=require(RTS:WaitForChild("RTSInterfaceTheme90"))
 local Cos=require(RTS:WaitForChild("RTSCosmetics189"))
@@ -192,10 +193,9 @@ local function preview(card,skin)
  local m
  if skin.Models and skin.Target=="Buildings"then -- pass 190: building sets preview straight from the skin library
   m=Instance.new("Model");m.Parent=wm
-  local lib=RTS:FindFirstChild("StudSkins190")
   local x=0
   for _,kind in ipairs({"House","Barracks","Castle","Watchtower","Farm"})do
-   local s=lib and skin.Models[kind]and lib:FindFirstChild("StudVoxel_"..skin.Models[kind])
+   local s=skin.Models[kind]and Assets.find("StudSkins190","StudVoxel_"..skin.Models[kind])
    if s then
     local c=s:Clone();local _,sz=c:GetBoundingBox()
     local k=kind=="Castle"and 1 or(kind=="Watchtower"and .55 or .7)
@@ -311,9 +311,8 @@ local function typePreview(vp,target,kind,skin)
  local wm=UI.make("WorldModel",vp,{})
  local m
  if target=="Buildings"then
-  local lib=RTS:FindFirstChild("StudSkins190")
   local name=skin.Models and skin.Models[kind]
-  local src=name and lib and lib:FindFirstChild("StudVoxel_"..name)
+  local src=name and Assets.find("StudSkins190","StudVoxel_"..name)
   if not src then -- standard look: the battlefield's building blueprint
    local v=RTS:FindFirstChild("Visuals");src=v and v:FindFirstChild("Building_"..kind.."_1")
   end
@@ -671,8 +670,13 @@ redraw=function()
  local owned=cos()
  if owned then local n=0;for _,sk in ipairs(Cos.Skins)do if owned.Owned[sk.Id]or sk.Default then n+=1 end end;lockerSub.Text=n.." skins owned"end
 end
-dailyBtn.Activated:Connect(function()if cos()then fShade.Visible=false;dShade.Visible=true;sShade.Visible=false;drawDaily()end end)
-shopBtn.Activated:Connect(function()if cos()then if tab=="Locker"then tab="Units"end;fShade.Visible=false;sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end)
+local function openDaily()if cos()then fShade.Visible=false;dShade.Visible=true;sShade.Visible=false;drawDaily()end end
+local function openShop()if cos()then if tab=="Locker"then tab="Units"end;fShade.Visible=false;sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end
+dailyBtn.Activated:Connect(openDaily)
+shopBtn.Activated:Connect(openShop)
+local openEvent=Instance.new("BindableEvent");openEvent.Name="RTSOpenShop213";openEvent.Parent=player.PlayerScripts -- lobby Shop / Daily stalls
+openEvent.Event:Connect(function(which)if which=="Daily"then openDaily()else openShop()end end)
+Assets.onArrive("StudSkins190",function()if sShade.Visible then drawShop()end end) -- skin models landed: show them
 lockerBtn.Activated:Connect(function()if cos()then tab="Locker";fShade.Visible=false;sShade.Visible=true;dShade.Visible=false;pShade.Visible=false;drawShop()end end)
 seasonBtn.Activated:Connect(function()if profile and profile.Season then fShade.Visible=false;pShade.Visible=true;dShade.Visible=false;sShade.Visible=false;drawSeason()end end)
 Changed.OnClientEvent:Connect(function(p)if typeof(p)=="table"and p.Cosmetics then profile=p;redraw()end end)

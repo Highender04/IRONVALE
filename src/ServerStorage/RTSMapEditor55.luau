@@ -386,7 +386,7 @@ function E.save(m,name,ready)
  local settings=folder(SS,"RTSMapSettings");local active=settings:FindFirstChild("ActiveMap")or Instance.new("StringValue");active.Name="ActiveMap";active.Parent=settings
  if ready then active.Value=name elseif active.Value==name then active.Value=""end
  -- Never reuse a stale preview after a layout edit.
- local previews=game.ReplicatedStorage.RTS:FindFirstChild("MapPreviews")
+ local previews=(game.ServerStorage:FindFirstChild("RTSDeliveredAssets213")or game.ReplicatedStorage.RTS):FindFirstChild("MapPreviews") -- pass 213: runtime previews live server-side
  if previews then for _,id in {name,soloName}do local oldPreview=previews:FindFirstChild(id);if oldPreview then oldPreview.Parent=nil end end end
  return clone,audit
 end

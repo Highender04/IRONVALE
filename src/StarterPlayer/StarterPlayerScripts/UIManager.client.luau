@@ -287,7 +287,10 @@ events:WaitForChild("LobbyInteraction74").OnClientEvent:Connect(function(action)
  if action=="Perks"then selected="Home";redraw();local e=player.PlayerScripts:FindFirstChild("RTSOpenCovenant");if e then e:Fire()end
  elseif action=="Party"then selected="Party";redraw()
  elseif action=="Info"then selected="Guide";redraw()
- elseif action=="Ranks"then selected="Ranks";redraw()end -- pass 192: the Hall of Champions in the lobby
+ elseif action=="Ranks"then selected="Ranks";redraw() -- pass 192: the Hall of Champions in the lobby
+ elseif action=="Play"then selected="Play";redraw() -- pass 213: Compact Hub stations
+ elseif action=="Shop"or action=="Daily"then local e=player.PlayerScripts:FindFirstChild("RTSOpenShop213");if e then e:Fire(action)end
+ elseif action=="Pets"then local e=player.PlayerScripts:FindFirstChild("RTSOpenPets213");if e then e:Fire()end end
 end)
 events:WaitForChild("MatchState").OnClientEvent:Connect(function(s)
  if match and match.Guided and not s.Guided and profile and profile.Settings then
