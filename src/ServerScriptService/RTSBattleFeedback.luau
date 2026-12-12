@@ -18,6 +18,8 @@ function Feedback.new(options)
   for _,ally in Players:GetPlayers()do if options.Playing(ally)and ally:GetAttribute("RTS_TeamId")==p:GetAttribute("RTS_TeamId")then self.Event:FireClient(ally,data)end end
  end)
  Players.PlayerRemoving:Connect(function(p)self.PingAt[p.UserId]=nil;self.RaidAt[p.UserId]=nil end)
+ -- pass 216: army value per team and Farms per player every SAMPLE seconds, for the results graph and tips
+ if options.Units and options.Buildings then task.spawn(function()while true do task.wait(Feedback.SAMPLE)if self.Sampling then self:sample()end end end)end
  task.spawn(function()
   while true do task.wait(2)
    for _,p in Players:GetPlayers()do if options.Playing(p)then
@@ -33,12 +35,14 @@ function Feedback.new(options)
  end)
  return self
 end
+Feedback.SAMPLE=15
+Feedback.MAX_SAMPLES=160 -- 40 minutes; later samples are dropped
 function Feedback:reset()
- self.Stats={};self.Dead=setmetatable({},{__mode="k"});self.RaidAt={};self.PingAt={}
+ self.Stats={};self.Dead=setmetatable({},{__mode="k"});self.RaidAt={};self.PingAt={};self.Army={};self.Sampling=false
  self.Event:FireAllClients({Kind="Reset"})
 end
 function Feedback:stats(id)
- self.Stats[id]=self.Stats[id]or{GoldEarned=0,UnitsLost=0,BuildingsDestroyed=0,UnitsDefeated=0,FarmsLost=0,EnemyFarmsDestroyed=0,EnemyCastlesDestroyed=0,EnemyCastleDamage=0}
+ self.Stats[id]=self.Stats[id]or{GoldEarned=0,UnitsLost=0,BuildingsDestroyed=0,UnitsDefeated=0,FarmsLost=0,EnemyFarmsDestroyed=0,EnemyCastlesDestroyed=0,EnemyCastleDamage=0,LostToCastle=0,PeakFarms=0}
  return self.Stats[id]
 end
 function Feedback:income(p,amount)self:stats(p.UserId).GoldEarned+=amount end
@@ -59,6 +63,7 @@ function Feedback:hit(target,attacker,amount,killed)
  local unit=target:GetAttribute("RTS_ObjectType")=="Unit"
  if unit and owner then
   self:stats(owner).UnitsLost+=1
+  if attacker and attacker:GetAttribute("RTS_BuildingType")=="Castle"then self:stats(owner).LostToCastle+=1 end
   local victim=Players:GetPlayerByUserId(owner)
   if victim and self.Options.Progress then self.Options.Progress(victim,"UnitsLost",1,target:GetAttribute("RTS_NetworkId")or target.Name,false)end
  end
@@ -93,10 +98,38 @@ function Feedback:raid(target,owner,building)
 end
 function Feedback:begin(participants)
  self.Roster={};for _,p in participants do table.insert(self.Roster,{UserId=p.UserId,Name=p.DisplayName,Team=p:GetAttribute("RTS_TeamId")})end
+ self.Army={};self.Samples=0;self.Sampling=true
+end
+-- Gold value of every living non-King unit per team (bots included), and each roster player's finished Farms.
+function Feedback:sample()
+ if self.Samples>=Feedback.MAX_SAMPLES then return end
+ local units=require(self.Options.RTS.Constants).Units
+ local value={}
+ for _,u in self.Options.Units:GetChildren()do
+  local team=u:GetAttribute("RTS_TeamId");local def=units[u:GetAttribute("RTS_UnitType")or""]
+  if team~=nil and def and(u:GetAttribute("RTS_Health")or 1)>0 then local key=tostring(team);value[key]=(value[key]or 0)+(def.GoldCost or 0)end
+ end
+ local farms={}
+ for _,b in self.Options.Buildings:GetChildren()do
+  local owner=b:GetAttribute("RTS_OwnerUserId")
+  if owner and b:GetAttribute("RTS_BuildingType")=="Farm"and b:GetAttribute("RTS_UnderConstruction")~=true then farms[owner]=(farms[owner]or 0)+1 end
+ end
+ self.Samples+=1
+ for _,p in self.Roster or{}do value[tostring(p.Team)]=value[tostring(p.Team)]or 0 end
+ for key,v in value do local list=self.Army[key];if not list then list=table.create(self.Samples-1,0);self.Army[key]=list end;list[self.Samples]=v end
+ for key,list in self.Army do if #list<self.Samples then list[self.Samples]=0 end end
+ for _,p in self.Roster or{}do local s=self:stats(p.UserId);s.PeakFarms=math.max(s.PeakFarms,farms[p.UserId]or 0)end
 end
 function Feedback:snapshot(participants)
+ self.Sampling=false
  local out={}
- for _,p in self.Roster or{}do local row=table.clone(self:stats(p.UserId));row.UserId=p.UserId;row.Name=p.Name;row.Team=p.Team;table.insert(out,row)end
+ for _,p in self.Roster or{}do
+  local row=table.clone(self:stats(p.UserId));row.UserId=p.UserId;row.Name=p.Name;row.Team=p.Team
+  local mine=tostring(p.Team);local enemy={}
+  for key,list in self.Army or{}do if key~=mine then for i,v in list do enemy[i]=math.max(enemy[i]or 0,v)end end end
+  row.Army=self.Army and self.Army[mine]or{};row.EnemyArmy=enemy;row.SampleSeconds=Feedback.SAMPLE
+  table.insert(out,row)
+ end
  return out
 end
 return Feedback

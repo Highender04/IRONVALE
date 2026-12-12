@@ -8828,7 +8828,7 @@ V9.Match = require(script.Parent.RTSMatchService).new({
 
 V9.LobbyWorld=require(script.Parent.RTSLobbyWorld).ensure(RTS)
 V9.Feedback=require(script.Parent.RTSBattleFeedback).new({
- RTS=RTS,Playing=function(p)return V9.CanPlay(p)end,Position=getObjectPosition,
+ RTS=RTS,Playing=function(p)return V9.CanPlay(p)end,Position=getObjectPosition,Units=unitsFolder,Buildings=buildingsFolder,
  Progress=function(p,metric,amount,token,active,detail)V9.Profiles:challengeEvent(p,metric,amount,tostring(token),active,detail)end,
  Visible=function(p,pos)return V9.Stream:canSeePoint(p,pos)end,
  Ground=function(pos)local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Include;ray.FilterDescendantsInstances={map}
