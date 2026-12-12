@@ -244,7 +244,7 @@ for _,product in ipairs(Store.PetChests)do
  end)
  b.Size=UDim2.fromOffset(151,32);b.TextSize=12;b.ZIndex=23;UI.enabled(b,product.Id>0)
 end
-txt(left,string.format("Duplicates turn into Royal Gold (%d / %d / %d / %d). Free Pet Chests: every win, some losses, daily days 4 and 7.",
+txt(left,string.format("Duplicates turn into Royal Gold (%d / %d / %d / %d). Rarer pets have stronger perks. Free Pet Chests: most wins, some losses, daily days 4 and 7.",
  Pets.DuplicateGold.Common,Pets.DuplicateGold.Rare,Pets.DuplicateGold.Epic,Pets.DuplicateGold.Legendary),11,{TextColor3=C.Muted,Position=UDim2.fromOffset(0,470),Size=UDim2.fromOffset(310,40),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=22})
 -- right: filters + collection -------------------------------------------------------------------------------
 local filter="All"

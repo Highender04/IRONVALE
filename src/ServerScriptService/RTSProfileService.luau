@@ -333,7 +333,7 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
   d.Season=d.Season or Season.normalize(nil)
   local sxp,boosted=Season.matchXPBoosted(d.Season,won,MatchModes.hasBots(mode));profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
   d.Pets=d.Pets or Pets.normalize(nil)
-  if won or Random.new():NextNumber()<Pets.LossChestChance then profile.LastProgressionReward.PetChest=Pets.addChests(d.Pets,1)end
+  if Random.new():NextNumber()<(won and Pets.WinChestChance or Pets.LossChestChance)then profile.LastProgressionReward.PetChest=Pets.addChests(d.Pets,1)end
   if self.Referral then self.Referral:matchQualified(p)end
  else d.Progression.Stats.CurrentStreak=0;profile.LastProgressionReward={Round=roundKey,Gold=0,Medals={},At=self.Now(),Reason="Finish an active match lasting at least three minutes. Leaving or surrendering grants no Royal Gold."}end
  d.Matches+=1;if won then d.Wins+=1 else d.Losses+=1 end

@@ -1,5 +1,5 @@
--- Pets (shared rules, server and client). One pet equipped. Each species gives one small in-match perk; the perks are
--- equal sidegrades. Rarity changes looks and effects only, never strength. Pets come from chests:
+-- Pets (shared rules, server and client). One pet equipped. Each species gives one in-match perk (the species are
+-- sidegrades); rarer pets give a stronger version of it (P.RarityPower) and look fancier. Pets come from chests:
 --  * Pet Chest: match rewards, the daily login reward, Royal Gold in the shop and a Robux developer product (RTSStore190.PetChests).
 --  * Royal Pet Chest: Royal Gold only; it never drops a Common pet.
 -- Stored in profile Data.Pets = {Owned={[petId]=true}, Equipped=petId|nil, Chests=n, RoyalChests=n}.
@@ -25,6 +25,8 @@ P.Species={
  {Id="Dragonling",Name="Dragonling",Effect="SplashRadius",Mult=1.12,Perk="Splash attacks (wizards, siege) near your pet cover 12% more area."},
 }
 P.Rarities={"Common","Rare","Epic","Legendary"}
+-- Perk strength by rarity: the species' Common bonus times this (Hen: 8% / 11% / 14% / 20% more farm gold).
+P.RarityPower={Common=1,Rare=1.4,Epic=1.8,Legendary=2.5}
 P.RarityLook={
  Common="Natural colours.",Rare="Rare coat and a ribbon collar.",Epic="Golden collar and drifting sparkles.",Legendary="A little crown and a soft golden glow.",
 }
@@ -33,20 +35,25 @@ P.RarityLook={
 P.ChestKinds={"Pet","Royal"}
 P.Chests={
  Pet={Kind="Pet",Name="Pet Chest",Field="Chests",Gold=250,Odds={Common=60,Rare=28,Epic=10,Legendary=2},
-  Blurb="Any pet. Free from every win, some losses and daily rewards."},
+  Blurb="Any pet. Free from most wins, some losses and daily rewards."},
  Royal={Kind="Royal",Name="Royal Pet Chest",Field="RoyalChests",Gold=900,Odds={Common=0,Rare=55,Epic=35,Legendary=10},
-  Blurb="Never a Common pet. Best chance at Epic and Legendary looks."},
+  Blurb="Never a Common pet. Best chance at stronger Epic and Legendary pets."},
 }
 P.Odds=P.Chests.Pet.Odds -- older callers read the Pet Chest odds here
 -- A duplicate pet turns into Royal Gold.
 P.DuplicateGold={Common=15,Rare=40,Epic=100,Legendary=300}
--- After a finished match: a win always drops a chest, a loss sometimes.
+-- After a finished match: a win drops a chest 60% of the time, a loss sometimes.
+P.WinChestChance=.6
 P.LossChestChance=.25
 P.Pets={};P.ById={};P.SpeciesById={}
 for _,s in ipairs(P.Species)do
  P.SpeciesById[s.Id]=s
  for _,r in ipairs(P.Rarities)do
-  local pet={Id=s.Id.."_"..r,Species=s.Id,Rarity=r,Name=(r=="Common"and""or r.." ")..s.Name,Effect=s.Effect,Mult=s.Mult,Perk=s.Perk}
+  -- the bonus is a whole percent so the perk text and the real multiplier always agree
+  local pct=math.floor(math.abs(s.Mult-1)*100*P.RarityPower[r]+.5)
+  local mult=s.Mult<1 and 1-pct/100 or 1+pct/100
+  local perk=(s.Perk:gsub("%d+%%",pct.."%%",1))
+  local pet={Id=s.Id.."_"..r,Species=s.Id,Rarity=r,Name=(r=="Common"and""or r.." ")..s.Name,Effect=s.Effect,Mult=mult,Perk=perk}
   P.Pets[#P.Pets+1]=pet;P.ById[pet.Id]=pet
  end
 end
