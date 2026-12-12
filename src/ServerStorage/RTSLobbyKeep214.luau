@@ -1,5 +1,5 @@
 -- Pass 214: "Hilltop Keep", the big showpiece lobby (replaces the pass-213 Compact Hub).
--- A walled courtyard on a grassy hill with the royal keep behind the spawn and every station around the plaza.
+-- A walled courtyard on a terraced grassy hill with the royal keep behind the spawn and every station around the plaza.
 -- From the north overlook (the war horn = Play) you look down on a valley where a blue and a red army face each other
 -- across a river, with an enemy keep on the far hill. All buildings, props and troops are the game's stud-voxel models
 -- (RTSStudLobbyBuilder189.place and RTSStudUnits189), so it stays light: mostly shared meshes.
@@ -16,7 +16,7 @@ local K={}
 local VALLEY=-60 -- valley floor; the courtyard is at 0
 local BLUE,RED=rgb(46,92,196),rgb(196,58,52)
 local C={
- rock=rgb(138,128,114),rockDark=rgb(106,98,90),grass=rgb(86,168,64),stone=rgb(172,169,161),stoneLight=rgb(208,203,192),
+ rock=rgb(138,128,114),dirt=rgb(128,96,64),rockDark=rgb(106,98,90),grass=rgb(86,168,64),stone=rgb(172,169,161),stoneLight=rgb(208,203,192),
  stoneDark=rgb(124,121,114),sand=rgb(214,196,152),wood=rgb(146,94,52),woodDark=rgb(98,64,40),water=rgb(72,142,196),
  gold=rgb(240,196,80),cream=rgb(244,236,214),crystal=rgb(150,120,255),
 }
@@ -70,31 +70,39 @@ end
 
 -- Cliff-sided hill: terraced rock bands with grass ledges, pines and boulders, jittered so it reads as natural rock.
 local function hill(static,rng,name,x0,x1,z0,z1,summit,run,clear)
- -- gentle grass slopes all round: one wedge per side and a fan of wedges round each corner
+ -- low stud terraces all round (small steps, ragged edges, rounded corners) instead of tall cliffs or one flat ramp
  local g=group(static,name)
- local h=summit-VALLEY+1
- part(g,"Hill core",V(x1-x0,h,z1-z0),CFrame.new((x0+x1)/2,VALLEY-1+h/2,(z0+z1)/2),C.grass,{Material=Enum.Material.Grass})
- local function slope(px,pz,alpha,width) -- alpha: downhill direction, 0 = north (-Z), 90 = east (+X)
-  local dx,dz=math.sin(math.rad(alpha)),-math.cos(math.rad(alpha))
-  part(g,"Slope",V(width,h,run),CFrame.new(px+dx*run/2,VALLEY-1+h/2,pz+dz*run/2)*CFrame.Angles(0,math.rad(-alpha),0),C.grass,{Material=Enum.Material.Grass,Class="WedgePart"})
- end
- local sides={{(x0+x1)/2,z0,0,x1-x0},{x1,(z0+z1)/2,90,z1-z0},{(x0+x1)/2,z1,180,x1-x0},{x0,(z0+z1)/2,270,z1-z0}}
- for _,s in sides do slope(s[1],s[2],s[3],s[4])end
- for _,c in {{x1,z0,1,-1,180},{x1,z1,1,1,90},{x0,z1,-1,1,0},{x0,z0,-1,-1,-90}}do -- one corner wedge per corner, high vertex on the hill corner
-  part(g,"Slope corner",V(run,h,run),CFrame.new(c[1]+c[3]*run/2,VALLEY-1+h/2,c[2]+c[4]*run/2)*CFrame.Angles(0,math.rad(c[5]),0),C.grass,{Material=Enum.Material.Grass,Class="CornerWedgePart"})
- end
+ local drop=summit-VALLEY
+ part(g,"Hill core",V(x1-x0,drop+1,z1-z0),CFrame.new((x0+x1)/2,VALLEY-1+(drop+1)/2,(z0+z1)/2),C.dirt,{Material=Enum.Material.Ground})
+ part(g,"Summit grass",V(x1-x0,1,z1-z0),CFrame.new((x0+x1)/2,summit-.5,(z0+z1)/2),C.grass,{Material=Enum.Material.Grass})
  local trees=group(static,name.." woods")
- for _,s in sides do
-  local a=math.rad(s[3]);local dx,dz=math.sin(a),-math.cos(a)
-  local n=math.floor(s[4]/12)
-  for i=1,n do
-   local along=((i-.5)/n-.5)*s[4]+rng:NextNumber(-3,3);local t=rng:NextNumber(.15,.85)
-   local x,z=s[1]-dz*along+dx*t*run,s[2]+dx*along+dz*t*run
-   local y=summit-h*t-.6
-   local r=rng:NextNumber()
-   if not(clear and s[3]==0 and t<.55)and r<.5 then put(trees,"Pine",x,y,z,rng:NextNumber(16,26),rng:NextNumber(0,360))
-   elseif r<.75 then put(trees,"Bush",x,y,z,rng:NextNumber(5,8),rng:NextNumber(0,360))
-   elseif r<.9 then put(trees,"Rocks",x,y,z,rng:NextNumber(5,9),rng:NextNumber(0,360))end
+ local n=math.max(3,math.round(drop/6));local step=run/n
+ for k=1,n do
+  local out=k*step;local top=summit-drop*k/n
+  for side=1,4 do
+   local alongX=side<=2
+   local face=side==1 and z0 or side==2 and z1 or side==3 and x0 or x1
+   local sign=(side==1 or side==3)and-1 or 1
+   local a0,a1=(alongX and x0 or z0)-out*.6,(alongX and x1 or z1)+out*.6
+   local a=a0
+   while a<a1-.5 do
+    local len=math.min(rng:NextNumber(20,36),a1-a);local depth=out+rng:NextNumber(-1.5,1.5);local t=top+rng:NextNumber(-.5,.5)
+    local mid=a+len/2;local off=face+sign*depth/2
+    local cx,cz=alongX and mid or off,alongX and off or mid
+    local sx,sz=alongX and len or depth,alongX and depth or len
+    part(g,"Terrace",V(sx,t-VALLEY,sz),CFrame.new(cx,(t+VALLEY)/2-1,cz),C.dirt,{Material=Enum.Material.Ground})
+    part(g,"Terrace grass",V(sx,1,sz),CFrame.new(cx,t-.5,cz),C.grass:Lerp(rgb(120,186,76),rng:NextNumber(0,.35)),{Material=Enum.Material.Grass})
+    local r=rng:NextNumber()
+    if r<.45 then -- dressing on the outer strip of this step
+     local w=rng:NextNumber(-len/3,len/3);local e=face+sign*(depth-step/2)
+     local ex,ez=alongX and mid+w or e,alongX and e or mid+w
+     local view=clear and side==1 and k<=n/2 -- keep the overlook's view clear
+     if not view and r<.2 then put(trees,"Pine",ex,t,ez,rng:NextNumber(16,26),rng:NextNumber(0,360))
+     elseif r<.33 then put(trees,"Bush",ex,t,ez,rng:NextNumber(5,8),rng:NextNumber(0,360))
+     else put(trees,"Rocks",ex,t,ez,rng:NextNumber(4,7),rng:NextNumber(0,360))end
+    end
+    a+=len
+   end
   end
  end
 end
