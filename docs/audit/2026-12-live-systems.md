@@ -6,17 +6,15 @@ These are the audit items the owner picked (12 Dec 2026). The goal was the small
 
 | Piece | File | Runs on |
 |---|---|---|
-| Shared rules (week/day clocks, siege window, featured mode, daily deals, clan goal, patron) with a self-test | `ReplicatedStorage/RTS/RTSLiveOps216.luau` | both |
+| Shared rules (week/day clocks, siege window, featured mode, daily deals, constants) with a self-test | `ReplicatedStorage/RTS/RTSLiveOps216.luau` | both |
 | Live-tunable values and the tutorial A/B hook | `ServerScriptService/RTSLiveConfig216.luau` | server |
-| Badges, the friend co-play bonus, the group reward and the rating nudge | `ServerScriptService/RTSSocial216.luau` | server |
-| Weekly clan goal (stored on the clan record) | `ServerScriptService/RTSClanGoal216.luau` | server |
-| Remote `LiveOps216` (RemoteFunction) and the world attributes | `ServerScriptService/RTSLiveOps216.server.luau` | server |
+| Badges, co-play, group reward, rating nudge, live siege reward, deals, patron and clan goal | `ServerScriptService/RTSLive216.luau` | server |
+| Remote `LiveOps216` (RemoteFunction), world attributes and the subscription check | `ServerScriptService/RTSLiveOps216.server.luau` | server |
 | The "Live" panel in the lobby | `StarterPlayer/StarterPlayerScripts/RTSLiveHub216.client.luau` | client |
-| Hooks: match results, chapters, sieges | `RTSProfileService` (`addMatch`, `completeChapter`, `recordSiege`) | server |
+| Hooks: profile load, match results, chapters, sieges | `RTSProfileService` | server |
+| Crests and store entries | `RTSCosmetics189`, `RTSStore190`, `RTSMonetization190` | both |
 
-`RTSServer` and `RTSClient` are not touched by these systems.
-
-All player state is saved in `Data.Live216`, normalized in `RTSProfileService`.
+`RTSServer` and `RTSClient` are not touched by these systems. All player state is saved in `Data.Live216`.
 
 ## 7. Weekly live siege and a rotating limited-time mode
 
@@ -41,14 +39,14 @@ All player state is saved in `Data.Live216`, normalized in `RTSProfileService`.
 - Contents: the "Starter Banner" crest plus 300 Royal Gold.
 - It's offered only for 24 hours after the player's first finished match, and only until bought. A repeat purchase is still granted, but adds just the gold.
 
-**Skin packs:** developer products in `RTSStore190.Bundles`, which the Skins menu already shows as "Coming soon" while their ID is 0. They bundle existing skins that are otherwise sold for Royal Gold:
+**Skin packs:** developer products in `RTSStore190.Bundles`, made from existing skins that are still sold for Royal Gold. The Season 1 crests stay season rewards, so they aren't sold. The Bundles tab stays hidden until one pack has a real ID.
 
 | Pack | Price | Contents |
 |---|---|---|
-| Crest Collection | 250 R$ | Silver Rim, Ember Crown, Raven Sigil, Gold Rim |
-| Frost Pack | 500 R$ | Frost Vanguard + Frost Hold |
+| Orc Pack | 250 R$ | Orc Warband + Orc Stronghold |
+| Frost Pack | 400 R$ | Frost Vanguard + Frost Hold |
 | Sun Pack | 500 R$ | Sun Legion + Sun Court |
-| Grand Armoury | 1,250 R$ | the Orc, Frost and Sun unit and building sets and the four crests |
+| Grand Armoury | 1,250 R$ | all six sets + the Grand Armoury crest (Robux only) |
 
 **Royal Patron (subscription, 199 R$/month):**
 - The server checks `MarketplaceService:GetUserSubscriptionStatusAsync` on join and every 10 minutes, and sets `RTS_Patron216`.
