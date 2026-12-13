@@ -74,8 +74,10 @@ local function hill(static,rng,name,x0,x1,z0,z1,summit,run,clear)
  -- low stud terraces all round (small steps, ragged edges, rounded corners) instead of tall cliffs or one flat ramp
  local g=group(static,name)
  local drop=summit-VALLEY
- part(g,"Hill core",V(x1-x0,drop+1,z1-z0),CFrame.new((x0+x1)/2,VALLEY-1+(drop+1)/2,(z0+z1)/2),C.rockDark,{Material=Enum.Material.Slate})
- part(g,"Summit grass",V(x1-x0,1,z1-z0),CFrame.new((x0+x1)/2,summit-.5,(z0+z1)/2),C.grass,{Material=Enum.Material.Grass})
+ -- z-fighting pass: the core stops 1 under the summit (it shared its top face with the grass), and the main hill
+ -- (clear) gets no summit grass because the courtyard floor fills exactly the same box
+ part(g,"Hill core",V(x1-x0,drop,z1-z0),CFrame.new((x0+x1)/2,VALLEY-1+drop/2,(z0+z1)/2),C.rockDark,{Material=Enum.Material.Slate})
+ if not clear then part(g,"Summit grass",V(x1-x0,1,z1-z0),CFrame.new((x0+x1)/2,summit-.5,(z0+z1)/2),C.grass,{Material=Enum.Material.Grass})end
  local trees=group(static,name.." woods")
  local n=math.max(3,math.round(drop/6));local step=run/n
  for k=1,n do
@@ -88,12 +90,19 @@ local function hill(static,rng,name,x0,x1,z0,z1,summit,run,clear)
    local a=a0
    while a<a1-.5 do
     local len=math.min(rng:NextNumber(20,36),a1-a);local depth=out+rng:NextNumber(-1.5,1.5);local t=top+rng:NextNumber(-.5,.5)
+    if clear and side==1 then -- the stairway and its parapets fill x -9..9 down to the valley: no terrace there (grass poked through the treads)
+     if a<-9 and a+len>-9 then len=-9-a elseif a>=-9 and a<9 then a=9;len=math.min(len,a1-a)end
+    end
     local mid=a+len/2;local off=face+sign*depth/2
     local cx,cz=alongX and mid or off,alongX and off or mid
     local sx,sz=alongX and len or depth,alongX and depth or len
-    part(g,"Terrace",V(sx,t-VALLEY,sz),CFrame.new(cx,(t+VALLEY)/2-1,cz),C.rock:Lerp(C.rockDark,rng:NextNumber(0,.7)),{Material=Enum.Material.Slate}) -- lobby pass 5: rock faces, not brown slabs
-    local lip=1.2;local lx,lz=alongX and 0 or sign*lip/2,alongX and sign*lip/2 or 0
-    part(g,"Terrace grass",V(sx+(alongX and 0 or lip),1,sz+(alongX and lip or 0)),CFrame.new(cx+lx,t-.5,cz+lz),C.grass:Lerp(rgb(120,186,76),rng:NextNumber(0,.35)),{Material=Enum.Material.Grass})
+    t=math.floor(t*10+.5)/10+(alongX and 0 or .05) -- rings from the two axes overlap at the corners: keep their tops >=.05 apart (z-fighting)
+    local foot=k==n -- the outer ring sits at valley level: its slabs only flickered against the ground, keep the dressing
+    local rockTone,grassTone=C.rock:Lerp(C.rockDark,rng:NextNumber(0,.7)),C.grass:Lerp(rgb(120,186,76),rng:NextNumber(0,.35)) -- drawn even for the foot ring so later random picks stay put
+    if not foot then part(g,"Terrace",V(sx,t-VALLEY,sz),CFrame.new(cx,(t+VALLEY)/2-1,cz),rockTone,{Material=Enum.Material.Slate})end -- lobby pass 5: rock faces, not brown slabs
+    local lip=alongX and 1.2 or 1.25;local lx,lz=alongX and 0 or sign*lip/2,alongX and sign*lip/2 or 0
+    if not foot then part(g,"Terrace grass",V(sx+(alongX and 0 or lip),1,sz+(alongX and lip or 0)),CFrame.new(cx+lx,t-.5,cz+lz),grassTone,{Material=Enum.Material.Grass})end
+    if foot then t=VALLEY end
     local r=rng:NextNumber()
     if r<.45 then -- dressing on the outer strip of this step
      local w=rng:NextNumber(-len/3,len/3);local e=face+sign*(depth-step/2)
@@ -284,11 +293,18 @@ function K.build()
   if math.abs(z-FIELD)>14 and rng:NextNumber()<.7 then put(valley,"Rocks",sx*rng:NextNumber(15,19),VALLEY,z,rng:NextNumber(3,6),rng:NextNumber(0,360))end
  end end
  local meadow=group(static,"Meadow")
+ local patches={}
  for i=1,46 do
   local x,z=rng:NextNumber(-300,300),rng:NextNumber(-400,220)
   if math.abs(x)>130 or z<-110 then if math.abs(x)>22 then
    local tone=C.grass:Lerp(i%2==0 and rgb(64,138,52)or rgb(132,190,84),rng:NextNumber(.25,.6))
-   part(meadow,"Meadow patch",V(rng:NextNumber(24,60),.2,rng:NextNumber(18,44)),at(x,VALLEY+.08,z,rng:NextNumber(0,90)),tone,{Material=Enum.Material.Grass,Collide=false})
+   local sx,sz,yaw=rng:NextNumber(24,60),rng:NextNumber(18,44),rng:NextNumber(0,90)
+   local free=true -- overlapping patches share a top face and flicker (z-fighting pass)
+   for _,q in patches do if (q[1]-x)^2+(q[2]-z)^2<((q[3]+math.sqrt(sx*sx+sz*sz))/2)^2 then free=false break end end
+   if free then
+    table.insert(patches,{x,z,math.sqrt(sx*sx+sz*sz)})
+    part(meadow,"Meadow patch",V(sx,.2,sz),at(x,VALLEY+.08,z,yaw),tone,{Material=Enum.Material.Grass,Collide=false})
+   end
   end end
  end
  for i=1,40 do

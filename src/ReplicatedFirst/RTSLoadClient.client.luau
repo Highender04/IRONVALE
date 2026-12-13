@@ -78,14 +78,28 @@ local latest;local generation=0;local checking;local acknowledged={}
 task.spawn(function()
  -- pass 194: ready = character in the courtyard (authored or default lobby), the menu built, the server ready.
  -- The old check wanted a "Courtyard" part that authored lobbies do not have, so it only ever timed out.
- local limit=os.clock()+45
+ -- The lobby model arrives empty and its ~4k parts stream in after it, so also wait for the part count the server
+ -- published (RTS_LobbyParts), the lobby's meshes and textures, and the client-built horizon.
+ local limit=os.clock()+45;local arrived,preloaded,preloading=false,false,false
  repeat task.wait(.1)
   local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
   local court=workspace:FindFirstChild("RTSLobby")
   local menu=player.PlayerGui:FindFirstChild("MainMenuGui")
-  if court then splash.set(.6,"Entering the courtyard...")end
-  if court and root then splash.set(.8,"Opening the gates...")end
-  if root and court and menu and RTS:GetAttribute("RTS_GameReady")==true then
+  if court and not arrived then
+   local want=court:GetAttribute("RTS_LobbyParts");local n=0
+   if want then for _,p in court:GetDescendants()do if p:IsA("BasePart")then n+=1 end end end
+   arrived=not want or n>=want*.98 -- shortcut: 2% slack in case the server trims a few runtime parts after counting
+   splash.set(.45+.25*(want and math.min(n/want,1)or 1),"Building the valley...")
+  end
+  if arrived and not preloading then
+   preloading=true
+   task.spawn(function()pcall(function()game:GetService("ContentProvider"):PreloadAsync({court})end);preloaded=true end)
+   task.delay(10,function()preloaded=true end) -- a stuck asset never holds the screen
+  end
+  local world=workspace:FindFirstChild("IronvaleWorld201")
+  local horizon=world and world:FindFirstChild("Horizon201")or os.clock()-began>25
+  if preloaded and root then splash.set(.85,"Opening the gates...")end
+  if root and arrived and preloaded and horizon and menu and RTS:GetAttribute("RTS_GameReady")==true then
    player:SetAttribute("RTS36_LobbyReady",os.clock()-began)
    splash.close();return
   end
