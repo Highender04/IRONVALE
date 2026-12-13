@@ -18,7 +18,7 @@ local FIELD=-245 -- z of the battle line and bridge, clear of the hill's lowest 
 local BLUE,RED=rgb(46,92,196),rgb(196,58,52)
 local C={
  rock=rgb(138,128,114),dirt=rgb(128,96,64),rockDark=rgb(106,98,90),grass=rgb(86,168,64),stone=rgb(172,169,161),stoneLight=rgb(208,203,192),
- stoneDark=rgb(124,121,114),sand=rgb(214,196,152),wood=rgb(146,94,52),woodDark=rgb(98,64,40),water=rgb(72,142,196),
+ stoneDark=rgb(124,121,114),sand=rgb(214,196,152),wood=rgb(146,94,52),woodDark=rgb(98,64,40),water=rgb(58,122,182),
  gold=rgb(240,196,80),cream=rgb(244,236,214),crystal=rgb(150,120,255),
 }
 
@@ -74,7 +74,7 @@ local function hill(static,rng,name,x0,x1,z0,z1,summit,run,clear)
  -- low stud terraces all round (small steps, ragged edges, rounded corners) instead of tall cliffs or one flat ramp
  local g=group(static,name)
  local drop=summit-VALLEY
- part(g,"Hill core",V(x1-x0,drop+1,z1-z0),CFrame.new((x0+x1)/2,VALLEY-1+(drop+1)/2,(z0+z1)/2),C.dirt,{Material=Enum.Material.Ground})
+ part(g,"Hill core",V(x1-x0,drop+1,z1-z0),CFrame.new((x0+x1)/2,VALLEY-1+(drop+1)/2,(z0+z1)/2),C.rockDark,{Material=Enum.Material.Slate})
  part(g,"Summit grass",V(x1-x0,1,z1-z0),CFrame.new((x0+x1)/2,summit-.5,(z0+z1)/2),C.grass,{Material=Enum.Material.Grass})
  local trees=group(static,name.." woods")
  local n=math.max(3,math.round(drop/6));local step=run/n
@@ -91,8 +91,9 @@ local function hill(static,rng,name,x0,x1,z0,z1,summit,run,clear)
     local mid=a+len/2;local off=face+sign*depth/2
     local cx,cz=alongX and mid or off,alongX and off or mid
     local sx,sz=alongX and len or depth,alongX and depth or len
-    part(g,"Terrace",V(sx,t-VALLEY,sz),CFrame.new(cx,(t+VALLEY)/2-1,cz),C.dirt,{Material=Enum.Material.Ground})
-    part(g,"Terrace grass",V(sx,1,sz),CFrame.new(cx,t-.5,cz),C.grass:Lerp(rgb(120,186,76),rng:NextNumber(0,.35)),{Material=Enum.Material.Grass})
+    part(g,"Terrace",V(sx,t-VALLEY,sz),CFrame.new(cx,(t+VALLEY)/2-1,cz),C.rock:Lerp(C.rockDark,rng:NextNumber(0,.7)),{Material=Enum.Material.Slate}) -- lobby pass 5: rock faces, not brown slabs
+    local lip=1.2;local lx,lz=alongX and 0 or sign*lip/2,alongX and sign*lip/2 or 0
+    part(g,"Terrace grass",V(sx+(alongX and 0 or lip),1,sz+(alongX and lip or 0)),CFrame.new(cx+lx,t-.5,cz+lz),C.grass:Lerp(rgb(120,186,76),rng:NextNumber(0,.35)),{Material=Enum.Material.Grass})
     local r=rng:NextNumber()
     if r<.45 then -- dressing on the outer strip of this step
      local w=rng:NextNumber(-len/3,len/3);local e=face+sign*(depth-step/2)
@@ -134,6 +135,9 @@ function K.build()
  local art=Instance.new("Folder");art.Name="StudArt189";art.Parent=static
  local ground=part(root,"Ground",V(660,8,660),CFrame.new(0,VALLEY-4,-90),C.grass,{Material=Enum.Material.Grass,Walk=true})
  root.PrimaryPart=ground
+ -- RTSWorldLook201 sets the horizon at the walk height with the most area; the courtyard (y 0) won and the horizon
+ -- land stood 60 studs above the valley as two brown walls. This hidden valley-level walk plane outweighs it.
+ part(root,"Valley floor level",V(640,.2,640),CFrame.new(0,VALLEY-.1,-90),nil,{Hidden=true,Collide=false,Walk=true})
 
  -- the hill and its courtyard (x -120..120, z -100..130, top at y=0)
  hill(static,rng,"Hill slopes",-120,120,-100,130,0,80,true)
@@ -264,6 +268,24 @@ function K.build()
  part(valley,"Bridge deck",V(40,2,14),CFrame.new(0,VALLEY+1.6,FIELD),C.stone)
  for _,z in {FIELD-6.5,FIELD+6.5}do part(valley,"Bridge rail",V(40,2,1),CFrame.new(0,VALLEY+3.6,z),C.stoneLight)end
  part(valley,"Battle road",V(260,.3,12),CFrame.new(0,VALLEY+.15,FIELD),C.sand,{Material=Enum.Material.Pavement})
+ -- lobby pass 5: the valley floor was one flat green sheet; meadow patches, rocks along the river and a proper bridge
+ for _,z in {FIELD-6.5,FIELD+6.5}do for _,x in {-19,-6.5,6.5,19}do part(valley,"Bridge post",V(2.4,4.4,2.4),CFrame.new(x,VALLEY+4.2,z),C.stoneDark)end end
+ for _,x in {-21,21}do part(valley,"Bridge pier",V(4,3,16),CFrame.new(x,VALLEY+1.5,FIELD),C.stoneDark)end
+ for i=1,14 do local z=-200-i*20+rng:NextNumber(-6,6);for _,sx in {-1,1}do
+  if math.abs(z-FIELD)>14 and rng:NextNumber()<.7 then put(valley,"Rocks",sx*rng:NextNumber(15,19),VALLEY,z,rng:NextNumber(3,6),rng:NextNumber(0,360))end
+ end end
+ local meadow=group(static,"Meadow")
+ for i=1,46 do
+  local x,z=rng:NextNumber(-300,300),rng:NextNumber(-400,220)
+  if math.abs(x)>130 or z<-110 then if math.abs(x)>22 then
+   local tone=C.grass:Lerp(i%2==0 and rgb(64,138,52)or rgb(132,190,84),rng:NextNumber(.25,.6))
+   part(meadow,"Meadow patch",V(rng:NextNumber(24,60),.2,rng:NextNumber(18,44)),at(x,VALLEY+.08,z,rng:NextNumber(0,90)),tone,{Material=Enum.Material.Grass,Collide=false})
+  end end
+ end
+ for i=1,40 do
+  local x,z=rng:NextNumber(-300,300),rng:NextNumber(-420,200)
+  if (math.abs(x)>140 or z<-120) and math.abs(x)>24 and (math.abs(z-FIELD)>40 or math.abs(x)>110) then put(meadow,rng:NextNumber()<.6 and"Bush"or"Rocks",x,VALLEY,z,rng:NextNumber(4,8),rng:NextNumber(0,360))end
+ end
  local troops=group(static,"Armies")
  army(troops,-1,BLUE);army(troops,1,RED)
  local camps=group(static,"War camps")
