@@ -28,7 +28,7 @@ function UI.surface(x,raised,transparency,radius)
  local corner=x:FindFirstChildOfClass("UICorner")or UI.make("UICorner",x,{Name="IronCorner"})
  corner.CornerRadius=UDim.new(0,radius or Theme.PanelRadius)
  for _,c in x:GetChildren()do if c:IsA("UIStroke")then c.Color=UI.C.Edge;c.Transparency=.45;c.Thickness=2 end end
- UI.stroke(x,UI.C.Edge,.12)
+ UI.stroke(x,UI.C.Line,.3).Thickness=1 -- thin bronze edge: forged plate, not a web card
  local finish=x:FindFirstChild("IronFinish")or UI.make("UIGradient",x,{Name="IronFinish"})
  finish.Rotation=90
  if Theme.Stud then
@@ -255,13 +255,11 @@ function UI.request(remote,timeout,...)
 end
 -- Readability: the display fonts are for headings. Luckiest Guy is all-caps and blurs below 16px,
 -- so smaller text uses Fredoka One; anything under 12px uses the plain bold body font (RTSStudSkin189 applies it).
-local display={[Enum.Font.LuckiestGuy]=true,[Enum.Font.FredokaOne]=true}
 function UI.readableFont(font,size)
- if font==Enum.Font.LuckiestGuy and size<16 then font=Enum.Font.FredokaOne end
- if display[font]and size<12 then font=Enum.Font.BuilderSansBold end
+ if font==Theme.Heading and size<16 then font=Enum.Font.BuilderSansBold end -- the serif is for headings only
  return font
 end
 -- self-check
-assert(UI.readableFont(Enum.Font.LuckiestGuy,12)==Enum.Font.FredokaOne and UI.readableFont(Enum.Font.LuckiestGuy,10)==Enum.Font.BuilderSansBold and UI.readableFont(Enum.Font.LuckiestGuy,20)==Enum.Font.LuckiestGuy)
+assert(UI.readableFont(Theme.Heading,12)==Enum.Font.BuilderSansBold and UI.readableFont(Theme.Heading,20)==Theme.Heading and UI.readableFont(Enum.Font.BuilderSans,10)==Enum.Font.BuilderSans)
 
 return UI

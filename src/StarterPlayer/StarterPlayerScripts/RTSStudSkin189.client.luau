@@ -8,7 +8,7 @@ local UI=require(game.ReplicatedStorage.RTS:WaitForChild("IronvaleUI"))
 if not(Theme.Stud or Theme.War)then return end
 local F=Enum.Font
 local map={
- [F.FredokaOne]=Theme.Heading,[F.Antique]=Theme.Heading,[F.LuckiestGuy]=Theme.Heading,[F.Cartoon]=Theme.Heading,
+ [F.LuckiestGuy]=Theme.Heading,[F.Antique]=Theme.Heading,[F.FredokaOne]=Theme.Strong,[F.Cartoon]=Theme.Strong,
  [F.Gotham]=F.BuilderSansMedium,[F.GothamMedium]=F.BuilderSansBold,[F.GothamSemibold]=F.BuilderSansBold,
  [F.GothamBold]=F.BuilderSansExtraBold,[F.GothamBlack]=F.BuilderSansExtraBold,
  [F.SourceSans]=F.BuilderSans,[F.SourceSansSemibold]=F.BuilderSansBold,[F.SourceSansBold]=F.BuilderSansBold,
@@ -20,7 +20,7 @@ local function dark(c)return .2126*c.R+.7152*c.G+.0722*c.B<.25 end
 assert(dark(Theme.C.Ink)and dark(Color3.fromRGB(48,52,45))and not dark(Theme.C.Muted)and not dark(Theme.C.DarkGold))
 local function fix(x)
  -- size-aware: the all-caps heading font only on large text (UI.readableFont); stable, so no set/reset loop
- if not x.TextScaled and x.TextSize<11 then x.TextSize=11 end -- 11px floor: smaller is unreadable on phones
+ if not x.TextScaled and x.TextSize<13 then x.TextSize=13 end -- 13px floor: smaller read as unfinished and is unreadable on phones
  local to=UI.readableFont(map[x.Font]or x.Font,x.TextSize)
  if to~=x.Font then x.Font=to end
  -- near-black text sits on gold/dark fills and reads as mud: light text with a dark outline instead

@@ -297,7 +297,7 @@ function Shell:layout()
  h.PagePanel.BackgroundColor3=C.Ink;h.PagePanel.BackgroundTransparency=.06;h.PagePanel.TopRule.Visible=false
  -- a rounded sheet with a faint outline that stops short of the screen edge, not a slab running off the bottom
  local border=h.PagePanel:FindFirstChildOfClass("UIStroke");if border then border.Color=C.Line;border.Transparency=.75;border.Thickness=1 end
- local round=h.PagePanel:FindFirstChildOfClass("UICorner")or Instance.new("UICorner",h.PagePanel);round.CornerRadius=UDim.new(0,12)
+ local round=h.PagePanel:FindFirstChildOfClass("UICorner")or Instance.new("UICorner",h.PagePanel);round.CornerRadius=UDim.new(0,6)
  local pw=math.min(1200,w-2*margin);local ph=ht-header-(short and 16 or 32);local inset=short and 16 or w<600 and 18 or 30
  h.PagePanel.Position=UDim2.fromOffset(math.floor((w-pw)/2),header+8);h.PagePanel.Size=UDim2.fromOffset(pw,ph)
  h.PageTitle.Position=UDim2.fromOffset(inset,short and 6 or 18);h.PageTitle.Size=UDim2.new(1,-2*inset-76,0,short and 34 or 48);h.PageTitle.TextSize=short and 26 or w<600 and 32 or 40
