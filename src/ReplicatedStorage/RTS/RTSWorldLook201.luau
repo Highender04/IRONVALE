@@ -19,7 +19,8 @@ local STEP=4 -- vertical grid step of all generated land
 local function desat(c)local h,s,v=c:ToHSV();return Color3.fromHSV(h,s*.86,v)end
 local BASE={
  Grass={rgb(98,134,70),rgb(90,125,66)},Earth=rgb(126,99,74),Road=rgb(146,121,90),
- Stone={rgb(100,98,95),rgb(124,120,113),rgb(150,146,137)},Sand=rgb(198,179,136),Snow=rgb(228,233,238),
+ -- Stone: warm rock, darker than the grass caps so terraces read as cliffs
+ Stone={rgb(92,86,80),rgb(110,102,94),rgb(128,120,110)},Sand=rgb(198,179,136),Snow=rgb(228,233,238),
  Water=rgb(62,116,142),Shore=rgb(178,160,118),Edge=rgb(96,88,80),
 }
 local OVERRIDE={
@@ -174,7 +175,31 @@ local function capRocks(st)
    params:AddToFilter(hit.Instance);hit=workspace:Raycast(top+V3(0,8,0),V3(0,-8.5,0),params)
   end
   if not hit or hit.Instance~=p then continue end
-  cosmetic(st.Folder,"Grass cap",V3(p.Size.X+.1,1,p.Size.Z+.1),p.CFrame*CFrame.new(0,p.Size.Y/2-.4,0),jitter(color,top,.03),true)
+  -- height shading: low caps darker, high caps lighter, so elevation reads from the RTS camera
+  local rel=math.clamp((top.Y-st.FieldY)/32,0,1)
+  local c=color:Lerp(Color3.new(0,0,0),.16*(1-rel)):Lerp(Color3.new(1,1,.82),.14*rel)
+  cosmetic(st.Folder,"Grass cap",V3(p.Size.X+.1,1,p.Size.Z+.1),p.CFrame*CFrame.new(0,p.Size.Y/2-.4,0),jitter(c,top,.08),true)
+ end
+end
+-- Strata: a thin ledge ring around each rock block every STEP studs (world-aligned, so neighbours' lines meet),
+-- in a darker tone of the block, plus a dark foot where the block meets the ground. Turns grey-box slabs into
+-- layered cliff faces. One part per ring, so cost scales with block height, not face count.
+local function strata(st)
+ local made=0
+ for i,p in st.Rocks do
+  if i%150==0 then task.wait()end
+  if made>=2600 then return end -- shortcut: cap on cosmetic parts (Greenlands needs ~2350); lower it if mobile fps suffers
+  if not p.Parent or p.CFrame.UpVector.Y<.98 or p.Size.Y<STEP*1.5 then continue end
+  local bottom,top=p.Position.Y-p.Size.Y/2,p.Position.Y+p.Size.Y/2
+  local h,s,v=p.Color:ToHSV()
+  local dark=Color3.fromHSV(h,s,v*.72)
+  local foot=math.max(bottom,st.FieldY-1)
+  cosmetic(st.Folder,"Cliff foot",V3(p.Size.X+.6,1.2,p.Size.Z+.6),p.CFrame*CFrame.new(0,foot+.6-p.Position.Y,0),Color3.fromHSV(h,s,v*.6),false);made+=1
+  for y=math.ceil((foot+2)/STEP)*STEP,top-2,STEP do
+   local wide=(y/STEP)%2==0
+   cosmetic(st.Folder,"Cliff ledge",V3(p.Size.X+(wide and .8 or .4),.5,p.Size.Z+(wide and .8 or .4)),p.CFrame*CFrame.new(0,y-p.Position.Y,0),wide and dark or Color3.fromHSV(h,s,v*.85),false)
+   made+=1
+  end
  end
 end
 -- Water is flat plastic; each dry edge gets a two-stud shoreline of sand with a few raised pebble blocks.
@@ -255,23 +280,27 @@ local function scatter(st)
   if not hit or not isGrass[hit.Instance]or hit.Normal.Y<.99 then continue end
   local base=hit.Instance.Color
   local function spot(r)local a=rng:NextNumber(0,6.28);local d=rng:NextNumber(0,r);return hit.Position+V3(math.cos(a)*d,0,math.sin(a)*d)end
+  if rng:NextNumber()<.35 then
+   local w,d=rng:NextInteger(2,4)*2,rng:NextInteger(2,4)*2
+   piece("Grass patch",V3(w,.1,d),CFrame.new(hit.Position+V3(0,.05,0)),base:Lerp(rng:NextNumber()<.6 and rgb(58,88,44)or rgb(150,160,96),.18))
+  end
   local kind=rng:NextNumber()
   if kind<.72 or(kind<.9 and not flowers)then
    for _=1,rng:NextInteger(3,5)do
-    local h=rng:NextNumber(.8,1.6);local s=spot(.8)
-    piece("Grass tuft",V3(.4,h,.4),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rng:NextNumber()<.5 and rgb(40,72,30)or rgb(168,198,104),.2))
+    local h=rng:NextNumber(1.2,2.2);local s=spot(1)
+    piece("Grass tuft",V3(.9,h,.9),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rng:NextNumber()<.5 and rgb(40,72,30)or rgb(168,198,104),.2))
    end
   elseif kind<.9 then
    local petal=petals[rng:NextInteger(1,#petals)]
    for _=1,rng:NextInteger(3,5)do
-    local h=rng:NextNumber(.6,1.1);local s=spot(1.1)
-    piece("Flower stem",V3(.2,h,.2),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rgb(36,64,28),.3))
-    piece("Flower",V3(.6,.4,.6),CFrame.new(s+V3(0,h+.2,0)),petal)
+    local h=rng:NextNumber(.9,1.5);local s=spot(1.4)
+    piece("Flower stem",V3(.4,h,.4),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rgb(36,64,28),.3))
+    piece("Flower",V3(1.1,.6,1.1),CFrame.new(s+V3(0,h+.3,0)),petal)
    end
   else
    for _=1,rng:NextInteger(1,2)do
-    local sz=V3(rng:NextInteger(1,2),.6,rng:NextInteger(1,2))
-    piece("Stone",sz,CFrame.new(spot(1.2)+V3(0,.3,0)),st.Pal.Stone[2])
+    local sz=V3(rng:NextInteger(2,3),1,rng:NextInteger(2,3))
+    piece("Stone",sz,CFrame.new(spot(1.2)+V3(0,.5,0)),st.Pal.Stone[2])
    end
   end
  end end
@@ -353,7 +382,7 @@ function W.style(root,key)
   end
  end
  if not root.Parent then return st end
- capRocks(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
+ capRocks(st);strata(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
  return st
 end
 -- Parts that stream in after the first pass get the same paint (no caps or shorelines).
