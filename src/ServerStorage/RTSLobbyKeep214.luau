@@ -303,7 +303,7 @@ function K.build()
  marker("LobbyRanks",CFrame.new(84,.4,24))
  marker("LobbyPerks",CFrame.new(62,.4,76))
  marker("LobbyInfo",CFrame.new(-22,.4,42))
- marker("LobbyView",CFrame.lookAt(V(170,-10,-300),V(-10,-12,-40))) -- from the valley: the keep on its hill above the armies
+ marker("LobbyView",CFrame.lookAt(V(-80,28,-325),V(30,-20,-80))) -- high from the south-west: the whole keep on its hill, both armies facing off at the bridge; the menu sits over the open left side
  root.WorldPivot=CFrame.identity
  return root
 end

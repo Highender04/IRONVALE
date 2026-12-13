@@ -29,9 +29,9 @@ local function clock(s)s=math.max(0,math.floor(s));local d,h,m=s//86400,s%86400/
  return d>0 and string.format("%dd %dh",d,h)or h>0 and string.format("%dh %02dm",h,m)or string.format("%dm %02ds",m,s%60)end
 
 -- lobby button (bottom right, under the Home rewards column)
-local open=btn(gui,"",true);open.Name="LiveButton";open.AnchorPoint=Vector2.new(1,1);open.Position=UDim2.new(1,-28,1,-28);open.Size=UDim2.fromOffset(240,56);open.Visible=false
-local openTitle=txt(open,"Live",18,{Font=Theme.Heading,TextColor3=C.Ink,Position=UDim2.fromOffset(16,6),Size=UDim2.new(1,-24,0,24),ZIndex=24})
-local openSub=txt(open,"Events, deals and clan chest",12,{Font=Theme.Strong,TextColor3=Color3.fromRGB(70,52,20),Position=UDim2.fromOffset(16,30),Size=UDim2.new(1,-24,0,18),ZIndex=24})
+local open=btn(gui,"");open.Name="LiveButton";open.AnchorPoint=Vector2.new(1,1);open.Position=UDim2.new(1,-28,1,-24);open.Size=UDim2.fromOffset(212,52);open.Visible=false -- lobby GUI pass: same quiet row as the Home column
+local openTitle=txt(open,"Live",15,{Font=Theme.Strong,TextColor3=C.Text,Position=UDim2.fromOffset(16,7),Size=UDim2.new(1,-24,0,20),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=24})
+local openSub=txt(open,"Events, deals and clan chest",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(16,27),Size=UDim2.new(1,-24,0,16),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false,ZIndex=24})
 local openScale=UI.make("UIScale",open,{})
 
 -- panel
@@ -107,7 +107,7 @@ task.spawn(function()
   local home=(player:GetAttribute("RTS_MatchPhase")or"Lobby")=="Lobby"and menu and menu.Enabled and(player:GetAttribute("RTS_HomePage")or"Home")=="Home"
   open.Visible=home==true;if not home then shade.Visible=false end
   local live=RTS:GetAttribute("RTS_LiveSiegeLive216")==true
-  openTitle.Text=live and"Live  ·  Siege Night!"or"Live";openSub.Text=player:GetAttribute("RTS_RatingNudge216")==true and"New: a note from us"or"Events, deals and clan chest"
+  openTitle.Text=live and"Live  ·  Siege Night"or"Live";openSub.Text=player:GetAttribute("RTS_RatingNudge216")==true and"New: a note from us"or"Events, deals and clan chest"
   if shade.Visible and state then local now=state.Now+(os.clock()-stateAt);for _,f in timers do f(now)end end
   task.wait(.5)
  end
