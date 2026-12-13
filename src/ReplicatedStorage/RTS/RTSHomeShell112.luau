@@ -120,6 +120,24 @@ function Shell.new(h)
  self.BannerName=label(self.Banner,"Covenant","",15,{Font=Theme.Strong,TextColor3=C.Gold})
  self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
+ -- lobby GUI pass 4 (desktop): pick a way to play in one bar, then one big PLAY button; the button is the chosen mode's own card
+ for _,c in self.Cards do
+  local st=c.Frame:FindFirstChildOfClass("UIStroke")
+  c.Base={Text=c.Title.Text,BG=c.Frame.BackgroundColor3,BT=c.Frame.BackgroundTransparency,SC=st and st.Color,ST=st and st.Transparency,TC=c.Title.TextColor3,DC=c.Description.TextColor3}
+ end
+ self.Mode=1
+ self.ModeBar=make("Frame",self.Hero,{Name="ModeBar",AnchorPoint=Vector2.new(.5,0),BackgroundColor3=C.Ink,BackgroundTransparency=.2,BorderSizePixel=0,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,52),Visible=false,ZIndex=10})
+ make("UICorner",self.ModeBar,{CornerRadius=UDim.new(0,16)})
+ make("UIPadding",self.ModeBar,{PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,6),PaddingTop=UDim.new(0,6),PaddingBottom=UDim.new(0,6)})
+ make("UIListLayout",self.ModeBar,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder})
+ self.Chips={}
+ for i,name in {"Multiplayer","Singleplayer","Beat This Siege","Army Sandbox","Survival"}do
+  local chip=make("TextButton",self.ModeBar,{Name="Mode"..i,LayoutOrder=i,Text=name,Font=Theme.Strong,TextSize=16,TextColor3=C.Text,AutoButtonColor=false,BackgroundColor3=C.Gold,BackgroundTransparency=1,BorderSizePixel=0,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,40),ZIndex=11})
+  make("UICorner",chip,{CornerRadius=UDim.new(0,11)})
+  make("UIPadding",chip,{PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,16)})
+  chip.Activated:Connect(function()self.Mode=i;self:layout()end)
+  self.Chips[i]=chip
+ end
  self.Footer=make("Frame",root,{Name="CitadelFooter112",BackgroundTransparency=1,ZIndex=12})
  -- lobby GUI pass 2: the lobby chrome was drawn for ~900 px screens and looked tiny on big ones; one UIScale each
  self.Scales={};for _,f in {self.Header,self.Hero,self.Footer}do self.Scales[#self.Scales+1]=make("UIScale",f,{Name="LobbyFit"})end
@@ -227,30 +245,42 @@ function Shell:layout()
  self.BannerAction.Position=UDim2.new(1,-100,0,short and 15 or 14);self.BannerAction.Size=UDim2.fromOffset(84,24)
  self.Title.Visible=not desk;if not desk then self.Intro.Visible=not tight end
  local deskTop
- if desk then -- lobby GUI pass 3: one play panel low on the left, the scene stays open above it
+ if desk then -- lobby GUI pass 4: mode bar + PLAY at the bottom centre, the scene stays open above it
   self.Intro.Visible=false
-  local PW,GAP=440,8;local singleY=84+GAP;local tilesY=singleY+64+GAP
-  local bannerTop=(#shown>2 and tilesY+76+GAP or tilesY)
-  local total=bannerTop+48
-  deskTop=math.max(header+40,ht-64-total)
-  self.Hero.Position=UDim2.fromOffset(margin*s,deskTop*s);self.Hero.Size=UDim2.fromOffset(PW,total)
-  local tw=math.floor((PW-2*GAP)/3);local n=0
+  local PW,BH=560,104;local PX=math.floor((w-PW)/2)
+  if not shown[self.Mode]then self.Mode=1 end
+  local total=64+BH
+  deskTop=ht-36-total
+  self.Hero.Position=UDim2.fromOffset(PX*s,deskTop*s);self.Hero.Size=UDim2.fromOffset(PW,total)
+  self.ModeBar.Visible=true;self.ModeBar.Position=UDim2.fromOffset(PW/2,0)
+  for i,chip in self.Chips do
+   local yes=i==self.Mode;chip.Visible=shown[i]~=nil
+   chip.BackgroundTransparency=yes and 0 or 1;chip.TextColor3=yes and C.Ink or C.Text
+  end
   for i,card in shown do
-   if card.Row then -- Siege / Sandbox / Survival: three equal tiles, icon over name
-    card.Frame.Position=UDim2.fromOffset(n*(tw+GAP),tilesY);card.Frame.Size=UDim2.fromOffset(tw,76);n+=1
-    card.Arrow.Position=UDim2.fromOffset(10,8);card.Arrow.Size=UDim2.fromOffset(34,34)
-    card.Title.Position=UDim2.fromOffset(12,46);card.Title.Size=UDim2.new(1,-16,0,22);card.Title.TextSize=15;card.Title.Font=Theme.Strong
-    card.Description.Visible=false
-   else
-    local main=i==1
-    card.Frame.Position=UDim2.fromOffset(0,main and 0 or singleY);card.Frame.Size=UDim2.fromOffset(PW,main and 84 or 64)
-    card.Title.Position=UDim2.fromOffset(20,main and 12 or 7);card.Title.TextSize=main and 32 or 24
-    card.Description.Position=UDim2.fromOffset(20,main and 50 or 37);card.Description.TextSize=13
-    card.Arrow.Position=UDim2.new(1,-62,.5,-22);card.Arrow.Size=UDim2.fromOffset(44,44)
+   local yes=i==self.Mode;card.Frame.Visible=yes
+   local st=card.Frame:FindFirstChildOfClass("UIStroke")
+   if yes then -- the chosen mode's card becomes the PLAY button
+    card.Frame.Position=UDim2.fromOffset((PW-420)/2,64);card.Frame.Size=UDim2.fromOffset(420,BH)
+    card.Frame.BackgroundColor3=C.Gold;card.Frame.BackgroundTransparency=.04;if st then st.Color=C.Gold;st.Transparency=.12 end
+    local room=card.Guided and card.Guided.Visible and card.Guided.Size.X.Offset+12 or 0
+    card.Title.Text="PLAY";card.Title.TextXAlignment=Enum.TextXAlignment.Center;card.Title.TextColor3=C.Ink;card.Title.Font=Theme.Heading
+    card.Title.Position=UDim2.fromOffset(0,12);card.Title.Size=UDim2.new(1,-room,0,56);card.Title.TextSize=52
+    card.Description.Visible=true;card.Description.TextXAlignment=Enum.TextXAlignment.Center;card.Description.TextColor3=Color3.fromRGB(48,52,45)
+    card.Description.Position=UDim2.fromOffset(0,70);card.Description.Size=UDim2.new(1,-room,0,20);card.Description.TextSize=13
+    card.Arrow.Visible=false
    end
   end
-  self.Banner.Position=UDim2.fromOffset(0,bannerTop);self.Banner.Size=UDim2.fromOffset(PW,48)
-  self.BannerLabel.Position=UDim2.fromOffset(16,5);self.BannerName.Position=UDim2.fromOffset(16,22);self.BannerAction.Position=UDim2.new(1,-100,0,12)
+  local bx=margin-PX -- playstyle sits bottom left, just above How to play / Settings
+  self.Banner.Position=UDim2.fromOffset(bx,total-92);self.Banner.Size=UDim2.fromOffset(300,52)
+  self.BannerLabel.Position=UDim2.fromOffset(16,7);self.BannerName.Position=UDim2.fromOffset(16,24);self.BannerAction.Position=UDim2.new(1,-100,0,14)
+ else
+  self.ModeBar.Visible=false
+  for _,card in self.Cards do local b=card.Base;local st=card.Frame:FindFirstChildOfClass("UIStroke") -- back to the stacked cards
+   card.Title.Text=b.Text;card.Title.TextXAlignment=Enum.TextXAlignment.Left;card.Title.TextColor3=b.TC;card.Description.TextXAlignment=Enum.TextXAlignment.Left;card.Description.TextColor3=b.DC
+   card.Frame.BackgroundColor3=b.BG;card.Frame.BackgroundTransparency=b.BT;if st then st.Color=b.SC;st.Transparency=b.ST end
+   if not(card.Guided and card.Guided.Visible)then card.Arrow.Visible=true end
+  end
  end
  self.Footer.Position=UDim2.new(0,margin*s,1,-54*s);self.Footer.Size=UDim2.new(1/s,-2*margin,0,44);self.Footer.Visible=landing
  local tiny=w<500
