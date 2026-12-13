@@ -46,7 +46,8 @@ function Shell.new(h)
   local ok,url=pcall(function()return game.Players:GetUserThumbnailAsync(h.O.Player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)end)
   if ok and self.Avatar.Parent then self.Avatar.Image=url end
  end)
- self.Links=make("ScrollingFrame",self.Header,{Name="Destinations",BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.new(),ScrollBarThickness=0,ScrollingDirection=Enum.ScrollingDirection.X,ZIndex=16})
+ self.Links=make("ScrollingFrame",self.Header,{Name="Destinations",BackgroundTransparency=1,BackgroundColor3=C.Ink,BorderSizePixel=0,CanvasSize=UDim2.new(),ScrollBarThickness=0,ScrollingDirection=Enum.ScrollingDirection.X,ZIndex=16})
+ make("UICorner",self.Links,{CornerRadius=UDim.new(0,22)}) -- desktop: the links sit in one dark pill, top centre
  h.NavButtons.Ranks.Visible=false -- pass 192: leaderboards live in the lobby (Hall of Champions)
  for _,id in {"Perks","Sieges","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
  self.Hero=make("Frame",root,{Name="CampaignWelcome112",BackgroundTransparency=1,ZIndex=8})
@@ -119,7 +120,27 @@ function Shell.new(h)
  self.BannerName=label(self.Banner,"Covenant","",15,{Font=Theme.Strong,TextColor3=C.Gold})
  self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
+ -- lobby GUI pass 4 (desktop): pick a way to play in one bar, then one big PLAY button; the button is the chosen mode's own card
+ for _,c in self.Cards do
+  local st=c.Frame:FindFirstChildOfClass("UIStroke")
+  c.Base={Text=c.Title.Text,BG=c.Frame.BackgroundColor3,BT=c.Frame.BackgroundTransparency,SC=st and st.Color,ST=st and st.Transparency,TC=c.Title.TextColor3,DC=c.Description.TextColor3}
+ end
+ self.Mode=1
+ self.ModeBar=make("Frame",self.Hero,{Name="ModeBar",AnchorPoint=Vector2.new(.5,0),BackgroundColor3=C.Ink,BackgroundTransparency=.2,BorderSizePixel=0,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,52),Visible=false,ZIndex=10})
+ make("UICorner",self.ModeBar,{CornerRadius=UDim.new(0,16)})
+ make("UIPadding",self.ModeBar,{PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,6),PaddingTop=UDim.new(0,6),PaddingBottom=UDim.new(0,6)})
+ make("UIListLayout",self.ModeBar,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder})
+ self.Chips={}
+ for i,name in {"Multiplayer","Singleplayer","Beat This Siege","Army Sandbox","Survival"}do
+  local chip=make("TextButton",self.ModeBar,{Name="Mode"..i,LayoutOrder=i,Text=name,Font=Theme.Strong,TextSize=16,TextColor3=C.Text,AutoButtonColor=false,BackgroundColor3=C.Gold,BackgroundTransparency=1,BorderSizePixel=0,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,40),ZIndex=11})
+  make("UICorner",chip,{CornerRadius=UDim.new(0,11)})
+  make("UIPadding",chip,{PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,16)})
+  chip.Activated:Connect(function()self.Mode=i;self:layout()end)
+  self.Chips[i]=chip
+ end
  self.Footer=make("Frame",root,{Name="CitadelFooter112",BackgroundTransparency=1,ZIndex=12})
+ -- lobby GUI pass 2: the lobby chrome was drawn for ~900 px screens and looked tiny on big ones; one UIScale each
+ self.Scales={};for _,f in {self.Header,self.Hero,self.Footer}do self.Scales[#self.Scales+1]=make("UIScale",f,{Name="LobbyFit"})end
  h.Utilities.Visible=false
  for i,id in {"Guide","Settings"}do local old=h.NavButtons[id];old.Parent=self.Footer;old.Position=UDim2.fromOffset((i-1)*108,0);old.Size=UDim2.fromOffset(104,44);old.Font=Theme.Strong;old.TextSize=12;old.TextColor3=C.Muted;old.ZIndex=14 end
  h.Explore.Parent=self.Footer;h.Explore.Text="Walk the courtyard";h.Explore.TextSize=12;h.Explore.TextColor3=C.Text
@@ -130,9 +151,12 @@ function Shell.new(h)
 end
 function Shell:layout()
  local h=self.H;local w,ht=h.Root.AbsoluteSize.X,h.Root.AbsoluteSize.Y;if w<1 or ht<1 then return end
+ -- header, hero and footer are laid out in logical px (screen / s) and drawn s times bigger
+ local s=math.clamp(math.min(w/1500,ht/860),1,1.45);local W,H=w,ht;w,ht=w/s,ht/s
+ for _,x in self.Scales do x.Scale=s end
  local landing=(h.Page or"Home")=="Home";local narrow=w<1000;local short=ht<490
  local margin=w<600 and 20 or math.clamp(w*.035,28,64);local stacked=narrow and not short;local header=short and 80 or stacked and 124 or 88
- self.Header.Size=UDim2.new(1,0,0,header);self.HeaderLine.Position=UDim2.new(0,margin,1,-1);self.HeaderLine.Size=UDim2.new(1,-2*margin,0,1)
+ self.Header.Size=UDim2.new(1/s,0,0,header);self.HeaderLine.Position=UDim2.new(0,margin,1,-1);self.HeaderLine.Size=UDim2.new(1,-2*margin,0,1)
  h.Nav.Visible=false;h.Utilities.Visible=false;h.Rule.Visible=false
  h.Wordmark.Visible=not self.Logo;h.Wordmark.Position=UDim2.fromOffset(margin,15);
  if self.Logo then local lw=w<360 and 150 or w<500 and 190 or 250;self.Logo.Position=UDim2.fromOffset(margin,14);self.Logo.Size=UDim2.fromOffset(lw,math.floor(lw/Theme.LogoAspect+.5))end;h:fitWordmark(w<360 and 24 or w<500 and 26 or 32,w<360 and 120 or w<500 and 160 or 208)
@@ -144,11 +168,16 @@ function Shell:layout()
  h.PlayerName.ZIndex=22;h.PlayerMeta.ZIndex=22;self.Avatar.ZIndex=22;h.PlayerName.TextTransparency=0;h.PlayerMeta.TextTransparency=0
  h.PlayerName.Visible=true;h.PlayerName.Position=UDim2.fromOffset(60,8);h.PlayerName.Size=UDim2.new(1,-68,0,21);h.PlayerName.TextXAlignment=Enum.TextXAlignment.Left;h.PlayerName.TextSize=12;h.PlayerName.TextTruncate=Enum.TextTruncate.AtEnd;h.PlayerName.TextWrapped=false
  h.PlayerMeta.Visible=true;h.PlayerMeta.Position=UDim2.fromOffset(60,31);h.PlayerMeta.Size=UDim2.new(1,-68,0,19);h.PlayerMeta.TextSize=11;h.PlayerMeta.TextWrapped=false;h.PlayerMeta.TextTruncate=Enum.TextTruncate.AtEnd;h.PlayerMeta.TextXAlignment=Enum.TextXAlignment.Left
+ -- lobby GUI pass 3 (desktop): wordmark + "Medieval RTS" top left, the links in one pill top centre, no full-width rule
+ local desk=not short and not stacked;local centred=desk and w>=1180
+ self.HeaderLine.Visible=not desk;self.Links.BackgroundTransparency=centred and .25 or 1
+ if desk then h.Subtitle.Visible=true;h.Subtitle.Text="Medieval RTS";h.Subtitle.Font=Theme.Strong;h.Subtitle.TextColor3=C.Muted;h.Subtitle.TextSize=14;h.Subtitle.Position=UDim2.fromOffset(margin+2,56);h.Subtitle.Size=UDim2.fromOffset(200,20)end
  local linkX=stacked and margin or margin+(short and 210 or 284)
  self.Links.Position=UDim2.fromOffset(linkX,stacked and 77 or 24);self.Links.Size=UDim2.fromOffset(stacked and w-2*margin or math.max(100,w-linkX-accountWidth-margin-20),44)
+ if centred then self.Links.Position=UDim2.fromOffset(math.floor((w-5*116)/2),22);self.Links.Size=UDim2.fromOffset(5*116,44)end
  -- phones: icon links (the words did not fit beside the profile card)
  local iconLinks=short and require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
- local linkWidth=iconLinks and 52 or stacked and math.max(70,(w-2*margin)/5)or short and 96 or 120
+ local linkWidth=iconLinks and 52 or centred and 116 or stacked and math.max(70,(w-2*margin)/5)or short and 96 or 120
  for i,id in {"Perks","Sieges","Party","Contracts","People"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*linkWidth,0);b.Size=UDim2.fromOffset(linkWidth-4,44);b.TextSize=w<500 and 11 or 13;b.BackgroundTransparency=1
   local icon=b:FindFirstChild("PhoneLinkIcon")or UI.icon(b,({Perks="Crown",Sieges="Castle",Ranks="Trophy",Party="Army",Contracts="Book",People="Flag"})[id],28)
   icon.Name="PhoneLinkIcon";icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.5);icon.Visible=iconLinks;b.TextTransparency=iconLinks and 1 or 0
@@ -157,7 +186,7 @@ function Shell:layout()
   local yes=h.Page==id or id=="Perks"and h.Page=="PerkDetail";b.TextColor3=yes and C.Gold or C.Muted
   local mark=b:FindFirstChild("FocusMark");if mark then mark.Position=UDim2.new(.5,-10,1,-3);mark.Size=UDim2.fromOffset(20,1);mark.BackgroundTransparency=yes and .1 or 1 end
  end
- self.Links.CanvasSize=UDim2.fromOffset(linkWidth*6,0)
+ self.Links.CanvasSize=UDim2.fromOffset(centred and linkWidth*5 or linkWidth*6,0)
  self.Hero.Visible=landing
  local condensed=not short and ht<740
  local tight=not short and ht<720 -- short laptop screens: drop the intro line so the footer never covers the playstyle row
@@ -172,10 +201,10 @@ function Shell:layout()
  local contentBottom=bannerY+(short and 50 or 52)
  local heroWidth=math.min(440,w-2*margin);local heroTop=header+(short and 10 or math.clamp((ht-header-480)*.3+32,28,104))
  heroTop=math.max(header+10,math.min(heroTop,ht-66-contentBottom))
- self.Hero.Position=UDim2.fromOffset(margin,heroTop);self.Hero.Size=UDim2.fromOffset(heroWidth,contentBottom)
+ self.Hero.Position=UDim2.fromOffset(margin*s,heroTop*s);self.Hero.Size=UDim2.fromOffset(heroWidth,contentBottom)
  self.Eyebrow.Position=UDim2.fromOffset(0,0);self.Eyebrow.Size=UDim2.fromOffset(heroWidth,20)
  self.Title.Position=UDim2.fromOffset(-2,short and 22 or 30);self.Title.Size=UDim2.fromOffset(heroWidth+4,short and 44 or condensed and 60 or 74);self.Title.TextSize=short and 28 or w<500 and 31 or 40
- self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 14;self.Intro.Visible=not tight;self.Intro.Text=short and"Claim Farms and take the enemy Castle"or"Claim Farms, hold the passes and\nbring down the enemy Castle"
+ self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 15;self.Intro.Visible=not tight;self.Intro.Text=short and"Claim Farms and take the enemy Castle"or"Claim Farms, hold the passes and\nbring down the enemy Castle"
  for i,card in shown do
   local row=short;local width=row and(heroWidth-10*(#shown-1))/#shown or heroWidth
   card.Frame.Position=UDim2.fromOffset(row and(i-1)*(width+10)or 0,row and cardsTop or ys[i]);card.Frame.Size=UDim2.fromOffset(width,row and 72 or card.Row and rowH or mainH)
@@ -187,7 +216,7 @@ function Shell:layout()
   card.Arrow.Position=UDim2.new(1,-58,.5,-24);card.Arrow.Size=UDim2.fromOffset(48,48)
   if card.Row then card.Description.Visible=true end
   if card.Row and not row then -- compact mode row: smaller title, one muted line, small icon
-   card.Title.Position=UDim2.fromOffset(16,tight and 10 or condensed and 4 or 6);card.Title.Size=UDim2.new(1,-72,0,24);card.Title.TextSize=19
+   card.Title.Position=UDim2.fromOffset(16,tight and 10 or condensed and 4 or 6);card.Title.Size=UDim2.new(1,-72,0,24);card.Title.TextSize=19;card.Title.Font=Theme.Heading
    card.Description.Position=UDim2.fromOffset(16,condensed and 26 or 29);card.Description.Size=UDim2.new(1,-72,0,16);card.Description.TextSize=12;card.Description.Visible=not tight
    card.Arrow.Position=UDim2.new(1,-48,.5,-16);card.Arrow.Size=UDim2.fromOffset(32,32)
   end
@@ -214,13 +243,54 @@ function Shell:layout()
  self.BannerLabel.Position=UDim2.fromOffset(16,short and 5 or 7);self.BannerLabel.Size=UDim2.new(1,-120,0,16)
  self.BannerName.Position=UDim2.fromOffset(16,short and 22 or 24);self.BannerName.Size=UDim2.new(1,-120,0,20);self.BannerName.TextSize=short and 12 or 15
  self.BannerAction.Position=UDim2.new(1,-100,0,short and 15 or 14);self.BannerAction.Size=UDim2.fromOffset(84,24)
- self.Footer.Position=UDim2.new(0,margin,1,-54);self.Footer.Size=UDim2.new(1,-2*margin,0,44);self.Footer.Visible=landing
+ self.Title.Visible=not desk;if not desk then self.Intro.Visible=not tight end
+ local deskTop
+ if desk then -- lobby GUI pass 4: mode bar + PLAY at the bottom centre, the scene stays open above it
+  self.Intro.Visible=false
+  local PW,BH=560,104;local PX=math.floor((w-PW)/2)
+  if not shown[self.Mode]then self.Mode=1 end
+  local total=64+BH
+  deskTop=ht-36-total
+  self.Hero.Position=UDim2.fromOffset(PX*s,deskTop*s);self.Hero.Size=UDim2.fromOffset(PW,total)
+  self.ModeBar.Visible=true;self.ModeBar.Position=UDim2.fromOffset(PW/2,0)
+  for i,chip in self.Chips do
+   local yes=i==self.Mode;chip.Visible=shown[i]~=nil
+   chip.BackgroundTransparency=yes and 0 or 1;chip.TextColor3=yes and C.Ink or C.Text
+  end
+  for i,card in shown do
+   local yes=i==self.Mode;card.Frame.Visible=yes
+   local st=card.Frame:FindFirstChildOfClass("UIStroke")
+   if yes then -- the chosen mode's card becomes the PLAY button
+    card.Frame.Position=UDim2.fromOffset((PW-420)/2,64);card.Frame.Size=UDim2.fromOffset(420,BH)
+    card.Frame.BackgroundColor3=C.Gold;card.Frame.BackgroundTransparency=.04;if st then st.Color=C.Gold;st.Transparency=.12 end
+    local room=card.Guided and card.Guided.Visible and card.Guided.Size.X.Offset+12 or 0
+    card.Title.Text="PLAY";card.Title.TextXAlignment=Enum.TextXAlignment.Center;card.Title.TextColor3=C.Ink;card.Title.Font=Theme.Heading
+    card.Title.Position=UDim2.fromOffset(0,12);card.Title.Size=UDim2.new(1,-room,0,56);card.Title.TextSize=52
+    card.Description.Visible=true;card.Description.TextXAlignment=Enum.TextXAlignment.Center;card.Description.TextColor3=Color3.fromRGB(48,52,45)
+    card.Description.Position=UDim2.fromOffset(0,70);card.Description.Size=UDim2.new(1,-room,0,20);card.Description.TextSize=13
+    card.Arrow.Visible=false
+   end
+  end
+  local bx=margin-PX -- playstyle sits bottom left, just above How to play / Settings
+  self.Banner.Position=UDim2.fromOffset(bx,total-92);self.Banner.Size=UDim2.fromOffset(300,52)
+  self.BannerLabel.Position=UDim2.fromOffset(16,7);self.BannerName.Position=UDim2.fromOffset(16,24);self.BannerAction.Position=UDim2.new(1,-100,0,14)
+ else
+  self.ModeBar.Visible=false
+  for _,card in self.Cards do local b=card.Base;local st=card.Frame:FindFirstChildOfClass("UIStroke") -- back to the stacked cards
+   card.Title.Text=b.Text;card.Title.TextXAlignment=Enum.TextXAlignment.Left;card.Title.TextColor3=b.TC;card.Description.TextXAlignment=Enum.TextXAlignment.Left;card.Description.TextColor3=b.DC
+   card.Frame.BackgroundColor3=b.BG;card.Frame.BackgroundTransparency=b.BT;if st then st.Color=b.SC;st.Transparency=b.ST end
+   if not(card.Guided and card.Guided.Visible)then card.Arrow.Visible=true end
+  end
+ end
+ self.Footer.Position=UDim2.new(0,margin*s,1,-54*s);self.Footer.Size=UDim2.new(1/s,-2*margin,0,44);self.Footer.Visible=landing
  local tiny=w<500
  for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 108),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 11 or 12 end
  h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(1,0);h.Explore.Position=UDim2.new(1,0,0,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
  h.Version.Visible=false;h.Version.Position=UDim2.new(.5,-100,0,12);h.Version.Size=UDim2.fromOffset(200,20);h.Version.TextXAlignment=Enum.TextXAlignment.Center
- local statusY=heroTop+contentBottom+12
- h.Status.Visible=landing and not short and statusY+24<=ht-60;h.Status.Position=UDim2.fromOffset(margin,statusY);h.Status.Size=UDim2.fromOffset(heroWidth,24);h.Status.TextSize=12
+ local statusY=deskTop and deskTop-32 or heroTop+contentBottom+12
+ h.Status.Visible=landing and not short and(deskTop~=nil or statusY+24<=ht-60);h.Status.Position=UDim2.fromOffset(margin*s,statusY*s);h.Status.Size=UDim2.fromOffset(heroWidth*s,24*s);h.Status.TextSize=math.floor(12*s)
+ -- the pages below are not scaled: back to screen px, under the scaled header
+ w,ht=W,H;header=math.floor(header*s);margin=w<600 and 20 or math.clamp(w*.035,28,64)
  h.PagePanel.Visible=not landing;h.PageField.Visible=not landing
  h.PagePanel.BackgroundColor3=C.Ink;h.PagePanel.BackgroundTransparency=.06;h.PagePanel.TopRule.Visible=false
  local border=h.PagePanel:FindFirstChildOfClass("UIStroke");if border then border.Transparency=1 end

@@ -58,7 +58,7 @@ end
 local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,506),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
 local function phoneHome()local vs=gui.AbsoluteSize;return require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch() and vs.Y<440 end
-local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
+local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1500,vs.Y/860),.62,1.45)end -- grows on big screens like the Home menu
 fitSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSide)
 local dailyBtn=btn(side,"",true);dailyBtn.Size=UDim2.new(1,0,0,62)
 local dailyTitle=txt(dailyBtn,"Daily Reward",18,{Font=Theme.Heading,TextColor3=C.Ink,Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-50,0,24)})
@@ -569,7 +569,7 @@ end
 -- every row is the same dark surface with parchment text (the gold accent is kept for the Multiplayer card).
 do
  for i,b in {dailyBtn,shopBtn,seasonBtn,storeBtn,inviteBtn,lockerBtn,codeBtn}do b:SetAttribute("HomeTile",i)end
- local TW,TH,GAP=212,52,4
+ local T,GAP,COLS=88,8,2 -- lobby GUI pass 3: square icon tiles, two columns
  local function tiles()
   local t={};for _,c in side:GetChildren()do if c:GetAttribute("HomeTile")then t[#t+1]=c end end
   table.sort(t,function(a,b)return a:GetAttribute("HomeTile")<b:GetAttribute("HomeTile")end);return t
@@ -578,29 +578,30 @@ do
   if gui.AbsoluteSize.X<1 then return end
   local phone=phoneHome();local list=tiles()
   side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,0)
-  side.Size=phone and UDim2.fromOffset(#list*52-4,48)or UDim2.fromOffset(TW,#list*(TH+GAP)-GAP);fitSide()
+  local rows=math.ceil(#list/COLS)
+  side.Size=phone and UDim2.fromOffset(#list*52-4,48)or UDim2.fromOffset(COLS*T+(COLS-1)*GAP,rows*(T+GAP)-GAP);fitSide()
   for i,b in list do
-   b.Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(0,(i-1)*(TH+GAP))
-   b.Size=phone and UDim2.fromOffset(48,48)or UDim2.fromOffset(TW,TH)
+   b.Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(((i-1)%COLS)*(T+GAP),((i-1)//COLS)*(T+GAP))
+   b.Size=phone and UDim2.fromOffset(48,48)or UDim2.fromOffset(T,T)
    if b:GetAttribute("IronPrimary")then UI.button(b,false)end -- one accent on the screen: the rows stay neutral
    local labels={};for _,t in b:GetChildren()do if t:IsA("TextLabel")and t.Name~="Badge"then labels[#labels+1]=t end end
    table.sort(labels,function(a,c)return a.TextSize>c.TextSize end) -- title is the larger text
    for k,t in labels do
-    t.Visible=not phone
-    t.TextXAlignment=Enum.TextXAlignment.Left;t.TextYAlignment=Enum.TextYAlignment.Center;t.TextTruncate=Enum.TextTruncate.AtEnd;t.TextWrapped=false
-    t.Position=UDim2.fromOffset(52,k==1 and 7 or 27);t.Size=UDim2.new(1,-80,0,k==1 and 20 or 16)
-    t.TextSize=k==1 and 15 or 12;t.Font=k==1 and Theme.Strong or Theme.Body
+    t.Visible=not phone and k==1 -- the tile shows its name; the detail line is in the panel it opens
+    t.TextXAlignment=Enum.TextXAlignment.Center;t.TextYAlignment=Enum.TextYAlignment.Center;t.TextTruncate=Enum.TextTruncate.AtEnd;t.TextWrapped=false
+    t.Position=UDim2.fromOffset(2,58);t.Size=UDim2.new(1,-4,0,20)
+    t.TextSize=12;t.Font=Theme.Strong
     t.TextColor3=k==1 and C.Text or C.Muted;t.TextStrokeTransparency=1
    end
    local icon=b:FindFirstChild("Sigil")
    if icon then
-    local n=phone and 30 or 32;icon.Size=UDim2.fromOffset(n,n)
-    icon.AnchorPoint=phone and Vector2.new(.5,0)or Vector2.new(0,.5)
-    icon.Position=phone and UDim2.new(.5,0,0,9)or UDim2.new(0,12,.5,0)
+    local n=phone and 30 or 40;icon.Size=UDim2.fromOffset(n,n)
+    icon.AnchorPoint=Vector2.new(.5,0)
+    icon.Position=phone and UDim2.new(.5,0,0,9)or UDim2.new(.5,0,0,12)
    end
   end
   for _,d in side:GetDescendants()do if d:GetAttribute("HomeDot")then
-   d.AnchorPoint=Vector2.new(.5,.5);d.Position=phone and UDim2.new(1,-7,0,7)or UDim2.new(1,-16,.5,0);d.Size=UDim2.fromOffset(phone and 12 or 10,phone and 12 or 10)
+   d.AnchorPoint=Vector2.new(.5,.5);d.Position=phone and UDim2.new(1,-7,0,7)or UDim2.new(1,-12,0,12);d.Size=UDim2.fromOffset(phone and 12 or 10,phone and 12 or 10)
   end end
  end
  dot:SetAttribute("HomeDot",true);seasonDot:SetAttribute("HomeDot",true)

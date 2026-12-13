@@ -36,14 +36,54 @@ def convert(name):
     lo = min(c[1] - s[1] / 2 for _, _, s, c in bs); hi = max(c[1] + s[1] / 2 for _, _, s, c in bs)
     k = HEIGHT[name] / (hi - lo)
     head = max((b for b in bs if b[0] == 'head'), key=lambda b: b[2][0] * b[2][1] * b[2][2])
-    rows = []
+    sizes, centres = [], []
     for i, b in enumerate(bs):
-        bone, colour, s, c = b
-        grow = .002 + .00015 * i   # later boxes grow a hair so coplanar faces don't z-fight (the Blender render does the same)
-        size = [v * k + grow for v in s]
-        centre = [c[0] * k, (c[1] - lo) * k, c[2] * k]
-        rows.append('  {"%s",V3(%s),V3(%s),"%s"},' % ('Head' if b is head else bone, ','.join(map(num, size)), ','.join(map(num, centre)), colour))
+        grow = .002 + .00015 * i   # later boxes grow a hair (the Blender render does the same); too small for Roblox, see separate()
+        sizes.append([v * k + grow for v in b[2]])
+        centres.append([b[3][0] * k, (b[3][1] - lo) * k, b[3][2] * k])
+    separate(name, [b[1] for b in bs], sizes, centres)
+    rows = []
+    for b, size, centre in zip(bs, sizes, centres):
+        rows.append('  {"%s",V3(%s),V3(%s),"%s"},' % ('Head' if b is head else b[0], ','.join(map(num, size)), ','.join(map(num, centre)), b[1]))
     return rows
+
+
+PLANE, PROUD = .004, .008  # faces closer than PLANE count as one plane; the later box is pushed PROUD past the earlier one
+
+
+def separate(name, colours, sizes, centres):
+    """Two boxes of different colours with same-facing faces in (nearly) one plane that overlap flicker in Roblox
+    (z-fighting). Push the later box's face PROUD studs past the earlier one, keeping its opposite face in place."""
+    def face(i, ax, sg):
+        return centres[i][ax] + sg * sizes[i][ax] / 2
+    def overlap(i, j, ax):
+        return all(abs(centres[i][a] - centres[j][a]) < (sizes[i][a] + sizes[j][a]) / 2 - .001 for a in range(3) if a != ax)
+    def conflicts():
+        found = []
+        for j in range(len(sizes)):
+            for i in range(j):
+                if colours[i] == colours[j]:
+                    continue
+                for ax in range(3):
+                    for sg in (-1, 1):
+                        if abs(face(i, ax, sg) - face(j, ax, sg)) < PLANE and overlap(i, j, ax):
+                            found.append((i, j, ax, sg))
+        return found
+    fixed = 0
+    for _ in range(6):
+        todo = conflicts()
+        if not todo:
+            break
+        for i, j, ax, sg in todo:
+            opp = centres[j][ax] - sg * sizes[j][ax] / 2
+            new = face(i, ax, sg) + sg * PROUD
+            if (new - opp) * sg <= (face(j, ax, sg) - opp) * sg:
+                continue   # j already moved further out this round
+            sizes[j][ax] = abs(new - opp); centres[j][ax] = (new + opp) / 2; fixed += 1
+    left = conflicts()
+    assert not left, '%s: coplanar faces left after separating: %s' % (name, left[:3])
+    if fixed:
+        print('  %s: separated %d coplanar faces' % (name, fixed))
 
 
 def main():

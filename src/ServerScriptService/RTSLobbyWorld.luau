@@ -35,7 +35,7 @@ function World.ensure(RTS)
  local authored=false;local root
  if snapshot then
   root=Rules.cleanRuntime(snapshot:Clone());root.Name="RTSLobby";root:SetAttribute("RTS_RuntimeLobby74",true)
-  root:PivotTo(root:GetPivot()+V(0,0,-1200));root.Parent=workspace
+  root:PivotTo(root:GetPivot()+V(0,0,-1200));pcall(function()root.ModelStreamingMode=Enum.ModelStreamingMode.Persistent end);root.Parent=workspace
   local audit=Rules.check(root,false)
   if audit.Ready then authored=true else warn("[IRONVALE LOBBY] Invalid authored scene; using safe courtyard: "..table.concat(audit.Errors," / "));root:Destroy();root=nil end
  end
@@ -61,6 +61,8 @@ function World.ensure(RTS)
   end
  end
  root:SetAttribute("RTS_ActiveLobbyName74",authored and settings.ActiveLobby.Value or"Original courtyard")
+ -- the loading screen stays up until this many parts have streamed in (RTSLoadClient)
+ local parts=0;for _,p in root:GetDescendants()do if p:IsA("BasePart")then parts+=1 end end;root:SetAttribute("RTS_LobbyParts",parts)
  return root
 end
 return World
