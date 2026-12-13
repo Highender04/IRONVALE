@@ -14,6 +14,7 @@ local rgb=Color3.fromRGB
 local K={}
 
 local VALLEY=-60 -- valley floor; the courtyard is at 0
+local FIELD=-245 -- z of the battle line and bridge, clear of the hill's lowest terrace (z about -182)
 local BLUE,RED=rgb(46,92,196),rgb(196,58,52)
 local C={
  rock=rgb(138,128,114),dirt=rgb(128,96,64),rockDark=rgb(106,98,90),grass=rgb(86,168,64),stone=rgb(172,169,161),stoneLight=rgb(208,203,192),
@@ -97,7 +98,8 @@ local function hill(static,rng,name,x0,x1,z0,z1,summit,run,clear)
      local w=rng:NextNumber(-len/3,len/3);local e=face+sign*(depth-step/2)
      local ex,ez=alongX and mid+w or e,alongX and e or mid+w
      local view=clear and side==1 and k<=n/2 -- keep the overlook's view clear
-     if not view and r<.2 then put(trees,"Pine",ex,t,ez,rng:NextNumber(16,26),rng:NextNumber(0,360))
+     if clear and side==1 and math.abs(ex)<20 then -- the stairway runs up the middle of this face
+     elseif not view and r<.2 then put(trees,"Pine",ex,t,ez,rng:NextNumber(16,26),rng:NextNumber(0,360))
      elseif r<.33 then put(trees,"Bush",ex,t,ez,rng:NextNumber(5,8),rng:NextNumber(0,360))
      else put(trees,"Rocks",ex,t,ez,rng:NextNumber(4,7),rng:NextNumber(0,360))end
     end
@@ -111,10 +113,11 @@ local function army(parent,side,colour)
  local s=side -- -1 = blue on the west bank facing east, 1 = red on the east bank facing west
  local yaw=s<0 and-90 or 90
  local ranks={{"Shieldman",34},{"Spearman",43},{"Swordsman",52},{"Bowman",63},{"Crossbowman",72}}
- for _,r in ranks do for i=-3,3 do unit(parent,r[1],s*r[2],-200+i*9+(s>0 and 3 or 0),yaw,colour)end end
- for i=0,5 do unit(parent,"Knight",s*(56+(i%2)*9),-240-math.floor(i/2)*9,yaw,colour)end
- for i,kind in {"Trebuchet","Catapult","Ballista","Trebuchet"}do unit(parent,kind,s*90,-224+i*14,yaw,colour,2.4)end
- unit(parent,"King",s*84,-200,yaw,colour,2.2);unit(parent,"Commander",s*80,-192,yaw,colour);unit(parent,"Hornbearer",s*80,-208,yaw,colour)
+ local Z=FIELD -- the battle line
+ for _,r in ranks do for i=-3,3 do unit(parent,r[1],s*r[2],Z+i*9+(s>0 and 3 or 0),yaw,colour)end end
+ for i=0,5 do unit(parent,"Knight",s*(56+(i%2)*9),Z-40-math.floor(i/2)*9,yaw,colour)end
+ for i,kind in {"Trebuchet","Catapult","Ballista","Trebuchet"}do unit(parent,kind,s*90,Z-24+i*14,yaw,colour,2.4)end
+ unit(parent,"King",s*84,Z,yaw,colour,2.2);unit(parent,"Commander",s*80,Z+8,yaw,colour);unit(parent,"Hornbearer",s*80,Z-8,yaw,colour)
 end
 
 function K.build()
@@ -134,6 +137,17 @@ function K.build()
 
  -- the hill and its courtyard (x -120..120, z -100..130, top at y=0)
  hill(static,rng,"Hill slopes",-120,120,-100,130,0,80,true)
+ -- lobby pass 2: a stone stairway up the middle of the north face, one clear line from the bridge to the keep
+ do
+  local st=group(static,"Hill stairway");local n,step=10,8 -- matches hill(): 60 studs of drop in 10 terraces of 8
+  for k=1,n do
+   local top=-60*k/n+.6;local zc=-100-(k-.5)*step
+   part(st,"Stair",V(16,top-VALLEY,step+.2),CFrame.new(0,(top+VALLEY)/2,zc),C.stone)
+   for _,x in {-9,9}do part(st,"Stair wall",V(2,top-VALLEY+1.2,step+.2),CFrame.new(x,(top+VALLEY)/2+.6,zc),C.stoneDark)end
+   if k%3==1 then for _,x in {-9,9}do banner(st,x,top+1.2,zc,12,0)end end
+  end
+  part(st,"Landing",V(30,.6,12),CFrame.new(0,VALLEY+.3,-185),C.stoneLight)
+ end
  local court=group(static,"Courtyard")
  part(court,"Courtyard floor",V(240,1,230),CFrame.new(0,-.5,15),C.stone,{Material=Enum.Material.Cobblestone,Walk=true})
  part(court,"Path north-south",V(16,.2,196),CFrame.new(0,.1,-2),C.sand,{Material=Enum.Material.Pavement,Walk=true})
@@ -245,31 +259,31 @@ function K.build()
 
  -- the valley: river and bridge between two armies, their camps, a village and woods, the enemy keep beyond
  local valley=group(static,"Valley")
- part(valley,"River",V(26,1,330),CFrame.new(0,VALLEY+.1,-250),C.water,{Material=Enum.Material.SmoothPlastic,Collide=false}).Transparency=.08
- part(valley,"River bank",V(34,.6,330),CFrame.new(0,VALLEY-.1,-250),C.sand,{Material=Enum.Material.Pavement})
- part(valley,"Bridge deck",V(40,2,14),CFrame.new(0,VALLEY+1.6,-200),C.stone)
- for _,z in {-206.5,-193.5}do part(valley,"Bridge rail",V(40,2,1),CFrame.new(0,VALLEY+3.6,z),C.stoneLight)end
- part(valley,"Battle road",V(260,.3,12),CFrame.new(0,VALLEY+.15,-200),C.sand,{Material=Enum.Material.Pavement})
+ part(valley,"River",V(26,1,270),CFrame.new(0,VALLEY+.1,-326),C.water,{Material=Enum.Material.SmoothPlastic,Collide=false}).Transparency=.08
+ part(valley,"River bank",V(34,.6,270),CFrame.new(0,VALLEY-.1,-326),C.sand,{Material=Enum.Material.Pavement})
+ part(valley,"Bridge deck",V(40,2,14),CFrame.new(0,VALLEY+1.6,FIELD),C.stone)
+ for _,z in {FIELD-6.5,FIELD+6.5}do part(valley,"Bridge rail",V(40,2,1),CFrame.new(0,VALLEY+3.6,z),C.stoneLight)end
+ part(valley,"Battle road",V(260,.3,12),CFrame.new(0,VALLEY+.15,FIELD),C.sand,{Material=Enum.Material.Pavement})
  local troops=group(static,"Armies")
  army(troops,-1,BLUE);army(troops,1,RED)
  local camps=group(static,"War camps")
  for _,c in {{-1,BLUE},{1,RED}}do
   local s=c[1]
-  put(camps,s<0 and"Barracks"or"SiegeWorkshop",s*200,VALLEY,-170,20,-s*90)
-  put(camps,s<0 and"ArcheryRange"or"TrebuchetWorkshop",s*150,VALLEY,-232,s<0 and 16 or 20,-s*90)
-  put(camps,"Watchtower",s*176,VALLEY,-202,34,-s*90)
-  for i=-2,2 do banner(camps,s*122,VALLEY,-215+i*14,16,-s*90,s<0 and BLUE)end
-  for i=0,3 do put(camps,"Fence",s*128,VALLEY,-186-i*30,4,0)end
+  put(camps,s<0 and"Barracks"or"SiegeWorkshop",s*200,VALLEY,FIELD+30,20,-s*90)
+  put(camps,s<0 and"ArcheryRange"or"TrebuchetWorkshop",s*150,VALLEY,FIELD-32,s<0 and 16 or 20,-s*90)
+  put(camps,"Watchtower",s*176,VALLEY,FIELD-2,34,-s*90)
+  for i=-2,2 do banner(camps,s*122,VALLEY,FIELD-15+i*14,16,-s*90,s<0 and BLUE)end
+  for i=0,3 do put(camps,"Fence",s*128,VALLEY,FIELD+14-i*30,4,0)end
  end
- hill(static,rng,"Far hill",-80,80,-430,-340,VALLEY+31,45)
+ hill(static,rng,"Far hill",-80,80,-500,-410,VALLEY+31,45)
  local far=group(static,"Enemy keep")
  -- the battlefield: trampled mud and smoking craters between the lines
  local mud=group(static,"Battlefield")
  for i=1,9 do
-  local x,z=rng:NextNumber(-110,110),rng:NextNumber(-250,-185)
+  local x,z=rng:NextNumber(-110,110),rng:NextNumber(FIELD-50,FIELD+15)
   if math.abs(x)>20 then part(mud,"Trampled mud",V(rng:NextNumber(18,34),.25,rng:NextNumber(12,24)),at(x,VALLEY+.13,z,rng:NextNumber(0,90)),rgb(122,96,66),{Material=Enum.Material.Ground,Collide=false})end
  end
- for _,c in {{-24,-190},{24,-232},{-30,-238},{28,-188}}do
+ for _,c in {{-24,FIELD+10},{24,FIELD-32},{-30,FIELD-38},{28,FIELD+12}}do
   local scorch=part(mud,"Crater",V(.3,9,9),upright(CFrame.new(c[1],VALLEY+.2,c[2])),rgb(58,50,44),{Material=Enum.Material.Ground,Collide=false})
   scorch.Shape=Enum.PartType.Cylinder
   local smoke=Instance.new("ParticleEmitter");smoke.Name="Battle smoke";smoke.Texture="rbxasset://textures/particles/smoke_main.dds"
@@ -278,15 +292,15 @@ function K.build()
   smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.55),NumberSequenceKeypoint.new(1,1)})
   smoke.Color=ColorSequence.new(rgb(96,90,84));smoke.LightInfluence=1;smoke.EmissionDirection=Enum.NormalId.Right;smoke.Parent=scorch
  end
- put(far,"Keep",0,VALLEY+31,-388,60,0)
- for _,x in {-40,40}do put(far,"WallTower",x,VALLEY+31,-352,30,0)end
- for _,x in {-22,22}do banner(far,x,VALLEY+31,-344,18,0)end
+ put(far,"Keep",0,VALLEY+31,-458,60,0)
+ for _,x in {-40,40}do put(far,"WallTower",x,VALLEY+31,-422,30,0)end
+ for _,x in {-22,22}do banner(far,x,VALLEY+31,-414,18,0)end
  local woods=group(static,"Valley woods")
  for i=1,46 do
-  local sx=i%2==0 and 1 or-1;local x=sx*rng:NextNumber(210,320);local z=rng:NextNumber(-400,90)
+  local sx=i%2==0 and 1 or-1;local x=sx*rng:NextNumber(210,320);local z=rng:NextNumber(-470,90)
   put(woods,rng:NextNumber()<.7 and"Pine"or"Oak",x,VALLEY,z,rng:NextNumber(20,34),rng:NextNumber(0,360))
  end
- for i=1,14 do put(woods,rng:NextNumber()<.5 and"DeadTree"or"Rocks",rng:NextNumber(-30,30)+(i%2==0 and 40 or-40),VALLEY,rng:NextNumber(-290,-188),rng:NextNumber(6,12),rng:NextNumber(0,360))end
+ for i=1,14 do put(woods,rng:NextNumber()<.5 and"DeadTree"or"Rocks",rng:NextNumber(-30,30)+(i%2==0 and 40 or-40),VALLEY,rng:NextNumber(FIELD-90,FIELD-55),rng:NextNumber(6,12),rng:NextNumber(0,360))end
  local village=group(static,"Hill village")
  for _,h in {{"Cottage",-220,-60,16},{"Cottage",-238,-30,15},{"Farm",-210,-10,7},{"Well",-228,-46,8},{"Cottage",225,-50,16},{"Market",242,-20,16},{"Farm",210,-2,7}}do
   put(village,h[1],h[2],VALLEY,h[3],h[4],h[2]<0 and-90 or 90)
@@ -303,7 +317,7 @@ function K.build()
  marker("LobbyRanks",CFrame.new(84,.4,24))
  marker("LobbyPerks",CFrame.new(62,.4,76))
  marker("LobbyInfo",CFrame.new(-22,.4,42))
- marker("LobbyView",CFrame.lookAt(V(-80,28,-325),V(30,-20,-80))) -- high from the south-west: the whole keep on its hill, both armies facing off at the bridge; the menu sits over the open left side
+ marker("LobbyView",CFrame.lookAt(V(40,-12,-400),V(30,-22,-150))) -- low in the valley behind the bridge: both armies in front, the stairway up to the keep on its hill; the keep sits right of centre, clear of the menu
  root.WorldPivot=CFrame.identity
  return root
 end

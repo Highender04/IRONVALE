@@ -58,7 +58,7 @@ end
 local side=UI.make("Frame",gui,{Name="HomeRewards",AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-28,.5,10),Size=UDim2.fromOffset(240,506),BackgroundTransparency=1})
 local sideScale=UI.make("UIScale",side,{})
 local function phoneHome()local vs=gui.AbsoluteSize;return require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch() and vs.Y<440 end
-local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1400,vs.Y/800),.62,1)end
+local function fitSide()local vs=gui.AbsoluteSize;if vs.X<1 then return end;sideScale.Scale=phoneHome()and 1 or math.clamp(math.min(vs.X/1500,vs.Y/860),.62,1.45)end -- grows on big screens like the Home menu
 fitSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSide)
 local dailyBtn=btn(side,"",true);dailyBtn.Size=UDim2.new(1,0,0,62)
 local dailyTitle=txt(dailyBtn,"Daily Reward",18,{Font=Theme.Heading,TextColor3=C.Ink,Position=UDim2.fromOffset(16,8),Size=UDim2.new(1,-50,0,24)})

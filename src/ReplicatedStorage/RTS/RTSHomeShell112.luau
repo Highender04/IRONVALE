@@ -120,6 +120,8 @@ function Shell.new(h)
  self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
  self.Footer=make("Frame",root,{Name="CitadelFooter112",BackgroundTransparency=1,ZIndex=12})
+ -- lobby GUI pass 2: the lobby chrome was drawn for ~900 px screens and looked tiny on big ones; one UIScale each
+ self.Scales={};for _,f in {self.Header,self.Hero,self.Footer}do self.Scales[#self.Scales+1]=make("UIScale",f,{Name="LobbyFit"})end
  h.Utilities.Visible=false
  for i,id in {"Guide","Settings"}do local old=h.NavButtons[id];old.Parent=self.Footer;old.Position=UDim2.fromOffset((i-1)*108,0);old.Size=UDim2.fromOffset(104,44);old.Font=Theme.Strong;old.TextSize=12;old.TextColor3=C.Muted;old.ZIndex=14 end
  h.Explore.Parent=self.Footer;h.Explore.Text="Walk the courtyard";h.Explore.TextSize=12;h.Explore.TextColor3=C.Text
@@ -130,9 +132,12 @@ function Shell.new(h)
 end
 function Shell:layout()
  local h=self.H;local w,ht=h.Root.AbsoluteSize.X,h.Root.AbsoluteSize.Y;if w<1 or ht<1 then return end
+ -- header, hero and footer are laid out in logical px (screen / s) and drawn s times bigger
+ local s=math.clamp(math.min(w/1500,ht/860),1,1.45);local W,H=w,ht;w,ht=w/s,ht/s
+ for _,x in self.Scales do x.Scale=s end
  local landing=(h.Page or"Home")=="Home";local narrow=w<1000;local short=ht<490
  local margin=w<600 and 20 or math.clamp(w*.035,28,64);local stacked=narrow and not short;local header=short and 80 or stacked and 124 or 88
- self.Header.Size=UDim2.new(1,0,0,header);self.HeaderLine.Position=UDim2.new(0,margin,1,-1);self.HeaderLine.Size=UDim2.new(1,-2*margin,0,1)
+ self.Header.Size=UDim2.new(1/s,0,0,header);self.HeaderLine.Position=UDim2.new(0,margin,1,-1);self.HeaderLine.Size=UDim2.new(1,-2*margin,0,1)
  h.Nav.Visible=false;h.Utilities.Visible=false;h.Rule.Visible=false
  h.Wordmark.Visible=not self.Logo;h.Wordmark.Position=UDim2.fromOffset(margin,15);
  if self.Logo then local lw=w<360 and 150 or w<500 and 190 or 250;self.Logo.Position=UDim2.fromOffset(margin,14);self.Logo.Size=UDim2.fromOffset(lw,math.floor(lw/Theme.LogoAspect+.5))end;h:fitWordmark(w<360 and 24 or w<500 and 26 or 32,w<360 and 120 or w<500 and 160 or 208)
@@ -172,10 +177,10 @@ function Shell:layout()
  local contentBottom=bannerY+(short and 50 or 52)
  local heroWidth=math.min(440,w-2*margin);local heroTop=header+(short and 10 or math.clamp((ht-header-480)*.3+32,28,104))
  heroTop=math.max(header+10,math.min(heroTop,ht-66-contentBottom))
- self.Hero.Position=UDim2.fromOffset(margin,heroTop);self.Hero.Size=UDim2.fromOffset(heroWidth,contentBottom)
+ self.Hero.Position=UDim2.fromOffset(margin*s,heroTop*s);self.Hero.Size=UDim2.fromOffset(heroWidth,contentBottom)
  self.Eyebrow.Position=UDim2.fromOffset(0,0);self.Eyebrow.Size=UDim2.fromOffset(heroWidth,20)
  self.Title.Position=UDim2.fromOffset(-2,short and 22 or 30);self.Title.Size=UDim2.fromOffset(heroWidth+4,short and 44 or condensed and 60 or 74);self.Title.TextSize=short and 28 or w<500 and 31 or 40
- self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 14;self.Intro.Visible=not tight;self.Intro.Text=short and"Claim Farms and take the enemy Castle"or"Claim Farms, hold the passes and\nbring down the enemy Castle"
+ self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 15;self.Intro.Visible=not tight;self.Intro.Text=short and"Claim Farms and take the enemy Castle"or"Claim Farms, hold the passes and\nbring down the enemy Castle"
  for i,card in shown do
   local row=short;local width=row and(heroWidth-10*(#shown-1))/#shown or heroWidth
   card.Frame.Position=UDim2.fromOffset(row and(i-1)*(width+10)or 0,row and cardsTop or ys[i]);card.Frame.Size=UDim2.fromOffset(width,row and 72 or card.Row and rowH or mainH)
@@ -214,13 +219,15 @@ function Shell:layout()
  self.BannerLabel.Position=UDim2.fromOffset(16,short and 5 or 7);self.BannerLabel.Size=UDim2.new(1,-120,0,16)
  self.BannerName.Position=UDim2.fromOffset(16,short and 22 or 24);self.BannerName.Size=UDim2.new(1,-120,0,20);self.BannerName.TextSize=short and 12 or 15
  self.BannerAction.Position=UDim2.new(1,-100,0,short and 15 or 14);self.BannerAction.Size=UDim2.fromOffset(84,24)
- self.Footer.Position=UDim2.new(0,margin,1,-54);self.Footer.Size=UDim2.new(1,-2*margin,0,44);self.Footer.Visible=landing
+ self.Footer.Position=UDim2.new(0,margin*s,1,-54*s);self.Footer.Size=UDim2.new(1/s,-2*margin,0,44);self.Footer.Visible=landing
  local tiny=w<500
  for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 108),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 11 or 12 end
  h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(1,0);h.Explore.Position=UDim2.new(1,0,0,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
  h.Version.Visible=false;h.Version.Position=UDim2.new(.5,-100,0,12);h.Version.Size=UDim2.fromOffset(200,20);h.Version.TextXAlignment=Enum.TextXAlignment.Center
  local statusY=heroTop+contentBottom+12
- h.Status.Visible=landing and not short and statusY+24<=ht-60;h.Status.Position=UDim2.fromOffset(margin,statusY);h.Status.Size=UDim2.fromOffset(heroWidth,24);h.Status.TextSize=12
+ h.Status.Visible=landing and not short and statusY+24<=ht-60;h.Status.Position=UDim2.fromOffset(margin*s,statusY*s);h.Status.Size=UDim2.fromOffset(heroWidth*s,24*s);h.Status.TextSize=math.floor(12*s)
+ -- the pages below are not scaled: back to screen px, under the scaled header
+ w,ht=W,H;header=math.floor(header*s);margin=w<600 and 20 or math.clamp(w*.035,28,64)
  h.PagePanel.Visible=not landing;h.PageField.Visible=not landing
  h.PagePanel.BackgroundColor3=C.Ink;h.PagePanel.BackgroundTransparency=.06;h.PagePanel.TopRule.Visible=false
  local border=h.PagePanel:FindFirstChildOfClass("UIStroke");if border then border.Transparency=1 end
