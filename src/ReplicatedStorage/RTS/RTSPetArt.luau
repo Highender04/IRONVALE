@@ -87,7 +87,8 @@ function A.build(pet)
  local top=head.Position.Y+head.Size.Y/2
  if tier>=2 then -- collar under the head
   local neck=CFrame.new(head.Position.X,head.Position.Y-head.Size.Y/2,head.Position.Z+head.Size.Z*.3)
-  block(m,"Collar",V3(head.Size.X+.08,.18,head.Size.Z*.5),neck,tier==2 and rgb(200,50,60)or GOLD)
+  -- odd extra thousandths keep the collar and crown faces out of the planes of the generated blocks (z-fighting)
+  block(m,"Collar",V3(head.Size.X+.093,.187,head.Size.Z*.5+.013),neck,tier==2 and rgb(200,50,60)or GOLD)
  end
  if tier>=3 then
   local a=Instance.new("Attachment");a.Position=V3(0,top*.6,0);a.Parent=root
@@ -98,7 +99,7 @@ function A.build(pet)
  if tier==4 then -- little crown and a soft glow
   local c=CFrame.new(head.Position.X,top+.12,head.Position.Z)
   block(m,"Crown",V3(.6,.22,.6),c,GOLD)
-  for _,o in{V3(-.22,.2,-.22),V3(.22,.2,-.22),V3(-.22,.2,.22),V3(.22,.2,.22)}do block(m,"CrownPoint",V3(.14,.18,.14),c*CFrame.new(o),GOLD)end
+  for _,o in{V3(-.22,.2,-.22),V3(.22,.2,-.22),V3(-.22,.2,.22),V3(.22,.2,.22)}do block(m,"CrownPoint",V3(.147,.18,.147),c*CFrame.new(o),GOLD)end
   local l=Instance.new("PointLight");l.Color=GOLD;l.Range=6;l.Brightness=.6;l.Shadows=false;l.Parent=root
  end
  return m
