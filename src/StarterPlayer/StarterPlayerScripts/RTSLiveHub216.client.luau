@@ -29,7 +29,7 @@ local function clock(s)s=math.max(0,math.floor(s));local d,h,m=s//86400,s%86400/
  return d>0 and string.format("%dd %dh",d,h)or h>0 and string.format("%dh %02dm",h,m)or string.format("%dm %02ds",m,s%60)end
 
 -- lobby button (bottom right, under the Home rewards column)
-local open=btn(gui,"");open.Name="LiveButton";open.AnchorPoint=Vector2.new(1,1);open.Position=UDim2.new(1,-28,1,-24);open.Size=UDim2.fromOffset(212,52);open.Visible=false -- lobby GUI pass: same quiet row as the Home column
+local open=btn(gui,"");open.Name="LiveButton";open.AnchorPoint=Vector2.new(1,1);open.Position=UDim2.new(1,-28,1,-24);open.Size=UDim2.fromOffset(176,52);open.Visible=false -- lobby GUI pass: same quiet row as the Home column
 local openTitle=txt(open,"Live",15,{Font=Theme.Strong,TextColor3=C.Text,Position=UDim2.fromOffset(16,7),Size=UDim2.new(1,-24,0,20),TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=24})
 local openSub=txt(open,"Events, deals and clan chest",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(16,27),Size=UDim2.new(1,-24,0,16),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false,ZIndex=24})
 local openScale=UI.make("UIScale",open,{})
