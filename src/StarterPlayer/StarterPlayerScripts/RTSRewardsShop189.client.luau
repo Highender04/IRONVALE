@@ -381,10 +381,10 @@ drawCustomize=function()
  end
 end
 for id,b in pairs(tabs)do b.Activated:Connect(function()tab=id;drawShop()end)end
-local pShade,pPanel=modal("SeasonPass",1000,540,"Season Pass")
+local pShade,pPanel=modal("SeasonPass",1000,500,"Season Pass")
 local pName=txt(pPanel,Season.Current.Name,16,{Font=Theme.Strong,TextColor3=C.Text,Position=UDim2.fromOffset(26,66),Size=UDim2.new(1,-300,0,22),ZIndex=22})
 local pEnds=txt(pPanel,"",13,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-80,0,34),Size=UDim2.fromOffset(300,20),ZIndex=22})
-local pBoost=txt(pPanel,"",13,{Font=Theme.Strong,TextColor3=Color3.fromRGB(120,170,240),TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-80,0,56),Size=UDim2.fromOffset(300,18),ZIndex=22})
+local pBoost=txt(pPanel,"",13,{Font=Theme.Strong,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-80,0,56),Size=UDim2.fromOffset(300,18),ZIndex=22})
 local pTier=txt(pPanel,"",26,{Font=Theme.Heading,TextColor3=C.Gold,Position=UDim2.fromOffset(26,96),Size=UDim2.fromOffset(200,30),ZIndex=22})
 local barBack=UI.make("Frame",pPanel,{Position=UDim2.fromOffset(200,104),Size=UDim2.new(1,-470,0,18),BackgroundColor3=C.Ink,ZIndex=22});corner(barBack,9);UI.stroke(barBack,C.Edge,.1)
 local barFill=UI.make("Frame",barBack,{Size=UDim2.fromScale(0,1),BackgroundColor3=C.Gold,ZIndex=23});corner(barFill,9)
@@ -480,7 +480,7 @@ txt(rPanel,"Support IRONVALE with Robux. Nothing here wins battles: only cosmeti
 local rGrid=UI.make("ScrollingFrame",rPanel,{Position=UDim2.fromOffset(26,104),Size=UDim2.new(1,-52,1,-128),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})
 UI.make("UIGridLayout",rGrid,{CellSize=UDim2.fromOffset(208,250),CellPadding=UDim2.fromOffset(12,12),SortOrder=Enum.SortOrder.LayoutOrder})
 local function swatch(card,accent,label,sparkCol)
- local bg=UI.make("Frame",card,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,0,96),BackgroundColor3=rgb(accent):Lerp(Color3.fromRGB(22,19,16),.62),BorderSizePixel=0,ZIndex=23});corner(bg,6)
+ local bg=UI.make("Frame",card,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,0,96),BackgroundColor3=rgb(accent):Lerp(Color3.fromRGB(22,19,16),.74),BorderSizePixel=0,ZIndex=23});corner(bg,6)
  local rng=Random.new(#label*13)
  for i=1,10 do local sz=rng:NextInteger(8,18)
   UI.make("ImageLabel",bg,{Image="rbxasset://textures/particles/sparkles_main.dds",ImageColor3=sparkCol or Color3.fromRGB(255,230,160),BackgroundTransparency=1,Size=UDim2.fromOffset(sz,sz),Position=UDim2.new(rng:NextNumber(.05,.9),0,rng:NextNumber(.05,.8),0),ZIndex=24})end
@@ -635,7 +635,8 @@ local function drawInvite()
  for i,row in ipairs(rows)do
   local f=UI.make("Frame",fList,{LayoutOrder=i,Size=UDim2.new(1,0,0,50),BackgroundColor3=row.Done and C.Selected or C.Raised,ZIndex=22});UI.panel(f,true)
   if row.Crest and Cos.ById[row.Crest]then local holder=UI.make("Frame",f,{Position=UDim2.fromOffset(6,3),Size=UDim2.fromOffset(44,44),BackgroundTransparency=1,ZIndex=23});crestArt(holder,Cos.ById[row.Crest].Crest,40)end
-  txt(f,row.Text,15,{Font=Theme.Strong,Position=UDim2.fromOffset(58,6),Size=UDim2.new(.5,-58,1,-12),ZIndex=23})
+  local indent=row.Crest and 58 or 16 -- only the crest row has art on the left
+  txt(f,row.Text,15,{Font=Theme.Strong,Position=UDim2.fromOffset(indent,6),Size=UDim2.new(.5,-indent,1,-12),ZIndex=23})
   txt(f,(row.Done and"✓ "or"")..row.Reward,14,{TextColor3=row.Done and C.Gold or C.Text,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(.5,0,0,6),Size=UDim2.new(.5,-14,1,-12),ZIndex=23})
  end
 end

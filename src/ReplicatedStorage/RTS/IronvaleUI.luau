@@ -190,6 +190,9 @@ function UI.slider(parent,name,title,value,commit,options)
  links[#links+1]=UIS.InputEnded:Connect(function(i)
   if drag and(i==drag or i.UserInputType==Enum.UserInputType.MouseButton1)then drag=nil;commit(current)end
  end)
+ -- pages raise the row's ZIndex after it is built; keep the label, value and track above the row
+ local function lift()for _,d in row:GetDescendants()do if d:IsA("GuiObject")then d.ZIndex=row.ZIndex+1 end end end
+ lift();links[#links+1]=row:GetPropertyChangedSignal("ZIndex"):Connect(lift)
  row.Destroying:Connect(function()for _,c in links do c:Disconnect()end end)
  return row
 end
@@ -199,6 +202,12 @@ local function overlay()
  local player=game.Players.LocalPlayer;if not player then return end
  local any=false;for s in pairs(modalSet)do if s.Parent and s.Visible and s:GetAttribute("NonExclusive")~=true then local root=s:FindFirstAncestorOfClass("ScreenGui");if root and root.Enabled then any=true;break end end end
  player:SetAttribute("RTS_OverlayOpen",any)
+ -- a popup's backdrop cannot reach under Roblox's top bar, so a separate full-screen gui dims that strip
+ local pg=player:FindFirstChildOfClass("PlayerGui");if not pg then return end
+ local top=pg:FindFirstChild("ModalTopDim")
+ if not top then top=UI.make("ScreenGui",pg,{Name="ModalTopDim",IgnoreGuiInset=true,ResetOnSpawn=false,DisplayOrder=45,Enabled=false})
+  UI.make("Frame",top,{Name="Strip",BackgroundColor3=UI.C.Ink,BackgroundTransparency=Theme.OverlayTransparency,BorderSizePixel=0})end
+ top.Strip.Size=UDim2.new(1,0,0,game:GetService("GuiService"):GetGuiInset().Y);top.Enabled=any
 end
 -- popup scale: shrink to fit small screens, grow a little on big ones
 function UI.popupScale(vs,w,h)return math.min(math.clamp(vs.Y/900,1,1.3),(vs.X-24)/w,(vs.Y-24)/h)end
