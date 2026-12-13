@@ -49,7 +49,8 @@ function Shell.new(h)
  self.Links=make("ScrollingFrame",self.Header,{Name="Destinations",BackgroundTransparency=1,BackgroundColor3=C.Ink,BorderSizePixel=0,CanvasSize=UDim2.new(),ScrollBarThickness=0,ScrollingDirection=Enum.ScrollingDirection.X,ZIndex=16})
  make("UICorner",self.Links,{CornerRadius=UDim.new(0,22)}) -- desktop: the links sit in one dark pill, top centre
  h.NavButtons.Ranks.Visible=false -- pass 192: leaderboards live in the lobby (Hall of Champions)
- for _,id in {"Perks","Sieges","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
+ h.NavButtons.Sieges.Visible=false -- Beat This Siege lives in the mode bar; one entry, not two
+ for _,id in {"Perks","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
  self.Hero=make("Frame",root,{Name="CampaignWelcome112",BackgroundTransparency=1,ZIndex=8})
  self.Eyebrow=label(self.Hero,"Eyebrow","",11,{TextColor3=C.Gold,Font=Theme.Strong,Visible=false})
  self.Title=label(self.Hero,"Title","Medieval RTS",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=C.Text,TextStrokeColor3=C.Edge,TextStrokeTransparency=.1})
@@ -174,11 +175,11 @@ function Shell:layout()
  if desk then h.Subtitle.Visible=true;h.Subtitle.Text="Medieval RTS";h.Subtitle.Font=Theme.Strong;h.Subtitle.TextColor3=C.Muted;h.Subtitle.TextSize=14;h.Subtitle.Position=UDim2.fromOffset(margin+2,56);h.Subtitle.Size=UDim2.fromOffset(200,20)end
  local linkX=stacked and margin or margin+(short and 210 or 284)
  self.Links.Position=UDim2.fromOffset(linkX,stacked and 77 or 24);self.Links.Size=UDim2.fromOffset(stacked and w-2*margin or math.max(100,w-linkX-accountWidth-margin-20),44)
- if centred then self.Links.Position=UDim2.fromOffset(math.floor((w-5*116)/2),22);self.Links.Size=UDim2.fromOffset(5*116,44)end
+ if centred then self.Links.Position=UDim2.fromOffset(math.floor((w-4*116)/2),22);self.Links.Size=UDim2.fromOffset(4*116,44)end
  -- phones: icon links (the words did not fit beside the profile card)
  local iconLinks=short and require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
- local linkWidth=iconLinks and 52 or centred and 116 or stacked and math.max(70,(w-2*margin)/5)or short and 96 or 120
- for i,id in {"Perks","Sieges","Party","Contracts","People"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*linkWidth,0);b.Size=UDim2.fromOffset(linkWidth-4,44);b.TextSize=w<500 and 11 or 13;b.BackgroundTransparency=1
+ local linkWidth=iconLinks and 52 or centred and 116 or stacked and math.max(70,(w-2*margin)/4)or short and 96 or 120
+ for i,id in {"Perks","Party","Contracts","People"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*linkWidth,0);b.Size=UDim2.fromOffset(linkWidth-4,44);b.TextSize=w<500 and 11 or 13;b.BackgroundTransparency=1
   local icon=b:FindFirstChild("PhoneLinkIcon")or UI.icon(b,({Perks="Crown",Sieges="Castle",Ranks="Trophy",Party="Army",Contracts="Book",People="Flag"})[id],28)
   icon.Name="PhoneLinkIcon";icon.AnchorPoint=Vector2.new(.5,.5);icon.Position=UDim2.fromScale(.5,.5);icon.Visible=iconLinks;b.TextTransparency=iconLinks and 1 or 0
   if b:GetAttribute("StrokeT")==nil then b:SetAttribute("StrokeT",b.TextStrokeTransparency)end;b.TextStrokeTransparency=iconLinks and 1 or b:GetAttribute("StrokeT")
