@@ -200,8 +200,12 @@ local function overlay()
  local any=false;for s in pairs(modalSet)do if s.Parent and s.Visible and s:GetAttribute("NonExclusive")~=true then local root=s:FindFirstAncestorOfClass("ScreenGui");if root and root.Enabled then any=true;break end end end
  player:SetAttribute("RTS_OverlayOpen",any)
 end
+-- popup scale: shrink to fit small screens, grow a little on big ones
+function UI.popupScale(vs,w,h)return math.min(math.clamp(vs.Y/900,1,1.3),(vs.X-24)/w,(vs.Y-24)/h)end
 function UI.modal(shade,panel)
  modalSet[shade]=true;UI.panel(panel);shade.BackgroundColor3=UI.C.Ink;shade.BackgroundTransparency=Theme.OverlayTransparency
+ panel.Active=true -- clicks on the panel never reach the shade
+ if shade:IsA("GuiButton")and shade:GetAttribute("NonExclusive")~=true then shade.Activated:Connect(function()shade.Visible=false end)end
  shade:GetPropertyChangedSignal("Visible"):Connect(function()
   if shade.Visible then
    for s in pairs(modalSet)do if s~=shade and s.Parent and s:GetAttribute("NonExclusive")~=true then s.Visible=false end end

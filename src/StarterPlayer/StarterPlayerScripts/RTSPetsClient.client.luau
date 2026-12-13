@@ -185,9 +185,10 @@ txt(panel,"Pets",30,{Font=Theme.Heading,TextColor3=C.Gold,Position=UDim2.fromOff
 local foundLabel=txt(panel,"",15,{Font=Theme.Strong,TextColor3=C.Muted,Position=UDim2.fromOffset(120,32),Size=UDim2.fromOffset(240,22),ZIndex=22})
 local close=btn(panel,"×");close.Size=UDim2.fromOffset(44,44);close.AnchorPoint=Vector2.new(1,0);close.Position=UDim2.new(1,-18,0,20);close.ZIndex=23
 close.Activated:Connect(function()shade.Visible=false end)
-do local scale=UI.make("UIScale",panel,{});local function fit()local vs=gui.AbsoluteSize;if vs.X<1 then return end;scale.Scale=math.min(1,(vs.X-24)/W,(vs.Y-24)/Hh)end;fit();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)end
+UI.modal(shade,panel)
+do local scale=UI.make("UIScale",panel,{});local function fit()local vs=gui.AbsoluteSize;if vs.X<1 then return end;scale.Scale=UI.popupScale(vs,W,Hh)end;fit();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)end
 local goldLabel=txt(panel,"",18,{Font=Theme.Heading,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-76,0,30),Size=UDim2.fromOffset(260,26),ZIndex=22})
-txt(panel,"One pet follows you and gives one small match perk. All perks are equally strong; rarity only changes the look.",13,{TextColor3=C.Muted,Position=UDim2.fromOffset(26,62),Size=UDim2.new(1,-52,0,20),ZIndex=22})
+txt(panel,"One pet follows you and gives one small match perk. Rarer coats give a stronger version of the same perk.",13,{TextColor3=C.Muted,Position=UDim2.fromOffset(26,62),Size=UDim2.new(1,-52,0,20),ZIndex=22})
 local busy=false
 local toast
 local function say(message,good)
@@ -213,7 +214,7 @@ end
 -- left column -------------------------------------------------------------------------------------------------
 local left=UI.make("Frame",panel,{Position=UDim2.fromOffset(26,92),Size=UDim2.fromOffset(310,506),BackgroundTransparency=1,ZIndex=22})
 local show=UI.make("Frame",left,{Size=UDim2.fromOffset(310,170),BackgroundColor3=C.Raised,ZIndex=22});UI.panel(show,true)
-local showVp,showWm,showCam=stage(show,{Position=UDim2.fromOffset(8,8),Size=UDim2.fromOffset(150,154),BackgroundColor3=Color3.fromRGB(60,74,120),BackgroundTransparency=.15,ZIndex=23})
+local showVp,showWm,showCam=stage(show,{Position=UDim2.fromOffset(8,8),Size=UDim2.fromOffset(150,154),BackgroundColor3=Color3.fromRGB(64,70,82),BackgroundTransparency=.15,ZIndex=23})
 local showName=txt(show,"",18,{Font=Theme.Heading,Position=UDim2.fromOffset(166,14),Size=UDim2.fromOffset(136,44),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=23})
 local showRarity=txt(show,"",11,{Font=Theme.Strong,Position=UDim2.fromOffset(166,60),Size=UDim2.fromOffset(136,14),ZIndex=23})
 local showPerk=txt(show,"",12,{TextColor3=C.Muted,Position=UDim2.fromOffset(166,78),Size=UDim2.fromOffset(136,48),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=23})
@@ -222,12 +223,11 @@ local chestUi={}
 for i,kind in ipairs(Pets.ChestKinds)do
  local def=Pets.Chests[kind]
  local card=UI.make("Frame",left,{Position=UDim2.fromOffset(0,180+(i-1)*126),Size=UDim2.fromOffset(310,118),BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
- if kind=="Royal"then UI.stroke(card,Color3.fromRGB(170,110,230),.2).Thickness=2 end
- local vp,wm,cam=stage(card,{Position=UDim2.fromOffset(8,8),Size=UDim2.fromOffset(84,84),BackgroundColor3=kind=="Royal"and Color3.fromRGB(70,40,100)or Color3.fromRGB(80,60,40),BackgroundTransparency=.2,ZIndex=23})
+ local vp,wm,cam=stage(card,{Position=UDim2.fromOffset(8,8),Size=UDim2.fromOffset(84,84),BackgroundColor3=Color3.fromRGB(52,46,40),BackgroundTransparency=.2,ZIndex=23})
  frame(chestModel(kind),wm,cam,3.2,true)
  local count=txt(card,"",11,{Font=Theme.Heading,TextColor3=C.Ink,TextXAlignment=Enum.TextXAlignment.Center,BackgroundTransparency=0,BackgroundColor3=C.Gold,AnchorPoint=Vector2.new(1,0),Position=UDim2.fromOffset(92,6),Size=UDim2.fromOffset(30,18),ZIndex=25})
  UI.make("UICorner",count,{CornerRadius=UDim.new(0,9)})
- txt(card,def.Name,16,{Font=Theme.Heading,TextColor3=kind=="Royal"and Color3.fromRGB(200,160,255)or C.Gold,Position=UDim2.fromOffset(100,8),Size=UDim2.fromOffset(200,20),ZIndex=23})
+ txt(card,def.Name,16,{Font=Theme.Heading,TextColor3=C.Gold,Position=UDim2.fromOffset(100,8),Size=UDim2.fromOffset(200,20),ZIndex=23})
  local odds={};for _,r in ipairs(Pets.Rarities)do if def.Odds[r]>0 then odds[#odds+1]=string.format("%s %d%%",r,def.Odds[r])end end
  txt(card,table.concat(odds,"  ·  "),11,{TextColor3=C.Muted,Position=UDim2.fromOffset(100,30),Size=UDim2.fromOffset(204,30),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=23})
  local open=btn(card,"Open",true,function()act("OpenPetChest",kind,true,function(reward)reveal(reward)end)end)
@@ -256,7 +256,7 @@ for _,product in ipairs(Store.PetChests)do
 end
 refreshRobuxChests()
 player:GetAttributeChangedSignal("RTS_PaidRandomRestricted"):Connect(refreshRobuxChests)
-txt(left,string.format("Duplicates turn into Royal Gold (%d / %d / %d / %d). Rarer pets have stronger perks. Free Pet Chests: most wins, some losses, daily days 4 and 7.",
+txt(left,string.format("Duplicates turn into Royal Gold (%d / %d / %d / %d). Free Pet Chests come from most wins, some losses and daily reward days 4 and 7.",
  Pets.DuplicateGold.Common,Pets.DuplicateGold.Rare,Pets.DuplicateGold.Epic,Pets.DuplicateGold.Legendary),11,{TextColor3=C.Muted,Position=UDim2.fromOffset(0,470),Size=UDim2.fromOffset(310,40),TextYAlignment=Enum.TextYAlignment.Top,ZIndex=22})
 -- right: filters + collection -------------------------------------------------------------------------------
 local filter="All"
@@ -311,8 +311,8 @@ function redraw()
   local owned=st.Owned[pet.Id]==true;local on=st.Equipped==pet.Id
   local color=rarityColor(pet.Rarity)
   local card=UI.make("Frame",grid,{LayoutOrder=i,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
-  UI.stroke(card,color,on and 0 or .4).Thickness=on and 3 or 2
-  local _,wm,cam=stage(card,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,88),BackgroundColor3=Color3.fromRGB(70,90,140),BackgroundTransparency=.2,ZIndex=23})
+  UI.stroke(card,on and C.Gold or C.Edge,on and 0 or .12).Thickness=on and 3 or 2
+  local _,wm,cam=stage(card,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,88),BackgroundColor3=Color3.fromRGB(64,70,82),BackgroundTransparency=.2,ZIndex=23})
   frame(petModel(pet,owned),wm,cam,2.3,false)
   if on then txt(card,"EQUIPPED",10,{Font=Theme.Heading,TextColor3=C.Ink,TextXAlignment=Enum.TextXAlignment.Center,BackgroundTransparency=0,BackgroundColor3=C.Gold,Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(70,16),ZIndex=25})end
   txt(card,owned and pet.Name or"???",14,{Font=Theme.Heading,Position=UDim2.fromOffset(8,98),Size=UDim2.new(1,-16,0,18),ZIndex=23})

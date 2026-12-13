@@ -504,8 +504,9 @@ function Home:renderPerks()
   local def=C.King.Perks[id];local a=progress.Playstyles[id]or{};local h=Heraldry189[id]or{Field=T.Raised,Charge=T.Gold}
   local tile=button(grid,"Tile_"..id,"",function()self.PreviewPerk=id;self:render(self.Page,self.Data)end,false)
   local cp,cs=column((i-1)%cols+1,cols,gap);tile.Position=cp+UDim2.fromOffset(0,math.floor((i-1)/cols)*(tileH+gap));tile.Size=cs+UDim2.fromOffset(0,tileH)
-  tile.BackgroundColor3=h.Field:Lerp(Color3.fromRGB(16,14,12),a.Owned and .35 or .6)
-  local s=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile);s.Color=id==current and T.Gold or h.Charge;s.Thickness=id==current and 3 or 1;s.Transparency=id==current and 0 or .45
+  -- the portrait band carries the heraldic colour; the tile itself stays the neutral card
+  tile.BackgroundColor3=T.Raised
+  local s=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile);s.Color=id==current and T.Gold or T.Edge;s.Thickness=id==current and 3 or 1;s.Transparency=id==current and 0 or .3
   local band=make("Frame",tile,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,88),BackgroundColor3=h.Field,BorderSizePixel=0,ZIndex=tile.ZIndex+1})
   make("UICorner",band,{CornerRadius=UDim.new(0,8)})
   make("UIGradient",band,{Rotation=90,Color=ColorSequence.new(h.Charge,h.Field),Transparency=NumberSequence.new(.35,0)})
@@ -513,7 +514,7 @@ function Home:renderPerks()
   if not a.Owned then pv.ImageTransparency=.35 end
   text(tile,"Name",def.Name,15,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,98),Size=UDim2.new(1,-20,0,20),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
   text(tile,"State",id==chosen and"✓ In use"or a.Owned and"Owned"or((a.Cost or Progression.Prices[id]or 0).." Royal Gold"),12,
-   {Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,121),Size=UDim2.new(1,-20,0,18),TextColor3=id==chosen and T.Green or a.Owned and h.Charge:Lerp(Color3.new(1,1,1),.3)or T.Gold})
+   {Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,121),Size=UDim2.new(1,-20,0,18),TextColor3=id==chosen and T.Green or a.Owned and T.Muted or T.Gold})
  end
 end
 function Home:renderPerkDetail()
@@ -681,7 +682,7 @@ function Home.untilReset(now)
 end
 assert(Home.untilReset(0)=="24h 00m"and Home.untilReset(86400-61)=="0h 01m")
 local function rewards(parent,def,x,y)
- for _,r in{{def.XP,"XP",Color3.fromRGB(110,170,230)},{def.Renown,"Renown",Color3.fromRGB(176,138,210)},{def.Gold,"Royal Gold",T.Gold}}do
+ for _,r in{{def.XP,"XP",T.Muted},{def.Renown,"Renown",T.Muted},{def.Gold,"Royal Gold",T.Gold}}do
   if(r[1]or 0)>0 then local _,w=pill(parent,"+"..r[1].." "..r[2],r[3],T.Ink,x,y,12);x+=w+6 end
  end
 end
