@@ -79,9 +79,9 @@ local function modal(name,w,h,title)
  txt(panel,title,30,{Font=Theme.Heading,TextColor3=C.Gold,Position=UDim2.fromOffset(26,24),Size=UDim2.new(1,-120,0,38),ZIndex=22})
  local close=btn(panel,"×");close.Size=UDim2.fromOffset(44,44);close.AnchorPoint=Vector2.new(1,0);close.Position=UDim2.new(1,-18,0,22);close.ZIndex=23
  close.Activated:Connect(function()shade.Visible=false end)
- -- shrink to fit small screens and phones
+ UI.modal(shade,panel)
  local scale=UI.make("UIScale",panel,{})
- local function fit()local vs=gui.AbsoluteSize;if vs.X<1 then return end;scale.Scale=math.min(1,(vs.X-24)/w,(vs.Y-24)/h)end
+ local function fit()local vs=gui.AbsoluteSize;if vs.X<1 then return end;scale.Scale=UI.popupScale(vs,w,h)end
  fit();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
  return shade,panel
 end
@@ -246,7 +246,7 @@ local function drawShop()
   lockerCount.Visible=false;if sTitle then sTitle.Text="Skin Bundles"end
   for i,bundle in ipairs(require(RTS.RTSStore190).Bundles)do
    local card=UI.make("Frame",grid,{LayoutOrder=i,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
-   UI.stroke(card,rgb(Cos.RarityColor.Legendary),0).Thickness=3
+   UI.stroke(card,C.Edge,.12).Thickness=2
    local first=Cos.ById[bundle.Skins[1]];if first then preview(card,first)end
    txt(card,bundle.Name,19,{Font=Theme.Heading,Position=UDim2.fromOffset(12,154),Size=UDim2.new(1,-24,0,24),ZIndex=23})
    local names={};local all=true
@@ -277,7 +277,7 @@ local function drawShop()
   order+=1
   local owned=c.Owned[skin.Id]or(inLocker and skin.Default);local equipped=c.Equipped[skin.Target]==skin.Id
   local card=UI.make("Frame",grid,{LayoutOrder=inLocker and(groupOrder[skin.Target]or 9)*1000+order or order,BackgroundColor3=C.Raised,ZIndex=22});UI.panel(card,true)
-  UI.stroke(card,rgb(Cos.RarityColor[skin.Rarity]),equipped and 0 or .35).Thickness=equipped and 3 or 2
+  UI.stroke(card,equipped and C.Gold or C.Edge,equipped and 0 or .12).Thickness=equipped and 3 or 2
   preview(card,skin)
   txt(card,skin.Name,19,{Font=Theme.Heading,Position=UDim2.fromOffset(12,154),Size=UDim2.new(1,-24,0,24),ZIndex=23})
   txt(card,string.upper(skin.Rarity)..(inLocker and("  ·  "..string.upper(groupName[skin.Target]or skin.Target))or""),11,{Font=Theme.Strong,TextColor3=rgb(Cos.RarityColor[skin.Rarity]),Position=UDim2.fromOffset(12,178),Size=UDim2.new(1,-24,0,16),ZIndex=23})
@@ -361,7 +361,7 @@ drawCustomize=function()
     n+=1
     local owned=c.Owned[skin.Id];local on=current==skin.Id
     local card=UI.make("TextButton",strip,{LayoutOrder=n,Text="",AutoButtonColor=false,Size=UDim2.fromOffset(132,148),BackgroundColor3=on and C.Selected or C.Panel,ZIndex=25});corner(card,8)
-    UI.stroke(card,on and C.Gold or rgb(Cos.RarityColor[skin.Rarity]),on and 0 or .45).Thickness=on and 3 or 1
+    UI.stroke(card,on and C.Gold or C.Edge,on and 0 or .12).Thickness=on and 3 or 2
     local vp=UI.make("ViewportFrame",card,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,96),BackgroundColor3=rgb(skin.Accent or{70,90,140}),Ambient=Color3.fromRGB(170,170,185),LightColor=Color3.fromRGB(255,240,220),LightDirection=Vector3.new(-1,-1,-.6),ZIndex=26});corner(vp,6)
     pcall(typePreview,vp,target,kind,skin)
     if not owned then vp.ImageTransparency=.5 end
@@ -381,10 +381,10 @@ drawCustomize=function()
  end
 end
 for id,b in pairs(tabs)do b.Activated:Connect(function()tab=id;drawShop()end)end
-local pShade,pPanel=modal("SeasonPass",1000,540,"Season Pass")
+local pShade,pPanel=modal("SeasonPass",1000,500,"Season Pass")
 local pName=txt(pPanel,Season.Current.Name,16,{Font=Theme.Strong,TextColor3=C.Text,Position=UDim2.fromOffset(26,66),Size=UDim2.new(1,-300,0,22),ZIndex=22})
 local pEnds=txt(pPanel,"",13,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-80,0,34),Size=UDim2.fromOffset(300,20),ZIndex=22})
-local pBoost=txt(pPanel,"",13,{Font=Theme.Strong,TextColor3=Color3.fromRGB(120,170,240),TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-80,0,56),Size=UDim2.fromOffset(300,18),ZIndex=22})
+local pBoost=txt(pPanel,"",13,{Font=Theme.Strong,TextColor3=C.Gold,TextXAlignment=Enum.TextXAlignment.Right,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-80,0,56),Size=UDim2.fromOffset(300,18),ZIndex=22})
 local pTier=txt(pPanel,"",26,{Font=Theme.Heading,TextColor3=C.Gold,Position=UDim2.fromOffset(26,96),Size=UDim2.fromOffset(200,30),ZIndex=22})
 local barBack=UI.make("Frame",pPanel,{Position=UDim2.fromOffset(200,104),Size=UDim2.new(1,-470,0,18),BackgroundColor3=C.Ink,ZIndex=22});corner(barBack,9);UI.stroke(barBack,C.Edge,.1)
 local barFill=UI.make("Frame",barBack,{Size=UDim2.fromScale(0,1),BackgroundColor3=C.Gold,ZIndex=23});corner(barFill,9)
@@ -416,7 +416,7 @@ local function drawSeason()
   local wide=skin~=nil
   local card=UI.make("Frame",track,{LayoutOrder=i,Size=UDim2.fromOffset(wide and 176 or 128,300),BackgroundColor3=unlocked and C.Raised or C.Panel,ZIndex=22});UI.panel(card,true)
   local rc=rarity and Cos.RarityColor[rarity]and rgb(Cos.RarityColor[rarity])
-  UI.stroke(card,rc or(unlocked and C.Gold or C.Edge),unlocked and 0 or .2).Thickness=feature and 3 or 2
+  UI.stroke(card,C.Edge,.12).Thickness=2
   txt(card,"Tier "..i,15,{Font=Theme.Heading,TextColor3=unlocked and C.Gold or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,10),Size=UDim2.new(1,0,0,20),ZIndex=23})
   local function kindLabel(t,col)txt(card,t,10,{Font=Theme.Strong,TextColor3=col or C.Muted,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(0,206),Size=UDim2.new(1,0,0,14),ZIndex=23})end
   local function big(t,col,y)txt(card,t,y and 15 or 22,{Font=Theme.Heading,TextColor3=col or C.Gold,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.fromOffset(4,y or 150),Size=UDim2.new(1,-8,0,y and 40 or 28),ZIndex=23})end
@@ -480,7 +480,7 @@ txt(rPanel,"Support IRONVALE with Robux. Nothing here wins battles: only cosmeti
 local rGrid=UI.make("ScrollingFrame",rPanel,{Position=UDim2.fromOffset(26,104),Size=UDim2.new(1,-52,1,-128),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=22})
 UI.make("UIGridLayout",rGrid,{CellSize=UDim2.fromOffset(208,250),CellPadding=UDim2.fromOffset(12,12),SortOrder=Enum.SortOrder.LayoutOrder})
 local function swatch(card,accent,label,sparkCol)
- local bg=UI.make("Frame",card,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,0,96),BackgroundColor3=rgb(accent),BorderSizePixel=0,ZIndex=23});corner(bg,6)
+ local bg=UI.make("Frame",card,{Position=UDim2.fromOffset(8,8),Size=UDim2.new(1,-16,0,96),BackgroundColor3=rgb(accent):Lerp(Color3.fromRGB(22,19,16),.74),BorderSizePixel=0,ZIndex=23});corner(bg,6)
  local rng=Random.new(#label*13)
  for i=1,10 do local sz=rng:NextInteger(8,18)
   UI.make("ImageLabel",bg,{Image="rbxasset://textures/particles/sparkles_main.dds",ImageColor3=sparkCol or Color3.fromRGB(255,230,160),BackgroundTransparency=1,Size=UDim2.fromOffset(sz,sz),Position=UDim2.new(rng:NextNumber(.05,.9),0,rng:NextNumber(.05,.8),0),ZIndex=24})end
@@ -635,7 +635,8 @@ local function drawInvite()
  for i,row in ipairs(rows)do
   local f=UI.make("Frame",fList,{LayoutOrder=i,Size=UDim2.new(1,0,0,50),BackgroundColor3=row.Done and C.Selected or C.Raised,ZIndex=22});UI.panel(f,true)
   if row.Crest and Cos.ById[row.Crest]then local holder=UI.make("Frame",f,{Position=UDim2.fromOffset(6,3),Size=UDim2.fromOffset(44,44),BackgroundTransparency=1,ZIndex=23});crestArt(holder,Cos.ById[row.Crest].Crest,40)end
-  txt(f,row.Text,15,{Font=Theme.Strong,Position=UDim2.fromOffset(58,6),Size=UDim2.new(.5,-58,1,-12),ZIndex=23})
+  local indent=row.Crest and 58 or 16 -- only the crest row has art on the left
+  txt(f,row.Text,15,{Font=Theme.Strong,Position=UDim2.fromOffset(indent,6),Size=UDim2.new(.5,-indent,1,-12),ZIndex=23})
   txt(f,(row.Done and"✓ "or"")..row.Reward,14,{TextColor3=row.Done and C.Gold or C.Text,TextXAlignment=Enum.TextXAlignment.Right,Position=UDim2.new(.5,0,0,6),Size=UDim2.new(.5,-14,1,-12),ZIndex=23})
  end
 end

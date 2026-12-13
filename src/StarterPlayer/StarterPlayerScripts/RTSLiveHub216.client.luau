@@ -46,7 +46,7 @@ local list=UI.make("ScrollingFrame",panel,{Position=UDim2.fromOffset(20,92),Size
 UI.make("UIListLayout",list,{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder})
 local scale=UI.make("UIScale",panel,{})
 local function fit()local vs=gui.AbsoluteSize;if vs.X<1 then return end
- scale.Scale=math.min(1,(vs.X-24)/560,(vs.Y-24)/560);openScale.Scale=math.clamp(math.min(vs.X/1500,vs.Y/860),.62,1.45)end
+ scale.Scale=UI.popupScale(vs,560,560);openScale.Scale=math.clamp(math.min(vs.X/1500,vs.Y/860),.62,1.45)end
 fit();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
 local state,stateAt=nil,0

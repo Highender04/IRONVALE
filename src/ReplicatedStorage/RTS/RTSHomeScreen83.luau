@@ -29,6 +29,11 @@ local function button(parent,name,value,callback,primary)
  if callback then b.Activated:Connect(function()if b.Active then callback()end end)end
  return b
 end
+-- a picked option: gold outline and label on the neutral card (the page keeps one gold fill: the start button)
+local function picked(b,yes)
+ local st=b:FindFirstChildOfClass("UIStroke")or edge(b)
+ st.Color=yes and T.Gold or T.Line;st.Transparency=yes and 0 or .7;st.Thickness=yes and 2 or 1;b.TextColor3=yes and T.Gold or T.Text
+end
 local function enable(b,on)
  b.Active=on;b.Interactable=on;b.Selectable=on;b.TextTransparency=on and 0 or .4
 end
@@ -184,7 +189,7 @@ end
 function Home:section(value)
  local short=self.Root.AbsoluteSize.Y<480
  local x=make("Frame",self.Content,{Name="Section_"..value,BackgroundTransparency=1,Size=UDim2.new(1,-8,0,short and 24 or 38),LayoutOrder=self:nextOrder(),ZIndex=12})
- text(x,"Label",string.upper(value),11,{TextColor3=self.Page=="Perks"and T.Accent or T.Gold,Position=UDim2.fromOffset(0,short and 2 or 11),Size=UDim2.new(1,0,0,20)})
+ text(x,"Label",value,13,{Font=Enum.Font.BuilderSansBold,TextColor3=self.Page=="Perks"and T.Accent or T.Gold,Position=UDim2.fromOffset(0,short and 2 or 11),Size=UDim2.new(1,0,0,20)})
  make("Frame",x,{Name="Rule",Position=UDim2.new(0,0,1,-1),Size=UDim2.new(1,0,0,1),BorderSizePixel=0,BackgroundColor3=T.Line,BackgroundTransparency=.65,ZIndex=13})
  return x
 end
@@ -201,12 +206,11 @@ local STORY_LOOK={C1={Color3.fromRGB(96,140,62),"Wheat"},C2={Color3.fromRGB(92,1
  C10={Color3.fromRGB(60,54,96),"Crown"},C11={Color3.fromRGB(110,140,70),"Castle"},C12={Color3.fromRGB(60,110,140),"Anchor"},
  C13={Color3.fromRGB(150,90,50),"Flame"},C14={Color3.fromRGB(170,170,190),"Tower"},C15={Color3.fromRGB(150,40,36),"Crown"},S1={Color3.fromRGB(52,120,140),"Anchor"}}
 local PIPS={Easy=1,Normal=2,Hard=3,Boss=3}
-function Home:renderStory()
+function Home:renderStory(height)
  local Campaign=require(script.Parent.RTSCampaign)
  local done=self.Data.Profile and self.Data.Profile.Campaign or{}
  local main=#Campaign.main() -- side stories are extra; progress counts the main story
  local won=0;for _,c in Campaign.main()do if done[c.Id]then won+=1 end end
- self:section(string.format("Story · %s",Campaign.Name))
  -- default pick: the next chapter to win, else the last one
  local pick=Campaign.ById[self.StoryPick or""]
  if not pick or not Campaign.unlocked(done,pick.Id)then
@@ -214,72 +218,77 @@ function Home:renderStory()
   for _,c in Campaign.Chapters do if Campaign.unlocked(done,c.Id)and not done[c.Id]then pick=c;break end end
  end
  self.StoryPick=pick.Id
+ self.PageHint.Text=require(script.Parent.RTSStoryCast).Premise -- pass 213: what the whole story is for
+ -- one screen: chapter board on the left, the picked chapter on the right, Begin in the page's start button
  local width=math.max(300,self.PagePanel.Size.X.Offset-96)
- local cols=width>=620 and math.min(5,#Campaign.Chapters)or 3 -- pass 209: five chapters (one act) per row
- local gap=10
- local tileW=math.floor((width-gap*(cols-1))/cols);local tileH=cols>3 and 132 or 112
+ local wide=width>=720
+ local gap=8;local cols=wide and 4 or 3
+ local leftW=wide and math.floor(width*.55)or width
  local rows=math.ceil(#Campaign.Chapters/cols)
- -- pass 213: what the whole story is for
- text(self.Content,"Premise",require(script.Parent.RTSStoryCast).Premise,14,{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=self:nextOrder()})
- local board=make("Frame",self.Content,{Name="StoryBoard",BackgroundTransparency=1,Size=UDim2.new(1,-6,0,30+rows*(tileH+gap)),LayoutOrder=self:nextOrder(),ZIndex=12})
- -- progress: "2 of 6 chapters won" with a gold bar
- text(board,"Progress",string.format("%d of %d banners pledged to your claim%s",won,main,won==main and" · crowned"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.5,0,0,18)})
- local track=make("Frame",board,{Name="Track",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,0,0,6),Size=UDim2.new(.5,-8,0,6),BackgroundColor3=Color3.fromRGB(40,36,30),BorderSizePixel=0,ZIndex=13})
+ local tileW=math.floor((leftW-gap*(cols-1))/cols)
+ local tileH=wide and math.clamp(math.floor((height-28-gap*(rows-1))/rows),52,150)or 72
+ local wrap=make("Frame",self.Content,{Name="StoryBoard",BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12,
+  Size=UDim2.new(1,-6,0,wide and math.max(height,20+rows*(tileH+gap))or 20+rows*(tileH+gap))})
+ local board=make("Frame",wrap,{Name="Chapters",BackgroundTransparency=1,Size=UDim2.new(0,leftW,1,0),ZIndex=12})
+ text(board,"Progress",string.format("%d of %d banners pledged to your claim%s",won,main,won==main and" · crowned"or""),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(.6,0,0,18)})
+ local track=make("Frame",board,{Name="Track",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,0,0,6),Size=UDim2.new(.4,-8,0,6),BackgroundColor3=Color3.fromRGB(40,36,30),BorderSizePixel=0,ZIndex=13})
  make("UICorner",track,{CornerRadius=UDim.new(1,0)})
  local fill=make("Frame",track,{Size=UDim2.fromScale(won/main,1),BackgroundColor3=T.Gold,BorderSizePixel=0,ZIndex=14});make("UICorner",fill,{CornerRadius=UDim.new(1,0)})
  for i,c in Campaign.Chapters do
   local open=Campaign.unlocked(done,c.Id);local beaten=done[c.Id]==true;local chosen=c==pick
   local look=STORY_LOOK[c.Id]or{T.Raised,"Star"}
   local col,row=(i-1)%cols,math.floor((i-1)/cols)
-  local tile=button(board,"Chapter_"..c.Id,"",open and function()self.StoryPick=c.Id;self:render(self.Page,self.Data)end or nil,chosen)
-  tile.Position=UDim2.fromOffset(col*(tileW+gap),30+row*(tileH+gap));tile.Size=UDim2.fromOffset(tileW,tileH)
-  tile.BackgroundColor3=open and look[1]:Lerp(Color3.fromRGB(18,16,14),chosen and .25 or .55)or Color3.fromRGB(26,24,22)
+  local tile=button(board,"Chapter_"..c.Id,"",open and function()self.StoryPick=c.Id;self:render(self.Page,self.Data)end or nil,false)
+  tile.Position=UDim2.fromOffset(col*(tileW+gap),28+row*(tileH+gap));tile.Size=UDim2.fromOffset(tileW,tileH)
+  tile.BackgroundColor3=open and T.Raised or Color3.fromRGB(26,24,22)
   if not open then enable(tile,false)end
   local stroke=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile)
-  stroke.Color=chosen and T.Gold or(open and look[1]or T.Line);stroke.Thickness=chosen and 3 or 1;stroke.Transparency=chosen and 0 or .35
-  text(tile,"Numeral",c.Side and"+"or ROMAN[i]or tostring(i),30,{Font=Enum.Font.LuckiestGuy,TextColor3=open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
-  -- Card art (visual audit fix 9): the chapter's sigil large on the right; a locked chapter shows it as a dark silhouette.
-  local art=UI.icon(tile,look[2],math.floor(tileH*.5));art.AnchorPoint=Vector2.new(1,.5);art.Position=UDim2.new(1,-12,.5,4);art.ZIndex=tile.ZIndex+1
+  stroke.Color=chosen and T.Gold or T.Line;stroke.Thickness=chosen and 2 or 1;stroke.Transparency=chosen and 0 or .7
+  text(tile,"Numeral",c.Side and"+"or ROMAN[i]or tostring(i),22,{Font=Enum.Font.LuckiestGuy,TextColor3=chosen and T.Gold or open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(10,6),Size=UDim2.fromOffset(60,28)})
+  -- the chapter's sigil keeps its own colour; a locked chapter shows it as a dark silhouette
+  local art=UI.icon(tile,look[2],math.floor(math.min(tileH,tileW)*.42));art.AnchorPoint=Vector2.new(1,0);art.Position=UDim2.new(1,-8,0,8);art.ZIndex=tile.ZIndex+1
   local shade=not open and Color3.fromRGB(8,7,6)or nil
   if art:IsA("ImageLabel")then art.ImageTransparency=open and .1 or .3;if shade then art.ImageColor3=shade end
   elseif shade then for _,b in art:GetChildren()do if b:IsA("Frame")then b.BackgroundColor3=shade end end end
-  if not open then local icon=UI.icon(tile,"Hourglass",22);icon.Position=UDim2.new(1,-32,0,10);icon.ZIndex=tile.ZIndex+2
-   if icon:IsA("ImageLabel")then icon.ImageTransparency=.4 end end
-  text(tile,"Name",open and c.Title or"Locked",15,{Font=Enum.Font.BuilderSansBold,TextColor3=open and T.Text or T.Muted,Position=UDim2.new(0,12,1,-58),Size=UDim2.new(1,-20,0,36),TextYAlignment=Enum.TextYAlignment.Bottom})
-  -- difficulty pips, or the won stamp
+  text(tile,"Name",open and c.Title or"Locked",13,{Font=Enum.Font.BuilderSansBold,TextColor3=open and T.Text or T.Muted,Position=UDim2.new(0,10,1,-36),Size=UDim2.new(1,-16,0,18),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
+  -- difficulty pips, or the won / boss mark
   if beaten then
-   text(tile,"Won","✓ WON",12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Position=UDim2.new(0,12,1,-20),Size=UDim2.new(1,-20,0,14)})
+   text(tile,"Won","✓ Won",11,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Position=UDim2.new(0,10,1,-17),Size=UDim2.new(1,-16,0,12)})
   elseif open and c.Boss then
-   text(tile,"Boss","☠ BOSS",12,{Font=Enum.Font.BuilderSansBold,TextColor3=Color3.fromRGB(236,96,80),Position=UDim2.new(0,12,1,-20),Size=UDim2.new(1,-20,0,14)})
+   text(tile,"Boss","Boss",11,{Font=Enum.Font.BuilderSansBold,TextColor3=Color3.fromRGB(236,96,80),Position=UDim2.new(0,10,1,-17),Size=UDim2.new(1,-16,0,12)})
   elseif open then
-   for p=1,3 do make("Frame",tile,{Name="Pip"..p,Position=UDim2.new(0,12+(p-1)*12,1,-17),Size=UDim2.fromOffset(8,8),BorderSizePixel=0,ZIndex=tile.ZIndex+1,
+   for p=1,3 do make("Frame",tile,{Name="Pip"..p,Position=UDim2.new(0,10+(p-1)*12,1,-14),Size=UDim2.fromOffset(8,8),BorderSizePixel=0,ZIndex=tile.ZIndex+1,
     BackgroundColor3=p<=(PIPS[c.Difficulty]or 1)and T.Gold or Color3.fromRGB(70,64,56)})end
   end
  end
- -- detail card for the picked chapter
+ -- the picked chapter
  local beaten=done[pick.Id]==true
- local card=make("Frame",self.Content,{Name="StoryDetail",BackgroundColor3=(STORY_LOOK[pick.Id]or{T.Raised})[1]:Lerp(Color3.fromRGB(14,13,12),.72),BorderSizePixel=0,
-  Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
- make("UICorner",card,{CornerRadius=UDim.new(0,12)});edge(card,(STORY_LOOK[pick.Id]or{T.Line})[1],.2)
+ local card=make("ScrollingFrame",wide and wrap or self.Content,{Name="StoryDetail",BackgroundColor3=T.Raised,BackgroundTransparency=.2,BorderSizePixel=0,ZIndex=12,
+  CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,ScrollBarImageColor3=T.Line,ScrollingDirection=Enum.ScrollingDirection.Y,LayoutOrder=self:nextOrder()})
+ if wide then card.Position=UDim2.fromOffset(leftW+16,28);card.Size=UDim2.new(1,-leftW-16,1,-28)
+ else card.Size=UDim2.new(1,-6,0,240)end
+ make("UICorner",card,{CornerRadius=UDim.new(0,12)});edge(card,T.Line,.6)
  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
- text(card,"Kicker",string.upper(Campaign.label(pick)),12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
- text(card,"Title",pick.Title,30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=2})
- text(card,"Story",pick.Story,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
- text(card,"Goal","Goal · "..pick.Goal,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Text,LayoutOrder=4})
+ local function line(name,value,size,color,order,bold)
+  return text(card,name,value,size,{Font=bold and Enum.Font.BuilderSansBold or Enum.Font.BuilderSansMedium,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=color,LayoutOrder=order})
+ end
+ line("Kicker",Campaign.label(pick),13,T.Gold,1,true)
+ text(card,"Title",pick.Title,28,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,32),LayoutOrder=2})
+ line("Story",pick.Story,15,Color3.fromRGB(226,218,200),3)
+ line("Goal","Goal · "..pick.Goal,14,T.Text,4,true)
  -- pass 213: what is on the line, and what winning brings to your claim
- text(card,"Stakes","At stake · "..pick.Stakes,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,120,96),LayoutOrder=5})
- text(card,"Pledge",(beaten and"Pledged · "or"Win it for your claim · ")..pick.Pledge,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Gold,LayoutOrder=6})
- if pick.Boss then text(card,"Boss","☠ BOSS · "..pick.Boss.Name..", "..pick.Boss.Title.." · "..pick.Boss.Style,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(236,110,92),LayoutOrder=7})end
+ line("Stakes","At stake · "..pick.Stakes,14,Color3.fromRGB(236,120,96),5,true)
+ line("Pledge",(beaten and"Pledged · "or"Win it for your claim · ")..pick.Pledge,14,T.Gold,6,true)
+ if pick.Boss then line("Boss","Boss · "..pick.Boss.Name..", "..pick.Boss.Title.." · "..pick.Boss.Style,14,Color3.fromRGB(236,110,92),7,true)end
  -- pass 212: who fights beside you (the allied bots are these characters)
  local Cast=require(script.Parent.RTSStoryCast);local names={}
  for _,id in pick.Allies or{}do local p=Cast.get(id);if p then names[#names+1]=p.Name end end
  local facts={pick.Boss and"Boss"or pick.Difficulty,#names>0 and("With "..table.concat(names," and "))or pick.Mode=="Singleplayer3v3"and"3v3 with two allies"or pick.Mode=="Singleplayer2v2"and"2v2 with an ally"or"1v1",beaten and"Won · replay for fun"or("+"..pick.Reward.." Royal Gold"..(pick.Final and" · Hero title + royal King skin"or""))}
- text(card,"Facts",table.concat(facts,"   ·   "),13,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Muted,LayoutOrder=8})
- local go=button(card,"BeginChapter",pick.Side and(beaten and"Replay side story"or"Begin side story")or(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number),not self.Data.Busy and function()self.O.StartChapter(pick.Id)end or nil,true)
- go.Size=UDim2.new(1,0,0,46);go.TextSize=18;go.LayoutOrder=9
- if self.Data.Busy then enable(go,false)end
- self:section("Skirmish")
+ self.CTA.Text=self.Data.Busy and"Contacting the server…"or pick.Side and(beaten and"Replay side story"or"Begin side story")or(beaten and"Replay chapter "or"Begin chapter ")..(ROMAN[pick.Number]or pick.Number)
+ enable(self.CTA,not self.Data.Busy)
+ self.Footnote.Text=table.concat(facts,"   ·   ")
+ self.Primary=function()self.O.StartChapter(pick.Id)end
 end
 function Home:renderPlay(solo)
  local d=self.Data;local q=d.Queue or{Status="Idle"}
@@ -313,11 +322,24 @@ function Home:renderPlay(solo)
  local canPlaySolo=partySize<=1
  local hasDuel = not d.BattleFormats or d.BattleFormats["1v1"] and d.BattleFormats["1v1"].Available
  local isNew = (d.Profile and d.Profile.Matches or 0) == 0
- if solo and canPlaySolo and partyLeads and (profileStatus=="Ready" or profileStatus=="Guest") then self:renderStory() end
- if hasDuel and canPlaySolo and partyLeads and (solo or isNew) and (profileStatus=="Ready" or profileStatus=="Guest") then
+ -- Singleplayer is one screen at a time: the story campaign, or a quick skirmish against bots
+ if solo and canPlaySolo and partyLeads and (profileStatus=="Ready" or profileStatus=="Guest") then
+  self.SoloTab=self.SoloTab or"Story"
+  local tabs=make("Frame",self.Content,{Name="SoloTabs",Size=UDim2.new(1,-6,0,44),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+  for i,id in {"Story","Skirmish"}do
+   local b=button(tabs,"SoloTab_"..id,id,function()self.SoloTab=id;self.O.Refresh()end,false);picked(b,self.SoloTab==id)
+   b.Position=UDim2.new((i-1)/2,0,0,0);b.Size=UDim2.new(1/2,-6,0,44)
+  end
+  if self.SoloTab=="Story"then
+   local short=self.Root.AbsoluteSize.Y<480
+   self:renderStory(self.PagePanel.Size.Y.Offset-self.Content.Position.Y.Offset-(short and 68 or 86)-62)
+   return
+  end
+ end
+ if hasDuel and canPlaySolo and partyLeads and isNew and (profileStatus=="Ready" or profileStatus=="Guest") then
   self:row("1v1 vs AI","Play one Easy opponent. Optional hints guide your first Farm, troops and fight.",not d.Busy and function()
    self.O.Join("Singleplayer",true,"Easy")
-  end or nil,{Primary=true,Name="GuidedDuel"})
+  end or nil,{Name="GuidedDuel"})
  end
  if not solo and partyLeads and partySize>Modes.teamSize(self.Mode) then
   self.Mode=partySize==2 and "2v2" or "3v3"
@@ -325,13 +347,6 @@ function Home:renderPlay(solo)
  -- quiet hours: one recommended human queue for a solo player. 1v1 Swiftplay needs only one other
  -- commander and starts everyone with a small army, so the wait and the opening are both short.
  if not solo and partySize<=1 and partyLeads and(profileStatus=="Ready"or profileStatus=="Guest")then
-  local swiftReady=not d.BattleFormats or d.BattleFormats.Swift1v1 and d.BattleFormats.Swift1v1.Available
-  if swiftReady then
-   self:section("Recommended")
-   self:row("Find a human opponent · 1v1 Swiftplay","Needs just one other commander from any lobby. Faster economy and a small starting army. If nobody joins soon, you can switch to a bot match.",
-    not d.Busy and function()self.O.Join("Swift1v1",false,self.Difficulty)end or nil,{Primary=true,Name="RecommendedSwift1v1"})
-   self:section("All formats")
-  end
  end
  if partySize>2 then self.Speed="Standard"end -- no Swiftplay format seats a party of three
  local swift=not solo and self.Speed=="Swift"
@@ -345,7 +360,7 @@ function Home:renderPlay(solo)
   local speedRow=make("Frame",self.Content,{Name="MatchSpeed",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
   -- pass 216: Swiftplay is the default quick match; the classic economy is "Full war"
   for i,id in {"Swift","Standard"}do
-   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Full war",function()self.Speed=id;self.O.Refresh()end,(self.Speed or"Swift")==id)
+   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Full war",function()self.Speed=id;self.O.Refresh()end,false);picked(b,(self.Speed or"Swift")==id)
    b.Position=UDim2.new((i-1)/2,0,0,0);b.Size=UDim2.new(1/2,-6,0,44)
   end
   if swift then
@@ -365,9 +380,7 @@ function Home:renderPlay(solo)
   local ffa=Modes.isFreeForAll(id)
   local available=not formats or formats[id]and formats[id].Available
   local b=button(modes,id,"",function()if solo then self.SoloFormat=id elseif swift then self.SwiftMode=id else self.Mode=id end;self.O.Refresh()end);b.LayoutOrder=i
-  b.BackgroundColor3=yes and T.Selected or T.Raised
-  local st=b:FindFirstChildOfClass("UIStroke");st.Color=yes and T.Accent or T.Line;st.Transparency=yes and .15 or .8
-  make("Frame",b,{Name="SelectionBar",Size=UDim2.new(0,2,1,0),BorderSizePixel=0,BackgroundColor3=T.Accent,Visible=yes,ZIndex=14})
+  b.BackgroundColor3=T.Raised;picked(b,yes)
   text(b,"Format",Modes.short(id),shortCards and 26 or 32,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
   text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or ffa and"6 players · every kingdom for itself"or size==1 and"1 player per team"or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
   if not solo and partySize>size then
@@ -383,10 +396,9 @@ function Home:renderPlay(solo)
   self:section("Bot difficulty · both teams")
   local row=make("Frame",self.Content,{Name="Difficulty",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
   for i,id in {"Easy","Normal","Hard"}do
-   local b=button(row,id,id,function()self.Difficulty=id;self.O.Refresh()end,id==self.Difficulty)
+   local b=button(row,id,id,function()self.Difficulty=id;self.O.Refresh()end,false);picked(b,id==self.Difficulty)
    b.Position=UDim2.new((i-1)/3,0,0,0);b.Size=UDim2.new(1/3,-6,0,44)
   end
-  self:row("Your team",Modes.teamSize(format)==1 and"Command your kingdom against one bot."or("Command your kingdom alongside "..(Modes.teamSize(format)-1).." allied bots. All other seats are bots; no other players are required."))
  end
  local id=self.O.Player:GetAttribute("RTS_LobbyPerk")or"WarDrums";local perk=self.O.C.King.Perks[id]
  self:section("Your playstyle")
@@ -504,8 +516,9 @@ function Home:renderPerks()
   local def=C.King.Perks[id];local a=progress.Playstyles[id]or{};local h=Heraldry189[id]or{Field=T.Raised,Charge=T.Gold}
   local tile=button(grid,"Tile_"..id,"",function()self.PreviewPerk=id;self:render(self.Page,self.Data)end,false)
   local cp,cs=column((i-1)%cols+1,cols,gap);tile.Position=cp+UDim2.fromOffset(0,math.floor((i-1)/cols)*(tileH+gap));tile.Size=cs+UDim2.fromOffset(0,tileH)
-  tile.BackgroundColor3=h.Field:Lerp(Color3.fromRGB(16,14,12),a.Owned and .35 or .6)
-  local s=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile);s.Color=id==current and T.Gold or h.Charge;s.Thickness=id==current and 3 or 1;s.Transparency=id==current and 0 or .45
+  -- the portrait band carries the heraldic colour; the tile itself stays the neutral card
+  tile.BackgroundColor3=T.Raised
+  local s=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile);s.Color=id==current and T.Gold or T.Edge;s.Thickness=id==current and 3 or 1;s.Transparency=id==current and 0 or .3
   local band=make("Frame",tile,{Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,88),BackgroundColor3=h.Field,BorderSizePixel=0,ZIndex=tile.ZIndex+1})
   make("UICorner",band,{CornerRadius=UDim.new(0,8)})
   make("UIGradient",band,{Rotation=90,Color=ColorSequence.new(h.Charge,h.Field),Transparency=NumberSequence.new(.35,0)})
@@ -513,7 +526,7 @@ function Home:renderPerks()
   if not a.Owned then pv.ImageTransparency=.35 end
   text(tile,"Name",def.Name,15,{Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,98),Size=UDim2.new(1,-20,0,20),TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd})
   text(tile,"State",id==chosen and"✓ In use"or a.Owned and"Owned"or((a.Cost or Progression.Prices[id]or 0).." Royal Gold"),12,
-   {Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,121),Size=UDim2.new(1,-20,0,18),TextColor3=id==chosen and T.Green or a.Owned and h.Charge:Lerp(Color3.new(1,1,1),.3)or T.Gold})
+   {Font=Enum.Font.BuilderSansBold,Position=UDim2.fromOffset(10,121),Size=UDim2.new(1,-20,0,18),TextColor3=id==chosen and T.Green or a.Owned and T.Muted or T.Gold})
  end
 end
 function Home:renderPerkDetail()
@@ -681,7 +694,7 @@ function Home.untilReset(now)
 end
 assert(Home.untilReset(0)=="24h 00m"and Home.untilReset(86400-61)=="0h 01m")
 local function rewards(parent,def,x,y)
- for _,r in{{def.XP,"XP",Color3.fromRGB(110,170,230)},{def.Renown,"Renown",Color3.fromRGB(176,138,210)},{def.Gold,"Royal Gold",T.Gold}}do
+ for _,r in{{def.XP,"XP",T.Muted},{def.Renown,"Renown",T.Muted},{def.Gold,"Royal Gold",T.Gold}}do
   if(r[1]or 0)>0 then local _,w=pill(parent,"+"..r[1].." "..r[2],r[3],T.Ink,x,y,12);x+=w+6 end
  end
 end
