@@ -51,7 +51,7 @@ function Shell.new(h)
  for _,id in {"Perks","Sieges","Party","Contracts","People"}do local item=h.NavButtons[id];item.Parent=self.Links;item.ZIndex=18;item.Font=Theme.Strong;item.TextSize=13;item.TextXAlignment=Enum.TextXAlignment.Center end
  self.Hero=make("Frame",root,{Name="CampaignWelcome112",BackgroundTransparency=1,ZIndex=8})
  self.Eyebrow=label(self.Hero,"Eyebrow","",11,{TextColor3=C.Gold,Font=Theme.Strong,Visible=false})
- self.Title=label(self.Hero,"Title","Medieval RTS",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=C.Gold,TextStrokeColor3=C.Edge,TextStrokeTransparency=.1})
+ self.Title=label(self.Hero,"Title","Medieval RTS",58,{Font=Theme.Heading,TextWrapped=false,TextColor3=C.Text,TextStrokeColor3=C.Edge,TextStrokeTransparency=.1})
  self.Intro=label(self.Hero,"Introduction","Build your economy. Lead your army.\nBring down the enemy Castle.",15,{TextColor3=C.Muted})
  for i,id in {"Play","Practice"}do
   local card=panel(self.Hero,id.."Card");local primary=i==1
@@ -84,38 +84,38 @@ function Shell.new(h)
  end
  -- pass 210: the lobby's third way to play, Beat This Siege
  do
-  local card=panel(self.Hero,"SiegeCard");card.BackgroundColor3=Color3.fromRGB(70,40,30);card.BackgroundTransparency=.08
+  local card=panel(self.Hero,"SiegeCard");card.BackgroundTransparency=.12
   local open=action(card,"OpenSieges",function()h.O.Navigate("Sieges")end);open.ZIndex=15
   local title=label(card,"Name","Beat This Siege",24,{Font=Theme.Heading,TextColor3=C.Text})
   local Sieges=require(script.Parent.RTSSieges);local week=Sieges.current(workspace:GetServerTimeNow()) -- pass 193: the weekly siege
   local desc=label(card,"Description","This week: "..week.Title.." · 3 minutes · beat your friends",12,{TextColor3=C.Muted})
   local icon=UI.icon(card,"Castle",30);icon.Name="Arrow";icon.ZIndex=card.ZIndex+2
   studs(card,.6,Color3.fromRGB(236,170,130))
-  self.Cards[3]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
+  self.Cards[3]={Row=true,Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
  end
  -- pass 211: Army Sandbox, ready to play: the preset battle opens at once and either army can be edited there
  do
-  local card=panel(self.Hero,"SandboxCard");card.BackgroundColor3=Color3.fromRGB(38,56,44);card.BackgroundTransparency=.08
+  local card=panel(self.Hero,"SandboxCard");card.BackgroundTransparency=.12
   local open=action(card,"OpenSandbox",function()h.O.StartSiege("SANDBOX")end);open.ZIndex=15
   local title=label(card,"Name","Army Sandbox",24,{Font=Theme.Heading,TextColor3=C.Text})
   local desc=label(card,"Description","Set up two armies · watch them fight · change one thing",12,{TextColor3=C.Muted})
   local icon=UI.icon(card,"Army",30);icon.Name="Arrow";icon.ZIndex=card.ZIndex+2
   studs(card,.6,Color3.fromRGB(150,214,160))
-  self.Cards[4]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
+  self.Cards[4]={Row=true,Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
  end
  -- pass 198: Survival, its own mode: endless waves on three maps
  do
-  local card=panel(self.Hero,"SurvivalCard");card.BackgroundColor3=Color3.fromRGB(70,30,30);card.BackgroundTransparency=.08
+  local card=panel(self.Hero,"SurvivalCard");card.BackgroundTransparency=.12
   local open=action(card,"OpenSurvival",function()h.O.Navigate("Survival")end);open.ZIndex=15
   local title=label(card,"Name","Survival",24,{Font=Theme.Heading,TextColor3=C.Text})
-  local desc=label(card,"Description","Endless waves · 3 maps · how long can you hold?",12,{TextColor3=C.Muted})
+  local desc=label(card,"Description","Endless waves on 3 maps · hold as long as you can",12,{TextColor3=C.Muted})
   local icon=UI.icon(card,"Castle",30);icon.Name="Arrow";icon.ZIndex=card.ZIndex+2
   studs(card,.6,Color3.fromRGB(236,140,130))
-  self.Cards[5]={Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
+  self.Cards[5]={Row=true,Frame=card,Button=open,Index=label(card,"Index","",12,{Visible=false}),Title=title,Description=desc,Arrow=icon}
  end
  self.Banner=panel(self.Hero,"SwornPlaystyle");self.Banner.BackgroundTransparency=.16
  studs(self.Banner,.7,Color3.fromRGB(170,186,230))
- self.BannerLabel=label(self.Banner,"Eyebrow","YOUR PLAYSTYLE",11,{TextColor3=C.Muted,Font=Theme.Strong})
+ self.BannerLabel=label(self.Banner,"Eyebrow","Playstyle",12,{TextColor3=C.Muted})
  self.BannerName=label(self.Banner,"Covenant","",15,{Font=Theme.Strong,TextColor3=C.Gold})
  self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
@@ -136,7 +136,7 @@ function Shell:layout()
  h.Nav.Visible=false;h.Utilities.Visible=false;h.Rule.Visible=false
  h.Wordmark.Visible=not self.Logo;h.Wordmark.Position=UDim2.fromOffset(margin,15);
  if self.Logo then local lw=w<360 and 150 or w<500 and 190 or 250;self.Logo.Position=UDim2.fromOffset(margin,14);self.Logo.Size=UDim2.fromOffset(lw,math.floor(lw/Theme.LogoAspect+.5))end;h:fitWordmark(w<360 and 24 or w<500 and 26 or 32,w<360 and 120 or w<500 and 160 or 208)
- h.Subtitle.Visible=true;h.Subtitle.Position=UDim2.fromOffset(margin+1,self.Logo and(18+math.floor((w<360 and 150 or w<500 and 190 or 250)/Theme.LogoAspect+.5))or 54);h.Subtitle.Size=UDim2.fromOffset(180,16);h.Subtitle.TextSize=11
+ h.Subtitle.Visible=false;h.Subtitle.Position=UDim2.fromOffset(margin+1,self.Logo and(18+math.floor((w<360 and 150 or w<500 and 190 or 250)/Theme.LogoAspect+.5))or 54);h.Subtitle.Size=UDim2.fromOffset(180,16);h.Subtitle.TextSize=11
  self.Brand.Position=UDim2.fromOffset(margin,12);self.Brand.Size=UDim2.fromOffset(w<500 and 160 or 220,62)
  local accountWidth=(w<600 or short)and 154 or 230
  self.Profile.Position=UDim2.new(1,-margin-accountWidth,0,13);self.Profile.Size=UDim2.fromOffset(accountWidth,58)
@@ -160,27 +160,37 @@ function Shell:layout()
  self.Links.CanvasSize=UDim2.fromOffset(linkWidth*6,0)
  self.Hero.Visible=landing
  local condensed=not short and ht<740
- local cardsTop=short and 106 or condensed and 146 or 181
- local step=condensed and 84 or 94
+ local tight=not short and ht<720 -- short laptop screens: drop the intro line so the footer never covers the playstyle row
+ local cardsTop=short and 106 or tight and 100 or condensed and 146 or 181
  -- New players (no finished match yet) see two ways to play; Siege, Sandbox and Survival unlock after the first match.
  local shown={};for i,c in self.Cards do local on=not(self.Fresh and i>=3);c.Frame.Visible=on;if on then shown[#shown+1]=c end end
- local bannerY=short and 190 or cardsTop+#shown*step+(condensed and 10 or 17) -- pass 210: below the three ways to play
- local contentBottom=bannerY+(short and 50 or 62)
+ -- lobby GUI pass: the two big ways to play, then Siege / Sandbox / Survival as compact rows, then the playstyle row
+ local mainH,rowH=condensed and 74 or 82,tight and 44 or condensed and 48 or 52
+ local ys,y={},cardsTop
+ for i,c in shown do ys[i]=y;local nextRow=shown[i+1]and shown[i+1].Row;y+=(c.Row and rowH or mainH)+(c.Row and 4 or nextRow and 16 or 8)end
+ local bannerY=short and 190 or y+(#shown>0 and shown[#shown].Row and 12 or 4)
+ local contentBottom=bannerY+(short and 50 or 52)
  local heroWidth=math.min(440,w-2*margin);local heroTop=header+(short and 10 or math.clamp((ht-header-480)*.3+32,28,104))
  heroTop=math.max(header+10,math.min(heroTop,ht-66-contentBottom))
  self.Hero.Position=UDim2.fromOffset(margin,heroTop);self.Hero.Size=UDim2.fromOffset(heroWidth,contentBottom)
  self.Eyebrow.Position=UDim2.fromOffset(0,0);self.Eyebrow.Size=UDim2.fromOffset(heroWidth,20)
- self.Title.Position=UDim2.fromOffset(-2,short and 22 or 30);self.Title.Size=UDim2.fromOffset(heroWidth+4,short and 44 or condensed and 60 or 74);self.Title.TextSize=short and 28 or w<500 and 31 or 44
- self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 14;self.Intro.Text=short and"Claim Farms and destroy the enemy Castle."or"Claim Farms. Control the passes.\nWin by destroying the enemy Castle."
+ self.Title.Position=UDim2.fromOffset(-2,short and 22 or 30);self.Title.Size=UDim2.fromOffset(heroWidth+4,short and 44 or condensed and 60 or 74);self.Title.TextSize=short and 28 or w<500 and 31 or 40
+ self.Intro.Position=UDim2.fromOffset(0,short and 68 or condensed and 96 or 112);self.Intro.Size=UDim2.fromOffset(heroWidth,short and 28 or 44);self.Intro.TextSize=short and 11 or 14;self.Intro.Visible=not tight;self.Intro.Text=short and"Claim Farms and take the enemy Castle"or"Claim Farms, hold the passes and\nbring down the enemy Castle"
  for i,card in shown do
   local row=short;local width=row and(heroWidth-10*(#shown-1))/#shown or heroWidth
-  card.Frame.Position=UDim2.fromOffset(row and(i-1)*(width+10)or 0,cardsTop+(row and 0 or(i-1)*step));card.Frame.Size=UDim2.fromOffset(width,row and 72 or condensed and 74 or 82)
+  card.Frame.Position=UDim2.fromOffset(row and(i-1)*(width+10)or 0,row and cardsTop or ys[i]);card.Frame.Size=UDim2.fromOffset(width,row and 72 or card.Row and rowH or mainH)
   card.Button.Position=UDim2.fromOffset(0,0);card.Button.Size=UDim2.fromScale(1,1)
   card.Index.Visible=false;card.Index.Position=UDim2.fromOffset(18,16);card.Index.Size=UDim2.fromOffset(26,20)
   local x=row and 14 or 20
   card.Title.Position=UDim2.fromOffset(x,10);card.Title.Size=UDim2.new(1,-x-36,0,34);card.Title.TextSize=row and(#shown>3 and 15 or 22)or 29
   card.Description.Position=UDim2.fromOffset(x,row and 43 or 49);card.Description.Size=UDim2.new(1,-x-20,0,20);card.Description.TextSize=row and 10 or 12
   card.Arrow.Position=UDim2.new(1,-58,.5,-24);card.Arrow.Size=UDim2.fromOffset(48,48)
+  if card.Row then card.Description.Visible=true end
+  if card.Row and not row then -- compact mode row: smaller title, one muted line, small icon
+   card.Title.Position=UDim2.fromOffset(16,tight and 10 or condensed and 4 or 6);card.Title.Size=UDim2.new(1,-72,0,24);card.Title.TextSize=19
+   card.Description.Position=UDim2.fromOffset(16,condensed and 26 or 29);card.Description.Size=UDim2.new(1,-72,0,16);card.Description.TextSize=12;card.Description.Visible=not tight
+   card.Arrow.Position=UDim2.new(1,-48,.5,-16);card.Arrow.Size=UDim2.fromOffset(32,32)
+  end
   if card.Guided then
    local show=self.GuidedAvailable==true
    card.Guided.Visible=show
@@ -199,11 +209,11 @@ function Shell:layout()
    end
   end
  end
- self.Banner.Position=UDim2.fromOffset(0,bannerY);self.Banner.Size=UDim2.fromOffset(heroWidth,short and 50 or 62)
+ self.Banner.Position=UDim2.fromOffset(0,bannerY);self.Banner.Size=UDim2.fromOffset(heroWidth,short and 50 or 52)
  self.Banner.Visible=not iconLinks -- phones: the playstyle is one tap away on the crown link
- self.BannerLabel.Position=UDim2.fromOffset(16,short and 5 or 10);self.BannerLabel.Size=UDim2.new(1,-120,0,16)
- self.BannerName.Position=UDim2.fromOffset(16,short and 22 or 29);self.BannerName.Size=UDim2.new(1,-120,0,23);self.BannerName.TextSize=short and 12 or 15
- self.BannerAction.Position=UDim2.new(1,-100,0,short and 15 or 21);self.BannerAction.Size=UDim2.fromOffset(84,24)
+ self.BannerLabel.Position=UDim2.fromOffset(16,short and 5 or 7);self.BannerLabel.Size=UDim2.new(1,-120,0,16)
+ self.BannerName.Position=UDim2.fromOffset(16,short and 22 or 24);self.BannerName.Size=UDim2.new(1,-120,0,20);self.BannerName.TextSize=short and 12 or 15
+ self.BannerAction.Position=UDim2.new(1,-100,0,short and 15 or 14);self.BannerAction.Size=UDim2.fromOffset(84,24)
  self.Footer.Position=UDim2.new(0,margin,1,-54);self.Footer.Size=UDim2.new(1,-2*margin,0,44);self.Footer.Visible=landing
  local tiny=w<500
  for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 108),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 11 or 12 end
