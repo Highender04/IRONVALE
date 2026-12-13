@@ -29,6 +29,11 @@ local function button(parent,name,value,callback,primary)
  if callback then b.Activated:Connect(function()if b.Active then callback()end end)end
  return b
 end
+-- a picked option: gold outline and label on the neutral card (the page keeps one gold fill: the start button)
+local function picked(b,yes)
+ local st=b:FindFirstChildOfClass("UIStroke")or edge(b)
+ st.Color=yes and T.Gold or T.Line;st.Transparency=yes and 0 or .7;st.Thickness=yes and 2 or 1;b.TextColor3=yes and T.Gold or T.Text
+end
 local function enable(b,on)
  b.Active=on;b.Interactable=on;b.Selectable=on;b.TextTransparency=on and 0 or .4
 end
@@ -184,7 +189,7 @@ end
 function Home:section(value)
  local short=self.Root.AbsoluteSize.Y<480
  local x=make("Frame",self.Content,{Name="Section_"..value,BackgroundTransparency=1,Size=UDim2.new(1,-8,0,short and 24 or 38),LayoutOrder=self:nextOrder(),ZIndex=12})
- text(x,"Label",string.upper(value),11,{TextColor3=self.Page=="Perks"and T.Accent or T.Gold,Position=UDim2.fromOffset(0,short and 2 or 11),Size=UDim2.new(1,0,0,20)})
+ text(x,"Label",value,13,{Font=Enum.Font.BuilderSansBold,TextColor3=self.Page=="Perks"and T.Accent or T.Gold,Position=UDim2.fromOffset(0,short and 2 or 11),Size=UDim2.new(1,0,0,20)})
  make("Frame",x,{Name="Rule",Position=UDim2.new(0,0,1,-1),Size=UDim2.new(1,0,0,1),BorderSizePixel=0,BackgroundColor3=T.Line,BackgroundTransparency=.65,ZIndex=13})
  return x
 end
@@ -217,7 +222,7 @@ function Home:renderStory()
  local width=math.max(300,self.PagePanel.Size.X.Offset-96)
  local cols=width>=620 and math.min(5,#Campaign.Chapters)or 3 -- pass 209: five chapters (one act) per row
  local gap=10
- local tileW=math.floor((width-gap*(cols-1))/cols);local tileH=cols>3 and 132 or 112
+ local tileW=math.floor((width-gap*(cols-1))/cols);local tileH=cols>3 and 104 or 96
  local rows=math.ceil(#Campaign.Chapters/cols)
  -- pass 213: what the whole story is for
  text(self.Content,"Premise",require(script.Parent.RTSStoryCast).Premise,14,{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=self:nextOrder()})
@@ -231,13 +236,13 @@ function Home:renderStory()
   local open=Campaign.unlocked(done,c.Id);local beaten=done[c.Id]==true;local chosen=c==pick
   local look=STORY_LOOK[c.Id]or{T.Raised,"Star"}
   local col,row=(i-1)%cols,math.floor((i-1)/cols)
-  local tile=button(board,"Chapter_"..c.Id,"",open and function()self.StoryPick=c.Id;self:render(self.Page,self.Data)end or nil,chosen)
+  local tile=button(board,"Chapter_"..c.Id,"",open and function()self.StoryPick=c.Id;self:render(self.Page,self.Data)end or nil,false)
   tile.Position=UDim2.fromOffset(col*(tileW+gap),30+row*(tileH+gap));tile.Size=UDim2.fromOffset(tileW,tileH)
-  tile.BackgroundColor3=open and look[1]:Lerp(Color3.fromRGB(18,16,14),chosen and .25 or .55)or Color3.fromRGB(26,24,22)
+  tile.BackgroundColor3=open and T.Raised or Color3.fromRGB(26,24,22)
   if not open then enable(tile,false)end
   local stroke=tile:FindFirstChildWhichIsA("UIStroke")or edge(tile)
-  stroke.Color=chosen and T.Gold or(open and look[1]or T.Line);stroke.Thickness=chosen and 3 or 1;stroke.Transparency=chosen and 0 or .35
-  text(tile,"Numeral",c.Side and"+"or ROMAN[i]or tostring(i),30,{Font=Enum.Font.LuckiestGuy,TextColor3=open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
+  stroke.Color=chosen and T.Gold or T.Line;stroke.Thickness=chosen and 2 or 1;stroke.Transparency=chosen and 0 or .7
+  text(tile,"Numeral",c.Side and"+"or ROMAN[i]or tostring(i),26,{Font=Enum.Font.LuckiestGuy,TextColor3=chosen and T.Gold or open and Color3.fromRGB(250,240,214)or Color3.fromRGB(90,84,76),Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(60,36)})
   -- Card art (visual audit fix 9): the chapter's sigil large on the right; a locked chapter shows it as a dark silhouette.
   local art=UI.icon(tile,look[2],math.floor(tileH*.5));art.AnchorPoint=Vector2.new(1,.5);art.Position=UDim2.new(1,-12,.5,4);art.ZIndex=tile.ZIndex+1
   local shade=not open and Color3.fromRGB(8,7,6)or nil
@@ -258,12 +263,12 @@ function Home:renderStory()
  end
  -- detail card for the picked chapter
  local beaten=done[pick.Id]==true
- local card=make("Frame",self.Content,{Name="StoryDetail",BackgroundColor3=(STORY_LOOK[pick.Id]or{T.Raised})[1]:Lerp(Color3.fromRGB(14,13,12),.72),BorderSizePixel=0,
+ local card=make("Frame",self.Content,{Name="StoryDetail",BackgroundColor3=T.Raised,BorderSizePixel=0,
   Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=self:nextOrder(),ZIndex=12})
- make("UICorner",card,{CornerRadius=UDim.new(0,12)});edge(card,(STORY_LOOK[pick.Id]or{T.Line})[1],.2)
+ make("UICorner",card,{CornerRadius=UDim.new(0,12)});edge(card,T.Line,.6)
  make("UIPadding",card,{PaddingLeft=UDim.new(0,18),PaddingRight=UDim.new(0,18),PaddingTop=UDim.new(0,14),PaddingBottom=UDim.new(0,16)})
  make("UIListLayout",card,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
- text(card,"Kicker",string.upper(Campaign.label(pick)),12,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
+ text(card,"Kicker",Campaign.label(pick),13,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.new(1,0,0,14),LayoutOrder=1})
  text(card,"Title",pick.Title,30,{Font=Enum.Font.LuckiestGuy,Size=UDim2.new(1,0,0,34),LayoutOrder=2})
  text(card,"Story",pick.Story,15,{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=Color3.fromRGB(226,218,200),LayoutOrder=3})
  text(card,"Goal","Goal · "..pick.Goal,14,{Font=Enum.Font.BuilderSansBold,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,TextColor3=T.Text,LayoutOrder=4})
@@ -317,7 +322,7 @@ function Home:renderPlay(solo)
  if hasDuel and canPlaySolo and partyLeads and (solo or isNew) and (profileStatus=="Ready" or profileStatus=="Guest") then
   self:row("1v1 vs AI","Play one Easy opponent. Optional hints guide your first Farm, troops and fight.",not d.Busy and function()
    self.O.Join("Singleplayer",true,"Easy")
-  end or nil,{Primary=true,Name="GuidedDuel"})
+  end or nil,{Name="GuidedDuel"})
  end
  if not solo and partyLeads and partySize>Modes.teamSize(self.Mode) then
   self.Mode=partySize==2 and "2v2" or "3v3"
@@ -325,13 +330,6 @@ function Home:renderPlay(solo)
  -- quiet hours: one recommended human queue for a solo player. 1v1 Swiftplay needs only one other
  -- commander and starts everyone with a small army, so the wait and the opening are both short.
  if not solo and partySize<=1 and partyLeads and(profileStatus=="Ready"or profileStatus=="Guest")then
-  local swiftReady=not d.BattleFormats or d.BattleFormats.Swift1v1 and d.BattleFormats.Swift1v1.Available
-  if swiftReady then
-   self:section("Recommended")
-   self:row("Find a human opponent · 1v1 Swiftplay","Needs just one other commander from any lobby. Faster economy and a small starting army. If nobody joins soon, you can switch to a bot match.",
-    not d.Busy and function()self.O.Join("Swift1v1",false,self.Difficulty)end or nil,{Primary=true,Name="RecommendedSwift1v1"})
-   self:section("All formats")
-  end
  end
  if partySize>2 then self.Speed="Standard"end -- no Swiftplay format seats a party of three
  local swift=not solo and self.Speed=="Swift"
@@ -345,7 +343,7 @@ function Home:renderPlay(solo)
   local speedRow=make("Frame",self.Content,{Name="MatchSpeed",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
   -- pass 216: Swiftplay is the default quick match; the classic economy is "Full war"
   for i,id in {"Swift","Standard"}do
-   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Full war",function()self.Speed=id;self.O.Refresh()end,(self.Speed or"Swift")==id)
+   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Full war",function()self.Speed=id;self.O.Refresh()end,false);picked(b,(self.Speed or"Swift")==id)
    b.Position=UDim2.new((i-1)/2,0,0,0);b.Size=UDim2.new(1/2,-6,0,44)
   end
   if swift then
@@ -365,9 +363,7 @@ function Home:renderPlay(solo)
   local ffa=Modes.isFreeForAll(id)
   local available=not formats or formats[id]and formats[id].Available
   local b=button(modes,id,"",function()if solo then self.SoloFormat=id elseif swift then self.SwiftMode=id else self.Mode=id end;self.O.Refresh()end);b.LayoutOrder=i
-  b.BackgroundColor3=yes and T.Selected or T.Raised
-  local st=b:FindFirstChildOfClass("UIStroke");st.Color=yes and T.Accent or T.Line;st.Transparency=yes and .15 or .8
-  make("Frame",b,{Name="SelectionBar",Size=UDim2.new(0,2,1,0),BorderSizePixel=0,BackgroundColor3=T.Accent,Visible=yes,ZIndex=14})
+  b.BackgroundColor3=T.Raised;picked(b,yes)
   text(b,"Format",Modes.short(id),shortCards and 26 or 32,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
   text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or ffa and"6 players · every kingdom for itself"or size==1 and"1 player per team"or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
   if not solo and partySize>size then
@@ -383,7 +379,7 @@ function Home:renderPlay(solo)
   self:section("Bot difficulty · both teams")
   local row=make("Frame",self.Content,{Name="Difficulty",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
   for i,id in {"Easy","Normal","Hard"}do
-   local b=button(row,id,id,function()self.Difficulty=id;self.O.Refresh()end,id==self.Difficulty)
+   local b=button(row,id,id,function()self.Difficulty=id;self.O.Refresh()end,false);picked(b,id==self.Difficulty)
    b.Position=UDim2.new((i-1)/3,0,0,0);b.Size=UDim2.new(1/3,-6,0,44)
   end
   self:row("Your team",Modes.teamSize(format)==1 and"Command your kingdom against one bot."or("Command your kingdom alongside "..(Modes.teamSize(format)-1).." allied bots. All other seats are bots; no other players are required."))
