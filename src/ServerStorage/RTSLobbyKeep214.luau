@@ -143,12 +143,21 @@ function K.build()
  hill(static,rng,"Hill slopes",-120,120,-100,130,0,80,true)
  -- lobby pass 2: a stone stairway up the middle of the north face, one clear line from the bridge to the keep
  do
-  local st=group(static,"Hill stairway");local n,step=10,8 -- matches hill(): 60 studs of drop in 10 terraces of 8
-  for k=1,n do
-   local top=-60*k/n+.6;local zc=-100-(k-.5)*step
-   part(st,"Stair",V(16,top-VALLEY,step+.2),CFrame.new(0,(top+VALLEY)/2,zc),C.stone)
-   for _,x in {-9,9}do part(st,"Stair wall",V(2,top-VALLEY+1.2,step+.2),CFrame.new(x,(top+VALLEY)/2+.6,zc),C.stoneDark)end
-   if k%3==1 then for _,x in {-9,9}do banner(st,x,top+1.2,zc,12,0)end end
+  -- lobby pass 6: 40 real steps (2 deep, 1.5 rise) instead of 10 giant blocks; 4 steps per terrace, every step sits
+  -- at least 1 stud above the terrace under it, light treads with a nosing over darker risers, a stepped parapet
+  local st=group(static,"Hill stairway");local n,run,rise,W=40,2,1.5,14
+  for i=1,n do
+   local top=-rise*(i-1);local zc=-100-(i-.5)*run
+   part(st,"Stair",V(W,top-.3-VALLEY,run),CFrame.new(0,(top-.3+VALLEY)/2,zc),C.stone:Lerp(C.stoneDark,.35))
+   part(st,"Tread",V(W,.3,run+.3),CFrame.new(0,top-.15,zc-.15),C.stoneLight)
+   for _,x in {-W/2-1,W/2+1}do part(st,"Parapet",V(2,top+2.4-VALLEY,run),CFrame.new(x,(top+2.4+VALLEY)/2,zc),C.stone)end
+   if i%4==1 then -- a pillar at every terrace edge, a banner on every third
+    for _,x in {-W/2-1,W/2+1}do
+     part(st,"Parapet pillar",V(2.8,4,2.8),CFrame.new(x,top+4.4,zc),C.stoneDark)
+     part(st,"Pillar cap",V(3.4,.6,3.4),CFrame.new(x,top+6.7,zc),C.stoneLight)
+     if i%12==1 then banner(st,x,top+7,zc,10,0)end
+    end
+   end
   end
   part(st,"Landing",V(30,.6,12),CFrame.new(0,VALLEY+.3,-185),C.stoneLight)
  end
