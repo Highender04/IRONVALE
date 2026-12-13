@@ -286,7 +286,8 @@ function Shell:layout()
  self.Footer.Position=UDim2.new(0,margin*s,1,-54*s);self.Footer.Size=UDim2.new(1/s,-2*margin,0,44);self.Footer.Visible=landing
  local tiny=w<500
  for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 108),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 11 or 12 end
- h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(1,0);h.Explore.Position=UDim2.new(1,0,0,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
+ -- beside How to play / Settings: the bottom-right corner is under the Live card
+ h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(0,0);h.Explore.Position=UDim2.fromOffset(216,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
  h.Version.Visible=false;h.Version.Position=UDim2.new(.5,-100,0,12);h.Version.Size=UDim2.fromOffset(200,20);h.Version.TextXAlignment=Enum.TextXAlignment.Center
  local statusY=deskTop and deskTop-32 or heroTop+contentBottom+12
  h.Status.Visible=landing and not short and(deskTop~=nil or statusY+24<=ht-60);h.Status.Position=UDim2.fromOffset(margin*s,statusY*s);h.Status.Size=UDim2.fromOffset(heroWidth*s,24*s);h.Status.TextSize=math.floor(12*s)
