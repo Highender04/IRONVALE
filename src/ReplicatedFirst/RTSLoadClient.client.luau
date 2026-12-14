@@ -81,6 +81,7 @@ task.spawn(function()
  -- The lobby model arrives empty and its ~4k parts stream in after it, so also wait for the part count the server
  -- published (RTS_LobbyParts), the lobby's meshes and textures, and the client-built horizon.
  local limit=os.clock()+45;local arrived,preloaded,preloading=false,false,false
+ local CP=game:GetService("ContentProvider");local quiet -- quiet = when the asset download queue last emptied
  repeat task.wait(.1)
   local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
   local court=workspace:FindFirstChild("RTSLobby")
@@ -93,13 +94,16 @@ task.spawn(function()
   end
   if arrived and not preloading then
    preloading=true
-   task.spawn(function()pcall(function()game:GetService("ContentProvider"):PreloadAsync({court})end);preloaded=true end)
+   task.spawn(function()pcall(function()CP:PreloadAsync({court,player.PlayerGui})end);preloaded=true end)
    task.delay(10,function()preloaded=true end) -- a stuck asset never holds the screen
   end
   local world=workspace:FindFirstChild("IronvaleWorld201")
   local horizon=world and world:FindFirstChild("Horizon201")or os.clock()-began>25
-  if preloaded and root then splash.set(.85,"Opening the gates...")end
-  if root and arrived and preloaded and horizon and menu and RTS:GetAttribute("RTS_GameReady")==true then
+  -- also hold until every queued texture, mesh and sound has arrived, so nothing pops in behind the menu
+  local queue=CP.RequestQueueSize
+  if queue>0 then quiet=nil elseif not quiet then quiet=os.clock()end
+  if preloaded and root then splash.set(.85,queue>0 and("Loading the last "..queue.." pieces...")or"Opening the gates...")end
+  if root and arrived and preloaded and horizon and menu and quiet and os.clock()-quiet>.75 and RTS:GetAttribute("RTS_GameReady")==true then
    player:SetAttribute("RTS36_LobbyReady",os.clock()-began)
    splash.close();return
   end
