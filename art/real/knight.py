@@ -51,6 +51,19 @@ ball('helmtop', (0, 0, 5.55), (.34, .34, .14), steel, 12, 5)
 box('slit', (0, .33, 5.22), (.46, .1, .06), dark, 0); box('nose', (0, .35, 5.0), (.06, .06, .45), steel, 0)
 for dz in (4.88, 4.96): box('breath', (.12, .33, dz), (.1, .06, .03), dark, 0)
 box('band', (0, 0, 5.36), (.06, .72, .08), trim, 0)
+# team plume: a fan of tapered feathers rising from the helm crest and falling back
+for i in range(7):
+    t = i / 6; ang = math.radians(-35 + t * 140)
+    base = Vector((0, .05 - t * .25, 5.62)); tipv = base + Vector((0, -math.sin(ang) * .75 - .25, math.cos(ang) * .55 + .15))
+    cyl('plume', base, tipv, .17, .07, cloth, 6)
+# team cloak: hangs from the shoulders behind, flaring towards the knees
+me = bpy.data.meshes.new('cloak'); bm = bmesh.new()
+top = [(-.62, -.45, 4.55), (.62, -.45, 4.55)]; bot = [(-.85, -.78, 1.35), (.85, -.78, 1.35)]
+vs = [bm.verts.new(p) for p in top + bot]; vb = [bm.verts.new((x, y - .06, z)) for x, y, z in top + bot]
+bm.faces.new([vs[0], vs[1], vs[3], vs[2]]); bm.faces.new([vb[2], vb[3], vb[1], vb[0]])
+for a2, b2 in ((0, 1), (1, 3), (3, 2), (2, 0)): bm.faces.new([vs[a2], vb[a2], vb[b2], vs[b2]])
+bm.to_mesh(me); ck = bpy.data.objects.new('cloak', me); bpy.context.scene.collection.objects.link(ck); me.materials.append(cloth)
+box('clasp', (0, -.3, 4.5), (1.3, .12, .14), trim, .03)
 # sword in the right hand, tip down and forward (guard stance)
 hand = Vector((.88, .46, 3.0)); tip = Vector((.9, 1.75, .9)); dirv = (tip - hand).normalized()
 cyl('grip', hand - dirv * .25, hand + dirv * .18, .05, .05, leather, 6); ball('pommel', hand - dirv * .3, (.08, .08, .08), trim, 6, 4)
@@ -66,7 +79,7 @@ front = [bm.verts.new((x, .07, y)) for x, y in outline]; back = [bm.verts.new((x
 bm.faces.new(front); bm.faces.new(list(reversed(back)))
 for i in range(len(outline)): j = (i + 1) % len(outline); bm.faces.new([front[i], back[i], back[j], front[j]])
 bm.to_mesh(me); sh = bpy.data.objects.new('shield', me); bpy.context.scene.collection.objects.link(sh); me.materials.append(cloth)
-sh.location = (-.78, .95, 3.45); sh.rotation_euler = (0, 0, math.radians(18))
+sh.location = (-.78, .95, 3.45); sh.rotation_euler = (0, 0, math.radians(18)); sh.scale = (1.3, 1, 1.3)
 bpy.context.view_layer.objects.active = sh; sh.select_set(True); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 for nm, loc, sz in (('scrossV', (0, .09, .1), (.16, .04, 1.4)), ('scrossH', (0, .09, .35), (1.1, .04, .16))):
     o = box(nm, (0, 0, 0), sz, white, 0); o.location = Vector((-.78, .95, 3.45)) + Vector(loc); o.rotation_euler = (0, 0, math.radians(18))
