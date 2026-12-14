@@ -20,6 +20,10 @@ L.Defaults={
  ClanGoalEnabled=true,           -- weekly clan goal (RTSLive216)
  ClanGoalTarget=3000,            -- clan XP needed to fill the weekly chest
  RatingPromptEnabled=true,       -- ask for a rating after a win (RTSLive216)
+ ReturnerDays=7,                 -- away this many days -> welcome-back Royal Gold (RTSLive216.welcome)
+ ReturnerGold=150,
+ WhatsNewId="",                  -- change it (e.g. "2026-12-pets") to show WhatsNew once to every player
+ WhatsNew="",
 }
 local global=nil
 local function load()

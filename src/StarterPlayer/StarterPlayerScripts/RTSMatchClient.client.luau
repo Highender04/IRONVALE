@@ -298,6 +298,15 @@ local surrender=button(gui,"SurrenderButton","SURRENDER",UDim2.new(1,-150,0,56),
 surrender.Visible=false
 surrender.LayoutOrder=100;surrender.ZIndex=141;surrender.TextSize=12
 local surrenderArmed=0
+-- Player research 2026-12: nobody should have to play out a lost game. When the player's castles are falling,
+-- Surrender comes out of the menu as its own button; after 5 minutes it still pays the loss rewards.
+local siegeSurrender=button(gui,"SiegeSurrender","Your castle is falling · Surrender",UDim2.new(.5,-150,0,96),UDim2.fromOffset(300,36),Color3.fromRGB(104,54,54))
+siegeSurrender.Visible=false;siegeSurrender.ZIndex=141;siegeSurrender.TextSize=14
+local siegeArmed=0
+siegeSurrender.Activated:Connect(function()
+ if os.clock()<siegeArmed then action:FireServer("Surrender");siegeArmed=0
+ else siegeArmed=os.clock()+4;siegeSurrender.Text="Tap again to surrender";task.delay(4,function()siegeSurrender.Text="Your castle is falling · Surrender"end)end
+end)
 surrender.Activated:Connect(function()
 	if os.clock()<surrenderArmed then action:FireServer("Surrender");surrenderArmed=0;surrender.Text="SURRENDER"
 	else surrenderArmed=os.clock()+4;surrender.Text="CONFIRM?";task.delay(4,function() surrender.Text="SURRENDER" end) end
@@ -607,6 +616,8 @@ RunService.Heartbeat:Connect(function(dt)
   surrender.Parent=menu;surrender.Position=UDim2.new();surrender.Size=UDim2.new(1,0,0,44)
  end
  surrender.Visible=menu~=nil and latest.Participant and latest.Phase=="Playing"
+ local share=player:GetAttribute("RTS_CastleShare")
+ siegeSurrender.Visible=latest.Participant and latest.Phase=="Playing"and not latest.Campaign and share~=nil and share>0 and share<(Constants.Match.SurrenderPromptShare or .35)
  tutorial.Position=UDim2.fromOffset(12,viewport.Y<440 and 58 or 104)
  tutorial.Size=UDim2.fromOffset(math.min(phone and 320 or 400,viewport.X-24),phone and 112 or 124)
  tutorial.Visible=latest.Participant and latest.Phase=="Playing"and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and player:GetAttribute("RTS_OverlayOpen")~=true and game.ReplicatedStorage.RTS:GetAttribute("RTS_Sandbox")==nil and game.ReplicatedStorage.RTS:GetAttribute("RTS_SiegeId")==nil

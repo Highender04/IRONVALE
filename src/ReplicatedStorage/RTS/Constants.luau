@@ -1665,6 +1665,10 @@ C.Match = {
 	VoteSeconds = 20,
 	VoteOptions = 4,
 	TargetDurationMinutes = {30,45},
+	-- Player research 2026-12: a player who surrenders after this long still earns the loss rewards for what they did,
+	-- and the match client offers Surrender openly once their castles drop below SurrenderPromptShare of full health.
+	SurrenderRewardSeconds = 300,
+	SurrenderPromptShare = 0.35,
 	CountdownSeconds = 5,
 
 	Modes = {
@@ -1718,6 +1722,11 @@ C.Match = {
 
 	-- Swiftplay (Swift1v1, Swift2v2, SwiftFFA): shorter matches on the normal battlefields.
 	Swiftplay = {
+		-- Player research 2026-12: Roblox sessions are short, so a Swiftplay match always ends. From minute 12 castles take
+		-- double damage; at minute 15 the team whose castles keep the most health wins (RTSMatchService:tick).
+		SuddenDeathMinutes = 12,
+		TimeLimitMinutes = 15,
+		SuddenDeathCastleDamage = 2,
 		TrainTimeMultiplier = 0.5, -- troops train twice as fast
 		IncomeMultiplier = 2, -- twice the gold from every income source
 		StartingGoldMultiplier = 2,
@@ -1847,7 +1856,8 @@ for id,role in pairs(C.UnitRoles)do
  C.Units[id].CounterHint="Strong: "..role.StrongAgainst.."\nCountered by: "..role.WeakAgainst
 end
 C.Selection = { MaxUnitsPerOrder = 128 }
-C.Camera = {MinZoomDistance=10, MaxZoomDistance=560, StartZoomDistance=96}
+-- StartZoomDistance 72 (was 96): player research 2026-12, units must read at the default battle zoom on a phone.
+C.Camera = {MinZoomDistance=10, MaxZoomDistance=560, StartZoomDistance=72}
 -- WASD always moves the avatar; these construction shortcuts avoid movement keys.
 C.BuildHotkeys.ArcheryRange = "Q"
 C.BuildHotkeys.Stable = "N"

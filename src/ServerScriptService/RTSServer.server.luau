@@ -3082,6 +3082,7 @@ local function damageObject(target, amount, attacker, category, researchSecondar
  -- troops in a Commander's squad (RTS_CommanderId, cleared by RTSArmyService when the Commander falls) shrug off some ranged fire
  if target:GetAttribute("RTS_CommanderId")and attackDef and(attackDef.Ranged or attackDef.CombatClass=="Ranged")then amount*=Constants.Army.SquadRangedTaken or 1 end
  amount *= V9.Kings:modifier(target,"DamageTaken",{Category=category,Target=attacker})
+ if RTS:GetAttribute("RTS_SuddenDeath")==true and target:GetAttribute("RTS_BuildingType")=="Castle"then amount*=Constants.Match.Swiftplay.SuddenDeathCastleDamage or 2 end
  if V9.FocusResearch145 then amount=V9.FocusResearch145:beforeDamage(target,amount,attacker,category)end
 	target:SetAttribute("RTS_LastDamagedAt", os.clock())
  if target:GetAttribute("RTS_ObjectType")=="Building"then
@@ -8459,7 +8460,7 @@ function V9.resetSandbox(run)
  local root=run.Player.Character and run.Player.Character:FindFirstChild("HumanoidRootPart")
  if root and run.ViewLayout~=run.Setup.Layout then
   run.ViewLayout=run.Setup.Layout
-  local s=layout.A;local back=Vector3.new(s[1],run.GroundY+4,s[2])-Vector3.new(s[3],0,s[4]).Unit*24
+  local s=layout.A;local back=Vector3.new(s[1],run.GroundY+4,s[2])-Vector3.new(s[3],0,s[4]).Unit*(24+math.ceil(V9.Sandbox.count(run.Setup.A)/10)*4.2) -- behind the last rank of a big army
   local target=CFrame.lookAt(back,back+Vector3.new(s[3],0,s[4]))
   root.AssemblyLinearVelocity=Vector3.zero;root.CFrame=target -- moved the way the spawn pad moves avatars
   avatarLastSafeCFrame[run.Player.UserId]=target
@@ -8636,8 +8637,11 @@ function V9.finishMatch(winner, participants)
 		if player.Parent == Players and not sandbox then
 			local won = ensurePlayerState(player).TeamId == winner
    local resultReason=V9.Match.ResultReason or""
-   local quit=resultReason==player.DisplayName.." surrendered."or resultReason==player.DisplayName.." disconnected."
-			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,not quit)
+   local surrendered=resultReason==player.DisplayName.." surrendered."
+   local quit=surrendered or resultReason==player.DisplayName.." disconnected."
+   -- a surrender after a real fight still pays the loss rewards (the 3-minute and action checks still apply)
+   local paid=not quit or surrendered and workspace:GetServerTimeNow()-(V9.Match.StartedAt or 0)>=(Constants.Match.SurrenderRewardSeconds or math.huge)
+			V9.Profiles:addMatch(player, won, V9.Match.Mode, V9.Profiles.Session .. ":" .. V9.Match.Round,paid)
    if won and not quit and not MatchModes.isSolo(V9.Match.Mode)then V9.Leaderboards:submit("Wins",player.UserId,1,true)end -- pass 210
    local clanTag=player:GetAttribute("RTS_ClanTag") -- pass 197: multiplayer wins count for the player's clan
    if won and not quit and clanTag and not MatchModes.hasBots(V9.Match.Mode)then V9.Leaderboards:addClanWin(clanTag);task.spawn(function()require(script.Parent.RTSClans197).shared():addWin(clanTag)end)end
@@ -8845,11 +8849,36 @@ end
 V9.Stream:bindCastles(slotCastles)
 V9.Stream:start()
 
+-- Each player's share of their castles' health, for the open surrender prompt in RTSMatchClient.
+task.spawn(function()
+ while true do
+  task.wait(2)
+  local hp,max={},{}
+  if not matchEnded then
+   for _,castle in V9.CastleSpace:GetChildren()do
+    local owner=V9.ownerPlayerForObject(castle)
+    if owner then hp[owner]=(hp[owner]or 0)+math.max(0,castle:GetAttribute("RTS_Health")or 0);max[owner]=(max[owner]or 0)+(castle:GetAttribute("RTS_MaxHealth")or 1)end
+   end
+  end
+  for _,p in Players:GetPlayers()do p:SetAttribute("RTS_CastleShare",max[p]and hp[p]/math.max(1,max[p])or nil)end
+ end
+end)
 V9.Match = require(script.Parent.RTSMatchService).new({
 	RTS = RTS, Constants = Constants, Reset = V9.resetRound, ManagedLobby=true,
  Results=function(participants)return V9.Feedback and V9.Feedback:snapshot(participants)or{}end,
 	Prepare = V9.prepareMatch, Start = V9.startMatch, Finish = V9.finishMatch, EnterLobby = V9.enterLobby,
 	Eliminate = V9.eliminatePlayer,
+ -- Swiftplay time limit: the team whose castles keep the largest share of their health; nil on an exact tie.
+ CastleLeader=function()
+  local hp,max={},{}
+  for _,castle in V9.CastleSpace:GetChildren()do
+   local owner=V9.ownerPlayerForObject(castle);local team=owner and ensurePlayerState(owner).TeamId
+   if team then hp[team]=(hp[team]or 0)+math.max(0,castle:GetAttribute("RTS_Health")or 0);max[team]=(max[team]or 0)+(castle:GetAttribute("RTS_MaxHealth")or 1)end
+  end
+  local best,share,tie=nil,-1,false
+  for team,h in hp do local s=h/math.max(1,max[team]);if s>share+1e-6 then best,share,tie=team,s,false elseif math.abs(s-share)<=1e-6 then tie=true end end
+  return not tie and best or nil
+ end,
 })
 
 

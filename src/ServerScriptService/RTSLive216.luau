@@ -27,7 +27,8 @@ function L.normalize(raw)
  local b={};if typeof(raw.Badges)=="table"then for k in L.Badges do if raw.Badges[k]==true then b[k]=true end end end
  return {Badges=b,GroupRewarded=raw.GroupRewarded==true,RatingAsked=raw.RatingAsked==true,StarterBought=raw.StarterBought==true,
   FirstMatchAt=int(raw.FirstMatchAt,0,2^31,0),SiegeDay=int(raw.SiegeDay,-1,2^31,-1),PatronDay=int(raw.PatronDay,-1,2^31,-1),
-  ClanWeek=int(raw.ClanWeek,-1,2^31,-1),ClanTag=Clans.cleanTag(raw.ClanTag)or"",ClanClaimed=int(raw.ClanClaimed,-1,2^31,-1)}
+  ClanWeek=int(raw.ClanWeek,-1,2^31,-1),ClanTag=Clans.cleanTag(raw.ClanTag)or"",ClanClaimed=int(raw.ClanClaimed,-1,2^31,-1),
+  LastJoin=int(raw.LastJoin,0,2^31,0),NewsSeen=typeof(raw.NewsSeen)=="string"and raw.NewsSeen:sub(1,40)or""}
 end
 
 -- live config, clamped to sane ranges
@@ -127,11 +128,30 @@ function L.siegeFinished(p,d,id,now)
  return true
 end
 
--- Profile ready (RTSProfileService:load): one-time group reward.
+-- Player research 2026-12: a player back after ReturnerDays gets ReturnerGold, and everyone sees the current
+-- "What's new" note (live config WhatsNewId + WhatsNew) once. Returns true when the profile changed.
+function L.welcome(p,d,now)
+ local s=d.Live216;local away=s.LastJoin>0 and now-s.LastJoin or 0
+ s.LastJoin=now
+ local days=int(Config.get("ReturnerDays"),1,365,7)
+ if away>=days*O.Day then
+  local g=int(Config.get("ReturnerGold"),0,10000,150)
+  if g>0 then gold(d,g)end
+  task.delay(6,function()if p.Parent==Players then note(p,string.format("Welcome back, commander. You were away %d days: +%d Royal Gold.",away//O.Day,g))end end)
+ end
+ local id,text=Config.get("WhatsNewId"),Config.get("WhatsNew")
+ if typeof(id)=="string"and id~=""and typeof(text)=="string"and text~=""and s.NewsSeen~=id:sub(1,40)then
+  s.NewsSeen=id:sub(1,40)
+  task.delay(12,function()if p.Parent==Players then note(p,"What's new: "..text:sub(1,240))end end)
+ end
+ return true
+end
+-- Profile ready (RTSProfileService:load): returner welcome, then the one-time group reward.
 function L.onReady(p,d)
- if L.GroupId<=0 or d.Live216.GroupRewarded then return false end
+ local changed=L.welcome(p,d,os.time())
+ if L.GroupId<=0 or d.Live216.GroupRewarded then return changed end
  local ok,yes=pcall(function()return p:IsInGroup(L.GroupId)end)
- if not(ok and yes)then return false end
+ if not(ok and yes)then return changed end
  d.Live216.GroupRewarded=true;gold(d,O.GroupGold)
  note(p,"Thanks for joining the IRONVALE group: +"..O.GroupGold.." Royal Gold!")
  return true
