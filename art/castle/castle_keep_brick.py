@@ -13,12 +13,20 @@ _export = brick_rig.export
 def _srgb_export(ID, OUT, lo, kind, col, *a, **k):
     col = np.where(col > .0031308, 1.055 * np.clip(col, 0, 1) ** (1 / 2.4) - .055, 12.92 * col)
     return _export(ID, OUT, lo, kind, col, *a, **k)
-brick_rig.export = _srgb_export
+ICON = os.environ.get('CASTLE_ICON') == '1'   # store icon render: real preview colours, blue team, warm windows
+if not ICON: brick_rig.export = _srgb_export
+if ICON:
+    import bpy
+    @bpy.app.handlers.persistent
+    def _icon_frame(scene, *_):
+        scene.render.film_transparent = True; scene.render.resolution_x = scene.render.resolution_y = 1024
+    bpy.app.handlers.render_pre.append(_icon_frame)
 
 STONE, STONED, STONEL = '8a8f99', '565a63', 'b0b5be'
 WOOD, WOODD, IRON, GOLD = '8a5a32', '5a341b', '3a3d45', 'f2b630'
 TEAM = 'ffffff'                                      # white: Studio's _TeamCloth Color is the team colour
-GLOW = {2: hx('ffffff'), 3: hx(TEAM)}            # white: windows take the Neon Color set in Studio
+if ICON: TEAM = '2d6ed2'
+GLOW = {2: hx('ffb347' if ICON else 'ffffff'), 3: hx(TEAM)}            # white: windows take the Neon Color set in Studio
 F = 3
 
 g = Grid(16, 22, 16, R=F)
