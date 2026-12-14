@@ -40,14 +40,14 @@ the armies they collect and the friends they play with.
 
 - Pets and playstyles do not get stronger paid in-match power (item 6 of the December research was declined).
 - The live place is only saved and published by the owner. Code lives on `claude/*` and `codex/*` branches.
-- Feel work is playtested in a disposable copy of the place, never the live place.
+- Work and playtests happen in the one main place in Studio (no test copies). Nobody but the owner saves or publishes it.
 - Original art, sounds and music only; no copying other games or creators.
 
 ## How we check work
 
 - `bash tools/check/check.sh`: Selene, luau-lsp (unknown globals and syntax) and the rule modules' own tests (Lune).
   Tools install with `rokit install`.
-- Feel changes: a short playtest in the test copy, with what was tried and what it felt like written in the PR.
+- Feel changes: a short playtest in the main place (stop play, save nothing), with what was tried and what it felt like written in the PR.
 - Player numbers: Creator Hub analytics (retention D1/D7, session length, funnel).
 - Player words: the in-game Feedback button (read with `tools/check/read_feedback.lua` in Studio).
 
