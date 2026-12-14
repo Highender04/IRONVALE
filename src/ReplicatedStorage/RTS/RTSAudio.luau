@@ -3,15 +3,15 @@ local Players=game:GetService("Players")
 local SoundService=game:GetService("SoundService")
 local Debris=game:GetService("Debris")
 local Audio={}
--- Battle SFX made with ElevenLabs (source files: assets/sfx/*.ogg). Each list picks a random take;
--- an empty list keeps the older built-in sound, so the game works before the assets are uploaded.
+-- Battle SFX: free Creator Store sounds from Roblox's licensed Pro Sound Effects library (the earlier
+-- ElevenLabs takes were made on the free plan, which doesn't cover commercial use). Each list picks a random take.
 local SFX={
- Blast={"rbxassetid://77586536237454"},  -- blast.ogg
- ArrowHit={"rbxassetid://103749820891734","rbxassetid://111735147110249"}, -- arrow1.ogg, arrow2.ogg
- Clang={"rbxassetid://125433964083659","rbxassetid://132753883464648"},  -- clang1.ogg, clang2.ogg
- Fall={"rbxassetid://99718432081689"},   -- fall.ogg
- Bow={"rbxassetid://137075547217318","rbxassetid://108443012733739"}, -- bow1.ogg, bow2.ogg
- MagicHit={"rbxassetid://123263538881859","rbxassetid://99347329344714"}, -- magic1.ogg, magic2.ogg
+ Blast={"rbxassetid://9125869504","rbxassetid://9125869138"},     -- Rock Hitting Rock Impact Debris 6 / 3
+ ArrowHit={"rbxassetid://9113162981","rbxassetid://9113162463"},  -- Arrow In And Hit 6 / 10
+ Clang={"rbxassetid://9119747120","rbxassetid://9119747138"},     -- Sword Impact 102 / 202
+ Fall={"rbxassetid://9113469292","rbxassetid://9113470178"},      -- Body Fall 1 / Body Fall Heavy 3
+ Bow={"rbxassetid://9113166206","rbxassetid://9113166218"},       -- Arrow Out Whooshing Pass By 1 / 2
+ MagicHit={"rbxassetid://9114159981","rbxassetid://9114157694"},  -- Doppler Whooshes Crackly Airy Bursts 3 / 1
 }
 Audio.SFX=SFX
 Audio.__index=Audio
@@ -119,7 +119,7 @@ function Audio:play(kind,position)
   if anchor then anchor:Destroy()else sound:Destroy()end;self.Voices=math.max(0,self.Voices-1)
  end
  sound.Ended:Once(cleanup)
- task.delay(horn and 8 or 3,cleanup)
+ task.delay(horn and 8 or(takes and #takes>0)and 2 or 3,cleanup) -- library takes run 2-3 s; free the voice by 2 s
 end
 function Audio:attack(kind,position)
  local C=require(script.Parent.Constants);local d=kind and C.Units[kind];if not d then return end
