@@ -416,6 +416,7 @@ local function projectileTrail(part,style)
  local colors={
   Ember={Color3.fromRGB(255,219,139),Color3.fromRGB(216,99,51),.13},
   Stone={Color3.fromRGB(226,214,192),Color3.fromRGB(176,164,146),.09}, -- short dust wake; .16 read as a grey pole
+  Boulder={Color3.fromRGB(240,226,200),Color3.fromRGB(120,112,104),.45}, -- pass 227: siege stones leave a long smoke wake
   Powder={Color3.fromRGB(217,214,184),Color3.fromRGB(122,133,131),.13},
   Arcane={Color3.fromRGB(255,232,180),Color3.fromRGB(236,120,50),.2}, -- wizard fire orbs
  }
