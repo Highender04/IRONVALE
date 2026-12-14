@@ -570,17 +570,65 @@ end
 do
  for i,b in {dailyBtn,shopBtn,seasonBtn,storeBtn,inviteBtn,lockerBtn,codeBtn}do b:SetAttribute("HomeTile",i)end
  local T,GAP,COLS=88,8,2 -- lobby GUI pass 3: square icon tiles, two columns
+ -- Menu identity pass (2026-12-14): on desktop the eight tiles fold into three groups; a group opens its
+ -- members as a short list to the left. Phones keep the single row of eight icons.
+ local GROUPS={{"Rewards","Trophy",{1,3,7,5}},{"Store","Gem",{4,2}},{"Collection","Crown",{6,8}}}
+ local ROWW,ROWH=200,48
+ local heads,openGroup={},nil
+ local layoutSide
+ for g,def in GROUPS do
+  local h=btn(side,"");h.Name="Group_"..def[1]
+  local ic=UI.icon(h,def[2],40);ic.Name="Sigil";ic.ZIndex=h.ZIndex+1
+  txt(h,def[1],16,{Font=Theme.Heading,ZIndex=h.ZIndex+1})
+  local d=UI.make("Frame",h,{Name="GroupDot",BackgroundColor3=Color3.fromRGB(220,70,50),BorderSizePixel=0,Visible=false,ZIndex=h.ZIndex+2})
+  UI.make("UICorner",d,{CornerRadius=UDim.new(1,0)});d:SetAttribute("HomeDot",true)
+  h.Activated:Connect(function()openGroup=openGroup~=g and g or nil;layoutSide()end)
+  heads[g]=h
+ end
  local function tiles()
   local t={};for _,c in side:GetChildren()do if c:GetAttribute("HomeTile")then t[#t+1]=c end end
   table.sort(t,function(a,b)return a:GetAttribute("HomeTile")<b:GetAttribute("HomeTile")end);return t
  end
- local function layoutSide()
+ function layoutSide()
   if gui.AbsoluteSize.X<1 then return end
   local phone=phoneHome();local list=tiles()
+  if not phone then
+   side.AnchorPoint=Vector2.new(1,.5);side.Position=UDim2.new(1,-28,.5,0)
+   side.Size=UDim2.fromOffset(T,#GROUPS*(T+GAP)-GAP);fitSide()
+   local byIndex={};for _,b in list do byIndex[b:GetAttribute("HomeTile")]=b end
+   for g,def in GROUPS do
+    local h=heads[g];h.Visible=true;h.Position=UDim2.fromOffset(0,(g-1)*(T+GAP));h.Size=UDim2.fromOffset(T,T)
+    local st=h:FindFirstChild("IronEdge");if st then st.Color=openGroup==g and C.Gold or C.Line;st.Transparency=openGroup==g and 0 or .3 end
+    local icon=h.Sigil;icon.AnchorPoint=Vector2.new(.5,0);icon.Position=UDim2.new(.5,0,0,12);icon.Size=UDim2.fromOffset(40,40)
+    for _,t in h:GetChildren()do if t:IsA("TextLabel")then
+     t.TextXAlignment=Enum.TextXAlignment.Center;t.TextYAlignment=Enum.TextYAlignment.Center;t.TextWrapped=false
+     t.Position=UDim2.fromOffset(2,58);t.Size=UDim2.new(1,-4,0,20);t.TextColor3=openGroup==g and C.Gold or C.Text
+    end end
+    for k,idx in def[3]do local b=byIndex[idx];if b then
+     b.Visible=openGroup==g
+     b.Position=UDim2.fromOffset(-ROWW-GAP,(g-1)*(T+GAP)+(k-1)*(ROWH+6));b.Size=UDim2.fromOffset(ROWW,ROWH)
+     if b:GetAttribute("IronPrimary")then UI.button(b,false)end
+     local labels={};for _,t in b:GetChildren()do if t:IsA("TextLabel")and t.Name~="Badge"then labels[#labels+1]=t end end
+     table.sort(labels,function(a,c)return a.TextSize>c.TextSize end)
+     for n,t in labels do
+      t.Visible=n==1;t.TextXAlignment=Enum.TextXAlignment.Left;t.TextYAlignment=Enum.TextYAlignment.Center;t.TextTruncate=Enum.TextTruncate.AtEnd;t.TextWrapped=false
+      t.Position=UDim2.fromOffset(50,0);t.Size=UDim2.new(1,-58,1,0);t.TextSize=14;t.Font=Theme.Strong;t.TextColor3=C.Text;t.TextStrokeTransparency=1
+     end
+     local icon=b:FindFirstChild("Sigil")
+     if icon then icon.AnchorPoint=Vector2.new(0,.5);icon.Position=UDim2.new(0,10,.5,0);icon.Size=UDim2.fromOffset(30,30)end
+    end end
+   end
+   for _,d in side:GetDescendants()do if d:GetAttribute("HomeDot")then
+    d.AnchorPoint=Vector2.new(.5,.5);d.Position=UDim2.new(1,-12,0,12);d.Size=UDim2.fromOffset(10,10)
+   end end
+   return
+  end
+  for _,h in heads do h.Visible=false end
   side.AnchorPoint=phone and Vector2.new(1,0)or Vector2.new(1,.5);side.Position=phone and UDim2.new(1,-20,0,80)or UDim2.new(1,-28,.5,0)
   local rows=math.ceil(#list/COLS)
   side.Size=phone and UDim2.fromOffset(#list*52-4,48)or UDim2.fromOffset(COLS*T+(COLS-1)*GAP,rows*(T+GAP)-GAP);fitSide()
   for i,b in list do
+   b.Visible=true
    b.Position=phone and UDim2.fromOffset((i-1)*52,0)or UDim2.fromOffset(((i-1)%COLS)*(T+GAP),((i-1)//COLS)*(T+GAP))
    b.Size=phone and UDim2.fromOffset(48,48)or UDim2.fromOffset(T,T)
    if b:GetAttribute("IronPrimary")then UI.button(b,false)end -- one accent on the screen: the rows stay neutral
@@ -605,6 +653,21 @@ do
   end end
  end
  dot:SetAttribute("HomeDot",true);seasonDot:SetAttribute("HomeDot",true)
+ -- a group shows a dot while any of its members has one (daily reward ready, season pass to claim)
+ task.spawn(function()while true do
+  for g,def in GROUPS do local any=false
+   for _,b in tiles()do if table.find(def[3],b:GetAttribute("HomeTile"))then
+    for _,d in b:GetDescendants()do if d:GetAttribute("HomeDot")and d.Visible then any=true end end
+   end end
+   heads[g].GroupDot.Visible=any
+  end
+  task.wait(.5)
+ end end)
+ -- opening a member's panel folds the list away again
+ for _,b in tiles()do b.Activated:Connect(function()if openGroup then openGroup=nil;layoutSide()end end)end
+ side.ChildAdded:Connect(function(c)task.defer(function() -- Pets sets its HomeTile attribute after parenting
+  if c:GetAttribute("HomeTile")and c:IsA("GuiButton")then c.Activated:Connect(function()if openGroup then openGroup=nil;layoutSide()end end)end
+ end)end)
  layoutSide();gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutSide)
  side.ChildAdded:Connect(function()task.defer(layoutSide)end)
  side:GetAttributeChangedSignal("Relayout"):Connect(layoutSide)

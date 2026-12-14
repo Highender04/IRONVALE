@@ -16,16 +16,18 @@ T.C={
 T.Home=table.clone(T.C)
 T.Home.Red=Color3.fromRGB(176,48,40)
 T.Glass=T.C.Raised
-T.PanelRadius=8
-T.ButtonRadius=8
-T.InputRadius=6
+T.PanelRadius=4
+T.ButtonRadius=4
+T.InputRadius=4
 T.PanelTransparency=.06
 T.CardTransparency=.08
 T.PrimaryTransparency=0
 T.OverlayTransparency=.3
 T.Body=Enum.Font.BuilderSansBold
-T.Strong=Enum.Font.FredokaOne
-T.Heading=Enum.Font.LuckiestGuy
+-- Menu identity pass (2026-12-14): a book serif for headings and clean bold sans for buttons; the rounded
+-- cartoon faces (Luckiest Guy, Fredoka One) made a war game read as a party game.
+T.Strong=Enum.Font.BuilderSansBold
+T.Heading=Enum.Font.Merriweather
 -- Painted icons (tools/icons/make_icons.py): 8x3 cells of 128 px, in this order.
 T.IconSheet="rbxassetid://93129888408130"
 T.IconCell=128
