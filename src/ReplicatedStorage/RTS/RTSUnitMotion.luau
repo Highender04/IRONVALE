@@ -11,6 +11,8 @@ local hair={Color3.fromRGB(74,50,36),Color3.fromRGB(47,39,32),Color3.fromRGB(129
 local skinNames={Head=true,Ear=true,Nose=true,LHand=true,RHand=true}
 local function smooth(x)x=math.clamp(x,0,1);return x*x*(3-2*x)end
 local function mix(a,b,t)return a+(b-a)*t end
+-- melee body weight: step back on the wind-up, lunge into the strike (studs of root travel at full release)
+local LUNGE={Sword=.45,ShortSword=.4,Spear=.55,Halberd=.5}
 local function strideLength(role)return role.Beast and 3 or role.Mounted and 4.2 or role.Siege and 2.7 or 3.8 end
 local floorBudget,floorFrame=0,-1
 local function floorTarget(r,rest,target,quality,distance)
@@ -306,7 +308,8 @@ function Motion.render(r,dt,time,quality,camera,speed)
   end
 
  else
-  set(s,"Root",0,math.sin(now*.43)*.025*(1-walk),0,V(0,-walk*.12-math.cos(s.Stride*2)*walk*.025+breath*.012,0))
+  local lunge=LUNGE[role.Tool]or 0
+  set(s,"Root",0,math.sin(now*.43)*.025*(1-walk),0,V(0,-walk*.12-math.cos(s.Stride*2)*walk*.025+breath*.012-release*lunge*.2,(anticipate*.25-release)*lunge))
   set(s,"Spine",-.085*walk+hit*.16,math.sin(s.Stride)*walk*.025,math.sin(s.Stride)*walk*.025,V(0,breath*.012,0))
   set(s,"Neck",.01+hit*-.12,math.sin(now*.43)*.055*(1-walk),breath*.012)
   set(s,"RHip",step*.60*walk,0,0)

@@ -178,7 +178,8 @@ local function capRocks(st)
   -- height shading: low caps darker, high caps lighter, so elevation reads from the RTS camera
   local rel=math.clamp((top.Y-st.FieldY)/32,0,1)
   local c=color:Lerp(Color3.new(0,0,0),.16*(1-rel)):Lerp(Color3.new(1,1,.82),.14*rel)
-  cosmetic(st.Folder,"Grass cap",V3(p.Size.X+.1,1,p.Size.Z+.1),p.CFrame*CFrame.new(0,p.Size.Y/2-.4,0),jitter(c,top,.08),true)
+  local cap=cosmetic(st.Folder,"Grass cap",V3(p.Size.X+.1,1,p.Size.Z+.1),p.CFrame*CFrame.new(0,p.Size.Y/2-.4,0),jitter(c,top,.08),true)
+  st.Caps=st.Caps or{};st.Caps[#st.Caps+1]=cap
  end
 end
 -- Strata: a thin ledge ring around each rock block every STEP studs (world-aligned, so neighbours' lines meet),
@@ -287,23 +288,64 @@ local function scatter(st)
   local kind=rng:NextNumber()
   if kind<.72 or(kind<.9 and not flowers)then
    for _=1,rng:NextInteger(3,5)do
-    local h=rng:NextNumber(1.2,2.2);local s=spot(1)
-    piece("Grass tuft",V3(.9,h,.9),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rng:NextNumber()<.5 and rgb(40,72,30)or rgb(168,198,104),.2))
+    local h=rng:NextNumber(1.6,2.8);local s=spot(1.4)
+    piece("Grass tuft",V3(1.4,h,1.4),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rng:NextNumber()<.5 and rgb(40,72,30)or rgb(168,198,104),.2))
    end
   elseif kind<.9 then
    local petal=petals[rng:NextInteger(1,#petals)]
    for _=1,rng:NextInteger(3,5)do
-    local h=rng:NextNumber(.9,1.5);local s=spot(1.4)
+    local h=rng:NextNumber(1.2,1.9);local s=spot(1.8)
     piece("Flower stem",V3(.4,h,.4),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rgb(36,64,28),.3))
-    piece("Flower",V3(1.1,.6,1.1),CFrame.new(s+V3(0,h+.3,0)),petal)
+    piece("Flower",V3(1.2,.7,1.2),CFrame.new(s+V3(0,h+.3,0)),petal)
    end
   else
    for _=1,rng:NextInteger(1,2)do
-    local sz=V3(rng:NextInteger(2,3),1,rng:NextInteger(2,3))
-    piece("Stone",sz,CFrame.new(spot(1.2)+V3(0,.5,0)),st.Pal.Stone[2])
+    local sz=V3(rng:NextInteger(3,4),1.6,rng:NextInteger(3,4))
+    piece("Stone",sz,CFrame.new(spot(1.2)+V3(0,.8,0)),st.Pal.Stone[2])
    end
   end
  end end
+end
+-- Terrace tops (the grass caps) were bare and fill most of the RTS view: bushes, boulders and flower beds on an
+-- 8-stud grid (caps are 8-stud strips), sized to read from the default camera. Cosmetic only, no collision; capped for phones.
+local function capScatter(st)
+ if not st.Caps or st.Key=="Ash"then return end
+ local snow=st.Key=="Snow"
+ local leafA,leafB=snow and rgb(214,226,236)or rgb(58,104,46),snow and rgb(176,196,212)or rgb(92,140,62)
+ local petals={rgb(236,206,96),rgb(240,236,226),rgb(204,120,168),rgb(132,160,220)}
+ local parts=0
+ local function piece(name,size,cf,color)parts+=1;return cosmetic(st.Folder,name,size,cf,color,false)end
+ for i,cap in st.Caps do
+  if parts>=1800 then return end
+  if i%60==0 then task.wait()end
+  local sx,sz=cap.Size.X,cap.Size.Z
+  if sx<8 or sz<8 or not cap.Parent then continue end
+  local topY=cap.Size.Y/2
+  for x=-sx/2+4,sx/2-4,8 do for z=-sz/2+4,sz/2-4,8 do
+   local at=cap.CFrame:PointToWorldSpace(V3(x,topY,z))
+   local rng=Random.new(math.abs(math.floor(at.X*7.13+at.Z*3.97+at.Y)))
+   local roll=rng:NextNumber()
+   local o=cap.CFrame*CFrame.new(x+rng:NextNumber(-1.5,1.5),topY,z+rng:NextNumber(-1.5,1.5))
+   if roll<.2 then -- bush: 2-3 overlapping leaf cubes, darker at the bottom
+    local n=rng:NextInteger(2,3)
+    for k=1,n do
+     local s=rng:NextNumber(2.4,3.4)-(k-1)*.5
+     piece("Bush",V3(s,s*.8,s),o*CFrame.new(rng:NextNumber(-1,1),s*.4+(k-1)*.9,rng:NextNumber(-1,1))*CFrame.Angles(0,rng:NextNumber(0,1.57),0),leafA:Lerp(leafB,(k-1)/n+rng:NextNumber(0,.2)))
+    end
+   elseif roll<.28 then -- boulder: a block with a lighter top slab
+    local w=rng:NextNumber(2.6,4.2)
+    piece("Boulder",V3(w,w*.6,w*.8),o*CFrame.new(0,w*.3,0)*CFrame.Angles(0,rng:NextNumber(0,1.57),0),st.Pal.Stone[2])
+    piece("Boulder top",V3(w*.7,w*.3,w*.55),o*CFrame.new(rng:NextNumber(-.3,.3),w*.75,0),st.Pal.Stone[3])
+   elseif roll<.38 and not snow then -- flower bed
+    local petal=petals[rng:NextInteger(1,#petals)]
+    for _=1,rng:NextInteger(3,4)do
+     local a,d=rng:NextNumber(0,6.28),rng:NextNumber(.8,2.4)
+     piece("Flower",V3(1.1,.7,1.1),o*CFrame.new(math.cos(a)*d,1.5,math.sin(a)*d),petal)
+     piece("Flower stem",V3(.4,1.3,.4),o*CFrame.new(math.cos(a)*d,.65,math.sin(a)*d),leafA)
+    end
+   end
+  end end
+ end
 end
 -- Farm plots: four furrows, following the plot's own visibility in W.step.
 local function fields(st,plots)
@@ -382,7 +424,7 @@ function W.style(root,key)
   end
  end
  if not root.Parent then return st end
- capRocks(st);strata(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
+ capRocks(st);strata(st);shorelines(st);castleDirt(st);scatter(st);capScatter(st);fields(st,plots);dressCitadel(st)
  return st
 end
 -- Parts that stream in after the first pass get the same paint (no caps or shorelines).

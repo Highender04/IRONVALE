@@ -381,6 +381,13 @@ function Visual:create(data)
  end
 	record.HealthFill,record.HealthLabel,record.HealthGui=fill,text,health
 	m:PivotTo(data.CF)
+ if data.Kind=="Unit"and m.PrimaryPart then
+  -- Units draw 20% bigger so they read at RTS zoom (visual only: server positions and ranges are unchanged).
+  -- Scaled about the feet: the pivot drops by the extra height, so every PivotTo keeps the soles on the ground.
+  local root=m.PrimaryPart;local box,size=m:GetBoundingBox()
+  local foot=root.CFrame:PointToObjectSpace(box.Position-Vector3.new(0,size.Y/2,0)).Y
+  m:ScaleTo(m:GetScale()*1.2);root.PivotOffset=CFrame.new(0,foot*.2,0);m:PivotTo(data.CF)
+ end
  if data.Kind=="Unit"then
   -- Team disc on the ground under the feet (visual audit fix 4): read the side of every unit at RTS zoom.
   -- Placed after the pivot so a ray finds the real ground; art feet can sink below it.
