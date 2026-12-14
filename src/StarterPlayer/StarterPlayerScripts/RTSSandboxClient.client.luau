@@ -36,6 +36,20 @@ split(layoutRow,{layoutButtons.Pass,layoutButtons.Field})
 local tabRow=row("Armies",3,40);editor[#editor+1]=tabRow
 local tabs={A=UI.action(nil,"YourArmy","Your army",nil),B=UI.action(nil,"EnemyArmy","Enemy army",nil)}
 split(tabRow,{tabs.A,tabs.B})
+-- one-tap presets (player research 2026-12: a kid should get a big battle in three taps)
+local presetRow=row("Presets",2,0);editor[#editor+1]=presetRow
+presetRow.AutomaticSize=Enum.AutomaticSize.Y
+UI.make("UIGridLayout",presetRow,{CellSize=UDim2.new(.5,-4,0,36),CellPadding=UDim2.fromOffset(6,6),SortOrder=Enum.SortOrder.LayoutOrder})
+local applySetup -- set below
+for i,p in Sandbox.Presets do
+ local b=UI.action(presetRow,"Preset"..i,p.Name,function()applySetup(p.Setup)end);b.LayoutOrder=i;b.ZIndex=52;b.TextSize=13
+end
+-- share codes: copy yours from the box, or paste a friend's and press Load
+local codeRow=row("Code",3,36);editor[#editor+1]=codeRow
+local codeBox=UI.make("TextBox",codeRow,{Name="CodeBox",Size=UDim2.new(1,-84,1,0),BackgroundColor3=C.Raised,TextColor3=C.Bright,Font=Enum.Font.BuilderSansBold,
+ TextSize=14,ClearTextOnFocus=false,PlaceholderText="Army code",Text="",ZIndex=52})
+UI.make("UICorner",codeBox,{CornerRadius=UDim.new(0,4)})
+local loadButton=UI.action(codeRow,"LoadCode","Load",nil);loadButton.Size=UDim2.new(0,78,1,0);loadButton.Position=UDim2.new(1,-78,0,0);loadButton.ZIndex=52
 -- troop counts
 local list=UI.make("ScrollingFrame",panel,{Name="Troops",BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,0,0,236),LayoutOrder=4,ZIndex=51,
  CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=6,ScrollingDirection=Enum.ScrollingDirection.Y})
@@ -75,10 +89,48 @@ local startButton=UI.action(nil,"Start","Start",function()send("Start")end,true)
 local resetButton=UI.action(nil,"Reset","Reset",function()send("Reset")end)
 local exitButton=UI.action(nil,"Exit","Exit",function()matchAction:FireServer("Leave")end)
 split(buttonsRow,{startButton,resetButton,exitButton})
+local camRow=row("Camera",9,40);split(camRow,{camButton})
+-- panel order, top to bottom
+for i,f in {kicker,presetRow,codeRow,layoutRow,tabRow,list,status,buttonsRow,camRow}do f.LayoutOrder=i end
 for id,b in layoutButtons do b.Activated:Connect(function()if draft and draft.Layout~=id then draft.Layout=id;refresh();send("Set",draft)end end)end
 for id,b in tabs do b.Activated:Connect(function()side=id;refresh()end)end
 
 local function copy(setup)return{Layout=setup.Layout,A=table.clone(setup.A or{}),B=table.clone(setup.B or{})}end
+function applySetup(setup)
+ if not state or state.Phase~="Setup"then return end
+ draft=copy(setup);refresh();send("Set",draft)
+end
+loadButton.Activated:Connect(function()
+ local setup=Sandbox.decode(codeBox.Text)
+ if setup then applySetup(setup)else kicker.Text="ARMY SANDBOX  ·  THAT CODE DOES NOT WORK"end
+end)
+-- Battle cam: while the armies fight, a low camera circles the middle of the fight.
+local RunService=game:GetService("RunService")
+local battleCam,camBound=false,false
+local camButton=UI.action(nil,"BattleCam","Battle cam",function()
+ battleCam=not battleCam
+ if not battleCam then
+  if camBound then camBound=false;RunService:UnbindFromRenderStep("SandboxBattleCam")end
+  local cam=require(RTS.RTSCamera).Current;if cam then cam:restore()end
+ end
+ refresh()
+end)
+local orbit=0
+local function fightCentre()
+ local folder=workspace:FindFirstChild("RTSUnits");if not folder then return end
+ local sum,n=Vector3.zero,0
+ for _,u in folder:GetChildren()do
+  if u:IsA("Model")and(u:GetAttribute("RTS_Health")or 1)>0 then local p=u:GetPivot().Position;sum+=p;n+=1 end
+ end
+ return n>0 and sum/n or nil
+end
+local function camStep(dt)
+ local centre=fightCentre();if not centre then return end
+ orbit+=dt*.12
+ local offset=Vector3.new(math.cos(orbit)*38,18,math.sin(orbit)*38)
+ local cam=workspace.CurrentCamera
+ cam.CFrame=cam.CFrame:Lerp(CFrame.lookAt(centre+offset,centre+Vector3.new(0,2,0)),math.min(1,dt*3))
+end
 function refresh()
  local s=state;if not s or not draft then return end
  local setup=s.Phase=="Setup"and draft or s.Setup
@@ -100,6 +152,15 @@ function refresh()
    s.Winner=="A"and"YOUR ARMY WINS"or s.Winner=="B"and"THE ENEMY ARMY WINS"or"DRAW: TIME RAN OUT",a,armyA,b,armyB)
  end
  UI.enabled(startButton,s.Phase~="Fighting",s.Phase=="Done"and"Run again"or"Start")
+ if not codeBox:IsFocused()then codeBox.Text=Sandbox.encode(setup)end
+ UI.selected(camButton,battleCam)
+ camButton.Text=battleCam and"Battle cam: on"or"Battle cam"
+ if battleCam and s.Phase=="Fighting"then
+  if not camBound then camBound=true;RunService:BindToRenderStep("SandboxBattleCam",Enum.RenderPriority.Last.Value+5,camStep)end
+ elseif camBound then
+  camBound=false;RunService:UnbindFromRenderStep("SandboxBattleCam")
+  local cam=require(RTS.RTSCamera).Current;if cam then cam:restore()end
+ end
 end
 local opened,viewed
 local function apply()
@@ -122,7 +183,7 @@ end
 local function fit()
  local s=gui.AbsoluteSize;if s.Y<=0 then return end
  panel.Size=UDim2.fromOffset(math.min(320,s.X-24),0)
- list.Size=UDim2.new(1,0,0,math.clamp(s.Y-330,88,300))
+ list.Size=UDim2.new(1,0,0,math.clamp(s.Y-470,88,300))
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit);fit()
 RTS:GetAttributeChangedSignal("RTS_Sandbox"):Connect(apply)

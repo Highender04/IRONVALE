@@ -220,9 +220,16 @@ function Service:cancel(p,message)
  end
  return {Ok=ok,Message=ok and message or"Matchmaking is reconnecting. Try cancelling again."}
 end
--- Quiet hours: a solo player waiting for a human 1v1 may take the existing Easy 1v1 vs AI route.
+-- Quiet hours: any waiting human queue may switch to bots (player research 2026-12: an empty queue reads as a dead
+-- game). Solo: the same battle size vs bots (1v1 keeps the guided Easy duel). A party of two: 2v2 co-op vs AI.
 function Service:canSwitchToAI(t)
- return t~=nil and t.Status=="Waiting"and #t.Users==1 and Modes.battlefield(t.Mode)=="1v1"and not Modes.hasBots(t.Mode)
+ return t~=nil and t.Status=="Waiting"and not Modes.hasBots(t.Mode)and(#t.Users==1 or #t.Users==2 and Modes.battlefield(t.Mode)=="2v2")
+end
+function Service.aiTarget(t)
+ if #t.Users==2 then return {Mode="Coop2v2",Difficulty="Normal"}end
+ local format=Modes.battlefield(t.Mode)
+ if format=="2v2"or format=="3v3"then return {Mode=Modes.soloMode(format),Difficulty="Normal"}end
+ return {Mode="Singleplayer",Difficulty="Easy",Guided=true}
 end
 -- The atomic update cancels only a ticket that is still Waiting, so a human match that claimed the
 -- ticket first always wins and the player stays for it.
@@ -231,7 +238,7 @@ function Service:switchToAI(p)
  if not t then return {Ok=false,Message="You are not queued."}end
  if self.Travel[p]then return {Ok=false,Found=true,Message="Your match is already starting."}end
  if not self:canSwitchToAI(t)then
-  return t.Status=="Waiting"and{Ok=false,Message="Only a solo 1v1 search can switch to AI."}or{Ok=false,Found=true,Message="A human opponent was just found. Stay for the match."}
+  return t.Status=="Waiting"and{Ok=false,Message="This search cannot switch to bots."}or{Ok=false,Found=true,Message="A human opponent was just found. Stay for the match."}
  end
  local ok,result=pcall(function()
   return self.Store:update(t.Mode,t.Id,function(old)
@@ -243,7 +250,7 @@ function Service:switchToAI(p)
  if not result or result.Status~="Cancelled"then return {Ok=false,Found=true,Message="A human opponent was just found. Stay for the match."}end
  self:clear(t,"You left the human queue.")
  Funnel.event(p,"SwitchedToAI",t.Mode,nil,os.time()-t.Created)
- return self:join(p,{Mode="Singleplayer",Difficulty="Easy",Guided=true})
+ return self:join(p,Service.aiTarget(t))
 end
 -- A player who chose "find another match" in a battle server arrives here with that queue's mode.
 function Service:requeueArrival(p)

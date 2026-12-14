@@ -3,7 +3,7 @@ local UI=require(script.Parent.IronvaleUI)
 local Tween=game:GetService("TweenService")
 local TextService=game:GetService("TextService")
 local Home={};Home.__index=Home
-Home.AIOfferSeconds=30 -- a solo 1v1 search offers the bot match after this wait
+Home.AIOfferSeconds=20 -- any human search offers a bot match after this wait
 local Modes=require(script.Parent.RTSMatchModes86)
 local Progression=require(script.Parent.RTSProgressionRules87)
 local Appearance=require(script.Parent.RTSProfileAppearance88)
@@ -250,12 +250,16 @@ function Home:renderStory(height)
   local shade=not open and Color3.fromRGB(8,7,6)or nil
   if art:IsA("ImageLabel")then art.ImageTransparency=open and .1 or .3;if shade then art.ImageColor3=shade end
   elseif shade then for _,b in art:GetChildren()do if b:IsA("Frame")then b.BackgroundColor3=shade end end end
-  text(tile,"Name",open and c.Title or"Locked",13,{Font=Enum.Font.BuilderSansBold,TextColor3=open and T.Text or T.Muted,Position=UDim2.new(0,10,1,-36),Size=UDim2.new(1,-16,0,18),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
+  -- player research 2026-12: a locked chapter still names itself and its enemy, so there is something to want
+  text(tile,"Name",c.Title,13,{Font=Enum.Font.BuilderSansBold,TextColor3=open and T.Text or T.Muted,Position=UDim2.new(0,10,1,-36),Size=UDim2.new(1,-16,0,18),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
   -- difficulty pips, or the won / boss mark
   if beaten then
    text(tile,"Won","✓ Won",11,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Position=UDim2.new(0,10,1,-17),Size=UDim2.new(1,-16,0,12)})
   elseif open and c.Boss then
    text(tile,"Boss","Boss",11,{Font=Enum.Font.BuilderSansBold,TextColor3=Color3.fromRGB(236,96,80),Position=UDim2.new(0,10,1,-17),Size=UDim2.new(1,-16,0,12)})
+  elseif not open then
+   local who=c.Foes and require(script.Parent.RTSStoryCast).get(c.Foes[1]);local foe=c.Boss and c.Boss.Name or who and who.Name
+   text(tile,"Teaser",foe and("Locked · vs "..foe)or"Locked",11,{Font=Enum.Font.BuilderSansBold,TextColor3=c.Boss and Color3.fromRGB(180,80,68)or T.Muted,Position=UDim2.new(0,10,1,-17),Size=UDim2.new(1,-16,0,12),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
   elseif open then
    for p=1,3 do make("Frame",tile,{Name="Pip"..p,Position=UDim2.new(0,10+(p-1)*12,1,-14),Size=UDim2.fromOffset(8,8),BorderSizePixel=0,ZIndex=tile.ZIndex+1,
     BackgroundColor3=p<=(PIPS[c.Difficulty]or 1)and T.Gold or Color3.fromRGB(70,64,56)})end
@@ -304,7 +308,9 @@ function Home:renderPlay(solo)
   -- quiet hours: after a short wait, one clear way into a bot match instead
   local waited=os.time()-(q.Since or os.time())
   if q.CanSwitchToAI and waited>=Home.AIOfferSeconds then
-   self:row("Play 1v1 vs AI instead","Nobody has joined yet. Start now against one Easy bot, labelled AI. This leaves the human queue; if a player is found at the same moment, you stay for that match.",
+   local format=Modes.battlefield(q.Mode)or"1v1"
+   local myParty=d.Lobby and d.Lobby.MyParty;local partyOfTwo=myParty~=nil and(myParty.MemberCount or #(myParty.Members or{}))==2
+   self:row(partyOfTwo and"Play 2v2 together vs AI instead"or("Play "..(format=="FFA"and"1v1"or format).." vs AI instead"),"Nobody has joined yet. Start now against bots, labelled AI. This leaves the human queue; if a player is found at the same moment, you stay for that match.",
     not d.Busy and self.O.SwitchToAI or nil,{Primary=true,Name="SwitchToAI"})
   end
   self:row("Your playstyle is locked","Leave the queue before choosing a different playstyle.",function()self.O.Navigate("Perks")end)
@@ -344,6 +350,11 @@ function Home:renderPlay(solo)
  if not solo and partyLeads and partySize>Modes.teamSize(self.Mode) then
   self.Mode=partySize==2 and "2v2" or "3v3"
  end
+ -- player research 2026-12: two friends in a party get one obvious way to play together right now
+ if not solo and partySize==2 and partyLeads then
+  self:row("Play together vs AI","You and your friend on one team against two bots. Starts right away, no waiting for other players.",
+   not d.Busy and function()self.O.Join("Coop2v2",false,"Normal")end or nil,{Primary=true,Name="PlayTogether"})
+ end
  -- quiet hours: one recommended human queue for a solo player. 1v1 Swiftplay needs only one other
  -- commander and starts everyone with a small army, so the wait and the opening are both short.
  if not solo and partySize<=1 and partyLeads and(profileStatus=="Ready"or profileStatus=="Guest")then
@@ -360,7 +371,7 @@ function Home:renderPlay(solo)
   local speedRow=make("Frame",self.Content,{Name="MatchSpeed",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
   -- pass 216: Swiftplay is the default quick match; the classic economy is "Full war"
   for i,id in {"Swift","Standard"}do
-   local b=button(speedRow,id,id=="Swift"and"Swiftplay"or"Full war",function()self.Speed=id;self.O.Refresh()end,false);picked(b,(self.Speed or"Swift")==id)
+   local b=button(speedRow,id,id=="Swift"and("Swiftplay · "..(self.O.C.Match.Swiftplay.TimeLimitMinutes or 15).." min")or"Full war · 30-45 min",function()self.Speed=id;self.O.Refresh()end,false);picked(b,(self.Speed or"Swift")==id)
    b.Position=UDim2.new((i-1)/2,0,0,0);b.Size=UDim2.new(1/2,-6,0,44)
   end
   if swift then
@@ -881,6 +892,13 @@ function Home:renderProfile()
  for i,v in {{"WINS",p.Wins or 0},{"LOSSES",p.Losses or 0},{"MATCHES",p.Matches or 0}}do
   text(stats,"Stat_"..i,tostring(v[2]),34,{Font=Enum.Font.LuckiestGuy,TextColor3=T.Accent,Position=UDim2.new((i-1)/3,0,0,2),Size=UDim2.new(1/3,-6,0,48),TextXAlignment=Enum.TextXAlignment.Center})
   text(stats,"Caption_"..i,v[1],10,{TextColor3=T.Muted,Position=UDim2.new((i-1)/3,0,0,58),Size=UDim2.new(1/3,-6,0,22),TextXAlignment=Enum.TextXAlignment.Center})
+ end
+ -- player research 2026-12: collectors want to see how far along they are
+ if own and(p.Pets or p.Cosmetics)then
+  local Pets,Cos=require(script.Parent.RTSPets),require(script.Parent.RTSCosmetics189)
+  local function have(owned,list)local n=0;for _,x in list do if owned and owned[x.Id]then n+=1 end end;return n end
+  self:row(string.format("Collection · Pets %d/%d · Skins %d/%d",have(p.Pets and p.Pets.Owned,Pets.Pets),#Pets.Pets,have(p.Cosmetics and p.Cosmetics.Owned,Cos.Skins),#Cos.Skins),
+   "Pets come from chests after matches. Skins come from daily rewards, the story and the shop.",function()local e=self.O.Player.PlayerScripts:FindFirstChild("RTSOpenPets213");if e then e:Fire()end end,{Name="Collection"})
  end
  -- pass 193: ranked tier and rating per format (everyone starts at 1000, Bronze)
  local Ranked=require(script.Parent.RTSRanked193)
