@@ -292,7 +292,7 @@ for i=1,8 do
 end
 local guide=label(tutorial,"Guide",UDim2.fromOffset(72,44),UDim2.new(1,-84,0,40),14)
 guide.Font=UI.Body;guide.TextXAlignment=Enum.TextXAlignment.Left;guide.TextYAlignment=Enum.TextYAlignment.Top
-local stepDing=Instance.new("Sound");stepDing.SoundId="rbxasset://sounds/electronicpingshort.wav";stepDing.Volume=.35;stepDing.Parent=tutorial
+local stepDing=Instance.new("Sound");stepDing.SoundId="rbxassetid://16480570986";stepDing.Volume=.35;stepDing.Parent=tutorial -- soft licensed chime (pet chest tier sound), not the electronic ping
 local lastGuideNumber,guideDoneUntil=0,0
 local surrender=button(gui,"SurrenderButton","SURRENDER",UDim2.new(1,-150,0,56),UDim2.fromOffset(136,34),Color3.fromRGB(104,54,54))
 surrender.Visible=false

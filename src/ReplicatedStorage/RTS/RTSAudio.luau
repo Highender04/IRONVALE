@@ -94,7 +94,7 @@ function Audio:play(kind,position)
  local source=profile and profile.Source and SoundService:FindFirstChild(profile.Source)or(horn or kind=="Upgrade")and SoundService:FindFirstChild("Warhorn Signal")or((kind=="Impact"or kind=="Construction"or kind=="Recruit")and SoundService:FindFirstChild("Sword Impact"))
  local sound=source and source:Clone() or Instance.new("Sound")
  sound.Name="Ironvale_"..kind;sound.Looped=false
- if not source then sound.SoundId=(spell or kind=="Result")and "rbxasset://sounds/electronicpingshort.wav" or "rbxasset://sounds/button.wav" end
+ if not source then sound.SoundId=spell and "rbxassetid://9116395089" or kind=="Result"and "rbxassetid://16480570986" or "rbxasset://sounds/button.wav" end -- sparkle / chime from Roblox's licensed library (same as the pet chest), not the electronic ping
  sound.Volume=volume*(spell and .14 or horn and .18 or(kind=="Impact"and .28 or .3))
  if kind=="Upgrade"or kind=="Construction"or kind=="Recruit"then sound.Volume=volume*.1 end
  sound.PlaybackSpeed=kind=="FieldHorn"and 1.15 or(kind=="Warhorn"and .9 or(kind=="Impact"and .9+math.random()*.2 or 1))
