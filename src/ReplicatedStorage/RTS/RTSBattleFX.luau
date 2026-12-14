@@ -4,11 +4,13 @@
 local Players=game:GetService("Players")
 local FX={}
 local CULL=200
-local SQUARE="rbxasset://textures/particles/SquareParticle.png" -- square chunks match the stud-voxel art
-local SMOKE="rbxasset://textures/particles/smoke_main.dds"
-local CORE="rbxasset://textures/particles/explosion01_core_main.dds"
-local RING="rbxasset://textures/particles/explosion01_shockwave_main.dds"
-local SPARK="rbxasset://textures/particles/sparkles_main.dds"
+-- Stud-voxel particle textures rendered in Blender (art/fx/fx_particles.py): white/grey on transparent, tinted by Color.
+local SQUARE="rbxassetid://98420245405590" -- Brick: a shaded stud-brick chip
+local SMOKE="rbxassetid://96268064438730"  -- Puff: a clump of cubes
+local CORE="rbxassetid://72515306170633"   -- Core: glowing cube burst
+local RING="rbxassetid://90181081032953"   -- Ring: stepped ring of blocks
+local SPARK="rbxassetid://74607322693176"  -- Spark: chunky four-point star
+local SCORCH="rbxasset://textures/particles/smoke_main.dds" -- soft burn mark on the ground stays a soft texture
 local NS,CS,NR,V3=NumberSequence.new,ColorSequence.new,NumberRange.new,Vector3.new
 local function seq(...)local k={};local a={...};for i=1,#a,2 do k[#k+1]=NumberSequenceKeypoint.new(a[i],a[i+1])end;return NS(k)end
 
@@ -109,7 +111,7 @@ local function scorch(pos,radius)
    for _,s in scorches do if not slot or s.Age>slot.Age then slot=s end end -- reuse the oldest
   else
    local p=Instance.new("Part");p.Name="RTS_Scorch";p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Transparency=1
-   local d=Instance.new("Decal");d.Face=Enum.NormalId.Top;d.Texture=SMOKE;d.Color3=Color3.fromRGB(34,26,20);d.Parent=p
+   local d=Instance.new("Decal");d.Face=Enum.NormalId.Top;d.Texture=SCORCH;d.Color3=Color3.fromRGB(34,26,20);d.Parent=p
    p.Parent=anchor;slot={Part=p,Decal=d};table.insert(scorches,slot)
   end
  end
