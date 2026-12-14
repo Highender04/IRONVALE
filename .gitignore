@@ -10,3 +10,6 @@
 .env.*
 art/pets/out/
 art/pets/__pycache__/
+sourcemap.json
+tools/check/globalTypes.d.luau
+roblox.yml

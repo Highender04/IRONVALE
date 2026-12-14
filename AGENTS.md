@@ -8,3 +8,7 @@ Read [README.md](README.md) for the source layout and Studio test workflow. The 
 - Preserve authored maps, Workshop canvases, art, and saved profiles. Review server authority, remote validation, and persistence behavior when a change touches those systems. Check that configuration changes reach the final assembled values in `ReplicatedStorage.RTS.Constants`.
 - Record the exact build and playtest steps and their results in the pull request. Flag any manual Studio content changes the owner needs for integration.
 - The owner approves merges and controls Roblox saves and publication.
+
+## Design and checks
+
+Read [docs/DESIGN.md](docs/DESIGN.md) for the pillars, feel targets and decisions. Run `bash tools/check/check.sh` before opening a pull request (`rokit install` provides Selene, luau-lsp and Lune).

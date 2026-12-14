@@ -1,0 +1,18 @@
+# Static checks (run: selene src). Only rules that catch real bugs are on; the codebase's dense style is kept.
+std = "roblox"
+
+[lints]
+unused_variable = "allow"
+shadowing = "allow"
+multiple_statements = "allow"
+empty_if = "allow"
+if_same_then_else = "allow"
+parenthese_conditions = "allow"
+unbalanced_assignments = "allow"
+mixed_table = "allow"
+global_usage = "allow"
+manual_table_clone = "allow"
+roblox_incorrect_color3_new_bounds = "warn"
+roblox_manual_fromscale_or_fromoffset = "allow"
+# selene's generated std marks assert's message as required; Luau does not
+incorrect_standard_library_use = "allow"
