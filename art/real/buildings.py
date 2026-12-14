@@ -383,3 +383,7 @@ cam.data.type = 'ORTHO'; cam.data.ortho_scale = 310; tgt = Vector((140, 60, 0));
 cam.location = frm; cam.rotation_euler = (tgt - frm).to_track_quat('-Z', 'Y').to_euler()
 sc.render.filepath = os.path.join(HERE, 'buildings_sheet.png'); bpy.ops.render.render(write_still=True)
 print('DONE', len(done))
+
+# Studio import notes (14 Dec 2026): 3D Import with defaults (upload on) lands a "Scene" model. Then, in
+# ServerStorage.RTSArtistLibrary98: rename meshes Body / TeamCloth (the importer drops names), set MeshPart
+# Color white (it imports grey), and turn each Real_ model 180 degrees about Y so doors face like StudVoxel_.
