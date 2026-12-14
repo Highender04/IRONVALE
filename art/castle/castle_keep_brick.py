@@ -6,11 +6,19 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.expanduser('~/.claude/skills/lihfolk-stud-voxel/scripts'))
 from bld import Grid, hx
+import numpy as np, brick_rig
+# Roblox reads COLOR_0 as sRGB, so the exporter's linear colours rendered near-black in Studio. Pre-encode once
+# more so the file holds the sRGB values (the Blender preview renders washed out; Studio shows the real colours).
+_export = brick_rig.export
+def _srgb_export(ID, OUT, lo, kind, col, *a, **k):
+    col = np.where(col > .0031308, 1.055 * np.clip(col, 0, 1) ** (1 / 2.4) - .055, 12.92 * col)
+    return _export(ID, OUT, lo, kind, col, *a, **k)
+brick_rig.export = _srgb_export
 
 STONE, STONED, STONEL = '8a8f99', '565a63', 'b0b5be'
 WOOD, WOODD, IRON, GOLD = '8a5a32', '5a341b', '3a3d45', 'f2b630'
-TEAM = '2d6ed2'                                      # preview only; Studio recolours _TeamCloth per team
-GLOW = {2: hx('ffb347'), 3: hx(TEAM)}
+TEAM = 'ffffff'                                      # white: Studio's _TeamCloth Color is the team colour
+GLOW = {2: hx('ffffff'), 3: hx(TEAM)}            # white: windows take the Neon Color set in Studio
 F = 3
 
 g = Grid(16, 22, 16, R=F)

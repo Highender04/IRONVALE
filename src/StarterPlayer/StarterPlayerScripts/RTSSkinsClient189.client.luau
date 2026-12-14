@@ -9,6 +9,7 @@ end
 local function visit(m)
  if not m:IsA("Model")then return end
  local want=m:GetAttribute("RTS_Skin189")
+ if not want and m:GetAttribute("RTS_BuildingType")=="Castle"then want="DefaultBuildings"end -- every castle gets the Blender keep
  local have=m:GetAttribute("Skin189_Applied")
  if want and want==have then View.maintain(m)end
  if want~=have then

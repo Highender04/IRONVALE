@@ -207,7 +207,7 @@ end
 function V.apply(model,id,particles)
  if model:GetAttribute("Skin189_Applied")==id then return end
  V.clear(model)
- local skin=id and Cos.ById[id];if not skin or skin.Default then return end
+ local skin=id and Cos.ById[id];if not skin or(skin.Default and not skin.Models)then return end -- the default set still swaps in the Blender castle
  if skin.Models then
   local r=(skin.Target=="Buildings"and swapBuilding or isShip(unitKind(model))and swapShip or swapModel)(model,skin)
   if r=="wait"then return end -- unit art not built yet: retried by the sweep
