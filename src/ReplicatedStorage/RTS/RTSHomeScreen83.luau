@@ -887,6 +887,7 @@ function Home:renderProfile()
   local edit=button(actions,"Edit","Customize profile",function()self.AppearanceDraft=nil;self.O.Navigate("Customize")end,true);edit.Size=UDim2.new(.5,-6,0,46)
   local browse=button(actions,"Browse","Browse commanders",function()self.O.Navigate("People")end);browse.Position=UDim2.fromScale(.5,0);browse.Size=UDim2.new(.5,-2,0,46)
   self:row("Earned titles","Choose the coloured prefix shown before your name.",function()self.O.Navigate("Titles")end,{Name="OpenEarnedTitles"})
+  self:row("Send feedback","Tell the developer what felt great, bad or confusing.",function()local e=self.O.Player.PlayerScripts:FindFirstChild("RTSOpenFeedback");if e then e:Fire()end end,{Name="SendFeedback"})
  end
  local stats=make("Frame",self.Content,{Name="MatchRecord",Size=UDim2.new(1,-6,0,90),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
  for i,v in {{"WINS",p.Wins or 0},{"LOSSES",p.Losses or 0},{"MATCHES",p.Matches or 0}}do

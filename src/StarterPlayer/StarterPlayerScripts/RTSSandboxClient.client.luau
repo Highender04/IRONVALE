@@ -89,9 +89,6 @@ local startButton=UI.action(nil,"Start","Start",function()send("Start")end,true)
 local resetButton=UI.action(nil,"Reset","Reset",function()send("Reset")end)
 local exitButton=UI.action(nil,"Exit","Exit",function()matchAction:FireServer("Leave")end)
 split(buttonsRow,{startButton,resetButton,exitButton})
-local camRow=row("Camera",9,40);split(camRow,{camButton})
--- panel order, top to bottom
-for i,f in {kicker,presetRow,codeRow,layoutRow,tabRow,list,status,buttonsRow,camRow}do f.LayoutOrder=i end
 for id,b in layoutButtons do b.Activated:Connect(function()if draft and draft.Layout~=id then draft.Layout=id;refresh();send("Set",draft)end end)end
 for id,b in tabs do b.Activated:Connect(function()side=id;refresh()end)end
 
@@ -131,6 +128,9 @@ local function camStep(dt)
  local cam=workspace.CurrentCamera
  cam.CFrame=cam.CFrame:Lerp(CFrame.lookAt(centre+offset,centre+Vector3.new(0,2,0)),math.min(1,dt*3))
 end
+local camRow=row("Camera",9,40);split(camRow,{camButton})
+-- panel order, top to bottom
+for i,f in {kicker,presetRow,codeRow,layoutRow,tabRow,list,status,buttonsRow,camRow}do f.LayoutOrder=i end
 function refresh()
  local s=state;if not s or not draft then return end
  local setup=s.Phase=="Setup"and draft or s.Setup
