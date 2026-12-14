@@ -415,15 +415,28 @@ function ProfileService:recordSiege(p,id,score)
  return d.Sieges[id],true
 end
 
--- One stored Pet Chest earned in a match (the King's Hill). Returns how many were added (0 when the profile is not loaded).
-function ProfileService:addPetChest(p)
+-- One stored chest earned in a match (map events): kind "Pet" (default) or "Royal". Returns how many were added (0 when the profile is not loaded).
+function ProfileService:addPetChest(p,kind)
  local profile=self.Profiles[p.UserId]
  if not profile or profile.Released then return 0 end
- local got=Pets.addChests(profile.Data.Pets,1)
+ local got=Pets.addChests(profile.Data.Pets,1,kind)
  profile.Revision=(profile.Revision or 0)+1
  self:publish(p)
  if not profile.Closing then task.spawn(function()self:save(p,false)end)end
  return got
+end
+
+-- Royal Gold earned in a match (map events). Returns how much was added (0 when the profile is not loaded).
+function ProfileService:addGold(p,amount)
+ local profile=self.Profiles[p.UserId]
+ if not profile or profile.Released then return 0 end
+ local g=profile.Data.Progression;local before=g.Gold or 0
+ g.Gold=math.min(100000000,before+math.max(0,math.floor(amount)))
+ g.LifetimeGold=math.min(100000000,(g.LifetimeGold or 0)+(g.Gold-before))
+ profile.Revision=(profile.Revision or 0)+1
+ self:publish(p)
+ if not profile.Closing then task.spawn(function()self:save(p,false)end)end
+ return g.Gold-before
 end
 
 -- pass 211: redeem codes; the server owns the list and the once-per-player check

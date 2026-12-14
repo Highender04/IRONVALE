@@ -11,6 +11,8 @@ local Debris=game:GetService("Debris")
 local FX={}
 local V3,CF,rad=Vector3.new,CFrame.new,math.rad
 local GOLD,GOLD_HI=Color3.fromRGB(255,196,64),Color3.fromRGB(255,232,150)
+-- map events: the theme colour comes from the server (one event per match, so a module-wide theme is enough)
+local function theme(c)if typeof(c)=="Color3"then GOLD,GOLD_HI=c,c:Lerp(Color3.new(1,1,1),.45)end end
 local MINE,ENEMY,STONE=Color3.fromRGB(90,170,255),Color3.fromRGB(255,80,70),Color3.fromRGB(78,74,80)
 local SEG=36 -- capture ring segments
 FX.Radius=14
@@ -62,6 +64,9 @@ function FX.decorate(model,hold)
  local label=disc:FindFirstChild("Label");if label then label.Enabled=false end
  local centre=disc.Position-V3(0,.2,0)
  local R=FX.Radius
+ theme(model:GetAttribute("RTS_EventColor"))
+ local NAME=model:GetAttribute("RTS_EventTitle")or"KING'S HILL";local HOLD=model:GetAttribute("RTS_EventHold")or 15
+ local HINT=string.format("Hold it %ds with your King: %s",HOLD,model:GetAttribute("RTS_EventReward")or"a Pet Chest")
  local root=Instance.new("Model");root.Name="RTSKingsHillFX";root.Parent=workspace
  local parts={} -- {Part, home CFrame} for the rise-up intro
  local function add(p)parts[#parts+1]={p,p.CFrame};return p end
@@ -136,10 +141,10 @@ function FX.decorate(model,hold)
  local board=Instance.new("BillboardGui");board.Size=UDim2.fromOffset(260,74);board.StudsOffsetWorldSpace=V3(0,15,0);board.AlwaysOnTop=true
  board.MaxDistance=700;board.Adornee=crown[1].Part;board.Parent=root
  local title=Instance.new("TextLabel");title.BackgroundTransparency=1;title.Size=UDim2.new(1,0,0,34);title.Font=Enum.Font.LuckiestGuy;title.TextScaled=true
- title.TextColor3=GOLD_HI;title.Text="KING'S HILL";title.Parent=board
+ title.TextColor3=GOLD_HI;title.Text=NAME;title.Parent=board
  local ts=Instance.new("UIStroke");ts.Thickness=2.5;ts.Color=Color3.fromRGB(40,24,8);ts.Parent=title
  local sub=Instance.new("TextLabel");sub.BackgroundTransparency=1;sub.Position=UDim2.fromOffset(0,34);sub.Size=UDim2.new(1,0,0,18);sub.Font=Enum.Font.GothamBold
- sub.TextScaled=true;sub.TextColor3=Color3.new(1,1,1);sub.Text="Hold it 15s with your King: Pet Chest";sub.Parent=board
+ sub.TextScaled=true;sub.TextColor3=Color3.new(1,1,1);sub.Text=HINT;sub.Parent=board
  local ss=Instance.new("UIStroke");ss.Thickness=1.5;ss.Parent=sub
  local bar=Instance.new("Frame");bar.Position=UDim2.new(.1,0,0,58);bar.Size=UDim2.new(.8,0,0,10);bar.BackgroundColor3=Color3.fromRGB(30,26,22);bar.Parent=board
  Instance.new("UICorner",bar).CornerRadius=UDim.new(1,0)
@@ -152,7 +157,7 @@ function FX.decorate(model,hold)
  local started=false
  local crownDrop=0 -- studs above its rest spot
  if not reduced then for _,e in parts do e[1].CFrame=e[2]-V3(0,6,0) end end
- local handle={Root=root,Centre=centre,CrownLand=1.7}
+ local handle={Root=root,Centre=centre,CrownLand=1.7,Name=NAME,Hold=HOLD,Reward=model:GetAttribute("RTS_EventReward")or"a Pet Chest",Color=GOLD}
  function handle.start()
   if started then return end
   started=true
@@ -223,7 +228,7 @@ function FX.decorate(model,hold)
   sparkle.Rate=30+progress*80
   local name=""
   if holder~=0 then local p=Players:GetPlayerByUserId(holder);name=p and p.DisplayName or"?" end
-  sub.Text=contested and"CONTESTED!"or holder~=0 and string.format("%s  %d / 15",name,math.floor(progress*15))or"Hold it 15s with your King: Pet Chest"
+  sub.Text=contested and"CONTESTED!"or holder~=0 and string.format("%s  %d / %d",name,math.floor(progress*HOLD),HOLD)or HINT
   sub.TextColor3=contested and ENEMY or Color3.new(1,1,1)
   fill.Size=UDim2.fromScale(progress,1);fill.BackgroundColor3=col
  end)
@@ -255,13 +260,13 @@ function FX.entrance(handle)
  kicker.Text="THIS BATTLE";kicker.ZIndex=6;kicker.Parent=gui
  local title=Instance.new("TextLabel");title.BackgroundTransparency=1;title.AnchorPoint=Vector2.new(.5,.5);title.Position=UDim2.fromScale(.5,.29)
  title.Size=UDim2.fromScale(.8,.13);title.Font=Enum.Font.LuckiestGuy;title.TextScaled=true;title.TextColor3=Color3.new(1,1,1);title.ZIndex=6
- title.Text="A KING'S HILL APPEARS!";title.Parent=gui
+ title.Text="A "..handle.Name.." APPEARS!";title.Parent=gui
  local st=Instance.new("UIStroke");st.Thickness=4;st.Color=Color3.fromRGB(50,26,6);st.Parent=title
  local grad=Instance.new("UIGradient");grad.Color=ColorSequence.new(GOLD_HI,GOLD);grad.Rotation=90;grad.Parent=title
  local scale=Instance.new("UIScale");scale.Scale=0;scale.Parent=title
  local sub=Instance.new("TextLabel");sub.BackgroundTransparency=1;sub.AnchorPoint=Vector2.new(.5,.5);sub.Position=UDim2.fromScale(.5,.39)
  sub.Size=UDim2.fromScale(.7,.045);sub.Font=Enum.Font.GothamBlack;sub.TextScaled=true;sub.TextColor3=Color3.new(1,1,1);sub.TextTransparency=1;sub.ZIndex=6
- sub.Text="Stand your King in the circle for 15 seconds to win a Pet Chest";sub.Parent=gui
+ sub.Text=string.format("Stand your King in the circle for %d seconds to win %s",handle.Hold,handle.Reward);sub.Parent=gui
  local ss=Instance.new("UIStroke");ss.Thickness=2.5;ss.Transparency=1;ss.Parent=sub
  local skip=Instance.new("TextButton");skip.AnchorPoint=Vector2.new(1,1);skip.Position=UDim2.new(1,-24,.88,-12);skip.Size=UDim2.fromOffset(110,34)
  skip.BackgroundColor3=Color3.fromRGB(20,16,12);skip.BackgroundTransparency=.3;skip.TextColor3=Color3.new(1,1,1);skip.Font=Enum.Font.GothamBold;skip.TextSize=14
@@ -363,6 +368,8 @@ function FX.cutscene(info)
  local cam=workspace.CurrentCamera
  local centre=info.Centre
  local winner=info.Winner==true
+ theme(info.Color)
+ local NAME=typeof(info.Title)=="string"and info.Title or"KING'S HILL"
  local reduced=player:GetAttribute("RTS_ReducedMotion")==true
  local chest=buildChest()
  local DROP,LAND,SHAKE,OPEN=.5,1.15,1.6,2.6
@@ -382,13 +389,13 @@ function FX.cutscene(info)
  if not winner then flash.Visible=false end
  local title=Instance.new("TextLabel");title.BackgroundTransparency=1;title.AnchorPoint=Vector2.new(.5,.5);title.Position=UDim2.fromScale(.5,winner and .3 or .16)
  title.Size=UDim2.fromScale(.8,winner and .14 or .07);title.Font=Enum.Font.LuckiestGuy;title.TextScaled=true;title.TextColor3=Color3.new(1,1,1);title.ZIndex=6
- title.Text=winner and"KING'S HILL TAKEN!"or(tostring(info.Name).." took the King's Hill!");title.Parent=gui
+ title.Text=winner and(NAME.." TAKEN!")or(tostring(info.Name).." took the "..NAME.."!");title.Parent=gui
  local st=Instance.new("UIStroke");st.Thickness=4;st.Color=Color3.fromRGB(50,26,6);st.Parent=title
  local grad=Instance.new("UIGradient");grad.Color=ColorSequence.new(GOLD_HI,GOLD);grad.Rotation=90;grad.Parent=title
  local titleScale=Instance.new("UIScale");titleScale.Scale=0;titleScale.Parent=title
  local sub=Instance.new("TextLabel");sub.BackgroundTransparency=1;sub.AnchorPoint=Vector2.new(.5,.5);sub.Position=UDim2.fromScale(.5,winner and .41 or .23)
  sub.Size=UDim2.fromScale(.6,.05);sub.Font=Enum.Font.GothamBlack;sub.TextScaled=true;sub.TextColor3=Color3.new(1,1,1);sub.TextTransparency=1;sub.ZIndex=6
- sub.Text=winner and(info.Chest~=false and"+1 PET CHEST  ·  open it in Pets"or"Glory to the crown!")or"They won a Pet Chest";sub.Parent=gui
+ sub.Text=winner and(info.Chest~=false and(typeof(info.Gain)=="string"and info.Gain or"+1 PET CHEST  ·  open it in Pets")or"Glory to the crown!")or("They won "..(typeof(info.Reward)=="string"and info.Reward or"a Pet Chest"));sub.Parent=gui
  local ss=Instance.new("UIStroke");ss.Thickness=2.5;ss.Transparency=1;ss.Parent=sub
  local skip
  if winner then
