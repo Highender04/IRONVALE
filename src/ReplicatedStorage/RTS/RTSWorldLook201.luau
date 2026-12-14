@@ -51,6 +51,35 @@ local function jitter(c,pos,amount)
  return Color3.new(math.min(c.R*j,1),math.min(c.G*j,1),math.min(c.B*j,1))
 end
 
+-- Realistic look (2026-12 style switch) ---------------------------------------------------------------------
+-- Blender-made ground MaterialVariants (art/real/ground.py) authored in MaterialService. When all three exist,
+-- painted and generated ground drops the studs and uses them; without them the stud look stays as it was.
+local MaterialService=game:GetService("MaterialService")
+local REAL={Grass={"IV_Grass",Enum.Material.Grass},Earth={"IV_Dirt",Enum.Material.Ground},Road={"IV_Dirt",Enum.Material.Ground},Rock={"IV_Rock",Enum.Material.Rock}}
+local REF={Grass=W.Palettes.Default.Grass[1],Earth=W.Palettes.Default.Earth,Road=W.Palettes.Default.Earth,Rock=W.Palettes.Default.Stone[2]}
+W.Real=false;W.RealTint={}
+function W.realOn()return MaterialService:FindFirstChild("IV_Grass")~=nil and MaterialService:FindFirstChild("IV_Dirt")~=nil and MaterialService:FindFirstChild("IV_Rock")~=nil end
+-- the textures carry the colour; one tint per biome (its palette against the default one), so slabs don't checker
+local function tint(c,ref)return Color3.new(math.min(1,c.R/ref.R),math.min(1,c.G/ref.G),math.min(1,c.B/ref.B))end
+local MUTE=rgb(196,206,176) -- the grass texture is bright; muted it reads as real turf next to saturated team colours
+function W.setRealTint(pal)local g=tint(pal.Grass[1],REF.Grass)
+ W.RealTint={Grass=Color3.new(g.R*MUTE.R,g.G*MUTE.G,g.B*MUTE.B),Earth=tint(pal.Earth,REF.Earth),Road=tint(pal.Earth,REF.Road),Rock=tint(pal.Stone[2],REF.Rock)}end
+local function colorClass(c)
+ local _,s,v=c:ToHSV()
+ if s<.12 and v>.8 then return "Snow"end
+ if c.G>c.R*1.1 and c.G>c.B*1.1 then return "Grass"end
+ if s<.22 then return "Rock"end
+ return v>.68 and"Sand"or"Earth"
+end
+function W.realize(p,class,color)
+ if class=="Grass"and colorClass(color)~="Grass"then class=colorClass(color)end -- snow/desert/ash "grass" keeps its biome ground
+ p.TopSurface=Enum.SurfaceType.Smooth;p.Reflectance=0
+ local r=REAL[class]
+ if r then p.Material=r[2];p.MaterialVariant=r[1];p.Color=W.RealTint[class]or Color3.new(1,1,1)
+ else p.MaterialVariant="";p.Material=class=="Snow"and Enum.Material.Snow or Enum.Material.Sand;p.Color=color end
+end
+local NAMECLASS={["Grass cap"]="Grass",["Horizon cap"]="Grass",["Cliff foot"]="Rock",["Cliff ledge"]="Rock",["Castle dirt"]="Earth",["Field furrow"]="Earth"}
+
 -- Classification of authored parts --------------------------------------------------------------------------
 local CLASS={Slate="Rock",Rock="Rock",Basalt="Rock",Granite="Rock",Limestone="Rock",Concrete="Rock",Marble="Rock",
  Brick="Rock",Pebble="Rock",CrackedLava="Rock",Grass="Grass",LeafyGrass="Grass",Ground="Earth",Mud="Earth",
@@ -111,6 +140,8 @@ local function cosmetic(parent,name,size,cf,color,studs)
  p.Material=Enum.Material.Plastic;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
  p.TopSurface=studs and Enum.SurfaceType.Studs or Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
  p:SetAttribute("RTS_DecorativeOnly140",true);p.Parent=parent
+ local n=name:lower()
+ if W.Real and not(n:find("water")or n:find("light"))then W.realize(p,NAMECLASS[name]or colorClass(color),color)end
  return p
 end
 W.cosmetic=cosmetic
@@ -158,6 +189,7 @@ function W.paint(st,p)
  elseif class=="Road"then p.Color=pal.Road;st.Roads[#st.Roads+1]=p
  elseif class=="Sand"then p.Color=jitter(pal.Sand,p.Position,.04)
  elseif class=="Snow"then p.Color=jitter(pal.Snow,p.Position,.02)end
+ if st.Real then W.realize(p,class,p.Color)end
  st.Class[p]=class
  return class
 end
@@ -261,6 +293,7 @@ local function castleDirt(st)
 end
 -- Grass tufts, flower patches and low stones, in the ground's own hues (cosmetic only).
 local function scatter(st)
+ if st.Real then return end -- stud tufts and flowers don't fit the realistic ground
  local g=st.Root:FindFirstChild("Ground")
  if not g or not g:IsA("BasePart")or #st.Grass==0 then return end
  local isGrass={}for _,p in st.Grass do isGrass[p]=true end
@@ -309,6 +342,7 @@ end
 -- Terrace tops (the grass caps) were bare and fill most of the RTS view: bushes, boulders and flower beds on an
 -- 8-stud grid (caps are 8-stud strips), sized to read from the default camera. Cosmetic only, no collision; capped for phones.
 local function capScatter(st)
+ if st.Real then return end
  if not st.Caps or st.Key=="Ash"then return end
  local snow=st.Key=="Snow"
  local leafA,leafB=snow and rgb(214,226,236)or rgb(58,104,46),snow and rgb(176,196,212)or rgb(92,140,62)
@@ -405,6 +439,7 @@ function W.style(root,key)
  local frame=g and g.CFrame*CFrame.new(0,g.Size.Y/2,0)or CFrame.new()
  local st={Root=root,Key=key,Pal=W.palette(key),Battle=root:GetAttribute("RTS_RuntimeBattlefield")==true,Saved={},Physics={},Hidden={},
   Class={},Pools={},Rocks={},Grass={},Roads={},Fields={},Banners={},Spawns={}}
+ W.Real=W.realOn();st.Real=W.Real;W.setRealTint(st.Pal)
  st.FieldY=frame:PointToWorldSpace(V3(0,g and fieldHeight(root,frame)or 0,0)).Y
  local folder=Instance.new("Folder");folder.Name="WorldLook201";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;st.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return st end

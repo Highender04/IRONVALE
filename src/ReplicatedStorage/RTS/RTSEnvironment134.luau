@@ -6,18 +6,19 @@ local rgb=Color3.fromRGB
 local function palette(time,ambient,outdoor,color,decay,density,haze,sea)
  return {Time=time,Ambient=ambient,Outdoor=outdoor,Color=color,Decay=decay,Density=density,Haze=haze,Sea=sea}
 end
--- "Storybook afternoon" (visual audit fix 2): sun ~35 deg up so voxel faces get clear light and shadow,
--- cool ambient for blue shadows, warm outdoor fill, and light haze so the far map keeps its colour.
+-- Golden hour (2026-12 realistic style): a lower, warmer sun for long shadows, cool ambient for blue shadows,
+-- and warm haze so the far map glows instead of turning grey.
 E.Profiles={
- Default=palette(15.6,rgb(60,66,88),rgb(128,124,120),rgb(199,220,235),rgb(120,150,180),.28,1,rgb(104,133,145)),
- Pine=palette(15.8,rgb(60,68,86),rgb(124,124,118),rgb(205,224,234),rgb(112,140,166),.28,1,rgb(99,128,135)),
- Coast=palette(15.3,rgb(62,72,90),rgb(132,132,126),rgb(205,228,238),rgb(116,146,170),.24,.9,rgb(116,149,156)),
+ Default=palette(16.9,rgb(62,62,80),rgb(124,116,116),rgb(232,210,180),rgb(150,118,96),.3,1.4,rgb(104,133,145)),
+ Pine=palette(17.0,rgb(60,66,84),rgb(120,118,112),rgb(222,214,188),rgb(132,124,102),.3,1.3,rgb(99,128,135)),
+ Coast=palette(16.7,rgb(62,70,90),rgb(130,126,122),rgb(228,220,200),rgb(140,132,118),.26,1.1,rgb(116,149,156)),
  Snow=palette(14.5,rgb(80,92,120),rgb(131,144,158),rgb(216,230,242),rgb(122,138,158),.30,1.2,rgb(130,155,169)),
  Ash=palette(17.2,rgb(72,64,62),rgb(129,118,112),rgb(213,198,184),rgb(128,110,100),.40,2.2,rgb(102,119,123)),
- Desert=palette(16.2,rgb(81,75,69),rgb(150,136,116),rgb(235,225,206),rgb(150,132,110),.25,1.4,rgb(126,146,147)),
+ Desert=palette(16.8,rgb(81,75,69),rgb(150,136,116),rgb(235,225,206),rgb(150,132,110),.25,1.4,rgb(126,146,147)),
 }
 -- Snow reflects most light: lower exposure keeps its texture and blue shadows. Ash: dimmer sun so lava glows.
 E.Profiles.Snow.Exposure=-.15;E.Profiles.Ash.Brightness=2.2
+for k,p in E.Profiles do if k~="Snow"and k~="Ash"then p.Brightness=3 end end -- golden hour needs a brighter, lower sun
 -- Low-saturation unlit water avoids large-part specular/LOD tile bands.
 -- This is a cosmetic palette transform, never a liquid/gameplay classification.
 function E.waterColor(c)
@@ -94,13 +95,13 @@ function E:update(scene,lobby,force)
  local citadel=lobby and scene:GetAttribute("RTS_UpperCitadel171")==true
  Lighting.GlobalShadows=true;Lighting.ShadowSoftness=citadel and .3 or .2
  self:transition(Lighting,{ClockTime=citadel and math.min(18,v.Time+.49)or v.Time,Brightness=v.Brightness,
-  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=rgb(120,85,40),
-  ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=lobby and 1 or .6,EnvironmentSpecularScale=lobby and .35 or .5,
-  GeographicLatitude=lobby and 0 or 20,ExposureCompensation=citadel and .14 or lobby and .1 or(p.Exposure or 0)},first or reduced)
+  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=rgb(140,95,40),
+  ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=1,EnvironmentSpecularScale=lobby and .35 or .5,
+  GeographicLatitude=lobby and 0 or 25,ExposureCompensation=citadel and .14 or lobby and .1 or(p.Exposure or 0)},first or reduced)
  local a=self:effect("Atmosphere","Atmosphere",{"Density","Offset","Color","Decay","Haze","Glare"})
- self:transition(a,{Density=v.Density,Offset=lobby and .12 or .2,Color=lobby and p.Color:Lerp(rgb(214,200,170),.45)or p.Color,Decay=p.Decay,Haze=p.Haze,Glare=lobby and .35 or 0},first or reduced)
+ self:transition(a,{Density=v.Density,Offset=lobby and .12 or .2,Color=lobby and p.Color:Lerp(rgb(214,200,170),.45)or p.Color,Decay=p.Decay,Haze=p.Haze,Glare=lobby and .35 or .25},first or reduced)
  local grade=self:effect("ColorCorrectionEffect","IronvaleGrade",{"Enabled","Brightness","Contrast","Saturation","TintColor"})
- grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .18,Saturation=lobby and .12 or .16,TintColor=lobby and rgb(255,244,228)or rgb(255,247,235)},first or reduced) -- warm afternoon grade
+ grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .14,Saturation=lobby and .12 or .12,TintColor=lobby and rgb(255,244,228)or rgb(255,238,215)},first or reduced) -- warm golden-hour grade
  local bloom=self:effect("BloomEffect","Bloom",{"Enabled","Intensity","Size","Threshold"})
  bloom.Enabled=quality~="Low";bloom.Intensity=lobby and .4 or v.Key=="Ash"and .55 or .42;bloom.Size=lobby and 28 or 24;bloom.Threshold=lobby and 1.4 or 1.15 -- only lit windows, fire and highlights glow
  -- Diorama focus: in battle (not on Low), the far map softens so the fight under the camera reads like a miniature.
