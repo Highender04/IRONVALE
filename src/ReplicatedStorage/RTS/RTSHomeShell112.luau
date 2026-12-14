@@ -1,4 +1,5 @@
 -- Lobby-only composition. Existing Home actions and page renderers retain authority.
+local MODE_ART={"rbxassetid://76983936690768","rbxassetid://122480923702993","rbxassetid://78368484154325","rbxassetid://97033201284513","rbxassetid://71977772459288"} -- Multiplayer, Singleplayer, Beat This Siege, Army Sandbox, Survival
 local Shell={};Shell.__index=Shell
 local Tween=game:GetService("TweenService")
 local Theme=require(script.Parent.RTSInterfaceTheme90)
@@ -122,6 +123,11 @@ function Shell.new(h)
  self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
  -- lobby GUI pass 4 (desktop): pick a way to play in one bar, then one big PLAY button; the button is the chosen mode's own card
+ -- Blender-rendered mode pictures (art/icons/mode_icons_brick.py), in card order; they replace the flat sigils
+ for i,c in self.Cards do
+  local pic=make("ImageLabel",c.Frame,{Name="Arrow",Image=MODE_ART[i],BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,ZIndex=c.Arrow.ZIndex})
+  c.Arrow:Destroy();c.Arrow=pic
+ end
  for _,c in self.Cards do
   local st=c.Frame:FindFirstChildOfClass("UIStroke")
   c.Base={Text=c.Title.Text,BG=c.Frame.BackgroundColor3,BT=c.Frame.BackgroundTransparency,SC=st and st.Color,ST=st and st.Transparency,TC=c.Title.TextColor3,DC=c.Description.TextColor3}
@@ -135,7 +141,8 @@ function Shell.new(h)
  for i,name in {"Multiplayer","Singleplayer","Beat This Siege","Army Sandbox","Survival"}do
   local chip=make("TextButton",self.ModeBar,{Name="Mode"..i,LayoutOrder=i,Text=name,Font=Theme.Strong,TextSize=16,TextColor3=C.Text,AutoButtonColor=false,BackgroundColor3=C.Gold,BackgroundTransparency=1,BorderSizePixel=0,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,40),ZIndex=11})
   make("UICorner",chip,{CornerRadius=UDim.new(0,11)})
-  make("UIPadding",chip,{PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,16)})
+  make("UIPadding",chip,{PaddingLeft=UDim.new(0,50),PaddingRight=UDim.new(0,16)})
+  make("ImageLabel",chip,{Name="ModeArt",Image=MODE_ART[i],BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.fromOffset(-42,2),Size=UDim2.fromOffset(36,36),ZIndex=12})
   chip.Activated:Connect(function()self.Mode=i;self:layout()end)
   self.Chips[i]=chip
  end
