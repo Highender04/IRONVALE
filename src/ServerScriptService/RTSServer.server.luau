@@ -538,7 +538,7 @@ function V9.moveSpeedMultiplierForUnit(unit)
  if unit:GetAttribute("RTS_Attacking")~=true and os.clock()-(unit:GetAttribute("RTS_LastDamagedAt")or -math.huge)>=V9.MarchCalm then multiplier*=V9.MarchBoost end
  if unit:GetAttribute("RTS_Wounded")==true then multiplier*=Constants.Wounded.MoveSpeedMultiplier or .85 end
  if V9.Development then local owner=V9.ownerPlayerForObject(unit);local def=Constants.Units[unit:GetAttribute("RTS_UnitType")];if owner and def then multiplier*=V9.Development:research(owner,def,"MoveSpeed")end end
- if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=1.12 end
+ if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.Spells.Rally.SpeedMultiplier or 1.12 end
  if(unit:GetAttribute("RTS_FrostUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.Spells.FrostNova.SlowMultiplier end
  local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
  if(unit:GetAttribute("RTS_FocusFrostUntil145")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.FocusResearch145.SlowMultiplier end
@@ -3081,6 +3081,8 @@ local function damageObject(target, amount, attacker, category, researchSecondar
  if V9.Army then amount*=V9.Army:damageTaken(target)*V9.Army:damageMultiplier(attacker);if category=="Direct"and not researchSecondary145 then V9.Army:bola(attacker,target)end end
  -- troops in a Commander's squad (RTS_CommanderId, cleared by RTSArmyService when the Commander falls) shrug off some ranged fire
  if target:GetAttribute("RTS_CommanderId")and attackDef and(attackDef.Ranged or attackDef.CombatClass=="Ranged")then amount*=Constants.Army.SquadRangedTaken or 1 end
+ -- pass 225: troops holding the Spread line take less from every splash hit (siege, wizards, ships, spells)
+ if category=="Splash"and target:GetAttribute("RTS_Formation")=="Spread"then amount*=Constants.Formations.Spread.SplashTaken or 1 end
  amount *= V9.Kings:modifier(target,"DamageTaken",{Category=category,Target=attacker})
  if RTS:GetAttribute("RTS_SuddenDeath")==true and target:GetAttribute("RTS_BuildingType")=="Castle"then amount*=Constants.Match.Swiftplay.SuddenDeathCastleDamage or 2 end
  if V9.FocusResearch145 then amount=V9.FocusResearch145:beforeDamage(target,amount,attacker,category)end

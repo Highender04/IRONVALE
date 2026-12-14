@@ -67,6 +67,25 @@ function F.apply(r,s,c)
  -- ---- attacks for kits without one
  if c.attacking then
   local a,rel=c.anticipate,c.release
+  -- pass 225: melee and caster kits pick one of three swings per attack (from the swing's start time and the unit's
+  -- seed), so a line of soldiers never moves in step. Variant 0 keeps RTSUnitMotion's original swing.
+  local v=model:GetAttribute("RTS_SwingForce225")or(math.floor((model:GetAttribute("RTS_ActionStartedAt")or 0)*10)+seed)%3
+  local foot=not role.Mounted
+  if foot and v==1 and(role.Tool=="Sword"or role.Tool=="ShortSword")then -- flat slash from the right across the body
+   s.Pose.RShoulder=A(.25+rel*1.2,0,.15+a*1.2-rel*1.05);s.Pose.RElbow=A(.35-rel*.2,0,0);s.Pose.RWrist=A(-.55,0,-rel*.35)
+   add(s,"Spine",0,a*.35-rel*.55,0)
+  elseif foot and v==2 and(role.Tool=="Sword"or role.Tool=="ShortSword")then -- lunging thrust
+   s.Pose.RShoulder=A(.12-a*.47+rel*1.75,0,.08);s.Pose.RElbow=A(1.05+a*.55-rel*1.45,0,0);s.Pose.RWrist=A(-1.1-a*.35-rel*.2,0,0)
+   add(s,"Spine",-rel*.18,a*-.15+rel*.12,0,V(0,0,-rel*.25));add(s,"RHip",rel*.3,0,0);add(s,"LKnee",rel*.3,0,0)
+  elseif foot and v==1 and role.Tool=="Spear"then -- overhand stab, spear raised over the shoulder
+   s.Pose.RShoulder=A(.12+a*2.2-rel*.6,0,.12);s.Pose.RElbow=A(1.16-a*.4+rel*.3,0,0);s.Pose.RWrist=A(-1.3+a*.6,0,0)
+   add(s,"Spine",a*.06-rel*.16,0,0)
+  elseif foot and v==2 and role.Tool=="Spear"then -- low lunge: the base thrust with a deep forward step
+   add(s,"Spine",-rel*.22,0,0,V(0,-rel*.2,-rel*.3));add(s,"RHip",rel*.45,0,0);add(s,"RKnee",rel*.4,0,0);add(s,"LKnee",rel*.25,0,0)
+  end
+  if foot and role.Shield and v==2 then -- shield bash: the shield arm drives forward with the shoulder
+   add(s,"LShoulder",rel*.9,0,0);add(s,"LElbow",-rel*.4,0,0);add(s,"Spine",-rel*.12,-rel*.2,0)
+  end
   if role.Mounted and(role.Tool=="Sword"or role.Tool=="Spear")then
    add(s,"HorseBody",-rel*.10+a*.05,0,0);add(s,"HorseNeck",-rel*.18,0,0);add(s,"Spine",-rel*.16,0,0)
   end
@@ -80,12 +99,26 @@ function F.apply(r,s,c)
    local spin=c.age<c.windup and c.age*18 or 0
    s.Pose.RShoulder=A(2.55*a-rel*1.4,0,.15);s.Pose.RElbow=A(.35,0,0);s.Pose.RWrist=A(0,spin,0)
    add(s,"Spine",a*.08-rel*.2,rel*.25,0);add(s,"Neck",-a*.15,0,0)
+  elseif role.Tool=="Staff"and v==1 then -- pass 225: palm push, the free hand throws the spell forward
+   s.Pose.RShoulder=A(.35+a*.4,0,.12);s.Pose.RElbow=A(.6,0,0);s.Pose.RWrist=A(-.5,0,0)
+   s.Pose.LShoulder=A(.4+a*.5+rel*1.1,-.2+rel*.2,-.15);s.Pose.LElbow=A(1.4-a*.2-rel*1.2,0,0)
+   add(s,"Spine",a*.1-rel*.18,a*.25-rel*.3,0)
+  elseif role.Tool=="Staff"and v==2 then -- staff swept up overhead with both hands, then down
+   s.Pose.RShoulder=A(.2+a*2.7-rel*1.6,0,.12);s.Pose.RElbow=A(.3,0,0);s.Pose.RWrist=A(-.5,0,0)
+   s.Pose.LShoulder=A(.2+a*2.5-rel*1.4,0,-.12);s.Pose.LElbow=A(.4,0,0)
+   add(s,"Spine",a*.12-rel*.24,0,0);add(s,"Neck",-a*.25+rel*.15,0,0)
   elseif role.Tool=="Staff"then
    s.Pose.RShoulder=A(.2+a*2.25-rel*1.0,0,.12);s.Pose.RElbow=A(.45-a*.35+rel*.2,0,0);s.Pose.RWrist=A(-.5,0,0)
    s.Pose.LShoulder=A(.3+a*1.0+rel*.45,-.15,-.15);s.Pose.LElbow=A(.9-a*.6,0,0)
    add(s,"Spine",a*.08-rel*.2,0,0);add(s,"Neck",-a*.2+rel*.1,0,0)
   end
   return
+ end
+ -- pass 225: each foot soldier has its own walk, from an upright march to a heavy forward lean with a bigger arm swing
+ if c.walk>.08 and not role.Beast and not role.Siege and not role.Mounted then
+  local k=(seed%5)/4;local w=c.walk;local swing=-math.sin(s.Stride or 0)*w*(k-.5)*.3 -- in step with the base arm swing
+  add(s,"Spine",-.09*k*w,0,0);add(s,"Neck",.07*k*w,0,0)
+  if not ik[role.Tool]then add(s,"RShoulder",swing,0,0);add(s,"LShoulder",-swing,0,0)end
  end
  -- ---- idle actions: only when standing, not working, not healing, not mid-special
  if c.walk>.08 or c.work or c.healing then return end

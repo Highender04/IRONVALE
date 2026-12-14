@@ -28,7 +28,7 @@ function S:cast(id,p,b,pos,def)
    if id=="Rally"and friendly then u:SetAttribute("RTS_RallySpellUntil",math.max(u:GetAttribute("RTS_RallySpellUntil")or 0,now()+def.Duration))
    elseif id=="BattleCry"and friendly and unit and(unit.AttackDamage or 0)>0 then u:SetAttribute("RTS_BattleCryUntil",math.max(u:GetAttribute("RTS_BattleCryUntil")or 0,now()+def.Duration))
    elseif id=="FrostNova"and not friendly and self.O.Team(u)>0 and u:GetAttribute("RTS_Flying")~=true then u:SetAttribute("RTS_FrostUntil",math.max(u:GetAttribute("RTS_FrostUntil")or 0,now()+def.Duration))
-   elseif id=="Mending"and friendly and(u:GetAttribute("RTS_MendingResistUntil")or 0)<=now()and os.clock()-(u:GetAttribute("RTS_LastDamagedAt")or -math.huge)>=5 then
+   elseif id=="Mending"and friendly and(u:GetAttribute("RTS_MendingResistUntil")or 0)<=now()then -- pass 225: works mid-fight
     local hum=u:FindFirstChildOfClass("Humanoid");if hum and hum.Health>0 then u:SetAttribute("RTS_MendingResistUntil",now()+8);hum.Health=math.min(hum.MaxHealth,hum.Health+def.Heal)end
    end
   end)
