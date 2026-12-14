@@ -367,7 +367,7 @@ local SPRITE_ID=0 -- set to the uploaded sprite's asset id; 0 = built-in fallbac
 local CUES={land={0,.8},rattle={1.2,1.2},tier_common={2.8,.68},tier_rare={3.88,.8},tier_epic={5.08,1},tier_legendary={6.48,1.36},
  riser={8.24,2},unlock={10.64,.6},burst={11.64,1.48},sparkle={13.52,1.48},pop={15.4,.6},fanfare_small={16.4,1.48},fanfare_big={18.28,3},
  coin={21.68,.48},whoosh={22.56,.6}}
-local FALLBACK={land="rbxasset://sounds/button.wav",burst="rbxasset://sounds/swordslash.wav",unlock="rbxasset://sounds/button.wav",coin="rbxasset://sounds/button.wav"}
+local FALLBACK={land="rbxasset://sounds/button.wav",burst="rbxasset://sounds/swordslash.wav",unlock="rbxasset://sounds/button.wav"}
 local veil=UI.make("TextButton",gui,{Name="PetReveal",Text="",AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,8,14),BackgroundTransparency=.08,Visible=false,ZIndex=60})
 local CENTER=UDim2.fromScale(.5,.42)
 local glow=UI.make("Frame",veil,{Name="Glow",AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(260,260),BackgroundTransparency=1,ZIndex=60})
@@ -400,10 +400,12 @@ local sparks={} -- 3D in the viewport: {Part,vel,life,max}
 local raySpin,shakeAmp=0,0
 local function sfx(name,speed,volume)
  local cue=CUES[name]
+ local sprite=SPRITE_ID>0 and cue
+ if not sprite and not FALLBACK[name]then return nil end -- no sprite: cues without a built-in match stay silent (a shared ping sounded like beeping)
  local s=Instance.new("Sound");s.PlaybackSpeed=speed or 1
- if SPRITE_ID>0 and cue then
+ if sprite then
   s.SoundId="rbxassetid://"..SPRITE_ID;s.PlaybackRegionsEnabled=true;s.PlaybackRegion=NumberRange.new(cue[1],cue[1]+cue[2])
- else s.SoundId=FALLBACK[name]or"rbxasset://sounds/electronicpingshort.wav"end
+ else s.SoundId=FALLBACK[name]end
  s.Volume=(volume or .6)*(player:GetAttribute("RTS_SfxVolume")or .65);s.Parent=veil;s:Play()
  s.Ended:Once(function()s:Destroy()end);task.delay(5,function()if s.Parent then s:Destroy()end end)
  return s
