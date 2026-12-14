@@ -103,7 +103,7 @@ end
 
 -- Pets menu -------------------------------------------------------------------------------------------------
 -- Layout: left = equipped-pet showcase + the two chests; right = collection (found X/40) with kind filters.
--- Opening a chest plays a reveal: the chest shakes, bursts in the pet's rarity colour and the pet spins in.
+-- Opening a chest plays a reveal (see "chest reveal" below).
 local shop=pg:WaitForChild("RTSRewardsShop189",30);if not shop then return end
 local side=shop:WaitForChild("HomeRewards",30);if not side then return end
 local Tween=game:GetService("TweenService")
@@ -326,39 +326,170 @@ function redraw()
  end
 end
 -- chest reveal -----------------------------------------------------------------------------------------------
-local veil=UI.make("TextButton",gui,{Name="PetReveal",Text="",AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.25,Visible=false,ZIndex=60})
-local revealVp,revealWm,revealCam=stage(veil,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),Size=UDim2.fromOffset(360,360),BackgroundTransparency=1,ZIndex=61})
-local burst=UI.make("Frame",veil,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.42),Size=UDim2.fromOffset(40,40),BackgroundTransparency=1,ZIndex=60})
+-- Sequence (about 4 s, tap anywhere to skip): the chest drops in, shakes while the glow climbs through the rarity
+-- tiers up to the pet's real rarity (never past it), the lid bursts open with a flash and confetti, and the pet
+-- pops out with its name stamped in. Reduced motion: no shake, rays or confetti; the result fades in.
+local veil=UI.make("TextButton",gui,{Name="PetReveal",Text="",AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,8,14),BackgroundTransparency=.08,Visible=false,ZIndex=60})
+local CENTER=UDim2.fromScale(.5,.42)
+local glow=UI.make("Frame",veil,{Name="Glow",AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(260,260),BackgroundTransparency=1,ZIndex=60})
+UI.make("UICorner",glow,{CornerRadius=UDim.new(1,0)})
+local rays=UI.make("Frame",veil,{Name="Rays",AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(10,10),BackgroundTransparency=1,ZIndex=60})
+local rayBars={}
+for i=0,5 do -- 6 bars through the centre = 12 rays
+ local bar=UI.make("Frame",rays,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(26,760),Rotation=i*30,BorderSizePixel=0,BackgroundTransparency=1,ZIndex=60})
+ UI.make("UIGradient",bar,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,.35),NumberSequenceKeypoint.new(1,1)})})
+ rayBars[#rayBars+1]=bar
+end
+local revealVp,revealWm,revealCam=stage(veil,{AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(360,360),BackgroundTransparency=1,ZIndex=61})
+local burst=UI.make("Frame",veil,{AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(40,40),BackgroundTransparency=1,ZIndex=62})
 UI.make("UICorner",burst,{CornerRadius=UDim.new(1,0)})
-local revealTitle=txt(veil,"",34,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,.42,190),Size=UDim2.fromOffset(600,42),ZIndex=62})
+local burstRing=UI.make("UIStroke",burst,{Thickness=6,Transparency=1})
+local flash=UI.make("Frame",veil,{Name="Flash",Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=70})
+local tierLabel=txt(veil,"",22,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.42,-205),Size=UDim2.fromOffset(400,30),ZIndex=63})
+local tierScale=UI.make("UIScale",tierLabel,{})
+local revealTitle=txt(veil,"",34,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.42,211),Size=UDim2.fromOffset(600,42),ZIndex=64})
+UI.make("UIStroke",revealTitle,{Thickness=2,Color=Color3.new(0,0,0),Transparency=.3,ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual})
+local titleScale=UI.make("UIScale",revealTitle,{})
 local revealSub=txt(veil,"",16,{Font=Theme.Strong,TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,.42,234),Size=UDim2.fromOffset(600,44),ZIndex=62})
+local skipHint=txt(veil,"Tap to skip",13,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-24),Size=UDim2.fromOffset(200,18),ZIndex=62})
 local revealEquip=btn(veil,"Equip",true);revealEquip.AnchorPoint=Vector2.new(1,0);revealEquip.Position=UDim2.new(.5,-6,.42,284);revealEquip.Size=UDim2.fromOffset(150,44);revealEquip.ZIndex=63
 local revealDone=btn(veil,"Continue",false);revealDone.AnchorPoint=Vector2.new(0,0);revealDone.Position=UDim2.new(.5,6,.42,284);revealDone.Size=UDim2.fromOffset(150,44);revealDone.ZIndex=63
-local revealing=nil
-revealDone.Activated:Connect(function()veil.Visible=false;revealing=nil;frame(nil,revealWm,revealCam)end)
-revealEquip.Activated:Connect(function()if revealing then act("EquipPet",revealing);veil.Visible=false;revealing=nil;frame(nil,revealWm,revealCam)end end)
+local revealing,skip,run=nil,false,0
+local confetti={} -- {Frame,pos,vel,spin,life}
+local raySpin,shakeAmp=0,0
+local function sfx(id,speed,volume)
+ local s=Instance.new("Sound");s.SoundId=id;s.PlaybackSpeed=speed or 1
+ s.Volume=(volume or .5)*(player:GetAttribute("RTS_SfxVolume")or .65);s.Parent=veil;s:Play()
+ s.Ended:Once(function()s:Destroy()end);task.delay(4,function()if s.Parent then s:Destroy()end end)
+end
+local function closeReveal()
+ run+=1;veil.Visible=false;revealing=nil;frame(nil,revealWm,revealCam)
+ for _,c in confetti do c[1]:Destroy()end;table.clear(confetti);shakeAmp=0
+end
+revealDone.Activated:Connect(closeReveal)
+revealEquip.Activated:Connect(function()if revealing then local id=revealing;closeReveal();act("EquipPet",id)end end)
+veil.Activated:Connect(function()skip=true end)
+local function setTier(color,alpha)
+ glow.BackgroundColor3=color;glow.BackgroundTransparency=alpha
+ for _,b in rayBars do b.BackgroundColor3=color;b.BackgroundTransparency=0 end
+end
+local function spray(color,n)
+ for _=1,n do
+  local s=math.random(6,12)
+  local f=UI.make("Frame",veil,{AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(s,s),BorderSizePixel=0,ZIndex=65,
+   BackgroundColor3=math.random()<.3 and Color3.fromRGB(255,240,200)or color})
+  local a=math.random()*math.pi*2;local v=math.random(260,620)
+  confetti[#confetti+1]={f,Vector2.zero,Vector2.new(math.cos(a)*v,math.sin(a)*v-380),math.random(-540,540),1.6}
+ end
+end
+Run.RenderStepped:Connect(function(dt)
+ if not veil.Visible then return end
+ raySpin+=dt*18;rays.Rotation=raySpin
+ local sx=shakeAmp>0 and(math.random()*2-1)*shakeAmp or 0;local sy=shakeAmp>0 and(math.random()*2-1)*shakeAmp or 0
+ revealVp.Position=CENTER+UDim2.fromOffset(sx,sy)
+ for i=#confetti,1,-1 do
+  local c=confetti[i];c[5]-=dt
+  if c[5]<=0 then c[1]:Destroy();table.remove(confetti,i)else
+   c[3]+=Vector2.new(0,900*dt);c[2]+=c[3]*dt
+   c[1].Position=CENTER+UDim2.fromOffset(c[2].X,c[2].Y);c[1].Rotation+=c[4]*dt;c[1].BackgroundTransparency=math.max(0,1-c[5]/.5)
+  end
+ end
+end)
+-- the lid swings open on its back hinge (top of the body, back edge)
+local function openLid(chest,t)
+ local base=chest:GetPivot();local hinge=base*CFrame.new(0,1.3,.85)
+ for _,name in {"Lid","Gem"}do
+  local p=chest:FindFirstChild(name)
+  if p then local rel=hinge:ToObjectSpace(p:GetAttribute("Closed")or p.CFrame);if not p:GetAttribute("Closed")then p:SetAttribute("Closed",p.CFrame)end
+   p.CFrame=hinge*CFrame.Angles(t*1.9,0,0)*rel end
+ end
+end
+local function waitOr(sec,id)local t=0;while t<sec do if skip or run~=id then return end;t+=task.wait()end end
 function reveal(reward)
  local pet=Pets.ById[reward.Id];if not pet then return end
+ run+=1;local id=run;skip=false
  local color=rarityColor(pet.Rarity)
- revealing=nil;veil.Visible=true;revealTitle.Text="";revealSub.Text="";revealEquip.Visible=false;revealDone.Visible=false
- local chest=chestModel(reward.Kind or"Pet");frame(chest,revealWm,revealCam,3.2,false)
+ local tier=table.find(Pets.Rarities,pet.Rarity)or 1
  local reduced=UI.reducedMotion()
+ revealing=nil;veil.Visible=true;revealTitle.Text="";revealSub.Text="";tierLabel.Text="";skipHint.Visible=not reduced
+ revealEquip.Visible=false;revealDone.Visible=false;flash.BackgroundTransparency=1;burst.BackgroundTransparency=1;burstRing.Transparency=1
+ glow.BackgroundTransparency=1;for _,b in rayBars do b.BackgroundTransparency=1 end
+ local chest=chestModel(reward.Kind or"Pet");frame(chest,revealWm,revealCam,3.2,false)
+ local base=chest:GetPivot()
  task.spawn(function()
-  if not reduced then -- shake harder and harder
-   local base=chest:GetPivot()
-   for i=1,18 do local a=i/18*.14;chest:PivotTo(base*CFrame.Angles(0,0,(i%2==0 and 1 or -1)*a));task.wait(.05)end
-   chest:PivotTo(base)
+  if not reduced then
+   -- 1. drop in with a bounce
+   for i=0,10 do if skip or run~=id then break end
+    local t=i/10;chest:PivotTo(base*CFrame.new(0,(1-t)^2*3,0));task.wait(.025)end
+   chest:PivotTo(base);sfx("rbxasset://sounds/button.wav",.6,.6);shakeAmp=8;task.delay(.1,function()shakeAmp=0 end)
+   waitOr(.25,id)
+   -- 2. tension: one beat per tier up to the real rarity; each beat brighter, faster and shakier
+   for k=1,tier do
+    if skip or run~=id then break end
+    local r=Pets.Rarities[k];local c=rarityColor(r)
+    setTier(c,.62-.06*k)
+    tierLabel.TextColor3=c;tierLabel.Text=string.upper(r)..(k>1 and"!"or"");tierScale.Scale=1.5
+    Tween:Create(tierScale,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+    glow.Size=UDim2.fromOffset(200+50*k,200+50*k)
+    Tween:Create(glow,TweenInfo.new(.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(240+60*k,240+60*k)}):Play()
+    sfx("rbxasset://sounds/electronicpingshort.wav",.8+.18*k,.45)
+    shakeAmp=2+2*k
+    local n=10+2*k
+    for i=1,n do if skip or run~=id then break end
+     chest:PivotTo(base*CFrame.Angles(0,0,(i%2==0 and 1 or -1)*(.04+.03*k))*CFrame.new(0,math.abs(math.sin(i))*.05*k,0));task.wait(.045-.005*k)end
+    chest:PivotTo(base)
+    if k<tier then shakeAmp=0;waitOr(.12,id)end
+   end
+   if run~=id then return end
+   -- 3. burst: lid flips, flash, ring, confetti
+   shakeAmp=14;sfx("rbxasset://sounds/swordslash.wav",.7,.55);sfx("rbxasset://sounds/electronicpingshort.wav",.6+.15*tier,.6)
+   for i=1,6 do openLid(chest,i/6);task.wait(.015)end
+   flash.BackgroundTransparency=.15
+   Tween:Create(flash,TweenInfo.new(.35,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=1}):Play()
+   burst.BackgroundColor3=color;burst.BackgroundTransparency=.1;burst.Size=UDim2.fromOffset(40,40);burstRing.Color=color;burstRing.Transparency=0
+   Tween:Create(burst,TweenInfo.new(.5,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(620,620),BackgroundTransparency=1}):Play()
+   Tween:Create(burstRing,TweenInfo.new(.5),{Transparency=1}):Play()
+   spray(color,14+10*tier)
+   if tier>=4 then task.delay(.35,function()if run==id then spray(color,30);sfx("rbxasset://sounds/electronicpingshort.wav",1.6,.5)end end)end
+   task.delay(.18,function()shakeAmp=0 end)
+   waitOr(.2,id)
   end
-  burst.BackgroundColor3=color;burst.BackgroundTransparency=0;burst.Size=UDim2.fromOffset(40,40)
-  Tween:Create(burst,TweenInfo.new(reduced and 0 or .45,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(520,520),BackgroundTransparency=1}):Play()
-  frame(Art.build(pet),revealWm,revealCam,2.2,true)
+  if run~=id then return end
+  -- 4. the pet pops out, the name stamps in
+  setTier(color,reduced and 1 or .86) -- faint after the burst so the pet reads, even a gold pet on gold
+  if reduced then for _,b in rayBars do b.BackgroundTransparency=1 end end
+  tierLabel.Text="";skipHint.Visible=false
+  local model=Art.build(pet);frame(model,revealWm,revealCam,2.2,true)
+  if model and not reduced then
+   local s=model:GetScale()
+   for i=1,8 do local t=i/8;model:ScaleTo(s*(.3+.7*t+.25*math.sin(t*math.pi)));task.wait(.02)end
+   model:ScaleTo(s)
+  end
   revealTitle.TextColor3=color
   revealTitle.Text=(reward.New and"NEW!  "or"")..pet.Name
-  revealSub.Text=string.upper(pet.Rarity).."  ·  "..pet.Perk..((reward.Gold or 0)>0 and("\nYou already had it: +"..reward.Gold.." Royal Gold")or"")
+  titleScale.Scale=reduced and 1 or 2.2
+  Tween:Create(titleScale,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+  if not reduced then sfx("rbxasset://sounds/button.wav",1.2,.5)end
+  local gold=reward.Gold or 0
+  local line=string.upper(pet.Rarity).."  ·  "..pet.Perk
+  revealSub.Text=line
+  if gold>0 then -- count the duplicate gold up
+   task.spawn(function()
+    local steps=reduced and 1 or 20
+    for i=1,steps do if run~=id then return end
+     revealSub.Text=line.."\nYou already had it: +"..math.floor(gold*i/steps+.5).." Royal Gold";task.wait(.03)end
+   end)
+  end
   local st=profile and profile.Pets
+  task.wait(.35) -- so a skip tap doesn't land on Continue
+  if run~=id then return end
   revealEquip.Visible=reward.New==true and not(st and st.Equipped==pet.Id)
   revealing=pet.Id;revealDone.Visible=true
  end)
+end
+if Run:IsStudio()then -- Studio only: preview the reveal without spending a chest, e.g. Fire({Id="Fox_Legendary",Kind="Royal",New=true})
+ local preview=Instance.new("BindableEvent");preview.Name="RTSPreviewReveal";preview.Parent=player.PlayerScripts
+ preview.Event:Connect(function(reward)reveal(reward)end)
 end
 local function openPets()if profile and profile.Pets then shade.Visible=true;redraw()end end
 petBtn.Activated:Connect(openPets)
