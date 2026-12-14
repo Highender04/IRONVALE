@@ -21,6 +21,12 @@ B.Spells={
  Mending={Cost=70,Prepare=20,Cooldown=40,Radius=12,Heal=10,Description="Instantly restore 10 HP to friendly troops, even mid-fight. Each troop can be mended once every 8s."},
  HealingAura={Cost=60,Prepare=16,Cooldown=45,Radius=12,Duration=8,HealPerSecond=1.5,Description="Eight-second healing zone: 1.5 HP/s, halved for troops under fire. Overlapping zones do not add up."},
 }
+-- New spell: the only answer to a siege line that is not "send cavalry". Very slow (40s to prepare, 5s fall), so a
+-- siege player who watches the warning can pack up and roll out of the circle.
+-- Siege HP for scale: Catapult and Ballista 30, Trebuchet 50, War Wagon 204, Battering Ram 240.
+B.NewSpells={
+ SiegeBreaker={Name="Siegebreaker",Cost=110,Prepare=40,Cooldown=75,Range=90,Radius=9,Delay=5,SiegeDamage=70,Damage=4,Description="A giant lance falls for 5s, then deals 70 damage to siege engines (kills catapults, ballistas and trebuchets) and 4 to other troops. No building damage."},
+}
 function B.apply(C)
  if C.Balance225 then return end
  C.Balance225=true
@@ -34,10 +40,13 @@ function B.apply(C)
   local s=C.Spells and C.Spells[id]
   if s then for k,v in fields do s[k]=v end end
  end
+ if C.Spells and C.SpellOrder then
+  for id,def in B.NewSpells do C.Spells[id]=table.clone(def);if not table.find(C.SpellOrder,id)then table.insert(C.SpellOrder,id)end end
+ end
 end
 function B.test()
  local C={Formations={Spread={Columns=5,SpacingMultiplier=1.65}},TerrainControls={SpreadFormationSpacing=4.95},Pathfinding={FormationSpacing=1.8},
-  Spells={Cinder={Name="Cinder Warning",Damage=3.8,Range=90},Mending={Heal=3.2},Rally={Cost=65}}}
+  Spells={Cinder={Name="Cinder Warning",Damage=3.8,Range=90},Mending={Heal=3.2},Rally={Cost=65}},SpellOrder={"Rally","Cinder"}}
  B.apply(C);B.apply(C) -- applying twice changes nothing; spells the game does not have are skipped
  local sp=C.Formations.Spread
  assert(sp.Columns==10 and sp.SplashTaken==.5 and C.TerrainControls.SpreadFormationSpacing==6)
@@ -45,6 +54,7 @@ function B.test()
  assert(C.Spells.Cinder.Name=="Fire Rain"and C.Spells.Cinder.Damage==9 and C.Spells.Cinder.Range==90 and C.Spells.Mending.Heal==10)
  assert(C.Spells.Rally.SpeedMultiplier==1.25 and C.Spells.Meteor==nil)
  for id,s in B.Spells do assert(s.Description and s.Cost and s.Cost>0,id)end
- return "RTSBalance225: 5/5 checks passed"
+ local sb=C.Spells.SiegeBreaker;assert(sb and sb.SiegeDamage>=50 and sb.Delay>=4 and C.SpellOrder[3]=="SiegeBreaker"and #C.SpellOrder==3)
+ return "RTSBalance225: 6/6 checks passed"
 end
 return B

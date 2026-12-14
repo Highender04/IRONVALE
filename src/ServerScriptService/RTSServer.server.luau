@@ -6723,13 +6723,15 @@ function AI.aiDevelopment()
     local offensiveBuff=j.Id=="BattleCry"or j.Id=="Rally"
     local target
     if healing then target=wounded elseif offensiveBuff then target=ally else target=enemy end
+    if j.Id=="SiegeBreaker"and not(enemy and enemy:GetAttribute("RTS_CombatClass")=="Siege")then target=nil end -- pass 226: wait for siege
     if target and AI.canSee(target)then D:cast(aiController,b,target:GetPivot().Position)end
    else
     local id
     if wounded and missing>=65 then id="HealingAura"
     elseif enemy and AI.canSee(enemy)then
      local n=0;for _,u in V9.Spatial:query(enemy:GetPivot().Position,11,"Unit")do if isEnemy(b,u)and V9.canOwnerSee(aiController,u)then n+=1 end end
-     if n>=5 then id="Meteor"
+     if enemy:GetAttribute("RTS_CombatClass")=="Siege"then id="SiegeBreaker" -- pass 226
+     elseif n>=5 then id="Meteor"
      elseif n>=3 then id="FrostNova"
      elseif enemy:GetAttribute("RTS_CombatClass")=="Cavalry"then id="Lightning"
      elseif ally then id="BattleCry"else id="Cinder"end
