@@ -217,6 +217,72 @@ local function impact(parent,rng,c)
  end
 end
 
+-- a straight glowing segment between two points (lightning bolt pieces)
+local function beam(parent,name,a,b,w,color,transp)
+ local p=part(parent,name,V(w,w,(b-a).Magnitude+w*.5),CFrame.lookAt((a+b)/2,b),color,{Class="Part",Collide=false,Neon=true})
+ p.Transparency=transp or 0;return p
+end
+-- pass 228: a blue wizard's lightning strike, frozen the instant it hits: storm cloud, jagged bolt with branches, flash, scorch
+local function lightning(parent,rng,c)
+ local top=c+V(0,78,0)
+ for i=1,9 do
+  local a=i/9*math.pi*2;local r=rng:NextNumber(4,13)
+  local puff=part(parent,"Storm cloud",V(1,.7,1)*rng:NextNumber(10,17),CFrame.new(top+V(math.cos(a)*r,rng:NextNumber(-2,3),math.sin(a)*r)),rgb(62,64,78),{Class="Part",Collide=false,Shadow=false})
+  puff.Shape=Enum.PartType.Ball;puff.Material=Enum.Material.SmoothPlastic
+ end
+ local core=rgb(236,244,255);local glow=rgb(130,170,255)
+ local function bolt(from,to,steps,w,jag)
+  local last=from
+  for i=1,steps do
+   local u=i/steps;local pt=from:Lerp(to,u)
+   if i<steps then pt+=V(rng:NextNumber(-jag,jag),rng:NextNumber(-1,1),rng:NextNumber(-jag,jag))end
+   beam(parent,"Lightning bolt",last,pt,w,core)
+   beam(parent,"Lightning glow",last,pt,w*3.2,glow,.62)
+   last=pt
+  end
+ end
+ bolt(top-V(0,4,0),c,11,.9,5)
+ for _=1,3 do -- forks off the main bolt
+  local y=rng:NextNumber(.3,.65);local from=top:Lerp(c,y)
+  local ang=rng:NextNumber(0,math.pi*2)
+  bolt(from,from+V(math.cos(ang)*rng:NextNumber(10,16),-rng:NextNumber(10,20),math.sin(ang)*rng:NextNumber(10,16)),4,.45,2.5)
+ end
+ local flash=part(parent,"Lightning flash",V(10,10,10),CFrame.new(c+V(0,2,0)),glow,{Class="Part",Collide=false,Neon=true})
+ flash.Shape=Enum.PartType.Ball;flash.Transparency=.35
+ local light=Instance.new("PointLight");light.Color=glow;light.Range=40;light.Brightness=4;light.Parent=flash
+ local spark=Instance.new("ParticleEmitter");spark.Name="Lightning sparks";spark.Texture="rbxasset://textures/particles/sparkles_main.dds"
+ spark.Rate=30;spark.Lifetime=NumberRange.new(.4,.9);spark.Speed=NumberRange.new(10,22);spark.SpreadAngle=Vector2.new(180,180)
+ spark.Color=ColorSequence.new(core,glow);spark.LightEmission=1;spark.Size=NumberSequence.new(1.2,0);spark.Parent=flash
+ local scorch=part(parent,"Lightning scorch",V(.3,16,16),CFrame.new(c+V(0,.1,0))*CFrame.Angles(0,0,math.pi/2),rgb(34,30,30),{Class="Part",Collide=false,Shadow=false})
+ scorch.Shape=Enum.PartType.Cylinder;scorch.Material=Enum.Material.SmoothPlastic
+ for i=1,8 do -- earth and sparks blasted out of the strike point
+  local a=i/8*math.pi*2+rng:NextNumber(-.3,.3);local r=rng:NextNumber(3,8)
+  part(parent,"Thrown earth",V(1,1,1)*rng:NextNumber(1.2,2.4),CFrame.new(c+V(math.cos(a)*r,rng:NextNumber(2,9),math.sin(a)*r))*CFrame.Angles(rng:NextNumber(0,6),rng:NextNumber(0,6),0),rgb(70,58,46),{Collide=false,Material=Enum.Material.Ground})
+ end
+end
+-- pass 228: a red wizard's Frost Nova bursting under the blue knights' charge: frost disc, ice shards, icy mist
+local function frost(parent,rng,c,radius)
+ local ice=rgb(150,214,255);local deep=rgb(70,150,230)
+ local disc=part(parent,"Frost ground",V(.4,radius*2,radius*2),CFrame.new(c+V(0,.2,0))*CFrame.Angles(0,0,math.pi/2),rgb(186,224,248),{Class="Part",Collide=false,Shadow=false})
+ disc.Shape=Enum.PartType.Cylinder;disc.Material=Enum.Material.Ice;disc.Transparency=.15
+ local ring=part(parent,"Frost ring",V(.5,radius*2.1,radius*2.1),disc.CFrame,ice,{Class="Part",Collide=false,Neon=true})
+ ring.Shape=Enum.PartType.Cylinder;ring.Transparency=.55
+ for i=1,22 do -- shards bursting outward, leaning away from the centre, bigger toward the rim
+  local a=i/22*math.pi*2+rng:NextNumber(-.15,.15);local r=rng:NextNumber(.35,1)*radius
+  local h=rng:NextNumber(5,10)*(.6+r/radius)
+  local base=c+V(math.cos(a)*r,0,math.sin(a)*r)
+  local cf=CFrame.lookAt(base,base+V(math.cos(a),0,math.sin(a)))*CFrame.Angles(math.rad(-rng:NextNumber(30,60)),0,0)
+  local sh=part(parent,"Ice shard",V(2,2,h)*rng:NextNumber(.8,1.3),cf*CFrame.new(0,0,-h/2),i%2==0 and deep or ice,{Class="Part",Collide=false})
+  sh.Material=Enum.Material.Glass;sh.Transparency=.1
+ end
+ local mist=Instance.new("ParticleEmitter");mist.Name="Frost mist";mist.Texture="rbxasset://textures/particles/smoke_main.dds"
+ mist.Rate=8;mist.Lifetime=NumberRange.new(3,5);mist.Speed=NumberRange.new(1,3);mist.SpreadAngle=Vector2.new(60,60)
+ mist.Size=NumberSequence.new(5,12);mist.Transparency=NumberSequence.new(.55,1);mist.Color=ColorSequence.new(rgb(225,242,255));mist.Parent=ring
+ local glint=Instance.new("ParticleEmitter");glint.Name="Frost glints";glint.Texture="rbxasset://textures/particles/sparkles_main.dds"
+ glint.Rate=14;glint.Lifetime=NumberRange.new(1,2);glint.Speed=NumberRange.new(1,4);glint.Color=ColorSequence.new(rgb(240,250,255));glint.LightEmission=1;glint.Size=NumberSequence.new(.8,0);glint.Parent=ring
+ local light=Instance.new("PointLight");light.Color=ice;light.Range=26;light.Brightness=1.5;light.Parent=ring
+end
+
 local function battle(parent)
  local rng=Random.new(2149)
  local B,R=BLUE,RED
@@ -278,6 +344,13 @@ local function battle(parent)
  stone(fx,V(90,VALLEY+12,FIELD+10),V(-46,VALLEY,FIELD+18),44,.62)
  stone(fx,V(-90,VALLEY+14,FIELD-10),V(40,VALLEY,FIELD-30),50,.4)
  impact(fx,rng,V(-24,VALLEY,FIELD+10))
+ -- pass 228: spells. Lightning hits the red spear wall; a Frost Nova freezes the blue knights' charge.
+ lightning(fx,rng,V(46,VALLEY,FIELD+6))
+ for _,c in {{42,FIELD+3,-60},{50,FIELD+10,55}}do
+  local m=fighter(parent,"Spearman",c[1],c[2],46,FIELD+6,R,"raise",{stride=40})
+  tilt(m,c[3],rng:NextNumber(-30,30),VALLEY+rng:NextNumber(4,8)) -- flung by the strike
+ end
+ frost(fx,rng,V(-15,VALLEY+.8,FIELD-38),15) -- sits on the river surface (y about VALLEY+.6): the nova freezes the water
  for _,c in {{-20,FIELD+14,40},{-29,FIELD+7,-55}}do
   local m=fighter(parent,"Swordsman",c[1],c[2],-24,FIELD+10,B,"raise",{stride=40})
   tilt(m,c[3],rng:NextNumber(-30,30),VALLEY+rng:NextNumber(5,9)) -- thrown off their feet by the blast
