@@ -145,19 +145,49 @@ end
 Run.RenderStepped:Connect(function(dt)
  for wm,m in pairs(spinners)do if m.Parent==wm then m:PivotTo(m:GetPivot()*CFrame.Angles(0,dt*.8,0))else spinners[wm]=nil end end
 end)
--- chest models (blocks): Pet Chest = oak + gold, Royal = royal purple + gold
+-- chest models (parts, stud-voxel style): Pet Chest = oak + iron, Royal = royal purple + gold, gems and a crown.
+-- Lid parts carry the Lid attribute and swing on the back top edge (model attribute Hinge, in model space).
 local function chestModel(kind)
+ local royal=kind=="Royal"
  local m=Instance.new("Model");m.Name="Chest_"..kind
- local wood=kind=="Royal"and Color3.fromRGB(96,52,140)or Color3.fromRGB(132,86,48)
- local trim=Color3.fromRGB(240,196,80)
- local function b(name,size,pos,color)
-  local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=CFrame.new(pos);p.Color=color;p.Anchored=true;p.CanCollide=false;p.Material=Enum.Material.SmoothPlastic;p.Parent=m;return p
+ local woodA=royal and Color3.fromRGB(104,56,152)or Color3.fromRGB(156,102,56)
+ local woodB=royal and Color3.fromRGB(84,44,126)or Color3.fromRGB(132,84,44)
+ local dark=royal and Color3.fromRGB(40,20,60)or Color3.fromRGB(58,36,20)
+ local metal=royal and Color3.fromRGB(244,196,82)or Color3.fromRGB(110,114,124)
+ local gold=Color3.fromRGB(244,196,82)
+ local W,D,H,B=3.0,2.0,1.5,.22 -- body width, depth, height; base height
+ local function b(name,size,pos,color,mat,lid)
+  local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=CFrame.new(pos);p.Color=color;p.Anchored=true;p.CanCollide=false;p.CastShadow=false
+  p.Material=mat or Enum.Material.SmoothPlastic;p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+  if lid then p:SetAttribute("Lid",true)end
+  p.Parent=m;return p
  end
- local root=b("Root",V3(2.4,1.3,1.6),V3(0,.65,0),wood);m.PrimaryPart=root
- b("Lid",V3(2.5,.6,1.7),V3(0,1.6,0),wood)
- b("BandL",V3(.2,1.95,1.75),V3(-.8,.98,0),trim);b("BandR",V3(.2,1.95,1.75),V3(.8,.98,0),trim)
- b("Lock",V3(.4,.45,.15),V3(0,1.2,-.88),trim)
- if kind=="Royal"then b("Gem",V3(.25,.25,.1),V3(0,1.62,-.88),Color3.fromRGB(220,60,90))end
+ m.PrimaryPart=b("Root",V3(W+.3,B,D+.3),V3(0,B/2,0),dark)
+ b("Core",V3(W-.06,H,D-.06),V3(0,B+H/2,0),dark)
+ for i=1,3 do b("Plank",V3(W,H/3-.06,D),V3(0,B+H/3*(i-.5),0),i%2==0 and woodB or woodA)end -- dark seams between planks
+ local glow=b("Glow",V3(W-.3,.06,D-.3),V3(0,B+H-.05,0),Color3.new(1,1,1),Enum.Material.Neon);glow.Transparency=1
+ for _,sx in{-1,1}do for _,sz in{-1,1}do b("Corner",V3(.26,H+.06,.26),V3(sx*(W/2-.08),B+H/2,sz*(D/2-.08)),metal,Enum.Material.Metal)end end
+ for _,sx in{-.62,.62}do b("Strap",V3(.22,H,D+.06),V3(sx*W/2,B+H/2,0),metal,Enum.Material.Metal)end
+ for _,sx in{-1,1}do b("Handle",V3(.1,.2,.62),V3(sx*(W/2+.1),B+H*.62,0),metal,Enum.Material.Metal)end
+ local y0=B+H;local y=y0
+ local steps={{D+.08,.30},{D-.3,.24},{D-.8,.2},{D-1.3,.14}} -- stepped arch: depth, height
+ for i,s in steps do
+  b("Lid",V3(W+.04,s[2],s[1]),V3(0,y+s[2]/2,0),i%2==0 and woodB or woodA,nil,true)
+  for _,sx in{-.62,.62}do b("LidStrap",V3(.24,s[2]+.01,s[1]+.04),V3(sx*W/2,y+s[2]/2,0),metal,Enum.Material.Metal,true)end
+  y+=s[2]
+ end
+ b("LidRim",V3(W+.1,.1,D+.14),V3(0,y0+.05,0),metal,Enum.Material.Metal,true)
+ b("LockPlate",V3(.62,.66,.1),V3(0,y0-.14,-D/2-.05),gold,Enum.Material.Metal)
+ b("Keyhole",V3(.1,.22,.04),V3(0,y0-.18,-D/2-.11),Color3.fromRGB(20,16,14))
+ b("Latch",V3(.36,.32,.08),V3(0,y0+.13,-D/2-.08),gold,Enum.Material.Metal,true)
+ if royal then
+  local ruby=Color3.fromRGB(230,50,80)
+  for _,sx in{-.62,.62}do b("Gem",V3(.18,.18,.08),V3(sx*W/2,B+H*.5,-D/2-.07),ruby,Enum.Material.Neon)end
+  b("Gem",V3(.2,.2,.06),V3(0,y0+.13,-D/2-.14),ruby,Enum.Material.Neon,true)
+  b("Crown",V3(.9,.12,.5),V3(0,y+.06,0),gold,Enum.Material.Metal,true)
+  for _,sx in{-.35,0,.35}do local h=sx==0 and .34 or .22;b("CrownTip",V3(.14,h,.14),V3(sx,y+.12+h/2,0),gold,Enum.Material.Metal,true)end
+ end
+ m:SetAttribute("Hinge",V3(0,y0,D/2+.07))
  return m
 end
 local petBtn=btn(side,"")
@@ -326,9 +356,18 @@ function redraw()
  end
 end
 -- chest reveal -----------------------------------------------------------------------------------------------
--- Sequence (about 4 s, tap anywhere to skip): the chest drops in, shakes while the glow climbs through the rarity
--- tiers up to the pet's real rarity (never past it), the lid bursts open with a flash and confetti, and the pet
--- pops out with its name stamped in. Reduced motion: no shake, rays or confetti; the result fades in.
+-- Sequence (about 5 s, tap anywhere to skip):
+--  drop: the chest slams down; build-up: one beat per rarity tier up to the pet's real rarity (never past it) - the
+--  lid cracks open and light leaks out, the chest hops, the camera pushes in, rays and glow change colour;
+--  burst: the lock clicks, the lid flies open, a beam and sparks shoot out, flash, ring, confetti;
+--  pop: the pet rises out of the light, the chest sinks away, the name stamps in with a fanfare.
+-- Reduced motion: no shake, rays, confetti or camera moves; the result fades in.
+-- Sounds: one sprite asset (assets/sfx/IronvaleChestSprite.mp3, made with ElevenLabs); each cue is a time slice.
+local SPRITE_ID=0 -- set to the uploaded sprite's asset id; 0 = built-in fallback sounds
+local CUES={land={0,.8},rattle={1.2,1.2},tier_common={2.8,.68},tier_rare={3.88,.8},tier_epic={5.08,1},tier_legendary={6.48,1.36},
+ riser={8.24,2},unlock={10.64,.6},burst={11.64,1.48},sparkle={13.52,1.48},pop={15.4,.6},fanfare_small={16.4,1.48},fanfare_big={18.28,3},
+ coin={21.68,.48},whoosh={22.56,.6}}
+local FALLBACK={land="rbxasset://sounds/button.wav",burst="rbxasset://sounds/swordslash.wav",unlock="rbxasset://sounds/button.wav",coin="rbxasset://sounds/button.wav"}
 local veil=UI.make("TextButton",gui,{Name="PetReveal",Text="",AutoButtonColor=false,Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,8,14),BackgroundTransparency=.08,Visible=false,ZIndex=60})
 local CENTER=UDim2.fromScale(.5,.42)
 local glow=UI.make("Frame",veil,{Name="Glow",AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(260,260),BackgroundTransparency=1,ZIndex=60})
@@ -340,12 +379,13 @@ for i=0,5 do -- 6 bars through the centre = 12 rays
  UI.make("UIGradient",bar,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.5,.35),NumberSequenceKeypoint.new(1,1)})})
  rayBars[#rayBars+1]=bar
 end
-local revealVp,revealWm,revealCam=stage(veil,{AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(360,360),BackgroundTransparency=1,ZIndex=61})
+local revealVp,revealWm,revealCam=stage(veil,{AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(400,400),BackgroundTransparency=1,ZIndex=61})
 local burst=UI.make("Frame",veil,{AnchorPoint=Vector2.new(.5,.5),Position=CENTER,Size=UDim2.fromOffset(40,40),BackgroundTransparency=1,ZIndex=62})
 UI.make("UICorner",burst,{CornerRadius=UDim.new(1,0)})
 local burstRing=UI.make("UIStroke",burst,{Thickness=6,Transparency=1})
 local flash=UI.make("Frame",veil,{Name="Flash",Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(1,1,1),BackgroundTransparency=1,ZIndex=70})
-local tierLabel=txt(veil,"",22,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.42,-205),Size=UDim2.fromOffset(400,30),ZIndex=63})
+local tierLabel=txt(veil,"",26,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.42,-215),Size=UDim2.fromOffset(400,34),ZIndex=63})
+UI.make("UIStroke",tierLabel,{Thickness=2,Color=Color3.new(0,0,0),Transparency=.3,ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual})
 local tierScale=UI.make("UIScale",tierLabel,{})
 local revealTitle=txt(veil,"",34,{Font=Theme.Heading,TextXAlignment=Enum.TextXAlignment.Center,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(.5,0,.42,211),Size=UDim2.fromOffset(600,42),ZIndex=64})
 UI.make("UIStroke",revealTitle,{Thickness=2,Color=Color3.new(0,0,0),Transparency=.3,ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual})
@@ -355,20 +395,31 @@ local skipHint=txt(veil,"Tap to skip",13,{TextColor3=C.Muted,TextXAlignment=Enum
 local revealEquip=btn(veil,"Equip",true);revealEquip.AnchorPoint=Vector2.new(1,0);revealEquip.Position=UDim2.new(.5,-6,.42,284);revealEquip.Size=UDim2.fromOffset(150,44);revealEquip.ZIndex=63
 local revealDone=btn(veil,"Continue",false);revealDone.AnchorPoint=Vector2.new(0,0);revealDone.Position=UDim2.new(.5,6,.42,284);revealDone.Size=UDim2.fromOffset(150,44);revealDone.ZIndex=63
 local revealing,skip,run=nil,false,0
-local confetti={} -- {Frame,pos,vel,spin,life}
+local confetti={} -- 2D: {Frame,pos,vel,spin,life}
+local sparks={} -- 3D in the viewport: {Part,vel,life,max}
 local raySpin,shakeAmp=0,0
-local function sfx(id,speed,volume)
- local s=Instance.new("Sound");s.SoundId=id;s.PlaybackSpeed=speed or 1
- s.Volume=(volume or .5)*(player:GetAttribute("RTS_SfxVolume")or .65);s.Parent=veil;s:Play()
- s.Ended:Once(function()s:Destroy()end);task.delay(4,function()if s.Parent then s:Destroy()end end)
+local function sfx(name,speed,volume)
+ local cue=CUES[name]
+ local s=Instance.new("Sound");s.PlaybackSpeed=speed or 1
+ if SPRITE_ID>0 and cue then
+  s.SoundId="rbxassetid://"..SPRITE_ID;s.PlaybackRegionsEnabled=true;s.PlaybackRegion=NumberRange.new(cue[1],cue[1]+cue[2])
+ else s.SoundId=FALLBACK[name]or"rbxasset://sounds/electronicpingshort.wav"end
+ s.Volume=(volume or .6)*(player:GetAttribute("RTS_SfxVolume")or .65);s.Parent=veil;s:Play()
+ s.Ended:Once(function()s:Destroy()end);task.delay(5,function()if s.Parent then s:Destroy()end end)
+ return s
+end
+local function clearFx()
+ for _,c in confetti do c[1]:Destroy()end;table.clear(confetti)
+ for _,s in sparks do s[1]:Destroy()end;table.clear(sparks)
+ shakeAmp=0
 end
 local function closeReveal()
- run+=1;veil.Visible=false;revealing=nil;frame(nil,revealWm,revealCam)
- for _,c in confetti do c[1]:Destroy()end;table.clear(confetti);shakeAmp=0
+ run+=1;veil.Visible=false;revealing=nil;frame(nil,revealWm,revealCam);clearFx()
+ for _,s in veil:GetChildren()do if s:IsA("Sound")then s:Destroy()end end
 end
 revealDone.Activated:Connect(closeReveal)
 revealEquip.Activated:Connect(function()if revealing then local id=revealing;closeReveal();act("EquipPet",id)end end)
-veil.Activated:Connect(function()skip=true end)
+veil.Activated:Connect(function()if not skip and not revealDone.Visible then skip=true;sfx("whoosh",1.2,.4)end end)
 local function setTier(color,alpha)
  glow.BackgroundColor3=color;glow.BackgroundTransparency=alpha
  for _,b in rayBars do b.BackgroundColor3=color;b.BackgroundTransparency=0 end
@@ -380,6 +431,15 @@ local function spray(color,n)
    BackgroundColor3=math.random()<.3 and Color3.fromRGB(255,240,200)or color})
   local a=math.random()*math.pi*2;local v=math.random(260,620)
   confetti[#confetti+1]={f,Vector2.zero,Vector2.new(math.cos(a)*v,math.sin(a)*v-380),math.random(-540,540),1.6}
+ end
+end
+local function sparkle3d(origin,color,n)
+ for _=1,n do
+  local p=Instance.new("Part");p.Anchored=true;p.CanCollide=false;p.CastShadow=false;p.Material=Enum.Material.Neon
+  local s=math.random(8,16)/100;p.Size=V3(s,s,s);p.Color=math.random()<.35 and Color3.fromRGB(255,244,210)or color
+  p.CFrame=CFrame.new(origin+V3((math.random()-.5)*2,0,(math.random()-.5)*1.4));p.Parent=revealWm
+  local life=.7+math.random()*.6
+  sparks[#sparks+1]={p,V3((math.random()-.5)*4,5+math.random()*5,(math.random()-.5)*3),life,life}
  end
 end
 Run.RenderStepped:Connect(function(dt)
@@ -394,16 +454,26 @@ Run.RenderStepped:Connect(function(dt)
    c[1].Position=CENTER+UDim2.fromOffset(c[2].X,c[2].Y);c[1].Rotation+=c[4]*dt;c[1].BackgroundTransparency=math.max(0,1-c[5]/.5)
   end
  end
+ for i=#sparks,1,-1 do
+  local s=sparks[i];s[3]-=dt
+  if s[3]<=0 then s[1]:Destroy();table.remove(sparks,i)else
+   s[2]+=V3(0,-9*dt,0);s[1].CFrame=s[1].CFrame*CFrame.Angles(dt*6,dt*4,0)+s[2]*dt;s[1].Transparency=1-s[3]/s[4]
+  end
+ end
 end)
--- the lid swings open on its back hinge (top of the body, back edge)
-local function openLid(chest,t)
- local base=chest:GetPivot();local hinge=base*CFrame.new(0,1.3,.85)
- for _,name in {"Lid","Gem"}do
-  local p=chest:FindFirstChild(name)
-  if p then local rel=hinge:ToObjectSpace(p:GetAttribute("Closed")or p.CFrame);if not p:GetAttribute("Closed")then p:SetAttribute("Closed",p.CFrame)end
-   p.CFrame=hinge*CFrame.Angles(t*1.9,0,0)*rel end
+-- lid angle t: 0 closed, 1 open (about 110 degrees); overshoot past 1 is fine
+local function setLid(chest,t)
+ local hinge=chest:GetPivot()*CFrame.new(chest:GetAttribute("Hinge")or V3())
+ for _,p in chest:GetChildren()do
+  if p:GetAttribute("Lid")then
+   local closed=p:GetAttribute("Closed");if not closed then closed=chest:GetPivot():ToObjectSpace(p.CFrame);p:SetAttribute("Closed",closed)end
+   local rel=hinge:ToObjectSpace(chest:GetPivot()*closed)
+   p.CFrame=hinge*CFrame.Angles(t*1.9,0,0)*rel
+  end
  end
 end
+local function moveChest(chest,cf,lid)chest:PivotTo(cf);setLid(chest,lid or 0)end
+local function aim(pos,size,zoom)local d=size*zoom;return CFrame.lookAt(pos+V3(d*.55,d*.35,-d*.8),pos)end
 local function waitOr(sec,id)local t=0;while t<sec do if skip or run~=id then return end;t+=task.wait()end end
 function reveal(reward)
  local pet=Pets.ById[reward.Id];if not pet then return end
@@ -411,65 +481,114 @@ function reveal(reward)
  local color=rarityColor(pet.Rarity)
  local tier=table.find(Pets.Rarities,pet.Rarity)or 1
  local reduced=UI.reducedMotion()
+ clearFx()
  revealing=nil;veil.Visible=true;revealTitle.Text="";revealSub.Text="";tierLabel.Text="";skipHint.Visible=not reduced
  revealEquip.Visible=false;revealDone.Visible=false;flash.BackgroundTransparency=1;burst.BackgroundTransparency=1;burstRing.Transparency=1
  glow.BackgroundTransparency=1;for _,b in rayBars do b.BackgroundTransparency=1 end
- local chest=chestModel(reward.Kind or"Pet");frame(chest,revealWm,revealCam,3.2,false)
- local base=chest:GetPivot()
+ frame(nil,revealWm,revealCam);spinners[revealWm]=nil
+ local chest=chestModel(reward.Kind or"Pet");chest.Parent=revealWm
+ local base=chest:GetPivot();local cf,size=chest:GetBoundingBox();local focus=cf.Position;local span=math.max(size.X,size.Y,size.Z)
+ local light=chest:FindFirstChild("Glow")
+ revealCam.CFrame=aim(focus,span,3.2)
  task.spawn(function()
-  if not reduced then
-   -- 1. drop in with a bounce
-   for i=0,10 do if skip or run~=id then break end
-    local t=i/10;chest:PivotTo(base*CFrame.new(0,(1-t)^2*3,0));task.wait(.025)end
-   chest:PivotTo(base);sfx("rbxasset://sounds/button.wav",.6,.6);shakeAmp=8;task.delay(.1,function()shakeAmp=0 end)
-   waitOr(.25,id)
-   -- 2. tension: one beat per tier up to the real rarity; each beat brighter, faster and shakier
+  local riser
+  repeat
+   if reduced then break end
+   -- 1. drop
+   veil.BackgroundTransparency=1;Tween:Create(veil,TweenInfo.new(.2),{BackgroundTransparency=.08}):Play()
+   sfx("whoosh",.9,.45)
+   for i=0,9 do if skip or run~=id then break end;local t=i/9;moveChest(chest,base*CFrame.new(0,(1-t*t)*5,0));task.wait(.022)end
+   if skip or run~=id then break end
+   moveChest(chest,base);sfx("land",1,.8);shakeAmp=10
+   for i=1,6 do local t=i/6;moveChest(chest,base*CFrame.new(0,math.sin(t*math.pi)*.35,0));task.wait(.02)end
+   moveChest(chest,base);shakeAmp=0
+   waitOr(.2,id);if skip or run~=id then break end
+   riser=sfx("riser",1,.35)
+   -- 2. build-up: one beat per tier
    for k=1,tier do
     if skip or run~=id then break end
     local r=Pets.Rarities[k];local c=rarityColor(r)
     setTier(c,.62-.06*k)
-    tierLabel.TextColor3=c;tierLabel.Text=string.upper(r)..(k>1 and"!"or"");tierScale.Scale=1.5
+    tierLabel.TextColor3=c;tierLabel.Text=string.upper(r)..(k>1 and"!"or"");tierScale.Scale=1.7
     Tween:Create(tierScale,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
     glow.Size=UDim2.fromOffset(200+50*k,200+50*k)
     Tween:Create(glow,TweenInfo.new(.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(240+60*k,240+60*k)}):Play()
-    sfx("rbxasset://sounds/electronicpingshort.wav",.8+.18*k,.45)
+    sfx("tier_"..string.lower(r),1,.6);sfx("rattle",.9+.1*k,.5)
+    if light then light.Color=c;light.Transparency=.1 end
     shakeAmp=2+2*k
-    local n=10+2*k
+    local n=12+2*k;local crack=.06+.03*k
+    local camFrom=revealCam.CFrame;local camTo=aim(focus,span,3.2-.18*k)
     for i=1,n do if skip or run~=id then break end
-     chest:PivotTo(base*CFrame.Angles(0,0,(i%2==0 and 1 or -1)*(.04+.03*k))*CFrame.new(0,math.abs(math.sin(i))*.05*k,0));task.wait(.045-.005*k)end
-    chest:PivotTo(base)
-    if k<tier then shakeAmp=0;waitOr(.12,id)end
+     local t=i/n;local hop=math.sin(t*math.pi)*.12*k
+     moveChest(chest,base*CFrame.new(0,hop,0)*CFrame.Angles(0,0,(i%2==0 and 1 or -1)*(.03+.025*k)),math.sin(t*math.pi)*crack)
+     revealCam.CFrame=camFrom:Lerp(camTo,t)
+     task.wait(.04-.004*k)
+    end
+    moveChest(chest,base);if light then light.Transparency=1 end
+    if k<tier then shakeAmp=0;waitOr(.14,id)end
    end
-   if run~=id then return end
-   -- 3. burst: lid flips, flash, ring, confetti
-   shakeAmp=14;sfx("rbxasset://sounds/swordslash.wav",.7,.55);sfx("rbxasset://sounds/electronicpingshort.wav",.6+.15*tier,.6)
-   for i=1,6 do openLid(chest,i/6);task.wait(.015)end
-   flash.BackgroundTransparency=.15
-   Tween:Create(flash,TweenInfo.new(.35,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=1}):Play()
+   if skip or run~=id then break end
+   -- 3. burst
+   shakeAmp=0;sfx("unlock",1,.8);waitOr(.16,id);if skip or run~=id then break end
+   if riser then riser:Stop()end
+   sfx("burst",1,.85);sfx("sparkle",1,.55)
+   shakeAmp=16
+   if light then light.Color=color;light.Transparency=0 end
+   local beam=Instance.new("Part");beam.Anchored=true;beam.CanCollide=false;beam.CastShadow=false;beam.Material=Enum.Material.Neon;beam.Color=color
+   beam.Size=V3(2.2,.2,1.4);beam.CFrame=base*CFrame.new(0,1.8,0);beam.Transparency=.2;beam.Parent=revealWm
+   for i=1,8 do local t=i/8;setLid(chest,1+.18*math.sin(t*math.pi));beam.Size=V3(2.2-.6*t,.2+7*t,1.4-.4*t);beam.CFrame=base*CFrame.new(0,1.8+3.5*t,0);task.wait(.016)end
+   setLid(chest,1)
+   Tween:Create(beam,TweenInfo.new(.7,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Transparency=1,Size=V3(.4,8,.3)}):Play()
+   task.delay(.8,function()beam:Destroy()end)
+   sparkle3d((base*CFrame.new(0,1.8,0)).Position,color,18+8*tier)
+   flash.BackgroundTransparency=.1
+   Tween:Create(flash,TweenInfo.new(.4,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=1}):Play()
    burst.BackgroundColor3=color;burst.BackgroundTransparency=.1;burst.Size=UDim2.fromOffset(40,40);burstRing.Color=color;burstRing.Transparency=0
-   Tween:Create(burst,TweenInfo.new(.5,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(620,620),BackgroundTransparency=1}):Play()
+   Tween:Create(burst,TweenInfo.new(.5,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(680,680),BackgroundTransparency=1}):Play()
    Tween:Create(burstRing,TweenInfo.new(.5),{Transparency=1}):Play()
    spray(color,14+10*tier)
-   if tier>=4 then task.delay(.35,function()if run==id then spray(color,30);sfx("rbxasset://sounds/electronicpingshort.wav",1.6,.5)end end)end
-   task.delay(.18,function()shakeAmp=0 end)
-   waitOr(.2,id)
-  end
+   if tier>=3 then task.delay(.35,function()if run==id then spray(color,16+10*(tier-2));sparkle3d((base*CFrame.new(0,1.8,0)).Position,color,16);sfx("sparkle",1.15,.45)end end)end
+   task.delay(.2,function()shakeAmp=0 end)
+   tierLabel.Text=""
+   -- 4. the pet rises out of the light, the chest sinks away
+   local model=Art.build(pet)
+   if model then
+    model.Parent=revealWm
+    local s=model:GetScale();local _,psize=model:GetBoundingBox()
+    local start=base*CFrame.new(0,1.0,0);local up=base*CFrame.new(0,2.3+psize.Y*.2,0)
+    sfx("pop",1,.8)
+    local camFrom=revealCam.CFrame
+    for i=1,14 do if skip or run~=id then break end
+     local t=i/14;local e=1-(1-t)^3
+     model:ScaleTo(s*(.25+.75*e+.22*math.sin(t*math.pi)))
+     model:PivotTo(start:Lerp(up,e)*CFrame.Angles(0,math.pi+e*math.pi*2,0))
+     task.wait(.022)
+    end
+    model:ScaleTo(s)
+    if not(skip or run~=id)then
+     local pcf,psz=model:GetBoundingBox();local camTo=aim(pcf.Position,math.max(psz.X,psz.Y,psz.Z),2.2)
+     for i=1,12 do if skip or run~=id then break end
+      local t=i/12;local e=t*t*(3-2*t)
+      moveChest(chest,base*CFrame.new(0,-4*e,0),1);revealCam.CFrame=camFrom:Lerp(camTo,e);task.wait(.02)
+     end
+    end
+   end
+  until true
   if run~=id then return end
-  -- 4. the pet pops out, the name stamps in
+  if riser then riser:Stop()end
+  -- final state (also reached by skipping)
+  shakeAmp=0;tierLabel.Text="";skipHint.Visible=false
+  local m=chest.Parent and nil;chest:Destroy()
+  for _,x in revealWm:GetChildren()do if x:IsA("Model")then m=x end end
+  if skip or not m then frame(Art.build(pet),revealWm,revealCam,2.2,true)
+  else local pcf,psz=m:GetBoundingBox();revealCam.CFrame=aim(pcf.Position,math.max(psz.X,psz.Y,psz.Z),2.2);spinners[revealWm]=m end
   setTier(color,reduced and 1 or .86) -- faint after the burst so the pet reads, even a gold pet on gold
   if reduced then for _,b in rayBars do b.BackgroundTransparency=1 end end
-  tierLabel.Text="";skipHint.Visible=false
-  local model=Art.build(pet);frame(model,revealWm,revealCam,2.2,true)
-  if model and not reduced then
-   local s=model:GetScale()
-   for i=1,8 do local t=i/8;model:ScaleTo(s*(.3+.7*t+.25*math.sin(t*math.pi)));task.wait(.02)end
-   model:ScaleTo(s)
-  end
   revealTitle.TextColor3=color
   revealTitle.Text=(reward.New and"NEW!  "or"")..pet.Name
-  titleScale.Scale=reduced and 1 or 2.2
-  Tween:Create(titleScale,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
-  if not reduced then sfx("rbxasset://sounds/button.wav",1.2,.5)end
+  titleScale.Scale=reduced and 1 or 2.4
+  Tween:Create(titleScale,TweenInfo.new(.32,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
+  sfx(tier>=3 and"fanfare_big"or"fanfare_small",1,tier>=3 and .7 or .6)
   local gold=reward.Gold or 0
   local line=string.upper(pet.Rarity).."  ·  "..pet.Perk
   revealSub.Text=line
@@ -477,7 +596,9 @@ function reveal(reward)
    task.spawn(function()
     local steps=reduced and 1 or 20
     for i=1,steps do if run~=id then return end
-     revealSub.Text=line.."\nYou already had it: +"..math.floor(gold*i/steps+.5).." Royal Gold";task.wait(.03)end
+     revealSub.Text=line.."\nYou already had it: +"..math.floor(gold*i/steps+.5).." Royal Gold"
+     if i%3==0 or i==steps then sfx("coin",1+i/steps*.4,.35)end
+     task.wait(.04)end
    end)
   end
   local st=profile and profile.Pets
