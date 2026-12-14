@@ -55,6 +55,8 @@ local legacyMap={
 }
 Art.Legacy=legacyMap
 local function stud(name)return type(name)=="string"and name:sub(1,10)=="StudVoxel_"end
+-- 2026-12 realistic style: an imported Real_<X> model (art/real/buildings.py) replaces StudVoxel_<X> when present
+local function real(lib,name)return stud(name)and lib:FindFirstChild("Real_"..name:sub(11))or nil end
 local function quiet(p)for _,fx in p:GetChildren()do if fx:IsA("Smoke")or fx:IsA("Fire")or fx:IsA("ParticleEmitter")or fx:IsA("Light")or fx:IsA("Sparkles")then fx.Enabled=false end end end
 -- Native factories already give these roles purpose-built silhouettes.
 local native={Aviary=true,Bank=true,NavalResearch=true,Outpost=true}
@@ -173,7 +175,7 @@ end
 studOverlay189=function(model,kind)
  local root=model.PrimaryPart;if not root or model:FindFirstChild("StudNative189")then return end
  local ss=game:FindFirstChild("ServerStorage");local lib=ss and ss:FindFirstChild("RTSArtistLibrary98")
- local source=lib and lib:FindFirstChild("StudVoxel_"..kind);if not source then return end
+ local source=lib and(real(lib,"StudVoxel_"..kind)or lib:FindFirstChild("StudVoxel_"..kind));if not source then return end
  local def=require(script.Parent.Constants).Buildings[kind];if not def then return end
  for _,p in model:GetDescendants()do
   if p:IsA("BasePart")and(p~=root or kind=="Wall"or kind=="SnareTrap"or kind=="CaltropTrap")and p.Name~="RTS_ClickTarget"and p.Name~="RTS_BodyCollider99"and p.Name~="GateBar"and p.Name~="GateCrossbar"and not p:GetAttribute("RTS_StudNativeHidden189")then
@@ -221,7 +223,7 @@ function Art.building(model,kind)
  layerParent=parent
  for level,name in list do
   if level>maxLevel then break end
-  local source=lib:FindFirstChild(name) or (older and older:FindFirstChild(name))
+  local source=real(lib,name) or lib:FindFirstChild(name) or (older and older:FindFirstChild(name))
   if not source then warn("[ART98] Missing source "..name);continue end
   local m=source:Clone();m.Name=prefix..level
   m:SetAttribute("RTS_ArtSource175",name)
