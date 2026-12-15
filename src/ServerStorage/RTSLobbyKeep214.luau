@@ -225,10 +225,11 @@ end
 -- pass 228: a blue wizard's lightning strike, frozen the instant it hits: storm cloud, jagged bolt with branches, flash, scorch
 local function lightning(parent,rng,c)
  local top=c+V(0,78,0)
- for i=1,9 do
-  local a=i/9*math.pi*2;local r=rng:NextNumber(4,13)
-  local puff=part(parent,"Storm cloud",V(1,.7,1)*rng:NextNumber(10,17),CFrame.new(top+V(math.cos(a)*r,rng:NextNumber(-2,3),math.sin(a)*r)),rgb(62,64,78),{Class="Part",Collide=false,Shadow=false})
-  puff.Shape=Enum.PartType.Ball;puff.Material=Enum.Material.SmoothPlastic
+ for i=1,16 do -- a soft grey thunderhead: pale billows on top, darker underneath (the first pass read as black balls)
+  local a=i/16*math.pi*2+rng:NextNumber(-.3,.3);local r=rng:NextNumber(3,17);local y=rng:NextNumber(-3,5)
+  local tone=math.clamp(.55+y/12+rng:NextNumber(-.06,.06),.35,.9)
+  local puff=part(parent,"Storm cloud",V(1,1,1)*rng:NextNumber(8,18),CFrame.new(top+V(math.cos(a)*r,y,math.sin(a)*r*.7)),Color3.fromRGB(112,116,132):Lerp(Color3.fromRGB(214,218,228),tone),{Class="Part",Collide=false,Shadow=false})
+  puff.Shape=Enum.PartType.Ball;puff.Material=Enum.Material.SmoothPlastic;puff.Transparency=.08
  end
  local core=rgb(236,244,255);local glow=rgb(130,170,255)
  local function bolt(from,to,steps,w,jag)
