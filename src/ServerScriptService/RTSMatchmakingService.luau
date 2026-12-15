@@ -396,7 +396,8 @@ function Service:travelPlayer(p,room)
  end
  if not released then self:travelFailed(p,travel,"your profile could not be saved safely");return end
  travel.Released=true
- if p.Parent==Players then self:sendTravel(p,travel)end
+ -- tell the loading screen the save is done; it also re-copies itself as the teleport screen with this stage
+ if p.Parent==Players then self:notify(p,room and"Joining your match server…"or"Returning to the courtyard…");self:sendTravel(p,travel)end
 end
 function Service:returnLobby(p)
  if self.Studio then self.Options.EnterLobby(p);return end
