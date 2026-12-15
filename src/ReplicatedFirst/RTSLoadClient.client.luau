@@ -38,6 +38,9 @@ do
  local status=new("TextLabel",column,{Position=UDim2.fromOffset(0,256),Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,Font=Enum.Font.GothamBold,TextSize=20,TextColor3=GOLD,TextStrokeTransparency=.5,Text="Raising the banners..."})
  local tip=new("TextLabel",column,{Position=UDim2.fromOffset(0,300),Size=UDim2.new(1,0,0,52),BackgroundTransparency=1,Font=Enum.Font.GothamMedium,TextSize=18,TextWrapped=true,TextColor3=TEXT,TextStrokeTransparency=.6,Text=""})
  gui.Parent=player:WaitForChild("PlayerGui");cover()
+ -- after a teleport Roblox shows the frozen copy of the lobby's loading screen in CoreGui, above everything, until a
+ -- script removes it; left there it hid this live screen for the whole load (stuck at 80%), so drop it at once
+ pcall(function()local old=game:GetService("TeleportService"):GetArrivingTeleportGui();if old then old.Parent=gui.Parent;old:Destroy()end end)
  pcall(function()game:GetService("ReplicatedFirst"):RemoveDefaultLoadingScreen()end)
  local tips={"Spears beat horses. Crossbows shred armour.","Wizard fire hits everyone in the blast.","Farms make gold. Houses raise your army limit.","A new Beat This Siege challenge opens every Monday.","Ranked climbs from Bronze to Champion in 1v1, 2v2 and 3v3.","Walk to the Hall of Champions in the courtyard to see the leaderboards.","Archers bring down flyers. Swords cannot reach them.","Protect your Castle. Destroy theirs."}
  task.spawn(function()
