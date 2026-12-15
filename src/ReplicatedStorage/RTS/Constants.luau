@@ -2145,4 +2145,11 @@ require(script.Parent.RTSHarborDefinitions).apply(C)
 require(script.Parent.RTSWarWagonDefinitions).apply(C)
 require(script.Parent.RTSBalance196).apply(C) -- pass 196: faster training, more housing, lighter buildings
 require(script.Parent.RTSBalance214).apply(C) -- pass 214: unit prices and counters (docs/balance)
+-- Owner, 2026-12-15: the Admiral Ship and the Fishing Harbor are out of the game. Their definitions stay (balance data,
+-- ship art and older code still name them); nothing trains or builds them, and the server's limit of 0 refuses a request.
+local function noAdmiral(b)local i=b.Trains and table.find(b.Trains,"AdmiralShip");if i then table.remove(b.Trains,i)end end
+noAdmiral(C.Castle);for _,b in C.Buildings do noAdmiral(b)end
+do local i=table.find(C.BuildMenuOrder,"FishingHarbor");if i then table.remove(C.BuildMenuOrder,i)end end
+C.Features.FishingHarbor=false;C.BuildingLimits.FishingHarbor=0;C.UnitLimits.Overrides.AdmiralShip=0
+C.Units.WorkBoat.Tooltip=C.Units.WorkBoat.Tooltip:gsub("Fishing Harbor, ","")
 return C
