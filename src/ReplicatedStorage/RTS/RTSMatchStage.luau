@@ -3,7 +3,6 @@
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Tween=game:GetService("TweenService")
-local Lighting=game:GetService("Lighting")
 local Debris=game:GetService("Debris")
 local UIS=game:GetService("UserInputService")
 local Theme=require(script.Parent.RTSInterfaceTheme90)
@@ -133,61 +132,21 @@ function Stage.versus(state)
 end
 
 -- ---------------------------------------------------------------- victory stage
-local ORIGIN=Vector3.new(0,1400,0) -- far above every map, built on the client only
-local function part(parent,size,cf,color,props)
- local p=make("Part",parent,{Anchored=true,CanCollide=false,CanQuery=false,CanTouch=false,Size=size,CFrame=cf,Color=color,Material=Enum.Material.SmoothPlastic,TopSurface=Enum.SurfaceType.Smooth,BottomSurface=Enum.SurfaceType.Smooth})
- for k,v in props or{}do p[k]=v end;return p
-end
-local function castle(folder,at,banner,flames)
- local stone,dark,char=Color3.fromRGB(122,116,108),Color3.fromRGB(96,90,84),Color3.fromRGB(46,40,36)
- local function block(size,off,c,rot)return part(folder,size,CFrame.new(at+off)*(rot or CFrame.identity),c)end
- local function burn(p,size)
-  make("Fire",p,{Size=size,Heat=18,Color=Color3.fromRGB(255,130,40),SecondaryColor=Color3.fromRGB(255,50,10)})
-  flames[#flames+1]=make("PointLight",p,{Color=Color3.fromRGB(255,140,60),Range=40,Brightness=3,Shadows=false})
- end
- block(Vector3.new(30,46,26),Vector3.new(0,23,14),dark) -- keep
- burn(block(Vector3.new(30,2,26),Vector3.new(0,47,14),char),25)
- make("Smoke",block(Vector3.new(4,1,4),Vector3.new(0,50,14),char),{Size=40,RiseVelocity=10,Opacity=.3,Color=Color3.fromRGB(40,36,34)})
- block(Vector3.new(66,22,5),Vector3.new(0,11,-18),stone) -- front wall
- for x=-30,30,10 do if x~=0 then block(Vector3.new(5,4,5),Vector3.new(x,24,-18),stone)end end
- block(Vector3.new(14,16,1),Vector3.new(0,8,-20.7),Color3.fromRGB(28,22,18)) -- gate
- for _,s in {-1,1}do block(Vector3.new(5,22,40),Vector3.new(s*34,11,0),stone)end
- for i,pos in {Vector3.new(-36,0,-19),Vector3.new(36,0,-19),Vector3.new(-36,0,20),Vector3.new(36,0,20)}do
-  local h=i==2 and 20 or 36 -- one front tower is broken
-  block(Vector3.new(13,h,13),pos+Vector3.new(0,h/2,0),i%2==0 and dark or stone)
-  local top=block(Vector3.new(14,2,14),pos+Vector3.new(0,h+1,0),char)
-  if i~=2 then for _,o in {Vector3.new(-5,3,-5),Vector3.new(5,3,-5),Vector3.new(-5,3,5),Vector3.new(5,3,5)}do block(Vector3.new(3,4,3),pos+Vector3.new(0,h,0)+o,stone)end end
-  burn(top,i==2 and 22 or 16)
-  if i<=2 then make("Smoke",top,{Size=26,RiseVelocity=8,Opacity=.25,Color=Color3.fromRGB(50,46,44)})end
- end
- for k=1,7 do -- rubble below the broken tower
-  block(Vector3.new(3+k%3*2,2+k%2*2,3+k%2*2),Vector3.new(36+(k*7%13)-6,1.5,-26-(k*5%7)),k%2==0 and dark or stone,CFrame.Angles(k*.7,k*1.3,k*.4))
- end
- for _,x in {-15,15}do -- the loser's banners, one already torn loose
-  block(Vector3.new(7,13,.4),Vector3.new(x,13,-20.8),banner,x>0 and CFrame.Angles(0,0,.35)or nil)
- end
-end
-local function firework(folder,at)
- local hue=math.random()
- local rocket=part(folder,Vector3.new(.8,.8,.8),CFrame.new(at),Color3.fromHSV(hue,.5,1),{Material=Enum.Material.Neon,Shape=Enum.PartType.Ball})
- local a0=make("Attachment",rocket,{Position=Vector3.new(0,.4,0)});local a1=make("Attachment",rocket,{Position=Vector3.new(0,-.4,0)})
- make("Trail",rocket,{Attachment0=a0,Attachment1=a1,Lifetime=.5,LightEmission=1,Color=ColorSequence.new(Color3.fromHSV(hue,.4,1)),Transparency=NumberSequence.new(0,1),WidthScale=NumberSequence.new(1,0)})
- local apex=at+Vector3.new(math.random(-12,12),math.random(40,62),math.random(-8,8))
- tw(rocket,1.1,{CFrame=CFrame.new(apex)},Enum.EasingStyle.Quad)
- task.delay(1.1,function()
-  if not rocket.Parent then return end
-  rocket.Transparency=1
-  local burst=make("ParticleEmitter",rocket,{Texture="rbxasset://textures/particles/sparkles_main.dds",Enabled=false,LightEmission=1,
-   Color=ColorSequence.new(Color3.fromHSV(hue,.75,1),Color3.fromHSV((hue+.12)%1,.6,1)),Size=NumberSequence.new(1.6,0),
-   Lifetime=NumberRange.new(1.2,1.9),Speed=NumberRange.new(26,44),SpreadAngle=Vector2.new(180,180),Drag=2.2,Acceleration=Vector3.new(0,-14,0)})
-  burst:Emit(90)
-  local flash=make("PointLight",rocket,{Color=Color3.fromHSV(hue,.5,1),Range=60,Brightness=6})
-  tw(flash,1.2,{Brightness=0})
-  Debris:AddItem(rocket,2.4)
- end)
+-- Backdrop: the loser's castle burning at dusk, rendered in Blender (art/victory/ruined_castle.py + post.py), 2x2 tiles
+-- because Roblox shrinks images past 1024. The avatars stand in a ViewportFrame whose camera matches the render's
+-- (art/victory/out/camera.json), so they land on the painted podium.
+local TILES={ -- by the losing team: its banners fly on the burning castle
+ [1]={"rbxassetid://122286970239307","rbxassetid://106265083644415","rbxassetid://106014436025104","rbxassetid://129582731744014"},
+ [2]={"rbxassetid://106641229548021","rbxassetid://138477380276998","rbxassetid://104655264919946","rbxassetid://98891173477153"},
+}
+local CAM=CFrame.lookAt(Vector3.new(0,7,228),Vector3.new(0,30,0));local FOV=50
+local PODIUM=Vector3.new(-7,1.5,196)
+local function project(p) -- world point -> scale position inside the 16:9 scene
+ local r=CAM:PointToObjectSpace(p);local k=math.tan(math.rad(FOV/2))
+ return UDim2.fromScale(.5+r.X/-r.Z/k/(16/9)/2,.5-r.Y/-r.Z/k/2)
 end
 local function joint(model,name)local m=model:FindFirstChild(name,true);return m and(m:IsA("Motor6D")or m:IsA("AnimationConstraint"))and m or nil end -- new avatar rigs use AnimationConstraints
-local function avatar(info,folder)
+local function avatar(info,parent)
  local model
  if info.UserId and info.UserId>0 then local ok,m=pcall(function()return Players:CreateHumanoidModelFromUserId(info.UserId)end);if ok then model=m end end
  if not model then -- bots: a plain commander in team colours
@@ -198,18 +157,34 @@ local function avatar(info,folder)
  end
  if not model then return end
  model.Name=info.Name or"Commander"
- local hum=model:FindFirstChildOfClass("Humanoid");if hum then hum.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None;hum.PlatformStand=true end
- for _,p in model:GetDescendants()do if p:IsA("BasePart")then p.CanCollide=false;p.CanQuery=false;p.CanTouch=false end end
+ local hum=model:FindFirstChildOfClass("Humanoid");if hum then hum.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
  for _,s in model:GetDescendants()do if s:IsA("Script")or s:IsA("LocalScript")or s:IsA("Animator")then s:Destroy()end end -- no Animator: it would reset the posed joints
  model.PrimaryPart=model:FindFirstChild("HumanoidRootPart");if model.PrimaryPart then model.PrimaryPart.Anchored=true end
- model.Parent=folder
+ pcall(function()model:ScaleTo(info.UserId and info.UserId>0 and 1.3 or .95)end) -- heroes a little larger than life; the blocky bot body is already wide
+ model.Parent=parent
  return model
 end
-local function tag(model,name,winner,color)
- local head=model:FindFirstChild("Head");if not head then return end
- local b=make("BillboardGui",head,{Size=UDim2.fromOffset(220,56),StudsOffset=Vector3.new(0,2.6,0),AlwaysOnTop=true,LightInfluence=0})
- make("TextLabel",b,{Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,Text=winner and"WINNER"or"",Font=Theme.Strong,TextSize=18,TextColor3=C.Gold,TextStrokeTransparency=.3})
- make("TextLabel",b,{Position=UDim2.fromOffset(0,22),Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text=name,Font=Theme.Strong,TextSize=22,TextColor3=winner and C.Bright or color:Lerp(C.Bright,.5),TextStrokeTransparency=.2})
+local function stand(model,at,yaw) -- feet on the ground at `at`, turned by yaw
+ model:PivotTo(CFrame.new(at)*CFrame.Angles(0,yaw,0))
+ local cf,size=model:GetBoundingBox()
+ model:PivotTo(model:GetPivot()+Vector3.new(0,at.Y-(cf.Y-size.Y/2),0))
+ return model:GetPivot()
+end
+local function burst(parent,at) -- a UI firework: dots fly out, fall a little and fade
+ local hue=({.12,.9,.55,.33,.02})[math.random(1,5)]
+ for i=1,26 do
+  local a=i/26*math.pi*2+math.random()*.2;local r=.05+math.random()*.04
+  local d=make("Frame",parent,{AnchorPoint=Vector2.new(.5,.5),Position=at,Size=UDim2.fromOffset(5,5),BackgroundColor3=Color3.fromHSV(hue,.45+math.random()*.3,1),BorderSizePixel=0,ZIndex=3})
+  make("UICorner",d,{CornerRadius=UDim.new(1,0)})
+  tw(d,1.3,{Position=at+UDim2.fromScale(math.cos(a)*r*.56,math.sin(a)*r+.03),BackgroundTransparency=1,Size=UDim2.fromOffset(2,2)},Enum.EasingStyle.Quart)
+  Debris:AddItem(d,1.4)
+ end
+end
+local function ember(parent) -- sparks rising off the burning keep
+ local x=.44+math.random()*.2;local y=.2+math.random()*.25
+ local d=make("Frame",parent,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(x,y),Size=UDim2.fromOffset(3,3),BackgroundColor3=Color3.fromRGB(255,170+math.random(0,60),60),BorderSizePixel=0,ZIndex=3})
+ tw(d,1.6+math.random(),{Position=UDim2.fromScale(x+(math.random()-.3)*.06,y-.12-math.random()*.1),BackgroundTransparency=1},Enum.EasingStyle.Sine)
+ Debris:AddItem(d,2.8)
 end
 
 function Stage.victory(state)
@@ -227,28 +202,39 @@ function Stage.victory(state)
  local hidden={}
  for _,g in pg:GetChildren()do if g:IsA("ScreenGui")and g.Enabled then g.Enabled=false;hidden[#hidden+1]=g end end
  player:SetAttribute("RTS_CutscenePlaying",true)
- local folder=make("Folder",workspace,{Name="RTSVictoryStage"})
- local O=ORIGIN
- part(folder,Vector3.new(2000,4,2000),CFrame.new(O-Vector3.new(0,2,0)),Color3.fromRGB(78,120,58))
- for i=1,6 do -- low hills hide the edge of the world
-  part(folder,Vector3.new(260,90,260),CFrame.new(O+Vector3.new(-500+i*170,-30,420+(i%2)*120)),Color3.fromRGB(60+i*3,96,52),{Shape=Enum.PartType.Ball})
+ local won=player:GetAttribute("RTS_TeamId")==winTeam
+ local gui=make("ScreenGui",pg,{Name="RTSVictoryStage",DisplayOrder=500,IgnoreGuiInset=true,ResetOnSpawn=false})
+ gui:SetAttribute("RTS_PreserveTypography",true)
+ make("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(),BorderSizePixel=0})
+ -- the scene keeps 16:9 and covers the screen, so the backdrop, avatars and tags stay lined up
+ local scene=make("Frame",gui,{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ClipsDescendants=false})
+ local zoom=make("UIScale",scene,{Scale=1})
+ local function fit()local v=gui.AbsoluteSize;local w=math.max(v.X,v.Y*16/9);scene.Size=UDim2.fromOffset(w,w*9/16)end
+ fit();local fitConn=gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+ for i,id in TILES[loseTeam]or TILES[2]do
+  make("ImageLabel",scene,{Image=id,Position=UDim2.fromScale((i-1)%2*.5,i>2 and .5 or 0),Size=UDim2.fromScale(.5,.5),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Stretch})
  end
- local flames={}
- castle(folder,O+Vector3.new(0,0,110),teamColor(loseTeam),flames)
- -- winners on a podium under a light, losers off to the side in the shade
- local podium=part(folder,Vector3.new(6+#winners*4.5,1.6,7),CFrame.new(O+Vector3.new(-3,.8,0)),Color3.fromRGB(150,142,130))
- part(folder,Vector3.new(.2,podium.Size.X+3,podium.Size.X+3),CFrame.new(O+Vector3.new(-3,1.65,0))*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(255,228,160),{Shape=Enum.PartType.Cylinder,Material=Enum.Material.Neon,Transparency=.78})
- local lamp=part(folder,Vector3.new(1,1,1),CFrame.new(O+Vector3.new(-3,26,-3))*CFrame.Angles(-math.rad(80),0,0),Color3.new(),{Transparency=1})
- make("SpotLight",lamp,{Face=Enum.NormalId.Front,Angle=40,Range=40,Brightness=12,Color=Color3.fromRGB(255,236,190),Shadows=true})
+ local glow=make("Frame",scene,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(255,120,40),BackgroundTransparency=.95,BorderSizePixel=0,ZIndex=2})
+ make("UIGradient",glow,{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.3),NumberSequenceKeypoint.new(.6,.5),NumberSequenceKeypoint.new(1,1)})})
+ local function view(bright)
+  local vf=make("ViewportFrame",scene,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=2,
+   Ambient=bright and Color3.fromRGB(170,150,130)or Color3.fromRGB(90,90,110),LightColor=bright and Color3.fromRGB(255,232,190)or Color3.fromRGB(150,140,160),
+   LightDirection=Vector3.new(.35,-.8,-.5),ImageColor3=bright and Color3.new(1,1,1)or Color3.fromRGB(175,170,190)})
+  local cam=make("Camera",vf,{CFrame=CAM,FieldOfView=FOV});vf.CurrentCamera=cam
+  return make("WorldModel",vf,{})
+ end
+ local winWorld,loseWorld=view(true),view(false)
  local cast={}
  local function place(list,winner)
   for i,info in list do
-   local m=avatar(info,folder)
+   local m=avatar(info,winner and winWorld or loseWorld)
    if m then
-    local x=winner and(-3+(i-(#list+1)/2)*4.5)or(8+(i-1)*4.2)
-    local base=CFrame.new(O+Vector3.new(x,(winner and 1.6 or 0)+3,winner and 0 or 3))*CFrame.Angles(0,winner and 0 or .35,0) -- face the camera; losers turn towards the winners
-    m:PivotTo(base)
-    tag(m,info.Name,winner,info.Color)
+    local at=winner and PODIUM+Vector3.new((i-(#list+1)/2)*(#list>2 and 2.3 or 3.3),0,.4)or Vector3.new(6+(i-1)*3.6,0,184-(i-1)*2)
+    local base=stand(m,at,winner and math.pi or math.pi-.6) -- winners face the camera, losers turn towards them
+    local _,size=m:GetBoundingBox()
+    local tag=make("Frame",scene,{AnchorPoint=Vector2.new(.5,1),Position=project(at+Vector3.new(0,size.Y+1.2,0)),Size=UDim2.fromOffset(220,50),BackgroundTransparency=1,ZIndex=4})
+    make("TextLabel",tag,{Size=UDim2.new(1,0,0,20),BackgroundTransparency=1,Text=winner and"WINNER"or"",Font=Theme.Strong,TextSize=17,TextColor3=C.Gold,TextStrokeColor3=C.Edge,TextStrokeTransparency=.2})
+    make("TextLabel",tag,{Position=UDim2.fromOffset(0,20),Size=UDim2.new(1,0,0,28),BackgroundTransparency=1,Text=info.Name,Font=Theme.Strong,TextSize=21,TextColor3=winner and C.Bright or info.Color:Lerp(C.Bright,.5),TextStrokeColor3=C.Edge,TextStrokeTransparency=.2})
     cast[#cast+1]={Model=m,Base=base,Winner=winner,Phase=i*.7,
      J={Neck=joint(m,"Neck"),Waist=joint(m,"Waist"),LS=joint(m,"LeftShoulder"),RS=joint(m,"RightShoulder"),LE=joint(m,"LeftElbow"),RE=joint(m,"RightElbow")}}
    end
@@ -256,37 +242,27 @@ function Stage.victory(state)
  end
  task.spawn(place,winners,true);task.spawn(place,losers,false) -- each avatar is a web request; build both lines at once
 
- local prevClock=Lighting.ClockTime;Lighting.ClockTime=17.7 -- a golden dusk so the fire and fireworks glow
- local grade=make("ColorCorrectionEffect",Lighting,{Name="RTSVictoryGrade",TintColor=Color3.fromRGB(255,222,196),Brightness=.06,Contrast=.12,Saturation=.12})
- local camera=workspace.CurrentCamera
- local prevType,prevCF,prevFov=camera.CameraType,camera.CFrame,camera.FieldOfView
- camera.CameraType=Enum.CameraType.Scriptable;camera.FieldOfView=50
- local wide=CFrame.lookAt(O+Vector3.new(-46,26,-70),O+Vector3.new(0,30,110))
- local near=CFrame.lookAt(O+Vector3.new(2,6.5,-22),O+Vector3.new(2,8,30))
- camera.CFrame=wide
-
- local won=player:GetAttribute("RTS_TeamId")==winTeam
- local gui=make("ScreenGui",pg,{Name="RTSVictoryStage",DisplayOrder=500,IgnoreGuiInset=true,ResetOnSpawn=false})
- gui:SetAttribute("RTS_PreserveTypography",true)
- local title=make("TextLabel",gui,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(.5,.06),Size=UDim2.new(1,0,0,110),BackgroundTransparency=1,
-  Text=won and"VICTORY"or"DEFEAT",Font=Theme.Heading,TextSize=96,TextColor3=won and C.Gold or Color3.fromRGB(230,120,100),TextStrokeColor3=C.Edge,TextStrokeTransparency=0,TextTransparency=1})
+ local title=make("TextLabel",gui,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(.5,.05),Size=UDim2.new(1,0,0,110),BackgroundTransparency=1,
+  Text=won and"VICTORY"or"DEFEAT",Font=Theme.Heading,TextSize=96,TextColor3=won and C.Gold or Color3.fromRGB(230,120,100),TextStrokeColor3=C.Edge,TextStrokeTransparency=0,TextTransparency=1,ZIndex=5})
  local titleScale=make("UIScale",title,{Scale=1.6})
- local sub=make("TextLabel",gui,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,.06,112),Size=UDim2.new(.8,0,0,30),BackgroundTransparency=1,
-  Text=state.ResultReason or"",Font=Theme.Strong,TextSize=24,TextColor3=C.Bright,TextStrokeColor3=C.Edge,TextStrokeTransparency=.4,TextTransparency=1})
+ local sub=make("TextLabel",gui,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,.05,108),Size=UDim2.new(.8,0,0,30),BackgroundTransparency=1,
+  Text=state.ResultReason or"",Font=Theme.Strong,TextSize=24,TextColor3=C.Bright,TextStrokeColor3=C.Edge,TextStrokeTransparency=.3,TextTransparency=1,ZIndex=5})
  local hint=make("TextButton",gui,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-28),Size=UDim2.fromOffset(240,44),BackgroundColor3=C.Ink,BackgroundTransparency=.35,
-  Text="Continue",Font=Theme.Strong,TextSize=18,TextColor3=C.Bright,BorderSizePixel=0})
+  Text="Continue",Font=Theme.Strong,TextSize=18,TextColor3=C.Bright,BorderSizePixel=0,ZIndex=5})
  make("UICorner",hint,{CornerRadius=UDim.new(0,12)})
+ local fade=make("Frame",gui,{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(),BorderSizePixel=0,ZIndex=10})
+ tw(fade,.7,{BackgroundTransparency=1})
+ tw(zoom,10,{Scale=1.08},Enum.EasingStyle.Sine) -- a slow push in
  local done=false
  hint.Activated:Connect(function()done=true end)
  local key=UIS.InputBegan:Connect(function(i)if i.KeyCode==Enum.KeyCode.Escape or i.KeyCode==Enum.KeyCode.Space then done=true end end)
 
- local began=os.clock();local nextRocket=0;local moved=false
+ local began=os.clock();local nextBurst,nextEmber=.4,0
  local step=Run.RenderStepped:Connect(function()
   local t=os.clock()-began
-  if t>nextRocket then nextRocket=t+.25+math.random()*.35;firework(folder,O+Vector3.new(math.random(-70,70),0,130+math.random(0,40)))end
-  for _,f in flames do f.Brightness=2.4+math.noise(t*3,f.Range)*2.5 end
-  if t>1.6 and not moved then moved=true;tw(camera,3.2,{CFrame=near},Enum.EasingStyle.Quad,Enum.EasingDirection.InOut)end
-  if t>4.8 then camera.CFrame=near*CFrame.new(0,0,-math.min(t-4.8,6)*.25)end -- a slow push in while the title holds
+  if t>nextBurst then nextBurst=t+.35+math.random()*.5;burst(scene,UDim2.fromScale(.15+math.random()*.7,.06+math.random()*.22))end
+  if t>nextEmber then nextEmber=t+.06;ember(scene)end
+  glow.BackgroundTransparency=.9+math.noise(t*4,.3)*.06
   for _,c in cast do
    local j=c.J
    if c.Winner then -- jumping for joy, both fists up
@@ -312,12 +288,7 @@ function Stage.victory(state)
  end)
  repeat task.wait(.1)until done or os.clock()-began>9 or player:GetAttribute("RTS_MatchPhase")~="Results"
 
- step:Disconnect();key:Disconnect();gui:Destroy();folder:Destroy();grade:Destroy()
- Lighting.ClockTime=prevClock
- camera.FieldOfView=prevFov;camera.CameraType=prevType==Enum.CameraType.Scriptable and Enum.CameraType.Custom or prevType
- if prevType==Enum.CameraType.Scriptable then camera.CFrame=prevCF end
- local ok,cam=pcall(function()return require(script.Parent.RTSCamera).Current end)
- if ok and cam then cam:restore();task.delay(.1,function()cam:establishView()end)end
+ step:Disconnect();key:Disconnect();fitConn:Disconnect();gui:Destroy()
  for _,g in hidden do if g.Parent then g.Enabled=true end end
  player:SetAttribute("RTS_CutscenePlaying",false)
 end

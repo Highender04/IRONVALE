@@ -13,3 +13,6 @@ art/pets/__pycache__/
 sourcemap.json
 tools/check/globalTypes.d.luau
 roblox.yml
+art/victory/out_*/
+art/victory/out/*_raw.png
+art/victory/out/*_[01][01].png
