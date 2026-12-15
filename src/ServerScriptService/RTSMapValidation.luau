@@ -40,6 +40,11 @@ local function check(map,mode,constants,options)
   local rel=ground.CFrame:PointToObjectSpace(f.Position)
   if Vector2.new(rel.X,rel.Z).Magnitude<=math.min(ground.Size.X,ground.Size.Z)*.25 and not require(game.ReplicatedStorage.RTS.RTSTerrainRules).noBuildAt(map,f.Position,FarmSizes.footprint(f,Vector3.new(12,1,12)))then central+=1 end
  end
+ -- two plots on (part of) the same ground: the first Farm blocks the other, so that plot can never be built
+ for i=1,#farms do for j=i+1,#farms do
+  local a,b=farms[i],farms[j];local fa,fb=FarmSizes.footprint(a,Vector3.new(12,1,12)),FarmSizes.footprint(b,Vector3.new(12,1,12))
+  if math.abs(a.Position.X-b.Position.X)<(fa.X+fb.X)/2 and math.abs(a.Position.Z-b.Position.Z)<(fa.Z+fb.Z)/2 then table.insert(errors,"Two Farm plots overlap")end
+ end end
  if checklist and central<1 then table.insert(errors,"Missing normal Farm plot near the middle")end
  if checklist and #farms<count*4 then table.insert(errors,"Too few farm plots") end
  if map:GetAttribute("RTS_HandAuthored55")~=true and #water>0 and #decks<2 then table.insert(errors,"Water maps need two usable crossings") end
