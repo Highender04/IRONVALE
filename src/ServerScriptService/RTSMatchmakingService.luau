@@ -88,7 +88,9 @@ function Service.new(options)
  end
  task.spawn(function()
   while true do
-   task.wait(5)
+   -- a 5 s heartbeat, or at once after a join, an assembled room or an arrival (each pass used to wait up to 5 s)
+   local since=os.clock();repeat task.wait(.1)until self.WakeUp or os.clock()-since>=5
+   self.WakeUp=false
    local ok,err=pcall(function()self:tick()end)
    if not ok then warn("[RTS QUEUE] service retry:",err);for _,t in pairs(self.Tickets)do self:notifyTicket(t,"Matchmaking is reconnecting. You can cancel safely.")end end
   end
@@ -183,6 +185,7 @@ function Service:join(p,value)
  self.Tickets[t.Id]=t
  for _,member in group do self.PlayerTicket[member.UserId]=t.Id;member:SetAttribute("RTS_Queued",true);FirstMatch.queue(member,t.Guided,t.Mode);Funnel.event(member,"Joined",mode)end
  self:notifyTicket(t,Modes.hasBots(mode)and("Preparing "..Modes.label(mode).." with bots.")or("Searching across lobbies for "..Modes.label(mode)..". Your party stays together."))
+ self.WakeUp=true
  return {Ok=true,Message=Modes.hasBots(mode)and("Preparing "..Modes.label(mode))or("Queued for "..Modes.label(mode))}
 end
 function Service:clear(t,message)
@@ -323,9 +326,10 @@ function Service:assemble(mode)
   if self.Studio then
    local roster={};for _,uid in room.Users do local p=Players:GetPlayerByUserId(uid);assert(p,"Local player left");table.insert(roster,p)end
    assert(self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,room.QueuedAt,room.Campaign))
-   for _,entry in selected do local t=self.Tickets[entry.Ticket.Id];if t then self:clear(t,room.Guided and "Easy 1v1 found. Preparing Pine Highlands." or "Studio match found. Ready up.")end end
+   for _,entry in selected do local t=self.Tickets[entry.Ticket.Id];if t then self:clear(t,room.Guided and "Easy 1v1 found. Preparing Pine Highlands." or "Studio match found. Choose the battlefield.")end end
   end
  end)
+ if ok then self.WakeUp=true end -- travel on the next pass, not 5 s later
  if not ok then
   pcall(function()self:abortRoom(id,"Match assembly was interrupted. Please queue again.")end)
   for _,entry in selected do pcall(function()
@@ -466,6 +470,9 @@ function Service:admitArrival(p)
  self.Room=room;p:SetAttribute("RTS_Queued",true)
  local perk=room.Perks and room.Perks[tostring(p.UserId)];if require(self.Options.RTS.Constants).King.Perks[perk]then p:SetAttribute("RTS_LobbyPerk",perk)end
  self:notify(p,"Waiting for every reserved player to arrive…")
+ -- admit as soon as this player's profile is in, not on the next heartbeat
+ while p.Parent==Players and not guestReady(p)and os.clock()<self.ArrivalDeadline do task.wait(.25)end
+ self.WakeUp=true
 end
 function Service:tick()
  for p,travel in pairs(self.Travel)do
@@ -480,7 +487,7 @@ function Service:tick()
    end
    self.LastPhase=self.Match.Phase
    if self.Match.Phase=="Ready"and os.clock()>(self.ReadyDeadline or math.huge)then
-    self.Match:publish("Ready check timed out. Returning to the courtyard.")
+    self.Match:publish("The match did not restart. Returning to the courtyard.")
     for _,p in table.clone(self.Match.Participants)do self.Match:remove(p,false)end
    end
    return
@@ -505,7 +512,7 @@ function Service:tick()
    if not started then return end
    if self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,room.QueuedAt or {},room.Campaign)then
     self.Admitted=true;self.ReadyDeadline=os.clock()+180
-    for _,p in roster do p:SetAttribute("RTS_Queued",false);self:notify(p,room.Guided and "Easy 1v1 found. Preparing the battlefield." or "Match found. Ready up.")end
+    for _,p in roster do p:SetAttribute("RTS_Queued",false);self:notify(p,room.Guided and "Easy 1v1 found. Preparing the battlefield." or "Match found. Choose the battlefield.")end
    else for _,p in roster do task.spawn(function()self:returnLobby(p)end)end end
   end
   return

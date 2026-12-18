@@ -40,7 +40,7 @@ function View.new(o)
  self.Confirm.Position=UDim2.new(0,20,1,-62);self.Confirm.Size=UDim2.new(1,-40,0,44)
  o.Button.Activated:Connect(function()if sh.Visible then self:close()else self:open()end end)
  player:GetAttributeChangedSignal("RTS_LobbyPerk"):Connect(function()self.Pending=nil;self:render()end)
- for _,key in {"RTS_MatchPhase","RTS_Queued","RTS_LobbyReady","RTS_RematchLoadout"}do
+ for _,key in {"RTS_MatchPhase","RTS_Queued"}do
   player:GetAttributeChangedSignal(key):Connect(function()if sh.Visible then self:render()end end)
  end
  game.ReplicatedStorage.RTS.Events.DevelopmentAction.OnClientEvent:Connect(function(kind)if kind=="Perk"then self.Pending=nil;self:render()end end)
@@ -52,7 +52,7 @@ function View:locked()
  if not self.Options.Lobby then return true end
  if player:GetAttribute("RTS_Queued")==true then return true end
  local phase=player:GetAttribute("RTS_MatchPhase")or"Lobby"
- return phase~="Lobby"and phase~="Results"and not(phase=="Ready"and player:GetAttribute("RTS_RematchLoadout")==true and player:GetAttribute("RTS_LobbyReady")~=true)
+ return phase~="Lobby"and phase~="Results"
 end
 function View:open()self.Preview=nil;self.Pending=nil;self.Shade.Visible=true;self:render()end
 function View:close()self.Shade.Visible=false end
@@ -81,7 +81,7 @@ function View:render()
  self.Counterplay.Text="ENEMY COUNTERPLAY\n"..(def.Counterplay or"")
  self.King.Text="ROYAL AURA\n"..(def.KingRule or"").." Chapels extend the aura; they cannot change your covenant. Doctrine and unlocks remain after King death."
  local locked=self:locked()
- self.Status.Text=o.Lobby and(locked and"Loadout locked. Review your choice here; leave the queue or wait for the next ready check to change it."or"Choose one covenant, then confirm. Queuing locks this choice for the coming battle.")
+ self.Status.Text=o.Lobby and(locked and"Loadout locked. Review your choice here; leave the queue, or change it on the results screen after the battle."or"Choose one covenant, then confirm. Queuing locks this choice for the coming battle.")
   or(status.Active and("Doctrine active. Royal aura: "..tostring(status.Radius or 30).." studs around your deployed King.")or status.Alive and"Doctrine active. Ungarrison your King to add his royal aura."or"Doctrine active. Your fallen King no longer supplies his royal aura.")
  UI.surface(self.Detail,false,.2,12);self.Detail.BackgroundColor3=P.Ink
  local changed=self.Preview and self.Preview~=chosen

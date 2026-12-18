@@ -6,7 +6,7 @@ function Rules.resolve(queue,match,readyVisible,arriving)
  if match.Participant and later[match.Phase]then return{Visible=false}end
  if match.Participant and match.Phase=="Ready"then
   if readyVisible then return{Visible=false}end
-  return{Visible=true,Title="Match found",Stage=3,Mode=match.Mode,Detail="Opening the ready check…",ReturnAllowed=true,ReadyLeave=true}
+  return{Visible=true,Title="Match found",Stage=3,Mode=match.Mode,Detail="Opening the map vote…",ReturnAllowed=true,ReadyLeave=true}
  end
  local status=queue.Status
  if status=="Travelling"then

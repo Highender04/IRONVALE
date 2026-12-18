@@ -1662,7 +1662,7 @@ C.SingleplayerAI = {
 
 C.Match = {
 	DefaultMode = "1v1",
-	VoteSeconds = 20,
+	VoteSeconds = 15, -- the ballot closes earlier as soon as every commander has voted
 	VoteOptions = 4,
 	TargetDurationMinutes = {30,45},
 	-- Player research 2026-12: a player who surrenders after this long still earns the loss rewards for what they did,

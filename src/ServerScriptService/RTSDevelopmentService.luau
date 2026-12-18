@@ -51,8 +51,7 @@ function Service.new(o)
 end
 function Service:choose(p,id)
  local phase=self.O.Phase()
- local rematch=phase=="Ready"and p:GetAttribute("RTS_RematchLoadout")==true and p:GetAttribute("RTS_LobbyReady")~=true
- if phase~="Lobby"and phase~="Results"and not rematch then self.O.Info(p,"Your perk is locked for this match.");return false end
+ if phase~="Lobby"and phase~="Results"then self.O.Info(p,"Your perk is locked for this match.");return false end
  if typeof(id)~="string"or not self.O.C.King.Perks[id]then return false end
  if p:GetAttribute("RTS_Queued")==true then self.O.Info(p,"Leave the queue before changing your covenant.");return false end
  if not self.O.OwnsPerk(p,id)then self.O.Info(p,"Unlock this playstyle in the Home menu with Royal Gold before selecting it.");return false end
