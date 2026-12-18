@@ -68,7 +68,7 @@ function Loading.new(o)
  end
  self.Percentage=label("ConfirmedProgress","0%",758,888,120,56,42,ivory,Enum.Font.FredokaOne)
  self.Steps={};self.StepNumbers={}
- for i,step in {"MATCH FOUND","JOINING","READY CHECK"}do
+ for i,step in {"MATCH FOUND","JOINING","MAP VOTE"}do
   local x=({90,385,594})[i]
   self.StepNumbers[i]=UI.make("TextLabel",panel,{Name="StepNumber"..i,Position=UDim2.fromOffset(x-60,220),Size=UDim2.fromOffset(32,32),
    BackgroundColor3=Color3.fromRGB(48,79,111),BorderSizePixel=0,Text=tostring(i),Font=Enum.Font.BuilderSansBold,TextSize=23,TextColor3=muted,ZIndex=2})

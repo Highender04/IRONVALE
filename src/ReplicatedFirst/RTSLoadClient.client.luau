@@ -88,6 +88,8 @@ task.spawn(function()
   local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
   local court=workspace:FindFirstChild("RTSLobby")
   local menu=player.PlayerGui:FindFirstChild("MainMenuGui")
+  -- a match server has no courtyard to wait for (RTSLobbyWorld holding pad): the match screen takes over at once
+  if court and court:GetAttribute("RTS_MatchHolding")then arrived,preloaded,preloading=true,true,true end
   if court and not arrived then
    local want=court:GetAttribute("RTS_LobbyParts");local n=0
    if want then for _,p in court:GetDescendants()do if p:IsA("BasePart")then n+=1 end end end
@@ -100,7 +102,7 @@ task.spawn(function()
    task.delay(10,function()preloaded=true end) -- a stuck asset never holds the screen
   end
   local world=workspace:FindFirstChild("IronvaleWorld201")
-  local horizon=world and world:FindFirstChild("Horizon201")or os.clock()-began>25
+  local horizon=world and world:FindFirstChild("Horizon201")or os.clock()-began>25 or court and court:GetAttribute("RTS_MatchHolding")
   if preloaded and root then splash.set(.85,"Opening the gates...")end
   if root and arrived and preloaded and horizon and menu and RTS:GetAttribute("RTS_GameReady")==true then
    player:SetAttribute("RTS36_LobbyReady",os.clock()-began)

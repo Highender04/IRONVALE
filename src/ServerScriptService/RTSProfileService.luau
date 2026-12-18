@@ -179,7 +179,7 @@ function ProfileService:publish(p)
  p:SetAttribute("RTS_Pet",state.Pets.Equipped or"");p:SetAttribute("RTS_HideOtherPets",state.Settings.HideOtherPets==true)
  p:SetAttribute("RTS_FeaturedMedals",HttpService:JSONEncode(state.Progression.Featured))
  local phase=p:GetAttribute("RTS_MatchPhase")or"Lobby"
- if p:GetAttribute("RTS_Queued")~=true and(phase=="Lobby"or phase=="Results"or phase=="Ready"and p:GetAttribute("RTS_RematchLoadout")==true and p:GetAttribute("RTS_LobbyReady")~=true)then p:SetAttribute("RTS_LobbyPerk",state.Progression.Selected)end
+ if p:GetAttribute("RTS_Queued")~=true and(phase=="Lobby"or phase=="Results")then p:SetAttribute("RTS_LobbyPerk",state.Progression.Selected)end
 	p:SetAttribute("RTS_Wins",state.Wins);p:SetAttribute("RTS_Losses",state.Losses);p:SetAttribute("RTS_Matches",state.Matches)
  FirstMatch.open(p, not game:GetService("RunService"):IsStudio() and game.PrivateServerId~="" and game.PrivateServerOwnerId==0)
 	p:SetAttribute("RTS_CommanderTitle",state.Title);p:SetAttribute(Titles.Attribute,state.TitleId);p:SetAttribute("RTS_Renown",state.Challenges.Renown)
