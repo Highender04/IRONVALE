@@ -209,7 +209,11 @@ function ProfileService:load(p)
 	self.Profiles[p.UserId]=profile;self:publish(p)
 	local key=self.KeyPrefix..p.UserId
 	local succeeded,locked=false,false
-	for attempt=1,3 do
+	-- another server can still hold the session (a quick rejoin, a teleport, a crash): wait for it, the lock
+	-- expires within 120 s. Giving up early left the player "Locked" with every menu button disabled.
+	local lockDeadline=os.clock()+130;local attempt=0
+	while true do
+		attempt+=1;locked=false
 		local ok,value=pcall(function()
 			return self.Store:UpdateAsync(key,function(previous)
 				previous=typeof(previous)=="table" and previous or {}
@@ -224,8 +228,10 @@ function ProfileService:load(p)
 			FirstMatch.sessionStarted(p,profile.Data.Funnel,os.time());break
 		end
 		if not ok then profile.LastError=tostring(value) end
-		if profile.Closing then break end
-		if attempt<3 then task.wait(attempt*2) end
+		if profile.Closing or p.Parent~=Players then break end
+		if locked and os.clock()<lockDeadline then task.wait(3)
+		elseif attempt<3 then task.wait(attempt*2)
+		else break end
 	end
 	if not succeeded then
 		profile.Status=locked and "Locked" or "Guest"

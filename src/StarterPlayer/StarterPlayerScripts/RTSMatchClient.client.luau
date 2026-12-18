@@ -425,6 +425,9 @@ function apply(state)
  sizeConstraint.MaxSize=Vector2.new(900,state.Phase=="Results"and(gui.AbsoluteSize.X<560 and 450 or 380)+(armyGraph:GetAttribute("HasData")and GRAPH_EXTRA or 0)or 650)
 	local participating=state.Participant==true
 	backdrop.Visible=participating and state.Phase~="Playing" and state.Phase~="Lobby"
+	-- on a match server nothing but the ballot shows before the battle: the holding pad and your avatar stay hidden
+	local court=workspace:FindFirstChild("RTSLobby")
+	fullShade.BackgroundTransparency=(court and court:GetAttribute("RTS_MatchHolding")and(state.Phase=="Ready"or state.Phase=="Voting"or state.Phase=="Countdown"))and 0 or .25
 	tutorial.Visible=participating and state.Phase=="Playing" and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and game.ReplicatedStorage.RTS:GetAttribute("RTS_Sandbox")==nil and game.ReplicatedStorage.RTS:GetAttribute("RTS_SiegeId")==nil -- pass 211/214: no build steps in the sandbox or a siege
 	surrender.Visible=participating and state.Phase=="Playing" and surrender.Parent.Name=="RTSHudMenu"
 	local names={}

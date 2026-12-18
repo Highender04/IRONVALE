@@ -11,7 +11,7 @@ function Preview.mount(parent,name)
  view.Active=false;view:SetAttribute("MapName",name or "");view.Parent=parent
  local loading=status(view,"Preview loading…")
  task.spawn(function()
-  local deadline=os.clock()+12;local template
+  local deadline=os.clock()+45;local template -- a player who just joined is still downloading the place: keep waiting
   repeat
    if not view.Parent then return end
    template=Assets.find("MapPreviews",name or "")

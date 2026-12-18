@@ -267,6 +267,9 @@ function MatchService:startVoting()
  for _,map in ipairs(ballot)do self:preview(map)end
  self.Busy=false
  if self.Phase~="Ready"or not self:rosterComplete()then self.Maps={};self:publish("A player left before the vote.");return end
+ -- send the previews now rather than when each client asks for them
+ local Delivery=require(script.Parent.RTSAssetDelivery213)
+ for _,p in self.Participants do for _,map in ballot do pcall(Delivery.give,p,"MapPreviews",map.Preview)end end
  self.Maps,self.Phase,self.Votes=ballot,"Voting",{}
  self.Deadline=workspace:GetServerTimeNow()+(self.Options.Constants.Match.VoteSeconds or 20)
  self:publish(string.format("%d map%s available. Pick one; the battle loads as soon as everyone has chosen.",#ballot,#ballot==1 and ""or"s"))
