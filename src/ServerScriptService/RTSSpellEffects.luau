@@ -22,13 +22,13 @@ function S:cast(id,p,b,pos,def)
   local visual=cue("Zone",def.Duration)
   self.Zones[#self.Zones+1]={Owner=p,Team=team,Epoch=epoch,Position=pos,End=now()+def.Duration,Next=now()+1,Heal=def.HealPerSecond,Radius=def.Radius,Visual=visual}
  elseif id=="Rally"or id=="BattleCry"or id=="FrostNova"or id=="Mending"then
-  cue("Impact",.95)
+  cue("Impact",1.6) -- pass 226: long enough for the new animations
   self:units(pos,def.Radius,function(u)
    local friendly=self.O.Team(u)==team;local unit=self.O.C.Units[u:GetAttribute("RTS_UnitType")]
    if id=="Rally"and friendly then u:SetAttribute("RTS_RallySpellUntil",math.max(u:GetAttribute("RTS_RallySpellUntil")or 0,now()+def.Duration))
    elseif id=="BattleCry"and friendly and unit and(unit.AttackDamage or 0)>0 then u:SetAttribute("RTS_BattleCryUntil",math.max(u:GetAttribute("RTS_BattleCryUntil")or 0,now()+def.Duration))
    elseif id=="FrostNova"and not friendly and self.O.Team(u)>0 and u:GetAttribute("RTS_Flying")~=true then u:SetAttribute("RTS_FrostUntil",math.max(u:GetAttribute("RTS_FrostUntil")or 0,now()+def.Duration))
-   elseif id=="Mending"and friendly and(u:GetAttribute("RTS_MendingResistUntil")or 0)<=now()and os.clock()-(u:GetAttribute("RTS_LastDamagedAt")or -math.huge)>=5 then
+   elseif id=="Mending"and friendly and(u:GetAttribute("RTS_MendingResistUntil")or 0)<=now()then -- pass 225: works mid-fight
     local hum=u:FindFirstChildOfClass("Humanoid");if hum and hum.Health>0 then u:SetAttribute("RTS_MendingResistUntil",now()+8);hum.Health=math.min(hum.MaxHealth,hum.Health+def.Heal)end
    end
   end)
@@ -36,13 +36,15 @@ function S:cast(id,p,b,pos,def)
   cue("Warning",def.Delay)
   task.delay(def.Delay,function()
    if not valid()then return end
-   cue("Impact",.85)
+   cue("Impact",1.6)
    self:units(pos,def.Radius,function(u)
     if self.O.Team(u)~=team and self.O.Team(u)>0 then
      if id=="Cinder"and(u:GetAttribute("RTS_CinderResistUntil")or 0)>now()then return end
      if id=="Cinder"then u:SetAttribute("RTS_CinderResistUntil",now()+6)end
      local d=Rules.distance(u:GetPivot().Position,pos);local falloff=id=="Meteor"and(1-.65*math.clamp(d/def.Radius,0,1))or 1
-     self.O.Damage(u,def.Damage*falloff,b.Parent and b or nil,"Splash")
+     local amount=def.Damage
+     if def.SiegeDamage and(self.O.C.Units[u:GetAttribute("RTS_UnitType")]or{}).CombatClass=="Siege"then amount=def.SiegeDamage end -- pass 226: Siegebreaker
+     self.O.Damage(u,amount*falloff,b.Parent and b or nil,"Splash")
     end
    end)
    if id=="Meteor"then

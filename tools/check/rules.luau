@@ -49,7 +49,7 @@ function load(file)
  cache[file]=res
  return res
 end
-local MODULES={"RTSSandbox","RTSMatchModes86","RTSRanked193","RTSLiveOps216","RTSSieges","RTSCampaign","RTSStoryCast","RTSMapNames216","RTSBotTactics","RTSOpeningGuide","RTSBalance196","RTSBalance214"}
+local MODULES={"RTSSandbox","RTSMatchModes86","RTSRanked193","RTSLiveOps216","RTSSieges","RTSCampaign","RTSStoryCast","RTSMapNames216","RTSBotTactics","RTSOpeningGuide","RTSBalance196","RTSBalance214","RTSBalance225"}
 local process=require("@lune/process")
 local failed=0
 for _,name in MODULES do

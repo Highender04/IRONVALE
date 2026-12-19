@@ -183,6 +183,16 @@ function FX.landing(kind,pos,dir)
  elseif kind=="Powder"then emit("Smoke",pos,3);emit("Sparks",pos,5);flash(pos,1.5,9,.12)
  elseif kind=="Stone"then emit("Dust",pos,4);emit("Earth",pos,5)end
 end
+-- pass 227: a battering ram's iron cap hits. dir = the ram's facing; splinters fly back toward the crew.
+function FX.ram(pos,dir)
+ init()
+ if not near(pos)then return end
+ emit("Splinter",pos,12,dir and-dir);emit("Sparks",pos,10);emit("Dust",pos-Vector3.new(0,1,0),8);emit("Puff",pos,5)
+ flash(pos,1.2,10,.12)
+ local cam=workspace.CurrentCamera
+ if opts.Shake and cam then opts.Shake(math.clamp(.3*(1-(cam.CFrame.Position-pos).Magnitude/CULL),.05,.28))end
+ if opts.Audio then opts.Audio:play("RamHit",pos)end
+end
 -- A unit was hit. heavy: the hit took at least a fifth of its health.
 function FX.hit(pos,heavy)
  init()

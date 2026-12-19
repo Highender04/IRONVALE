@@ -2152,4 +2152,5 @@ noAdmiral(C.Castle);for _,b in C.Buildings do noAdmiral(b)end
 do local i=table.find(C.BuildMenuOrder,"FishingHarbor");if i then table.remove(C.BuildMenuOrder,i)end end
 C.Features.FishingHarbor=false;C.BuildingLimits.FishingHarbor=0;C.UnitLimits.Overrides.AdmiralShip=0
 C.Units.WorkBoat.Tooltip=C.Units.WorkBoat.Tooltip:gsub("Fishing Harbor, ","")
+require(script.Parent.RTSBalance225).apply(C) -- pass 225: Spread line counters splash; spell rework
 return C

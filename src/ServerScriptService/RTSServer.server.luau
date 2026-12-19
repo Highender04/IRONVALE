@@ -538,7 +538,7 @@ function V9.moveSpeedMultiplierForUnit(unit)
  if unit:GetAttribute("RTS_Attacking")~=true and os.clock()-(unit:GetAttribute("RTS_LastDamagedAt")or -math.huge)>=V9.MarchCalm then multiplier*=V9.MarchBoost end
  if unit:GetAttribute("RTS_Wounded")==true then multiplier*=Constants.Wounded.MoveSpeedMultiplier or .85 end
  if V9.Development then local owner=V9.ownerPlayerForObject(unit);local def=Constants.Units[unit:GetAttribute("RTS_UnitType")];if owner and def then multiplier*=V9.Development:research(owner,def,"MoveSpeed")end end
- if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=1.12 end
+ if(unit:GetAttribute("RTS_RallySpellUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.Spells.Rally.SpeedMultiplier or 1.12 end
  if(unit:GetAttribute("RTS_FrostUntil")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.Spells.FrostNova.SlowMultiplier end
  local def=Constants.Units[unit:GetAttribute("RTS_UnitType")]
  if(unit:GetAttribute("RTS_FocusFrostUntil145")or 0)>workspace:GetServerTimeNow()then multiplier*=Constants.FocusResearch145.SlowMultiplier end
@@ -3081,6 +3081,8 @@ local function damageObject(target, amount, attacker, category, researchSecondar
  if V9.Army then amount*=V9.Army:damageTaken(target)*V9.Army:damageMultiplier(attacker);if category=="Direct"and not researchSecondary145 then V9.Army:bola(attacker,target)end end
  -- troops in a Commander's squad (RTS_CommanderId, cleared by RTSArmyService when the Commander falls) shrug off some ranged fire
  if target:GetAttribute("RTS_CommanderId")and attackDef and(attackDef.Ranged or attackDef.CombatClass=="Ranged")then amount*=Constants.Army.SquadRangedTaken or 1 end
+ -- pass 225: troops holding the Spread line take less from every splash hit (siege, wizards, ships, spells)
+ if category=="Splash"and target:GetAttribute("RTS_Formation")=="Spread"then amount*=Constants.Formations.Spread.SplashTaken or 1 end
  amount *= V9.Kings:modifier(target,"DamageTaken",{Category=category,Target=attacker})
  if RTS:GetAttribute("RTS_SuddenDeath")==true and target:GetAttribute("RTS_BuildingType")=="Castle"then amount*=Constants.Match.Swiftplay.SuddenDeathCastleDamage or 2 end
  if V9.FocusResearch145 then amount=V9.FocusResearch145:beforeDamage(target,amount,attacker,category)end
@@ -3202,7 +3204,7 @@ local function fireProjectile(attacker, target, damage, speed, color)
  local delta=destination-origin;local distance=delta.Magnitude
  if distance<.1 then return end
  local arrow=Instance.new("Part");arrow.Name=siegeArc and"SiegeStone"or"Arrow"
- arrow.Size=siegeArc and Vector3.new(1.35,1.35,1.35)or unitType=="Ballista"and Vector3.new(.24,.24,4.4)or unitType=="Bola"and Vector3.new(.75,.25,.75)or Vector3.new(.14,.14,2.6)
+ arrow.Size=siegeArc and Vector3.one*(unitType=="Trebuchet"and 2.4 or 1.8)or unitType=="Ballista"and Vector3.new(.34,.34,5.6)or unitType=="Bola"and Vector3.new(.75,.25,.75)or Vector3.new(.14,.14,2.6)
  if unitType=="BeastTamer"then arrow.Name="MarkingDart";arrow.Size=Vector3.new(.07,.07,1.15);color=Color3.fromRGB(190,178,103)end
  arrow.Shape=siegeArc and Enum.PartType.Ball or Enum.PartType.Block
  arrow.Anchored=true;arrow.CanCollide=false;arrow.CanTouch=false;arrow.CanQuery=false
@@ -3226,12 +3228,14 @@ local function fireProjectile(attacker, target, damage, speed, color)
  elseif ammunition=="BodkinPractice"then color=Color3.fromRGB(191,207,216);arrow.Name="PenetratingBolt"end
  if V9.FocusResearch145 and not ammunition then local tint,element=V9.FocusResearch145:projectile(attacker);if tint then color=tint;arrow.Material=Enum.Material.Neon;arrow.Name=element.."Shot145"end end
  arrow.Color=color or(siegeArc and Color3.fromRGB(82,83,86)or Color3.fromRGB(105,71,38))
- local trail=ammunition=="WarArrows"and"Ember" or siegeArc and"Stone" or def and def.NavalWeapon=="Cannon"and"Powder"
+ local trail=ammunition=="WarArrows"and"Ember" or siegeArc and"Boulder" or def and def.NavalWeapon=="Cannon"and"Powder"
  if trail then arrow:SetAttribute("RTS_ProjectileTrail181",trail)end
  arrow.CFrame=siegeArc and CFrame.new(origin)or CFrame.lookAt(origin,destination);arrow.Parent=effectsFolder
  local travel=math.clamp(distance/(speed or 100),.06,.9)
+ -- pass 227: siege stones hang in the air long enough to watch (and to dodge): splash lands where it was aimed
+ if siegeArc then travel=unitType=="Trebuchet"and math.clamp(.9+distance/45,1.4,2.4)or math.clamp(.7+distance/55,1,1.6)end
  -- Visual lob only (RTSVisualWorld draws it): X peak height, Y server fire time mod 1000 (Vector3 is float32), Z flight time. Hits and timing are unchanged.
- local lob=siegeArc and math.clamp(distance*.18,5,18)or(unitType=="Bowman"or unitType=="Longbowman")and math.clamp(distance*.16,2.5,7)or unitType=="Crossbowman"and math.clamp(distance*.04,.5,1.5)
+ local lob=siegeArc and(unitType=="Trebuchet"and math.clamp(distance*.42,14,32)or math.clamp(distance*.32,9,20))or(unitType=="Bowman"or unitType=="Longbowman")and math.clamp(distance*.16,2.5,7)or unitType=="Crossbowman"and math.clamp(distance*.04,.5,1.5)
  if lob then arrow:SetAttribute("RTS_Arc",Vector3.new(lob,workspace:GetServerTimeNow()%1000,travel))end
  if siegeArc then
   TweenService:Create(arrow,TweenInfo.new(travel,Enum.EasingStyle.Linear),{CFrame=CFrame.new(destination)}):Play()
@@ -6721,13 +6725,15 @@ function AI.aiDevelopment()
     local offensiveBuff=j.Id=="BattleCry"or j.Id=="Rally"
     local target
     if healing then target=wounded elseif offensiveBuff then target=ally else target=enemy end
+    if j.Id=="SiegeBreaker"and not(enemy and enemy:GetAttribute("RTS_CombatClass")=="Siege")then target=nil end -- pass 226: wait for siege
     if target and AI.canSee(target)then D:cast(aiController,b,target:GetPivot().Position)end
    else
     local id
     if wounded and missing>=65 then id="HealingAura"
     elseif enemy and AI.canSee(enemy)then
      local n=0;for _,u in V9.Spatial:query(enemy:GetPivot().Position,11,"Unit")do if isEnemy(b,u)and V9.canOwnerSee(aiController,u)then n+=1 end end
-     if n>=5 then id="Meteor"
+     if enemy:GetAttribute("RTS_CombatClass")=="Siege"then id="SiegeBreaker" -- pass 226
+     elseif n>=5 then id="Meteor"
      elseif n>=3 then id="FrostNova"
      elseif enemy:GetAttribute("RTS_CombatClass")=="Cavalry"then id="Lightning"
      elseif ally then id="BattleCry"else id="Cinder"end

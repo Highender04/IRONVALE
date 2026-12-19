@@ -76,6 +76,15 @@ end
 local function set(s,name,x,y,z,offset)
  s.Pose[name]=(offset and C(offset)or ID)*A(x or 0,y or 0,z or 0)
 end
+-- pass 227: the ram's iron cap hits; dust, splinters, a thud and a small shake (client only, never in authored poses)
+local function ramSlam(r,s)
+ if r.Authoring or not game:GetService("RunService"):IsClient()or not r.Model:IsDescendantOf(workspace)then return end
+ s.RamCap=s.RamCap and s.RamCap.Parent and s.RamCap or r.Model:FindFirstChild("RamIronCap",true)
+ local cap,root=s.RamCap,r.Model.PrimaryPart
+ if not cap or not root then return end
+ local ok,FX=pcall(require,script.Parent.RTSBattleFX)
+ if ok then FX.ram(cap.Position+root.CFrame.LookVector*.7,root.CFrame.LookVector)end
+end
 local function attackEnvelope(age,windup)
  if age<0 or age>windup+.68 then return 0,0 end
  if age<windup*.72 then return smooth(age/(windup*.72)),0 end
@@ -256,13 +265,22 @@ function Motion.render(r,dt,time,quality,camera,speed)
    if hp<=0 then set(s,"HoundBody",0,0,1.2,V(0,-.5,0))end
   elseif role.Siege then
    local recoil=release*(s.Kind=="BatteringRam"and .034 or .065)
-   set(s,"SiegeBody",anticipate*.035-recoil,0,math.sin(s.Stride*2)*walk*.016,V(0,math.sin(s.Stride*3)*walk*.025,release*.11))
+   -- pass 227: every siege engine reacts to its own shot: the catapult bucks, the trebuchet rocks, the ram lunges
+   local after=attacking and age-windup or -1;local settle=after>0 and math.max(0,1-after/1.2)or 0
+   local wobble=after>0 and math.sin(after*(s.Kind=="Trebuchet"and 7 or 15))*settle or 0
+   local pitch,lift,push=anticipate*.035-recoil,0,release*.11
+   if s.Kind=="BatteringRam"then pitch=anticipate*.03-release*.05;push=-release*.32+wobble*.08
+   elseif s.Kind=="Trebuchet"then pitch+=wobble*.09;push+=wobble*.12
+   elseif s.Kind=="Catapult"then pitch+=-release*.1+wobble*.05;lift=release*.18 end
+   set(s,"SiegeBody",pitch,0,math.sin(s.Stride*2)*walk*.016,V(0,math.sin(s.Stride*3)*walk*.025+lift,push))
   for name in r.Motors do if name:sub(1,6)=="Wheel_"then set(s,name,s.Wheel,0,0)end end
   if s.Kind=="Ballista"then
    set(s,"BallistaRecoil",0,0,0,V(0,0,release*.42))
   elseif s.Kind=="BatteringRam"then
-   local strike=anticipate*.18-release*.82
-   set(s,"RamStrike",0,0,0,V(0,0,strike))
+   -- pass 227: a long pull back, a hard slam past the old stop, and a short bounce off the wall
+   local bounce=after>0 and math.sin(after*26)*.22*math.max(0,1-after/.4)or 0
+   set(s,"RamStrike",0,0,0,V(0,0,anticipate*(1-release)*1.15-release*1.75+bounce))
+   if attacking and after>=0 and after<.5 and s.RamSlam~=actionAt then s.RamSlam=actionAt;ramSlam(r,s)end
   else
    local deployed=1
    if s.Kind=="Trebuchet"then
@@ -271,7 +289,7 @@ function Motion.render(r,dt,time,quality,camera,speed)
     else deployed=model:GetAttribute("RTS_Deployed")==true and 1 or 0 end
     set(s,"SiegeMast",(1-smooth(deployed))*.95,0,0)
    end
-   local swing=anticipate*.15-release*1.95
+   local swing=anticipate*.15-release*1.95+(after>0 and math.sin(after*20)*.14*math.max(0,1-after/.5)or 0) -- pass 227: the arm shudders against its stop
    local fold=(1-smooth(deployed))
    set(s,"SiegeArm",swing-fold*.70,0,0)
    local angle=swing-.30+fold*.25
@@ -297,6 +315,12 @@ function Motion.render(r,dt,time,quality,camera,speed)
    set(s,pre.."LShoulder",.25+anticipate*.50+step*walk*.20,0,-.08)
    set(s,pre.."RElbow",.50+anticipate*.30,0,0);set(s,pre.."LElbow",.50+anticipate*.30,0,0)
    set(s,pre.."RWrist",-.65,0,0);set(s,pre.."LWrist",-.65,0,0)
+   if s.Kind=="BatteringRam"and attacking then -- pass 227: the crew hauls back, then drives forward with the beam
+    set(s,pre.."Spine",-.1+anticipate*.18-release*.42,0,0)
+    set(s,pre.."RShoulder",1.1-anticipate*.6+release*.5,0,.08);set(s,pre.."LShoulder",1.1-anticipate*.6+release*.5,0,-.08)
+    set(s,pre.."RElbow",.3+anticipate*.5,0,0);set(s,pre.."LElbow",.3+anticipate*.5,0,0)
+    set(s,pre.."RHip",-release*.35,0,0);set(s,pre.."LKnee",release*.4+anticipate*.2,0,0)
+   end
    if s.Kind~="BatteringRam"and attacking and age>windup+.35 and age<duration*.95 then
     set(s,pre.."LShoulder",1.25+math.sin((s.Winch or 0))*.16,0,-.1)
     set(s,pre.."LElbow",.80+math.cos((s.Winch or 0))*.12,0,0)

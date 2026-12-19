@@ -1,6 +1,6 @@
 -- Shared presentation and targeting contract. Gameplay magnitudes remain in Constants.Spells.
 local R={GlobalCooldown=8}
-R.Order={"Rally","Cinder","Mending","Lightning","HealingAura","BattleCry","Meteor","FrostNova"}
+R.Order={"Rally","Cinder","Mending","Lightning","HealingAura","BattleCry","Meteor","FrostNova","SiegeBreaker"}
 R.Meta={
  Rally={Role="Move allies",Targets="Allied ground troops",Color=Color3.fromRGB(229,191,105),Hint="Catch a retreat or move reinforcements. Affects troops inside the circle when cast."},
  Cinder={Role="Area strike",Targets="Enemy ground troops",Color=Color3.fromRGB(240,139,75),Hint="Enemies can escape the warning. Buildings are not damaged; recently hit troops resist another Cinder."},
@@ -9,6 +9,7 @@ R.Meta={
  HealingAura={Role="Healing ground",Targets="Allied ground troops",Color=Color3.fromRGB(92,205,153),Hint="Troops must remain in the zone. Healing is halved under fire; overlapping zones do not stack."},
  BattleCry={Role="Army damage",Targets="Allied combat troops",Color=Color3.fromRGB(240,181,103),Hint="Affects troops inside the circle when cast. Stronger than the field horn; the bonuses do not add together."},
  Meteor={Role="Delayed bombardment",Targets="Enemy ground troops and buildings",Color=Color3.fromRGB(248,121,73),Hint="A long warning gives enemies time to escape. Damage falls toward the edge of the circle."},
+ SiegeBreaker={Role="Anti-siege",Targets="Enemy siege engines",Color=Color3.fromRGB(255,222,140),Hint="Very slow: the lance takes 5 seconds to fall, so siege that moves at once can escape. Other troops take only a scratch."},
  FrostNova={Role="Slow enemies",Targets="Enemy ground troops",Color=Color3.fromRGB(125,213,242),Hint="Slows movement, not attacks. Repeated Novas refresh the effect without stacking the slow."},
 }
 function R.finite(v)
@@ -29,7 +30,8 @@ end
 function R.details(C,id)
  local d=C.Spells[id];if not d then return ""end
  local m=R.Meta[id];local lines={m.Targets.." · "..d.Radius.." stud radius"}
- if d.Damage then lines[#lines+1]=string.format("Up to %g damage%s",d.Damage,d.BuildingDamage and(" · "..d.BuildingDamage.." vs buildings")or"")end
+ if d.SiegeDamage then lines[#lines+1]=string.format("%g damage to siege · %g to other troops",d.SiegeDamage,d.Damage or 0)
+ elseif d.Damage then lines[#lines+1]=string.format("Up to %g damage%s",d.Damage,d.BuildingDamage and(" · "..d.BuildingDamage.." vs buildings")or"")end
  if d.Heal then lines[#lines+1]=string.format("Restore up to %g HP",d.Heal)end
  if d.HealPerSecond then lines[#lines+1]=string.format("%g HP/s · %gs zone",d.HealPerSecond,d.Duration)end
  if id=="Rally"then lines[#lines+1]="Movement boost · "..d.Duration.."s"end
