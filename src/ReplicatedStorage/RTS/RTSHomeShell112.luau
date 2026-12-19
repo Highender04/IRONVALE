@@ -1,4 +1,5 @@
 -- Lobby-only composition. Existing Home actions and page renderers retain authority.
+local MODE_ART={"rbxassetid://76983936690768","rbxassetid://122480923702993","rbxassetid://78368484154325","rbxassetid://97033201284513","rbxassetid://71977772459288"} -- Multiplayer, Singleplayer, Beat This Siege, Army Sandbox, Survival
 local Shell={};Shell.__index=Shell
 local Tween=game:GetService("TweenService")
 local Theme=require(script.Parent.RTSInterfaceTheme90)
@@ -122,6 +123,11 @@ function Shell.new(h)
  self.BannerAction=label(self.Banner,"Change","Change",12,{TextColor3=C.Muted,TextXAlignment=Enum.TextXAlignment.Right})
  action(self.Banner,"ChoosePlaystyle",function()h.O.Navigate("Perks")end)
  -- lobby GUI pass 4 (desktop): pick a way to play in one bar, then one big PLAY button; the button is the chosen mode's own card
+ -- Blender-rendered mode pictures (art/icons/mode_icons_brick.py), in card order; they replace the flat sigils
+ for i,c in self.Cards do
+  local pic=make("ImageLabel",c.Frame,{Name="Arrow",Image=MODE_ART[i],BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,ZIndex=c.Arrow.ZIndex})
+  c.Arrow:Destroy();c.Arrow=pic
+ end
  for _,c in self.Cards do
   local st=c.Frame:FindFirstChildOfClass("UIStroke")
   c.Base={Text=c.Title.Text,BG=c.Frame.BackgroundColor3,BT=c.Frame.BackgroundTransparency,SC=st and st.Color,ST=st and st.Transparency,TC=c.Title.TextColor3,DC=c.Description.TextColor3}
@@ -135,9 +141,20 @@ function Shell.new(h)
  for i,name in {"Multiplayer","Singleplayer","Beat This Siege","Army Sandbox","Survival"}do
   local chip=make("TextButton",self.ModeBar,{Name="Mode"..i,LayoutOrder=i,Text=name,Font=Theme.Strong,TextSize=16,TextColor3=C.Text,AutoButtonColor=false,BackgroundColor3=C.Gold,BackgroundTransparency=1,BorderSizePixel=0,AutomaticSize=Enum.AutomaticSize.X,Size=UDim2.fromOffset(0,40),ZIndex=11})
   make("UICorner",chip,{CornerRadius=UDim.new(0,11)})
-  make("UIPadding",chip,{PaddingLeft=UDim.new(0,16),PaddingRight=UDim.new(0,16)})
+  make("UIPadding",chip,{PaddingLeft=UDim.new(0,50),PaddingRight=UDim.new(0,16)})
+  make("ImageLabel",chip,{Name="ModeArt",Image=MODE_ART[i],BackgroundTransparency=1,ScaleType=Enum.ScaleType.Fit,Position=UDim2.fromOffset(-42,2),Size=UDim2.fromOffset(36,36),ZIndex=12})
   chip.Activated:Connect(function()self.Mode=i;self:layout()end)
+  chip:SetAttribute("RTS_KeepInk",true)
+  chip.MouseEnter:Connect(function()if i~=self.Mode then chip.BackgroundTransparency=.82 end end)
+  chip.MouseLeave:Connect(function()if i~=self.Mode then chip.BackgroundTransparency=1 end end)
   self.Chips[i]=chip
+ end
+ self.PlayShadow=make("Frame",self.Hero,{Name="PlayShadow",BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.5,BorderSizePixel=0,Visible=false,ZIndex=8})
+ make("UICorner",self.PlayShadow,{CornerRadius=UDim.new(0,16)})
+ for _,c in self.Cards do -- PLAY press feel: lighter on hover, darker while held
+  local function tint(v)local face=c.Frame:FindFirstChild("PlayFace");if face and face.Enabled then c.Frame.BackgroundColor3=Color3.new(v,v,v)end end
+  c.Button.MouseEnter:Connect(function()tint(1)end);c.Button.MouseLeave:Connect(function()tint(.94)end)
+  c.Button.MouseButton1Down:Connect(function()tint(.8)end);c.Button.MouseButton1Up:Connect(function()tint(1)end)
  end
  self.Footer=make("Frame",root,{Name="CitadelFooter112",BackgroundTransparency=1,ZIndex=12})
  -- lobby GUI pass 2: the lobby chrome was drawn for ~900 px screens and looked tiny on big ones; one UIScale each
@@ -146,6 +163,12 @@ function Shell.new(h)
  for i,id in {"Guide","Settings"}do local old=h.NavButtons[id];old.Parent=self.Footer;old.Position=UDim2.fromOffset((i-1)*108,0);old.Size=UDim2.fromOffset(104,44);old.Font=Theme.Strong;old.TextSize=12;old.TextColor3=C.Muted;old.ZIndex=14 end
  h.Explore.Parent=self.Footer;h.Explore.Text="Walk the courtyard";h.Explore.TextSize=12;h.Explore.TextColor3=C.Text
  h.Version.Parent=self.Footer;h.Version.Text="PRIVATE PLAYTEST";h.Version.TextColor3=C.Muted
+ for _,b in {h.NavButtons.Guide,h.NavButtons.Settings,h.Explore}do -- quiet pill buttons, not bare text
+  b.BackgroundColor3=C.Ink;b.BackgroundTransparency=.3;b.TextColor3=C.Text;b.TextXAlignment=Enum.TextXAlignment.Center
+  local pad=b:FindFirstChildOfClass("UIPadding");if pad then pad.PaddingLeft=UDim.new();pad.PaddingRight=UDim.new()end
+  local r=b:FindFirstChildOfClass("UICorner")or make("UICorner",b,{});r.CornerRadius=UDim.new(0,12)
+  local st=b:FindFirstChildOfClass("UIStroke")or make("UIStroke",b,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border});st.Color=C.Line;st.Transparency=.35;st.Thickness=1
+ end
  local field=h.Backdrop:FindFirstChild("FullBleed")
  if field then local left=field:FindFirstChild("LeftFalloff");if left then left.BackgroundColor3=C.Ink;left.UIGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.2),NumberSequenceKeypoint.new(.24,.3),NumberSequenceKeypoint.new(.42,.8),NumberSequenceKeypoint.new(.62,1),NumberSequenceKeypoint.new(1,1)})end end
  return self
@@ -251,19 +274,23 @@ function Shell:layout()
   local PW,BH=560,104;local PX=math.floor((w-PW)/2)
   if not shown[self.Mode]then self.Mode=1 end
   local total=64+BH
-  deskTop=ht-36-total
+  deskTop=ht-64-total
   self.Hero.Position=UDim2.fromOffset(PX*s,deskTop*s);self.Hero.Size=UDim2.fromOffset(PW,total)
   self.ModeBar.Visible=true;self.ModeBar.Position=UDim2.fromOffset(PW/2,0)
   for i,chip in self.Chips do
    local yes=i==self.Mode;chip.Visible=shown[i]~=nil
-   chip.BackgroundTransparency=yes and 0 or 1;chip.TextColor3=yes and C.Ink or C.Text
+   chip.BackgroundTransparency=yes and 0 or 1;chip.TextColor3=yes and C.Ink or C.Text;chip.TextStrokeTransparency=1
   end
   for i,card in shown do
    local yes=i==self.Mode;card.Frame.Visible=yes
    local st=card.Frame:FindFirstChildOfClass("UIStroke")
    if yes then -- the chosen mode's card becomes the PLAY button
+    for _,t in {card.Title,card.Description}do t:SetAttribute("RTS_KeepInk",true);t.TextStrokeTransparency=1 end -- ink on gold, no blurry outline
+    local face=card.Frame:FindFirstChild("PlayFace")or make("UIGradient",card.Frame,{Name="PlayFace",Rotation=90,Color=ColorSequence.new(Color3.fromRGB(255,214,124),Color3.fromRGB(198,138,50))})
+    face.Enabled=true;card.Frame:FindFirstChildOfClass("UICorner").CornerRadius=UDim.new(0,14)
+    self.PlayShadow.Visible=true;self.PlayShadow.Position=UDim2.fromOffset((PW-420)/2,70);self.PlayShadow.Size=UDim2.fromOffset(420,BH)
     card.Frame.Position=UDim2.fromOffset((PW-420)/2,64);card.Frame.Size=UDim2.fromOffset(420,BH)
-    card.Frame.BackgroundColor3=C.Gold;card.Frame.BackgroundTransparency=.04;if st then st.Color=C.Gold;st.Transparency=.12 end
+    card.Frame.BackgroundColor3=Color3.new(.94,.94,.94);card.Frame.BackgroundTransparency=0;if st then st.Color=C.DarkGold;st.Transparency=0;st.Thickness=3 end
     local room=card.Guided and card.Guided.Visible and card.Guided.Size.X.Offset+12 or 0
     card.Title.Text="PLAY";card.Title.TextXAlignment=Enum.TextXAlignment.Center;card.Title.TextColor3=C.Ink;card.Title.Font=Theme.Heading
     card.Title.Position=UDim2.fromOffset(0,12);card.Title.Size=UDim2.new(1,-room,0,56);card.Title.TextSize=52
@@ -276,8 +303,9 @@ function Shell:layout()
   self.Banner.Position=UDim2.fromOffset(bx,total-92);self.Banner.Size=UDim2.fromOffset(300,52)
   self.BannerLabel.Position=UDim2.fromOffset(16,7);self.BannerName.Position=UDim2.fromOffset(16,24);self.BannerAction.Position=UDim2.new(1,-100,0,14)
  else
-  self.ModeBar.Visible=false
+  self.ModeBar.Visible=false;self.PlayShadow.Visible=false
   for _,card in self.Cards do local b=card.Base;local st=card.Frame:FindFirstChildOfClass("UIStroke") -- back to the stacked cards
+   local face=card.Frame:FindFirstChild("PlayFace");if face then face.Enabled=false end;card.Frame:FindFirstChildOfClass("UICorner").CornerRadius=UDim.new(0,Theme.PanelRadius);if st then st.Thickness=1 end
    card.Title.Text=b.Text;card.Title.TextXAlignment=Enum.TextXAlignment.Left;card.Title.TextColor3=b.TC;card.Description.TextXAlignment=Enum.TextXAlignment.Left;card.Description.TextColor3=b.DC
    card.Frame.BackgroundColor3=b.BG;card.Frame.BackgroundTransparency=b.BT;if st then st.Color=b.SC;st.Transparency=b.ST end
    if not(card.Guided and card.Guided.Visible)then card.Arrow.Visible=true end
@@ -285,9 +313,9 @@ function Shell:layout()
  end
  self.Footer.Position=UDim2.new(0,margin*s,1,-54*s);self.Footer.Size=UDim2.new(1/s,-2*margin,0,44);self.Footer.Visible=landing
  local tiny=w<500
- for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 108),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 11 or 12 end
+ for i,id in {"Guide","Settings"}do local b=h.NavButtons[id];b.Position=UDim2.fromOffset((i-1)*(tiny and 76 or 112),0);b.Size=UDim2.fromOffset(tiny and 72 or 104,44);b.TextSize=tiny and 13 or 15 end
  -- beside How to play / Settings: the bottom-right corner is under the Live card
- h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(0,0);h.Explore.Position=UDim2.fromOffset(216,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
+ h.Explore.Visible=landing;h.Explore.AnchorPoint=Vector2.new(0,0);h.Explore.TextSize=tiny and 13 or 15;h.Explore.Position=UDim2.fromOffset(tiny and 152 or 224,0);h.Explore.Size=UDim2.fromOffset(tiny and 128 or 174,44);h.Explore.Text=tiny and"Courtyard"or"Walk the courtyard"
  h.Version.Visible=false;h.Version.Position=UDim2.new(.5,-100,0,12);h.Version.Size=UDim2.fromOffset(200,20);h.Version.TextXAlignment=Enum.TextXAlignment.Center
  local statusY=deskTop and deskTop-32 or heroTop+contentBottom+12
  h.Status.Visible=landing and not short and(deskTop~=nil or statusY+24<=ht-60);h.Status.Position=UDim2.fromOffset(margin*s,statusY*s);h.Status.Size=UDim2.fromOffset(heroWidth*s,24*s);h.Status.TextSize=math.floor(12*s)

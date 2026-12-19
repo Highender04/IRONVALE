@@ -24,7 +24,8 @@ local function fix(x)
  local to=UI.readableFont(map[x.Font]or x.Font,x.TextSize)
  if to~=x.Font then x.Font=to end
  -- near-black text sits on gold/dark fills and reads as mud: light text with a dark outline instead
- if not x:IsA("TextBox")and dark(x.TextColor3)then x.TextColor3=Theme.C.Bright;x.TextStrokeColor3=Theme.C.Ink;x.TextStrokeTransparency=0 end
+ -- RTS_KeepInk: dark text the layout means (ink on the gold PLAY button) stays as it is
+ if not x:IsA("TextBox")and not x:GetAttribute("RTS_KeepInk")and dark(x.TextColor3)then x.TextColor3=Theme.C.Bright;x.TextStrokeColor3=Theme.C.Ink;x.TextStrokeTransparency=0 end
 end
 local function watch(x)
  local screen=x:FindFirstAncestorWhichIsA("ScreenGui")

@@ -294,6 +294,18 @@ function Home:renderStory(height)
  self.Footnote.Text=table.concat(facts,"   ·   ")
  self.Primary=function()self.O.StartChapter(pick.Id)end
 end
+-- pass 217: the battle-size pictures, rendered in Blender (art/modecards/modecards.py): stud-voxel knights in team
+-- colours on a turf plate, so 1v1 / 2v2 / 3v3 / FFA read at a glance on any screen.
+local CARD_ART={["1v1"]="rbxassetid://122005912838790",["2v2"]="rbxassetid://126321997462437",["3v3"]="rbxassetid://139697686821310",FFA="rbxassetid://122369756769382"}
+local function battleScene(parent,id,h,dim)
+ return make("ImageLabel",parent,{Name="Scene",Image=CARD_ART[Modes.short(id)]or"",ScaleType=Enum.ScaleType.Fit,BackgroundTransparency=1,BorderSizePixel=0,
+  ImageColor3=Color3.new(1-dim,1-dim,1-dim),Position=UDim2.fromOffset(6,6),Size=UDim2.new(1,-12,0,h),ZIndex=parent.ZIndex+1})
+end
+-- a small gold label over a group, without the rule line and 38 px of air the generic section uses
+local function caption(self,value)
+ local x=make("Frame",self.Content,{Name="Caption_"..value,BackgroundTransparency=1,Size=UDim2.new(1,-8,0,20),LayoutOrder=self:nextOrder(),ZIndex=12})
+ text(x,"Label",value,14,{Font=Enum.Font.BuilderSansBold,TextColor3=T.Gold,Size=UDim2.fromScale(1,1)})
+end
 function Home:renderPlay(solo)
  local d=self.Data;local q=d.Queue or{Status="Idle"}
  self.Footer.Visible=true
@@ -365,24 +377,41 @@ function Home:renderPlay(solo)
   self.SwiftMode=partySize==2 and"Swift2v2"or self.SwiftMode
  end
  local format=solo and self.SoloFormat or swift and(self.SwiftMode or"Swift1v1")or self.Mode
+ local shortCards=self.Root.AbsoluteSize.Y<480
+ local cw=math.max(90,math.floor((self.Content.AbsoluteSize.X-6-20)/3)) -- one battle-size card
+ local speedH=shortCards and 44 or 80
  if not solo then
   -- Swiftplay: same battlefields, faster economy and training, and a starting army.
-  self:section("Match speed")
-  local speedRow=make("Frame",self.Content,{Name="MatchSpeed",Size=UDim2.new(1,-6,0,48),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+  -- pass 217: two big tiles; the rules live on the Swiftplay tile instead of a row of their own
+  if not shortCards then caption(self,"Match speed")end -- phones: the tiles name themselves
+  local speedRow=make("Frame",self.Content,{Name="MatchSpeed",Size=UDim2.new(1,-6,0,speedH),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
+  local rules=self.O.C.Match.Swiftplay
+  local roomy=(cw*3+20)/2>=300 and not shortCards
   -- pass 216: Swiftplay is the default quick match; the classic economy is "Full war"
   for i,id in {"Swift","Standard"}do
-   local b=button(speedRow,id,id=="Swift"and("Swiftplay · "..(self.O.C.Match.Swiftplay.TimeLimitMinutes or 15).." min")or"Full war · 30-45 min",function()self.Speed=id;self.O.Refresh()end,false);picked(b,(self.Speed or"Swift")==id)
-   b.Position=UDim2.new((i-1)/2,0,0,0);b.Size=UDim2.new(1/2,-6,0,44)
-  end
-  if swift then
-   local rules=self.O.C.Match.Swiftplay
-   self:row("Swiftplay rules",string.format("Troops train %dx faster, all income is %dx, and you start with %dx gold plus Builders, Swordsmen, Spearmen and Bowmen beside your King.",math.floor(1/rules.TrainTimeMultiplier+.5),rules.IncomeMultiplier,rules.StartingGoldMultiplier))
+   local yes=(self.Speed or"Swift")==id
+   local b=button(speedRow,id,"",function()self.Speed=id;self.O.Refresh()end,false);picked(b,yes)
+   b.BackgroundColor3=yes and T.Selected:Lerp(T.Raised,.62)or T.Raised
+   b.Position=UDim2.new((i-1)/2,i==2 and 6 or 0,0,0);b.Size=UDim2.new(1/2,-6,0,speedH)
+   local icon=UI.icon(b,id=="Swift"and"Hourglass"or"Siege",shortCards and 28 or 40);icon.AnchorPoint=Vector2.new(0,.5);icon.Position=UDim2.new(0,12,.5,0);icon.ZIndex=b.ZIndex+1
+   local left=shortCards and 48 or 64
+   text(b,"Name",id=="Swift"and"Swiftplay"or"Full war",shortCards and 20 or 24,{Font=Enum.Font.LuckiestGuy,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,TextColor3=yes and T.Gold or T.Text,
+    Position=UDim2.fromOffset(left,roomy and 12 or 0),Size=UDim2.new(1,-left-88,roomy and 0 or 1,roomy and 28 or 0),TextYAlignment=roomy and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center})
+   text(b,"Length",id=="Swift"and((rules.TimeLimitMinutes or 15).." min")or"30-45 min",shortCards and 16 or 18,{Font=Enum.Font.BuilderSansBold,TextWrapped=false,TextXAlignment=Enum.TextXAlignment.Right,TextColor3=yes and T.Gold or T.Muted,
+    AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,roomy and 14 or 0),Size=UDim2.new(0,80,roomy and 0 or 1,roomy and 22 or 0)})
+   if roomy then
+    text(b,"Rules",id=="Swift"and string.format("Troops train %dx faster, %dx income, %dx starting gold and a small army",math.floor(1/rules.TrainTimeMultiplier+.5),rules.IncomeMultiplier,rules.StartingGoldMultiplier)
+     or"Normal economy and training · the long campaign",14,{TextColor3=yes and Color3.fromRGB(226,212,184)or T.Muted,TextTruncate=Enum.TextTruncate.AtEnd,Position=UDim2.fromOffset(left,42),Size=UDim2.new(1,-left-14,0,32),TextYAlignment=Enum.TextYAlignment.Top})
+   end
   end
  end
- self:section(solo and"Battle size · bot teams"or swift and"Swiftplay · battle size"or"Battle size · human teams")
- local shortCards=self.Root.AbsoluteSize.Y<480
- local compactCards=self.PagePanel.Size.X.Offset<600
- local cardHeight=shortCards and 54 or compactCards and 124 or 110
+ if not shortCards then caption(self,solo and"Battle size · bot teams"or"Battle size")end
+ -- the cards take the height that is left, so a tall screen shows bigger pictures and a phone keeps them all in view
+ local cap=shortCards and 0 or 30
+ local used=(solo and cap+58 or cap+speedH+10)+cap+(self.Content:FindFirstChild("GuidedDuel")and 90 or 0)+(self.Content:FindFirstChild("PlayTogether")and 90 or 0)+(self.Content:FindFirstChild("SoloTabs")and 54 or 0)
+ local textH=shortCards and 26 or 60
+ local room=self.PagePanel.AbsoluteSize.Y-self.Content.Position.Y.Offset-(shortCards and 68 or 86) -- content height once the footer shows
+ local cardHeight=math.clamp(room-used-8,shortCards and 84 or 132,math.max(textH+60,textH+12+math.floor((cw-12)/1.6)))
  local modes=make("Frame",self.Content,{Name=solo and"SingleplayerFormats"or"MultiplayerFormats",Size=UDim2.new(1,-6,0,cardHeight),BackgroundTransparency=1,LayoutOrder=self:nextOrder(),ZIndex=12})
  make("UIGridLayout",modes,{CellSize=UDim2.new(1/3,-7,0,cardHeight),CellPadding=UDim2.fromOffset(10,0),SortOrder=Enum.SortOrder.LayoutOrder})
  local formats=d.BattleFormats
@@ -390,11 +419,14 @@ function Home:renderPlay(solo)
   local size=Modes.teamSize(id);local yes=format==id
   local ffa=Modes.isFreeForAll(id)
   local available=not formats or formats[id]and formats[id].Available
+  local blocked=not solo and partySize>size
   local b=button(modes,id,"",function()if solo then self.SoloFormat=id elseif swift then self.SwiftMode=id else self.Mode=id end;self.O.Refresh()end);b.LayoutOrder=i
-  b.BackgroundColor3=T.Raised;picked(b,yes)
-  text(b,"Format",Modes.short(id),shortCards and 26 or 32,{Font=Enum.Font.LuckiestGuy,Position=UDim2.fromOffset(12,shortCards and 2 or 7),Size=UDim2.new(1,-24,0,shortCards and 28 or 38),TextColor3=yes and T.Accent or T.Text})
-  text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s\nvs %d bots",size-1,size==2 and""or"s",size))or ffa and"6 players · every kingdom for itself"or size==1 and"1 player per team"or string.format("%d players per team",size),12,{Position=UDim2.fromOffset(12,shortCards and 29 or 47),Size=UDim2.new(1,-24,0,shortCards and 20 or 42),TextColor3=T.Muted})
-  if not solo and partySize>size then
+  b.BackgroundColor3=yes and T.Selected:Lerp(T.Raised,.62)or T.Raised;picked(b,yes)
+  battleScene(b,id,cardHeight-textH-6,yes and 0 or(blocked or not available)and .6 or .3)
+  text(b,"Format",Modes.short(id),shortCards and 20 or 26,{Font=Enum.Font.LuckiestGuy,TextWrapped=false,Position=UDim2.new(0,12,1,-textH+(shortCards and 0 or 4)),Size=UDim2.new(1,-24,0,shortCards and 22 or 30),TextColor3=yes and T.Gold or T.Text})
+  text(b,"Description",solo and(size==1 and"You vs 1 bot"or string.format("You + %d ally bot%s vs %d bots",size-1,size==2 and""or"s",size))or ffa and"6 players · every kingdom for itself"or size==1 and"1 player per team"or string.format("%d players per team",size),14,
+   {TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Visible=not shortCards,Position=UDim2.new(0,12,1,-26),Size=UDim2.new(1,-24,0,18),TextColor3=yes and Color3.fromRGB(226,212,184)or T.Muted})
+  if blocked then
    enable(b,false)
    b.Description.Text=ffa and"Solo only"or"Party too large"
   elseif not available then
@@ -412,8 +444,19 @@ function Home:renderPlay(solo)
   end
  end
  local id=self.O.Player:GetAttribute("RTS_LobbyPerk")or"WarDrums";local perk=self.O.C.King.Perks[id]
- self:section("Your playstyle")
- self:row(perk and perk.Name or"Choose playstyle",(perk and perk.Playstyle or"Choose your strategic identity").."\nChange before starting; it stays locked during the match.",function()self.O.Navigate("Perks")end)
+ -- pass 217: your playstyle rides beside the start button, like a commander card next to Ready
+ local chipW=math.clamp(math.floor(self.Footer.AbsoluteSize.X*.34),150,340)
+ local chip=button(self.Footer,"Playstyle","",function()self.O.Navigate("Perks")end,false);self.FooterChip=chip
+ chip.Size=UDim2.fromOffset(chipW,46);chip.BackgroundColor3=T.Raised
+ local arms=Home.Heraldry189[id]or{Field=T.Raised,Charge=T.Gold}
+ local crest=make("Frame",chip,{Name="Crest",Position=UDim2.fromOffset(4,4),Size=UDim2.fromOffset(38,38),BackgroundColor3=arms.Field,BorderSizePixel=0,ClipsDescendants=true,ZIndex=chip.ZIndex+1})
+ make("UICorner",crest,{CornerRadius=UDim.new(0,8)})
+ local portrait=Visual.playstylePortrait(crest,id);portrait.Size=UDim2.fromScale(1,1)
+ text(chip,"Name",perk and perk.Name or"Choose playstyle",16,{Font=Enum.Font.BuilderSansBold,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Position=UDim2.fromOffset(50,4),Size=UDim2.new(1,-74,0,20)})
+ text(chip,"Hint",chipW>=220 and"Playstyle · locks when the match starts"or"Playstyle",14,{TextColor3=T.Muted,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,Position=UDim2.fromOffset(50,24),Size=UDim2.new(1,-74,0,18)})
+ text(chip,"Arrow","›",22,{Position=UDim2.new(1,-22,0,8),Size=UDim2.fromOffset(16,28),TextColor3=T.Gold})
+ self.CTA.Position=UDim2.fromOffset(chipW+10,0);self.CTA.Size=UDim2.new(1,-chipW-10,0,46)
+ self.Footnote.Position=UDim2.fromOffset(chipW+10,48);self.Footnote.Size=UDim2.new(1,-chipW-10,0,18)
  local profileReady=profileStatus=="Ready"or profileStatus=="Guest"and solo
  local mapReady=not formats or formats[format]and formats[format].Available
  local partyReady=partyLeads and (not solo or canPlaySolo)
@@ -1143,6 +1186,9 @@ function Home:render(page,data)
  self.Page=page;self.Data=data or{};self.Primary=nil;self.Footer.Visible=false;self.QueueTime=nil
  self.O.Player:SetAttribute("RTS_HomePage",self.Root.Visible and page or"Home")
  clear(self.Content);self.Order=0
+ -- the play pages put a playstyle chip beside the start button; every other page gets the full-width button back
+ if self.FooterChip then self.FooterChip:Destroy();self.FooterChip=nil end
+ self.CTA.Position=UDim2.new();self.CTA.Size=UDim2.new(1,0,0,46);self.Footnote.Position=UDim2.fromOffset(0,48);self.Footnote.Size=UDim2.new(1,0,0,18)
  local names={Credits="Artwork credits",Play="Multiplayer",Practice="Singleplayer",Party="Your party",Perks="Playstyles",PerkDetail="Playstyle details",People="Commanders",Customize="Make it yours",Contracts="Daily orders",Titles="Earned titles",Profile="Your profile",Settings="Settings",Guide="How to play",Sieges="Beat This Siege",Ranks="Leaderboards",Survival="Survival"}
  local hints={Sieges="Short tactical challenges: a fixed army, one spell and a clock. Beat your friends' scores.",Ranks="The best commanders in IRONVALE.",Credits="Artist-made models adapted for IRONVALE. Thank you to their creators.",Play="Play against other commanders. Choose your team size.",Practice="The same battlefields and rules, with bots filling both teams.",Party="Gather your allies, then let the leader choose a team battle.",Perks="Choose a card to explore its strengths, tradeoffs and unlocks.",PerkDetail="Your strategic identity for the coming battle.",People="Browse the profiles and medals of commanders in this server.",Customize="Preview your colours, banner and portrait frame before saving.",Contracts="Complete daily orders for Royal Gold, XP and Renown.",Titles="Earn titles through orders and medals. Equip one to show before your name.",Profile="Your record, medal collection and featured achievements.",Settings="Your saved preferences.",Guide="Learn the opening, then put it into practice."}
  self.PageTitle.Text=names[page]or"";self.PageHint.Text=hints[page]or""
@@ -1172,7 +1218,18 @@ function Home:render(page,data)
 end
 
 function Home:layout()
- if self.Shell then self.Shell:layout();return end
+ if self.Shell then
+  self.Shell:layout()
+  -- pass 217: the match screens use a lighter sheet, clear at the top and dense behind the start button,
+  -- so the battlefield stays in view behind the choices
+  local play=self.Page=="Play"or self.Page=="Practice"and self.SoloTab=="Skirmish"
+  local veil=self.PagePanel:FindFirstChild("PlayVeil")or make("UIGradient",self.PagePanel,{Name="PlayVeil",Rotation=90,
+   Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(.55,.3),NumberSequenceKeypoint.new(1,0)})})
+  veil.Enabled=play
+  if play then self.PagePanel.BackgroundTransparency=.12 end
+  self.PageField.BackgroundTransparency=play and .78 or .4
+  return
+ end
  local size=self.Root.AbsoluteSize;local w,h=size.X,size.Y;if w<1 or h<1 then return end
  local page=self.Page or"Home";local landing=page=="Home";local compact=h<610;local short=h<480;local narrow=w<1100
  local margin=w<600 and 28 or math.clamp(w*.055,48,92)

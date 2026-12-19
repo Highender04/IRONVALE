@@ -57,6 +57,8 @@ local function solid(m,shrink)
  part(m,"Scenery collision",V(s.X*shrink,s.Y,s.Z*shrink),cf,nil,{Hidden=true})
  return m
 end
+-- lobby pass 9: the valley battle is a still from the middle of the fight, not two parade grids facing off. The library
+-- units are rigid limb meshes without joints, so a pose turns each limb group about its shoulder or hip.
 local function unit(parent,kind,x,z,yaw,colour,scale)
  local m=UNITS:FindFirstChild("StudVoxel_"..kind):Clone();m.Name=kind
  for _,d in m:GetDescendants()do
@@ -67,6 +69,7 @@ local function unit(parent,kind,x,z,yaw,colour,scale)
  local cf,s=m:GetBoundingBox();local bottom=m:GetPivot():PointToObjectSpace(cf.Position-V(0,s.Y/2,0))
  m:PivotTo(at(x,VALLEY,z,yaw)*CFrame.new(-bottom))
  cloth(m,colour).Parent=parent
+ return m
 end
 
 -- Cliff-sided hill: terraced rock bands with grass ledges, pines and boulders, jittered so it reads as natural rock.
@@ -119,15 +122,240 @@ local function hill(static,rng,name,x0,x1,z0,z1,summit,run,clear)
  end
 end
 
-local function army(parent,side,colour)
- local s=side -- -1 = blue on the west bank facing east, 1 = red on the east bank facing west
- local yaw=s<0 and-90 or 90
- local ranks={{"Shieldman",34},{"Spearman",43},{"Swordsman",52},{"Bowman",63},{"Crossbowman",72}}
- local Z=FIELD -- the battle line
- for _,r in ranks do for i=-3,3 do unit(parent,r[1],s*r[2],Z+i*9+(s>0 and 3 or 0),yaw,colour)end end
- for i=0,5 do unit(parent,"Knight",s*(56+(i%2)*9),Z-40-math.floor(i/2)*9,yaw,colour)end
- for i,kind in {"Trebuchet","Catapult","Ballista","Trebuchet"}do unit(parent,kind,s*90,Z-24+i*14,yaw,colour,2.4)end
- unit(parent,"King",s*84,Z,yaw,colour,2.2);unit(parent,"Commander",s*80,Z+8,yaw,colour);unit(parent,"Hornbearer",s*80,Z-8,yaw,colour)
+local ARM={R={"RUpperArm","RForearm","RHand"},L={"LUpperArm","LForearm","LHand"}}
+local LEG={R={"RThigh","RShin","RFoot"},L={"LThigh","LShin","LFoot"}}
+-- turn a limb group about the joint at the top of its first piece; counter then turns the held weapon about the grip
+local function swing(m,names,a,counter)
+ local top,fore=m:FindFirstChild(names[1]),m:FindFirstChild(names[2])
+ if not top then return end
+ local R=m:GetPivot().Rotation
+ local function about(pos,ang,only)
+  local j=CFrame.new(pos)*R;local t=j*CFrame.Angles(math.rad(ang),0,0)*j:Inverse()
+  for _,p in m:GetChildren()do
+   if p:IsA("BasePart")and table.find(only,(p.Name:gsub("_TeamCloth$","")))then p.CFrame=t*p.CFrame end
+  end
+ end
+ about(top.CFrame*V(0,top.Size.Y/2,0),a,names)
+ if counter and fore then about(fore.CFrame*V(0,-fore.Size.Y/2,0),counter,{names[3]})end
+end
+local function bottom(m)
+ local y=math.huge
+ for _,p in m:GetDescendants()do if p:IsA("BasePart")then
+  local h,c=p.Size/2,p.CFrame
+  y=math.min(y,c.Y-math.abs(c.RightVector.Y)*h.X-math.abs(c.UpVector.Y)*h.Y-math.abs(c.LookVector.Y)*h.Z)
+ end end
+ return y
+end
+local function tilt(m,pitch,roll,y)
+ local p=m:GetPivot();local j=CFrame.new(p.X,bottom(m),p.Z)*p.Rotation
+ m:PivotTo(j*CFrame.Angles(math.rad(pitch),0,math.rad(roll or 0))*j:Inverse()*p)
+ m:PivotTo(m:GetPivot()+V(0,(y or VALLEY)-bottom(m),0))
+end
+-- arm angles: + swings forward and up; the second number turns the weapon (sword, spear, bow) about the hand
+local POSE={
+ raise={R={150,-100}},strike={R={75,-153}},thrust={R={60,-140}},stab={R={-40,-25}},
+ aim={L={100,-80},R={85}},shield={L={55},R={150,-100}},horn={R={115}},rally={R={165,-150}},
+}
+local function fighter(parent,kind,x,z,tx,tz,colour,pose,o)
+ o=o or {}
+ local m=unit(parent,kind,x,z,math.deg(math.atan2(-(tx-x),-(tz-z))),colour,o.scale)
+ local p=POSE[pose]
+ if p then for side,a in p do swing(m,ARM[side],a[1],a[2])end end
+ if o.stride~=false then swing(m,LEG.L,o.stride or 24);swing(m,LEG.R,-(o.stride or 24)*.8)end
+ tilt(m,o.lean or-10,o.roll,o.y)
+ return m
+end
+local function fallen(parent,rng,kind,x,z,colour)
+ local m=unit(parent,kind,x,z,rng:NextNumber(0,360),colour)
+ swing(m,ARM.R,rng:NextNumber(60,170));swing(m,ARM.L,rng:NextNumber(-20,90))
+ tilt(m,rng:NextNumber()<.5 and 86 or-86,rng:NextNumber(-15,15),VALLEY-.4)
+end
+local function arrow(parent,pos,dir)
+ local cf=CFrame.lookAt(pos,pos+dir)
+ part(parent,"Arrow",V(.3,.3,4.2),cf,rgb(96,70,44),{Collide=false,Shadow=false})
+ part(parent,"Arrow head",V(.5,.5,.7),cf*CFrame.new(0,0,-2.3),rgb(70,72,78),{Collide=false,Shadow=false})
+ part(parent,"Fletching",V(1,.12,1),cf*CFrame.new(0,0,1.8),rgb(236,228,210),{Collide=false,Shadow=false})
+end
+-- a volley frozen on its way down: arrows spread along the falling half of one arc
+local function volley(parent,rng,x0,x1,z,height,n)
+ for _=1,n do
+  local t=rng:NextNumber(.42,.78);local dz=rng:NextNumber(-22,22)
+  local pos=V(x0+(x1-x0)*t+rng:NextNumber(-3,3),VALLEY+14+4*height*t*(1-t)+rng:NextNumber(-2,2),z+dz)
+  arrow(parent,pos,V(x1-x0,4*height*(1-2*t),0).Unit)
+ end
+end
+local function smoke(parent,rate,size)
+ local e=Instance.new("ParticleEmitter");e.Name="Battle smoke";e.Texture="rbxasset://textures/particles/smoke_main.dds"
+ e.Rate=rate;e.Lifetime=NumberRange.new(4,7);e.Speed=NumberRange.new(2,4);e.SpreadAngle=Vector2.new(20,20)
+ e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,size),NumberSequenceKeypoint.new(1,size*3)})
+ e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,1)})
+ e.Color=ColorSequence.new(rgb(84,78,72));e.LightInfluence=1;e.Parent=parent;return e
+end
+-- a catapult stone in flight: burning, with a trail of smoke puffs back along its arc
+local function stone(parent,from,to,height,t)
+ local function arc(u)return from:Lerp(to,u)+V(0,4*height*u*(1-u),0)end
+ local ball=part(parent,"Catapult stone",V(4.5,4.5,4.5),CFrame.new(arc(t)),rgb(92,88,82),{Class="Part",Collide=false})
+ ball.Shape=Enum.PartType.Ball;ball.Color=rgb(58,52,48)
+ local ember=part(parent,"Stone embers",V(5.4,5.4,5.4),ball.CFrame,rgb(255,120,30),{Class="Part",Collide=false,Neon=true})
+ ember.Shape=Enum.PartType.Ball;ember.Transparency=.55
+ local fire=Instance.new("Fire");fire.Size=8;fire.Heat=6;fire.Color=rgb(255,140,40);fire.SecondaryColor=rgb(255,60,20);fire.Parent=ball
+ local light=Instance.new("PointLight");light.Color=rgb(255,140,60);light.Range=18;light.Brightness=3;light.Parent=ball
+ for i=1,7 do
+  local puff=part(parent,"Stone trail",V(1,1,1)*(2.4+i*.7),CFrame.new(arc(t-i*.025)),rgb(78,72,68),{Class="Part",Collide=false,Shadow=false})
+  puff.Shape=Enum.PartType.Ball;puff.Material=Enum.Material.SmoothPlastic;puff.Transparency=.3+i*.09
+ end
+end
+-- the moment a stone lands: flash, fire, smoke and clods of earth thrown out of the crater
+local function impact(parent,rng,c)
+ local flash=part(parent,"Impact flash",V(9,9,9),CFrame.new(c+V(0,2,0)),rgb(255,170,70),{Class="Part",Collide=false,Neon=true})
+ flash.Shape=Enum.PartType.Ball;flash.Transparency=.3
+ local fire=Instance.new("Fire");fire.Size=12;fire.Heat=9;fire.Color=rgb(255,150,50);fire.SecondaryColor=rgb(200,60,20);fire.Parent=flash
+ smoke(flash,6,6)
+ for i=1,12 do
+  local a=i/12*math.pi*2+rng:NextNumber(-.2,.2);local r=rng:NextNumber(4,11)
+  part(parent,"Thrown earth",V(1,1,1)*rng:NextNumber(1.4,3),CFrame.new(c+V(math.cos(a)*r,rng:NextNumber(3,15),math.sin(a)*r))*CFrame.Angles(rng:NextNumber(0,6),rng:NextNumber(0,6),0),rgb(110,86,60),{Collide=false,Material=Enum.Material.Ground})
+ end
+end
+
+-- a straight glowing segment between two points (lightning bolt pieces)
+local function beam(parent,name,a,b,w,color,transp)
+ local p=part(parent,name,V(w,w,(b-a).Magnitude+w*.5),CFrame.lookAt((a+b)/2,b),color,{Class="Part",Collide=false,Neon=true})
+ p.Transparency=transp or 0;return p
+end
+-- pass 228: a blue wizard's lightning strike, frozen the instant it hits: storm cloud, jagged bolt with branches, flash, scorch
+local function lightning(parent,rng,c)
+ local top=c+V(0,78,0)
+ for i=1,16 do -- a soft grey thunderhead: pale billows on top, darker underneath (the first pass read as black balls)
+  local a=i/16*math.pi*2+rng:NextNumber(-.3,.3);local r=rng:NextNumber(3,17);local y=rng:NextNumber(-3,5)
+  local tone=math.clamp(.55+y/12+rng:NextNumber(-.06,.06),.35,.9)
+  local puff=part(parent,"Storm cloud",V(1,1,1)*rng:NextNumber(8,18),CFrame.new(top+V(math.cos(a)*r,y,math.sin(a)*r*.7)),Color3.fromRGB(112,116,132):Lerp(Color3.fromRGB(214,218,228),tone),{Class="Part",Collide=false,Shadow=false})
+  puff.Shape=Enum.PartType.Ball;puff.Material=Enum.Material.SmoothPlastic;puff.Transparency=.08
+ end
+ local core=rgb(236,244,255);local glow=rgb(130,170,255)
+ local function bolt(from,to,steps,w,jag)
+  local last=from
+  for i=1,steps do
+   local u=i/steps;local pt=from:Lerp(to,u)
+   if i<steps then pt+=V(rng:NextNumber(-jag,jag),rng:NextNumber(-1,1),rng:NextNumber(-jag,jag))end
+   beam(parent,"Lightning bolt",last,pt,w,core)
+   beam(parent,"Lightning glow",last,pt,w*3.2,glow,.62)
+   last=pt
+  end
+ end
+ bolt(top-V(0,4,0),c,11,.9,5)
+ for _=1,3 do -- forks off the main bolt
+  local y=rng:NextNumber(.3,.65);local from=top:Lerp(c,y)
+  local ang=rng:NextNumber(0,math.pi*2)
+  bolt(from,from+V(math.cos(ang)*rng:NextNumber(10,16),-rng:NextNumber(10,20),math.sin(ang)*rng:NextNumber(10,16)),4,.45,2.5)
+ end
+ local flash=part(parent,"Lightning flash",V(10,10,10),CFrame.new(c+V(0,2,0)),glow,{Class="Part",Collide=false,Neon=true})
+ flash.Shape=Enum.PartType.Ball;flash.Transparency=.35
+ local light=Instance.new("PointLight");light.Color=glow;light.Range=40;light.Brightness=4;light.Parent=flash
+ local spark=Instance.new("ParticleEmitter");spark.Name="Lightning sparks";spark.Texture="rbxasset://textures/particles/sparkles_main.dds"
+ spark.Rate=30;spark.Lifetime=NumberRange.new(.4,.9);spark.Speed=NumberRange.new(10,22);spark.SpreadAngle=Vector2.new(180,180)
+ spark.Color=ColorSequence.new(core,glow);spark.LightEmission=1;spark.Size=NumberSequence.new(1.2,0);spark.Parent=flash
+ local scorch=part(parent,"Lightning scorch",V(.3,16,16),CFrame.new(c+V(0,.1,0))*CFrame.Angles(0,0,math.pi/2),rgb(34,30,30),{Class="Part",Collide=false,Shadow=false})
+ scorch.Shape=Enum.PartType.Cylinder;scorch.Material=Enum.Material.SmoothPlastic
+ for i=1,8 do -- earth and sparks blasted out of the strike point
+  local a=i/8*math.pi*2+rng:NextNumber(-.3,.3);local r=rng:NextNumber(3,8)
+  part(parent,"Thrown earth",V(1,1,1)*rng:NextNumber(1.2,2.4),CFrame.new(c+V(math.cos(a)*r,rng:NextNumber(2,9),math.sin(a)*r))*CFrame.Angles(rng:NextNumber(0,6),rng:NextNumber(0,6),0),rgb(70,58,46),{Collide=false,Material=Enum.Material.Ground})
+ end
+end
+-- pass 228: a red wizard's Frost Nova bursting under the blue knights' charge: frost disc, ice shards, icy mist
+local function frost(parent,rng,c,radius)
+ local ice=rgb(150,214,255);local deep=rgb(70,150,230)
+ local disc=part(parent,"Frost ground",V(.4,radius*2,radius*2),CFrame.new(c+V(0,.2,0))*CFrame.Angles(0,0,math.pi/2),rgb(186,224,248),{Class="Part",Collide=false,Shadow=false})
+ disc.Shape=Enum.PartType.Cylinder;disc.Material=Enum.Material.Ice;disc.Transparency=.15
+ local ring=part(parent,"Frost ring",V(.5,radius*2.1,radius*2.1),disc.CFrame,ice,{Class="Part",Collide=false,Neon=true})
+ ring.Shape=Enum.PartType.Cylinder;ring.Transparency=.55
+ for i=1,22 do -- shards bursting outward, leaning away from the centre, bigger toward the rim
+  local a=i/22*math.pi*2+rng:NextNumber(-.15,.15);local r=rng:NextNumber(.35,1)*radius
+  local h=rng:NextNumber(5,10)*(.6+r/radius)
+  local base=c+V(math.cos(a)*r,0,math.sin(a)*r)
+  local cf=CFrame.lookAt(base,base+V(math.cos(a),0,math.sin(a)))*CFrame.Angles(math.rad(-rng:NextNumber(30,60)),0,0)
+  local sh=part(parent,"Ice shard",V(2,2,h)*rng:NextNumber(.8,1.3),cf*CFrame.new(0,0,-h/2),i%2==0 and deep or ice,{Class="Part",Collide=false})
+  sh.Material=Enum.Material.Glass;sh.Transparency=.1
+ end
+ local mist=Instance.new("ParticleEmitter");mist.Name="Frost mist";mist.Texture="rbxasset://textures/particles/smoke_main.dds"
+ mist.Rate=8;mist.Lifetime=NumberRange.new(3,5);mist.Speed=NumberRange.new(1,3);mist.SpreadAngle=Vector2.new(60,60)
+ mist.Size=NumberSequence.new(5,12);mist.Transparency=NumberSequence.new(.55,1);mist.Color=ColorSequence.new(rgb(225,242,255));mist.Parent=ring
+ local glint=Instance.new("ParticleEmitter");glint.Name="Frost glints";glint.Texture="rbxasset://textures/particles/sparkles_main.dds"
+ glint.Rate=14;glint.Lifetime=NumberRange.new(1,2);glint.Speed=NumberRange.new(1,4);glint.Color=ColorSequence.new(rgb(240,250,255));glint.LightEmission=1;glint.Size=NumberSequence.new(.8,0);glint.Parent=ring
+ local light=Instance.new("PointLight");light.Color=ice;light.Range=26;light.Brightness=1.5;light.Parent=ring
+end
+
+local function battle(parent)
+ local rng=Random.new(2149)
+ local B,R=BLUE,RED
+ local DECK=-57 -- bridge deck top
+ -- the clash on the bridge: pairs locked in combat, red pushing west
+ for i,x in {-15,-9,-3,3,9,15}do
+  for _,z in {FIELD-3.5,FIELD+3.5}do
+   local bx,rx=x-2.6,x+2.6
+   local jit=rng:NextNumber(-1,1)
+   local bp=({"strike","raise","shield","thrust"})[rng:NextInteger(1,4)]
+   local rp=({"raise","strike","thrust","shield"})[rng:NextInteger(1,4)]
+   local bk=bp=="thrust"and"Spearman"or bp=="shield"and"Shieldman"or"Swordsman"
+   local rk=rp=="thrust"and"Spearman"or rp=="shield"and"Shieldman"or"Swordsman"
+   if (i+math.floor(z))%3~=0 then
+    fighter(parent,bk,bx,z+jit,rx,z,B,bp,{y=DECK,lean=-14,roll=rng:NextNumber(-6,6)})
+    fighter(parent,rk,rx,z-jit,bx,z,R,rp,{y=DECK,lean=-14,roll=rng:NextNumber(-6,6)})
+   end
+  end
+ end
+ -- melee spilling off both ends of the bridge and into the shallows
+ for _,c in {{-30,FIELD-16},{-34,FIELD+14},{-26,FIELD+26},{28,FIELD-20},{33,FIELD+12},{-7,FIELD-24},{6,FIELD+22},{-40,FIELD-30}}do
+  local x,z=c[1],c[2];local ang=rng:NextNumber(0,math.pi*2);local dx,dz=math.cos(ang)*2.8,math.sin(ang)*2.8
+  local wade=math.abs(x)<13 and VALLEY-2.4 or nil
+  local poses={"raise","strike","thrust","stab","shield"}
+  local function kind(p)return p=="thrust"and"Spearman"or p=="shield"and"Shieldman"or(rng:NextNumber()<.25 and"Knight"or"Swordsman")end
+  local bp,rp=poses[rng:NextInteger(1,5)],poses[rng:NextInteger(1,5)]
+  fighter(parent,kind(bp),x-dx,z-dz,x+dx,z+dz,B,bp,{y=wade,lean=-12})
+  fighter(parent,kind(rp),x+dx,z+dz,x-dx,z-dz,R,rp,{y=wade,lean=-12})
+ end
+ -- spear walls pressing toward the river, loose and staggered
+ for s,col in {[-1]=B,[1]=R}do
+  for i=-4,4 do
+   local x=s*rng:NextNumber(42,50);local z=FIELD+i*8+rng:NextNumber(-2,2)
+   if math.abs(i)>1 then fighter(parent,i%2==0 and"Spearman"or"Shieldman",x,z,x-s*20,z+rng:NextNumber(-6,6),col,i%2==0 and"thrust"or"shield",{lean=-16,stride=30})end
+  end
+  -- archers loosing over the river; their volley is in the air above the fight
+  for i=-3,3 do
+   local x=s*rng:NextNumber(62,70);local z=FIELD+i*9+rng:NextNumber(-2,2)
+   fighter(parent,i%2==0 and"Bowman"or"Crossbowman",x,z,0,z,col,"aim",{lean=4,stride=18})
+  end
+  volley(parent,rng,s*64,-s*40,FIELD,34,14)
+  -- the King rallies from behind the line; commander and hornbearer beside him
+  fighter(parent,"King",s*84,FIELD,0,FIELD,col,"rally",{scale=2.2,lean=-4})
+  fighter(parent,"Commander",s*80,FIELD+8,0,FIELD+4,col,"raise",{lean=-6})
+  fighter(parent,"Hornbearer",s*80,FIELD-8,0,FIELD-4,col,"horn",{lean=6,stride=12})
+  for i,kind in {"Trebuchet","Catapult","Ballista","Trebuchet"}do unit(parent,kind,s*90,FIELD-24+i*14,s<0 and-90 or 90,col,2.4)end
+ end
+ -- blue knights charging along the near bank into red's flank
+ for i=0,5 do
+  local x=-22+(i%3)*7+rng:NextNumber(-1.5,1.5);local z=FIELD-34-math.floor(i/3)*8
+  fighter(parent,"Knight",x,z,x+40,z+18,B,i%2==0 and"raise"or"strike",{lean=-20,stride=34})
+ end
+ -- the fallen
+ for i,c in {{-22,FIELD-8},{-36,FIELD+4},{24,FIELD+6},{38,FIELD-10},{-10,FIELD+30},{12,FIELD-30},{-48,FIELD+20},{30,FIELD+28}}do
+  fallen(parent,rng,({"Swordsman","Spearman","Shieldman","Swordsman"})[i%4+1],c[1],c[2],i%2==0 and B or R)
+ end
+ -- a red catapult stone about to land in the blue line, and the last one landing now
+ local fx=group(parent,"Battle effects")
+ stone(fx,V(90,VALLEY+12,FIELD+10),V(-46,VALLEY,FIELD+18),44,.62)
+ stone(fx,V(-90,VALLEY+14,FIELD-10),V(40,VALLEY,FIELD-30),50,.4)
+ impact(fx,rng,V(-24,VALLEY,FIELD+10))
+ -- pass 228: spells. Lightning hits the red spear wall; a Frost Nova freezes the blue knights' charge.
+ lightning(fx,rng,V(46,VALLEY,FIELD+6))
+ for _,c in {{42,FIELD+3,-60},{50,FIELD+10,55}}do
+  local m=fighter(parent,"Spearman",c[1],c[2],46,FIELD+6,R,"raise",{stride=40})
+  tilt(m,c[3],rng:NextNumber(-30,30),VALLEY+rng:NextNumber(4,8)) -- flung by the strike
+ end
+ frost(fx,rng,V(-15,VALLEY+.8,FIELD-38),15) -- sits on the river surface (y about VALLEY+.6): the nova freezes the water
+ for _,c in {{-20,FIELD+14,40},{-29,FIELD+7,-55}}do
+  local m=fighter(parent,"Swordsman",c[1],c[2],-24,FIELD+10,B,"raise",{stride=40})
+  tilt(m,c[3],rng:NextNumber(-30,30),VALLEY+rng:NextNumber(5,9)) -- thrown off their feet by the blast
+ end
 end
 
 function K.build()
@@ -312,7 +540,7 @@ function K.build()
   if (math.abs(x)>140 or z<-120) and math.abs(x)>24 and (math.abs(z-FIELD)>40 or math.abs(x)>110) then put(meadow,rng:NextNumber()<.6 and"Bush"or"Rocks",x,VALLEY,z,rng:NextNumber(4,8),rng:NextNumber(0,360))end
  end
  local troops=group(static,"Armies")
- army(troops,-1,BLUE);army(troops,1,RED)
+ battle(troops)
  local camps=group(static,"War camps")
  for _,c in {{-1,BLUE},{1,RED}}do
   local s=c[1]
@@ -368,6 +596,8 @@ function K.build()
  root.WorldPivot=CFrame.identity
  return root
 end
+
+K.battle=battle -- lets an editor re-pose an existing lobby's Armies folder
 
 function K.install(activate)
  assert(not game:GetService("RunService"):IsRunning(),"Run this in Studio Edit, not in a playtest.")

@@ -10,6 +10,7 @@ local snapshotRemote = events:WaitForChild("GetMatchState")
 local Constants=require(game.ReplicatedStorage.RTS:WaitForChild("Constants"))
 local MapPreview=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapPreview"))
 local MapNames=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapNames216"))
+local MatchStage=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMatchStage")) -- versus screen and victory stage
 local previous = playerGui:FindFirstChild("RTSMatchGui")
 if previous then previous:Destroy() end
 local gui = Instance.new("ScreenGui")
@@ -369,15 +370,15 @@ local function storyScenes(state)
      Shots={{Shot="Overview",Text="Destroy the enemy Castle. Guard your own."}}})
     if latest then apply(latest)end
    end)
-  elseif state.Phase=="Results"and storyOutro~=key and quickCastles then
+  elseif state.Phase=="Results"and storyOutro~=key then
    storyOutro=key
    local home,enemy=Cutscene.castles()
-   local fallen=state.Won and not enemy and quickCastles.Enemy or not state.Won and not home and quickCastles.Home -- only when a Castle really fell
-   if not fallen then return end
+   local fallen=quickCastles and(state.Won and not enemy and quickCastles.Enemy or not state.Won and not home and quickCastles.Home) -- only when a Castle really fell
    task.spawn(function()
     while player:GetAttribute("RTS_CutscenePlaying")==true do task.wait(.2)end
-    Cutscene.play({Kind="Outro",Kicker=state.Won and"VICTORY"or"DEFEAT",Title=state.Won and"The enemy Castle falls!"or"Your Castle has fallen",TitleSeconds=2,ShotSeconds=3.4,
-     Focus=fallen,Shots={{Shot="Ruins",Text=state.Won and"The field is yours."or"Regroup and take your revenge."}}})
+    if fallen then Cutscene.play({Kind="Outro",Kicker=state.Won and"VICTORY"or"DEFEAT",Title=state.Won and"The enemy Castle falls!"or"Your Castle has fallen",TitleSeconds=2,ShotSeconds=3.4,
+     Focus=fallen,Shots={{Shot="Ruins",Text=state.Won and"The field is yours."or"Regroup and take your revenge."}}})end
+    MatchStage.victory(state) -- then the winners' stage: castle on fire, fireworks
     if latest then apply(latest)end
    end)
   end
@@ -408,6 +409,7 @@ function apply(state)
   player:SetAttribute("RTS_OpeningHelpSkipped149",false)
  end
 	latest=state
+ MatchStage.versus(state)
  readyButton.Active=true
  local mine;for _,p in state.Participants or{}do if p.UserId==player.UserId then mine=p end end
  startNow.Visible=state.Participant==true and state.Phase=="Countdown"and state.BattlePrepared==true and state.RequiredPlayers==1 and state.LoadingStage~="Countdown"and not(mine and mine.Loaded)
