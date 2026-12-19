@@ -2146,4 +2146,5 @@ require(script.Parent.RTSWarWagonDefinitions).apply(C)
 require(script.Parent.RTSBalance196).apply(C) -- pass 196: faster training, more housing, lighter buildings
 require(script.Parent.RTSBalance214).apply(C) -- pass 214: unit prices and counters (docs/balance)
 require(script.Parent.RTSBalance225).apply(C) -- pass 225: Spread line counters splash; spell rework
+require(script.Parent.RTSMirrorGuardDefinitions).apply(C) -- Mirror Guard, from the final Shieldman/Knight values
 return C

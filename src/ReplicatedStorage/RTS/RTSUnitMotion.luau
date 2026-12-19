@@ -393,8 +393,11 @@ function Motion.render(r,dt,time,quality,camera,speed)
    for _,p in s.Arrows do p.Transparency=attacking and age>=windup and age<duration*.75 and 1 or 0 end
   end
   if role.Shield then
-   set(s,"LShoulder",.18+anticipate*.16,-.12,-.18)
-   set(s,"LElbow",.70+anticipate*.10,0,0);set(s,"LWrist",-.88-anticipate*.16,0,0)
+   -- Mirror Guard: the shield snaps up and forward for a moment when it reflects (RTS_MirrorFlashAt, server time)
+   local flashAt=model:GetAttribute("RTS_MirrorFlashAt")
+   local raise=flashAt and math.clamp(1-(workspace:GetServerTimeNow()-flashAt)/.45,0,1)or 0
+   set(s,"LShoulder",.18+anticipate*.16+raise*.85,-.12,-.18)
+   set(s,"LElbow",.70+anticipate*.10-raise*.35,0,0);set(s,"LWrist",-.88-anticipate*.16,0,0)
   end
   if role.Tool=="Hammer"or role.Tool=="Mallet"then
    set(s,"RElbow",.70,0,0);set(s,"RWrist",-.75,0,0)

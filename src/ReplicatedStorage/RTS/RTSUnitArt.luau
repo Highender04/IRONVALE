@@ -32,6 +32,7 @@ Art.Roles={
  SiegeCrew={Hat="Cap",Cloth="Cream",Apron=true},
 }
 Art.Roles.Wizard={Hat="Hood",Cloth="Scholar",Tool="Staff",Cape=true}
+Art.Roles.MirrorGuard={Hat="Visor",Armor="Plate",Tool="ShortSword",Shield="Tower",Cape=true}
 Art.Roles.Bandit={Hat="Hood",Cloth="Olive",Tool="ShortSword"}
 Art.Roles.Thief={Hat="Hood",Cloth="Olive",Tool="None"}
 Art.Roles.Commander={Hat="Nasal",Armor="Mail",Tool="Sword",Cape=true}

@@ -84,6 +84,7 @@ function Audio:play(kind,position)
   Blast={Cooldown=.18,Volume=.26,Pitch=.92,Asset="rbxasset://sounds/impact_explosion_03.mp3",Assets=SFX.Blast}, -- siege landing (RTSBattleFX); the fallback file ships with every client
   RamHit={Cooldown=.3,Volume=.3,Pitch=.6,Asset="rbxasset://sounds/impact_explosion_03.mp3",Assets=SFX.Blast}, -- pass 227: battering ram strike (RTSBattleFX)
   ArrowHit={Cooldown=.12,Volume=.08,Pitch=1,Assets=SFX.ArrowHit,Only=true}, -- arrow/bolt landing (RTSBattleFX)
+  Mirror={Cooldown=.12,Volume=.2,Pitch=1.7,Assets=SFX.Clang,Only=true}, -- Mirror Guard reflection: a high, ringing clang
   MagicHit={Cooldown=.25,Volume=.16,Pitch=1,Assets=SFX.MagicHit,Only=true}, -- wizard fire orb landing (RTSBattleFX)
   Fall={Cooldown=.30,Volume=.12,Pitch=1,Assets=SFX.Fall,Only=true}} -- unit death (RTSBattleFX)
  local profile=profiles[kind]

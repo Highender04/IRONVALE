@@ -3128,6 +3128,10 @@ local function damageObject(target, amount, attacker, category, researchSecondar
 	end
 end
 
+-- Mirror Guard: arrows and wizard bolts that land on a guard, or on an ally in its cone, fly back (RTSMirrorGuard).
+V9.Mirror=require(script.Parent.RTSMirrorGuard).new({Constants=Constants,Spatial=V9.Spatial,Team=getTeamId,Position=getObjectPosition,
+ Damage=damageObject,Effects=effectsFolder,Epoch=function()return V9.RoundEpoch end})
+
 local function lineOfSight(attacker, target, origin, targetPos)
  return require(RTS.RTSRangedSight107).clear(attacker,target,origin,targetPos,map,buildingsFolder,V9.CastleSpace)
 end
@@ -3262,6 +3266,8 @@ local function fireProjectile(attacker, target, damage, speed, color)
   if matchEnded or epoch~=V9.RoundEpoch then return end
   local credited=attacker.Parent and attacker or nil
   if not lineOfSight(attacker,target,origin,destination)then return end
+  -- a reflected shot hurts no one here (no splash either) and returns half its damage to the shooter
+  if V9.Mirror:reflect(attacker,unitType or artistBuilding,target,damage,origin)then return end
   if splash then
    if V9.Development then V9.Development:effect(destination,splashRadius,Color3.fromRGB(211,149,85),.4)end
    if target.Parent and target:GetAttribute("RTS_ObjectType")=="Building"and getTeamId(target)~=team then damageObject(target,damage,credited,"Splash")end
@@ -5815,7 +5821,8 @@ function AI.createBrain(botSlot)
   if unitType == "Swordsman"
 			or unitType == "Spearman"
 			or unitType == "Shieldman"
-			or unitType == "Halberdier" then
+			or unitType == "Halberdier"
+			or unitType == "MirrorGuard" then
 			neededType = "Barracks"
 
 		elseif unitType == "Bowman"
@@ -5934,6 +5941,8 @@ function AI.createBrain(botSlot)
 			Spearman = 0,
 			Buildings = 0,
 			Fortifications = 0,
+			Mage = 0,
+			Crossbow = 0,
 		}
 
 		for _, unit in ipairs(unitsFolder:GetChildren()) do
@@ -5954,6 +5963,7 @@ function AI.createBrain(botSlot)
 				elseif counts[class] ~= nil then
 					counts[class] += 1
 				end
+				if unit:GetAttribute("RTS_UnitType") == "Crossbowman" then counts.Crossbow += 1 end
 			end
 		end
 
@@ -6029,6 +6039,14 @@ function AI.createBrain(botSlot)
 				return "Halberdier"
 			elseif AI.aiProductionBuildingFor("Spearman") then
 				return "Spearman"
+			end
+		end
+
+		-- Mirror Guards answer bows and wizards, but not crossbows (bolts go through the mirror)
+		do
+			local reflectable = enemy.Ranged - enemy.Crossbow + enemy.Mage
+			if reflectable >= 4 and enemy.Crossbow * 2 < reflectable and #AI.aiUnits("MirrorGuard") < 2 and AI.aiCanTrain("MirrorGuard") then
+				return "MirrorGuard"
 			end
 		end
 

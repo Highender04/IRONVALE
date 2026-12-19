@@ -13,7 +13,7 @@ S.Max=60
 S.TimeLimit=180
 -- land troops that fight other troops (Trebuchets and naval units cannot)
 S.Units={}
-for _,id in {"Swordsman","Shieldman","Spearman","Halberdier","Bowman","Crossbowman","Longbowman","LightCavalry","Knight","MountedArcher","Wizard","Catapult"}do
+for _,id in {"Swordsman","Shieldman","Spearman","Halberdier","Bowman","Crossbowman","Longbowman","LightCavalry","Knight","MountedArcher","Wizard","Catapult","MirrorGuard"}do -- new troops go last: share codes index this list
  if C.Units[id]then table.insert(S.Units,id)end
 end
 S.Allowed={};for _,id in S.Units do S.Allowed[id]=true end

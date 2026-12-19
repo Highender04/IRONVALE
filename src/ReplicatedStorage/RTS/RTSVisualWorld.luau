@@ -167,6 +167,7 @@ function Visual:attributes(record,attributes,clear)
   if attributes.RTS_IronboltAim185 then IronboltArt.aim(m,attributes.RTS_IronboltAim185)end
   if attributes.RTS_IronboltReloadAt185 then IronboltArt.reload(m,attributes.RTS_IronboltReloadAt185)end
  end
+ if attributes and(attributes.RTS_MirrorCrystals~=nil or attributes.RTS_MirrorFlashAt~=nil)then self:mirror(record)end
  local chainKind=m:GetAttribute("RTS_BuildingType")
  if chainKind=="HarborChainPost"or chainKind=="ChainBuoy"then require(self.RTS.RTSHarborChainArt).update(m)end
  local hornUntil=m:GetAttribute("RTS_HornPlayingUntil")or 0
@@ -275,6 +276,32 @@ function Visual:attributes(record,attributes,clear)
 	require(self.RTS.RTSBuildingDamage107).update(record)
  local gate=m:FindFirstChild("GateDoor",true)
 	if gate then local open=m:GetAttribute("RTS_GateOpen")==true;self:safeSolid(record,gate,not under and not open);gate.Transparency=1 end
+end
+-- Mirror Guard: spent crystals go dark; a fresh reflection flashes the glass and rings (server attributes, RTSMirrorGuard).
+local crystalLit,crystalDark=Color3.fromRGB(110,235,255),Color3.fromRGB(38,52,62)
+function Visual:mirror(record)
+ local m=record.Model
+ local lit=m:GetAttribute("RTS_MirrorCrystals")or 3
+ for i=1,3 do
+  local c=m:FindFirstChild("LForearm_MirrorCrystal"..i,true)
+  if c then c.Color=i<=lit and crystalLit or crystalDark;c.Material=i<=lit and Enum.Material.Neon or Enum.Material.SmoothPlastic end
+ end
+ local flashAt=m:GetAttribute("RTS_MirrorFlashAt")
+ if flashAt and flashAt>(record.MirrorFlashAt or 0)then
+  local fresh=record.MirrorFlashAt~=nil or workspace:GetServerTimeNow()-flashAt<.5
+  record.MirrorFlashAt=flashAt
+  local glass=m:FindFirstChild("LForearm_MirrorGlass",true)
+  local at=glass and glass.Position or m:GetPivot().Position+Vector3.new(0,2.6,0)
+  if fresh then
+   local flash=Instance.new("Part");flash.Name="MirrorFlash";flash.Shape=Enum.PartType.Ball;flash.Size=Vector3.one*1.2
+   flash.Material=Enum.Material.Neon;flash.Color=crystalLit;flash.Transparency=.15
+   flash.Anchored=true;flash.CanCollide=false;flash.CanTouch=false;flash.CanQuery=false;flash.CastShadow=false
+   flash.Position=at;flash.Parent=workspace
+   game:GetService("TweenService"):Create(flash,TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Size=Vector3.one*4.2,Transparency=1}):Play()
+   game:GetService("Debris"):AddItem(flash,.35)
+   self.Audio:play("Mirror",at)
+  end
+ end
 end
 function Visual:banner(record)
 	if record.Kind~="Castle" and record.Model:GetAttribute("RTS_UnitType")~="King" then return end

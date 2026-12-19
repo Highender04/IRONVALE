@@ -3,7 +3,7 @@ local TC=require(script.Parent.RTSTeamColors) -- six-team colours (Swiftplay fre
 local Art={}
 local C,V,A=CFrame.new,Vector3.new,CFrame.Angles
 local roles=require(script.Parent.RTSUnitArt).Roles
-local armored={Swordsman=true,Shieldman=true,Halberdier=true,Crossbowman=false,Commander=true,Knight=true}
+local armored={Swordsman=true,Shieldman=true,Halberdier=true,Crossbowman=false,Commander=true,Knight=true,MirrorGuard=true}
 local people={Crossbowman="RPGRanger",Wizard="RPGWizard",Surgeon="RPGCleric",Bowman="RPGRanger",Longbowman="RPGRanger",MountedArcher="RPGRanger",BeastTamer="RPGRanger",Bandit="RPGRogue",Thief="RPGRogue",Bola="RPGRogue",Hornbearer="RPGCleric",Scout="RPGRanger",LightCavalry="RPGRogue",Spearman="RPGRanger"}
 local ships={FishingBoat="boat-row-small",Ferry="boat-row-large",RiverScout="ship-small",PatrolShip="ship-small",ArrowGalley="ship-small",FireBarge="ship-small",Cruiser="ship-medium",Destroyer="ship-medium",Battleship="ship-large",AdmiralShip="ship-medium"}
 local engines={Catapult="Roman Catapult",Trebuchet="Simply Medieval Trebuchet",Ballista="Geropaii Ballista",BatteringRam="Medieval Battering Ram"}

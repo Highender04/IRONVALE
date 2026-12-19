@@ -4,7 +4,7 @@ local Art={}
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local roles=require(script.Parent.RTSUnitArt).Roles
 local sources={
- Builder="Barbarian",Repairman="Barbarian",Swordsman="Knight",Shieldman="Knight",Spearman="Knight",Halberdier="Knight",Commander="Knight",King="Knight",Knight="Knight",
+ Builder="Barbarian",Repairman="Barbarian",Swordsman="Knight",Shieldman="Knight",Spearman="Knight",Halberdier="Knight",MirrorGuard="Knight",Commander="Knight",King="Knight",Knight="Knight",
  Bowman="Rogue",Longbowman="Rogue",Crossbowman="Rogue",MountedArcher="Rogue",BeastTamer="Rogue",Scout="Rogue",
  LightCavalry="Rogue_Hooded",Bandit="Rogue_Hooded",Thief="Rogue_Hooded",Bola="Rogue_Hooded",Wizard="Mage",Surgeon="Mage",Hornbearer="Mage",
 }

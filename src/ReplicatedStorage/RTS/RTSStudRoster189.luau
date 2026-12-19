@@ -40,7 +40,9 @@ function Art.seatShield(model,rider,map)
  local hand=map.LHand
  if not(face and arm and hand and shield and shield:IsA("BasePart"))then return false end
  local move=shield.CFrame*face.CFrame:Inverse()
- for _,p in {arm,face}do
+ local pieces={arm,face}
+ for _,p in rider:GetChildren()do if p:IsA("BasePart")and p.Name:match("^LForearm_Mirror")then pieces[#pieces+1]=p end end -- Mirror Guard frame, glass, crystals
+ for _,p in pieces do
   for _,w in p:GetChildren()do if w:IsA("WeldConstraint")then w:Destroy()end end
   p.CFrame=move*p.CFrame
   local w=Instance.new("WeldConstraint");w.Part0=hand;w.Part1=p;w.Parent=p
