@@ -159,6 +159,8 @@ function W.paint(st,p)
  elseif class=="Sand"then p.Color=jitter(pal.Sand,p.Position,.04)
  elseif class=="Snow"then p.Color=jitter(pal.Snow,p.Position,.02)end
  st.Class[p]=class
+ -- pass 229: walkable wedges (ramps, bridge approaches) get studded steps instead of one smooth slope
+ if p:IsA("WedgePart")and walk(p,st.Root)and class~="Rock"then st.Ramps[#st.Ramps+1]=p end
  return class
 end
 -- Grass caps: every rock block with an open top gets a one-plate grass (snow, sand) cap with studs.
@@ -179,6 +181,26 @@ local function capRocks(st)
   local rel=math.clamp((top.Y-st.FieldY)/32,0,1)
   local c=color:Lerp(Color3.new(0,0,0),.16*(1-rel)):Lerp(Color3.new(1,1,.82),.14*rel)
   cosmetic(st.Folder,"Grass cap",V3(p.Size.X+.1,1,p.Size.Z+.1),p.CFrame*CFrame.new(0,p.Size.Y/2-.4,0),jitter(c,top,.08),true)
+ end
+end
+-- Ramps: the smooth wedge is drawn as a flight of studded steps (grass or snow tread, earth riser), so it
+-- matches the 4-stud terraces. The wedge keeps its collision and stays the walk surface; it is only hidden
+-- locally. Step tops sit at mid-rise, so feet are never more than half a step off the drawn tread.
+local function ramps(st)
+ local earth=st.Pal.Earth
+ for _,p in st.Ramps do
+  if not p.Parent then continue end
+  local w,h,l=p.Size.X,p.Size.Y,p.Size.Z -- WedgePart: low edge at -Z, high edge at +Z
+  if h<1 or l<2 then continue end
+  local n=math.clamp(math.ceil(h/1.25),2,24);local run=l/n
+  local h0,s0,v0=earth:ToHSV()
+  for i=1,n do
+   local top=-h/2+h*(i-.5)/n;local z=-l/2+run*(i-.5)
+   local riser=top+h/2
+   if riser>.6 then cosmetic(st.Folder,"Ramp riser",V3(w,riser-.5,run+.02),p.CFrame*CFrame.new(0,-h/2+(riser-.5)/2,z),Color3.fromHSV(h0,s0,v0*(.82+.1*(i%2))),false)end
+   cosmetic(st.Folder,"Ramp step",V3(w+.04,.5,run+.06),p.CFrame*CFrame.new(0,top-.25,z),jitter(p.Color,p.CFrame:PointToWorldSpace(V3(0,top,z)),.04),true)
+  end
+  st.Spawns[p]=p.LocalTransparencyModifier;p.LocalTransparencyModifier=1 -- restored with the spawn pads in W.restore
  end
 end
 -- Strata: a thin ledge ring around each rock block every STEP studs (world-aligned, so neighbours' lines meet),
@@ -362,7 +384,7 @@ function W.style(root,key)
  local g=root:FindFirstChild("Ground")
  local frame=g and g.CFrame*CFrame.new(0,g.Size.Y/2,0)or CFrame.new()
  local st={Root=root,Key=key,Pal=W.palette(key),Battle=root:GetAttribute("RTS_RuntimeBattlefield")==true,Saved={},Physics={},Hidden={},
-  Class={},Pools={},Rocks={},Grass={},Roads={},Fields={},Banners={},Spawns={}}
+  Class={},Pools={},Rocks={},Grass={},Roads={},Fields={},Banners={},Spawns={},Ramps={}}
  st.FieldY=frame:PointToWorldSpace(V3(0,g and fieldHeight(root,frame)or 0,0)).Y
  local folder=Instance.new("Folder");folder.Name="WorldLook201";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;st.Folder=folder
  if root:GetAttribute("RTS_ArtPreserveMaterials135")==true then return st end
@@ -382,7 +404,7 @@ function W.style(root,key)
   end
  end
  if not root.Parent then return st end
- capRocks(st);strata(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
+ capRocks(st);ramps(st);strata(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
  return st
 end
 -- Parts that stream in after the first pass get the same paint (no caps or shorelines).
