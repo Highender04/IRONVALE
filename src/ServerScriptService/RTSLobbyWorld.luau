@@ -27,10 +27,30 @@ function World.spawnFor(player)
  end
  return fallbackPad()
 end
+-- A reserved match server only holds its players until the ballot (the match screen covers the world) and sends
+-- them to a public lobby afterwards, so it gets a bare pad instead of the ~4k-part courtyard: arriving players
+-- then load only what the battle needs.
+function World.isMatchServer()
+ return not game:GetService("RunService"):IsStudio()and game.PrivateServerId~=""and game.PrivateServerOwnerId==0
+end
+local function holdingArea(RTS)
+ local root=Instance.new("Model");root.Name="RTSLobby"
+ local ground=Instance.new("Part");ground.Name="Ground";ground.Size=V(40,2,40);ground.CFrame=CFrame.new(0,0,-1200);ground.Anchored=true
+ ground.Material=Enum.Material.Cobblestone;ground.Color=Color3.fromRGB(120,114,104);ground.Parent=root
+ local s=Instance.new("SpawnLocation");s.Name="LobbyArrival_1";s.Size=V(4,.2,4);s.CFrame=CFrame.new(0,1.1,-1200);s.Anchored=true;s.Transparency=1
+ s.CanCollide=false;s.CanTouch=false;s.Neutral=true;s.Duration=0;s.Parent=root
+ World.Spawn=CFrame.new(0,4,-1200)
+ root:SetAttribute("RTS_DefaultLobby74",true);root:SetAttribute("RTS_RuntimeLobby74",true);root:SetAttribute("RTS_MatchHolding",true)
+ root:SetAttribute("RTS_ActiveLobbyName74","Match server");root:SetAttribute("RTS_LobbyParts",2)
+ pcall(function()root.ModelStreamingMode=Enum.ModelStreamingMode.Persistent end);root.Parent=workspace
+ event(RTS,"LobbyInteraction74") -- lobby clients wait for this remote on every server
+ current=root;return root
+end
 function World.ensure(RTS)
  local old=workspace:FindFirstChild("RTSLobby")
  if old and old:GetAttribute("RTS_RuntimeLobby74")then current=old;return old end
  if old then old.Parent=nil end
+ if World.isMatchServer()then return holdingArea(RTS)end
  local settings=SS:FindFirstChild("RTSLobbySettings");local snapshot=settings and settings:FindFirstChild("ActiveScene")
  local authored=false;local root
  if snapshot then

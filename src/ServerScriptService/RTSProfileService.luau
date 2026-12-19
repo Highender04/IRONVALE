@@ -179,7 +179,7 @@ function ProfileService:publish(p)
  p:SetAttribute("RTS_Pet",state.Pets.Equipped or"");p:SetAttribute("RTS_HideOtherPets",state.Settings.HideOtherPets==true)
  p:SetAttribute("RTS_FeaturedMedals",HttpService:JSONEncode(state.Progression.Featured))
  local phase=p:GetAttribute("RTS_MatchPhase")or"Lobby"
- if p:GetAttribute("RTS_Queued")~=true and(phase=="Lobby"or phase=="Results"or phase=="Ready"and p:GetAttribute("RTS_RematchLoadout")==true and p:GetAttribute("RTS_LobbyReady")~=true)then p:SetAttribute("RTS_LobbyPerk",state.Progression.Selected)end
+ if p:GetAttribute("RTS_Queued")~=true and(phase=="Lobby"or phase=="Results")then p:SetAttribute("RTS_LobbyPerk",state.Progression.Selected)end
 	p:SetAttribute("RTS_Wins",state.Wins);p:SetAttribute("RTS_Losses",state.Losses);p:SetAttribute("RTS_Matches",state.Matches)
  FirstMatch.open(p, not game:GetService("RunService"):IsStudio() and game.PrivateServerId~="" and game.PrivateServerOwnerId==0)
 	p:SetAttribute("RTS_CommanderTitle",state.Title);p:SetAttribute(Titles.Attribute,state.TitleId);p:SetAttribute("RTS_Renown",state.Challenges.Renown)
@@ -209,7 +209,11 @@ function ProfileService:load(p)
 	self.Profiles[p.UserId]=profile;self:publish(p)
 	local key=self.KeyPrefix..p.UserId
 	local succeeded,locked=false,false
-	for attempt=1,3 do
+	-- another server can still hold the session (a quick rejoin, a teleport, a crash): wait for it, the lock
+	-- expires within 120 s. Giving up early left the player "Locked" with every menu button disabled.
+	local lockDeadline=os.clock()+130;local attempt=0
+	while true do
+		attempt+=1;locked=false
 		local ok,value=pcall(function()
 			return self.Store:UpdateAsync(key,function(previous)
 				previous=typeof(previous)=="table" and previous or {}
@@ -224,8 +228,10 @@ function ProfileService:load(p)
 			FirstMatch.sessionStarted(p,profile.Data.Funnel,os.time());break
 		end
 		if not ok then profile.LastError=tostring(value) end
-		if profile.Closing then break end
-		if attempt<3 then task.wait(attempt*2) end
+		if profile.Closing or p.Parent~=Players then break end
+		if locked and os.clock()<lockDeadline then task.wait(3)
+		elseif attempt<3 then task.wait(attempt*2)
+		else break end
 	end
 	if not succeeded then
 		profile.Status=locked and "Locked" or "Guest"
@@ -415,15 +421,28 @@ function ProfileService:recordSiege(p,id,score)
  return d.Sieges[id],true
 end
 
--- One stored Pet Chest earned in a match (the King's Hill). Returns how many were added (0 when the profile is not loaded).
-function ProfileService:addPetChest(p)
+-- One stored chest earned in a match (map events): kind "Pet" (default) or "Royal". Returns how many were added (0 when the profile is not loaded).
+function ProfileService:addPetChest(p,kind)
  local profile=self.Profiles[p.UserId]
  if not profile or profile.Released then return 0 end
- local got=Pets.addChests(profile.Data.Pets,1)
+ local got=Pets.addChests(profile.Data.Pets,1,kind)
  profile.Revision=(profile.Revision or 0)+1
  self:publish(p)
  if not profile.Closing then task.spawn(function()self:save(p,false)end)end
  return got
+end
+
+-- Royal Gold earned in a match (map events). Returns how much was added (0 when the profile is not loaded).
+function ProfileService:addGold(p,amount)
+ local profile=self.Profiles[p.UserId]
+ if not profile or profile.Released then return 0 end
+ local g=profile.Data.Progression;local before=g.Gold or 0
+ g.Gold=math.min(100000000,before+math.max(0,math.floor(amount)))
+ g.LifetimeGold=math.min(100000000,(g.LifetimeGold or 0)+(g.Gold-before))
+ profile.Revision=(profile.Revision or 0)+1
+ self:publish(p)
+ if not profile.Closing then task.spawn(function()self:save(p,false)end)end
+ return g.Gold-before
 end
 
 -- pass 211: redeem codes; the server owns the list and the once-per-player check

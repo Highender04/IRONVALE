@@ -25,7 +25,7 @@ local function studioStore()
  return store
 end
 function Service.new(options)
- local self=setmetatable({Options=options,Match=options.Match,Profiles=options.Profiles,Tickets={},PlayerTicket={},Joining={},FormatEntries={},Rates={},Travel={},QueueCounts={},RequeueMode={},Grouping={},Owner=game.JobId~=""and game.JobId or Http:GenerateGUID(false),Studio=Run:IsStudio(),Busy=false},Service)
+ local self=setmetatable({Options=options,Match=options.Match,Profiles=options.Profiles,Tickets={},PlayerTicket={},Joining={},FormatEntries={},Rates={},Travel={},QueueCounts={},Grouping={},Requeueing={},Owner=game.JobId~=""and game.JobId or Http:GenerateGUID(false),Studio=Run:IsStudio(),Busy=false},Service)
  self.RoomServer=not self.Studio and game.PrivateServerId~=""and game.PrivateServerOwnerId==0
  self.Store=self.Studio and studioStore()or require(script.Parent.RTSQueueStore).new("IRONVALE33_"..game.GameId)
  local events=options.RTS.Events
@@ -54,12 +54,18 @@ function Service.new(options)
   return {Ok=false,Message="Leave the battle before returning to the courtyard."}
  end
  self.Match.Options.ManagedLobby=true
- self.Match.Options.Left=function(p)if self.RoomServer and not self.Grouping[p]then task.spawn(function()self:returnFromBattle(p)end)end end
+ self.Match.Options.Left=function(p)if self.RoomServer and not self.Grouping[p]and not self.Requeueing[p]then task.spawn(function()self:returnFromBattle(p)end)end end
  self.Match.Options.ChapterUnlocked=function(p,id)return self.Profiles:campaignUnlocked(p,id)end
  -- After a match whose opponent left: back to a lobby and straight into the same queue.
  self.Match.Options.Requeue=function(p,mode)
   Funnel.event(p,"Requeued",mode)
-  if self.RoomServer then self.RequeueMode[p]=mode else task.defer(function()self:join(p,{Mode=mode})end)end
+  -- also on a match server: the player waits here and travels straight to the next match (one teleport, no lobby)
+  self.Requeueing[p]=true
+  task.defer(function()
+   self.Requeueing[p]=nil
+   local r=self:join(p,{Mode=mode},true);self:notify(p,r.Message)
+   if not r.Ok and self.RoomServer then self:returnLobby(p)end -- never strand a player on a finished match server
+  end)
  end
  options.RTS:SetAttribute("RTS_ServerRole",self.RoomServer and"Battle"or"Lobby")
  options.RTS:SetAttribute("RTS_QueueEnvironment",self.Studio and"Studio local simulation"or"Cross-server")
@@ -68,7 +74,7 @@ function Service.new(options)
   FirstMatch.finishSession(p)
   local id=self.PlayerTicket[p.UserId];local t=id and self.Tickets[id]
   if t and not self.Travel[p]then Funnel.event(p,"LeftBeforeControl",t.Mode,"Queue");task.spawn(function()self:cancelTicket(t,"A party member left the lobby.")end)end
-  self.RequeueMode[p]=nil
+  self.Requeueing[p]=nil
   self.PlayerTicket[p.UserId]=nil
   task.delay(30,function()self.Travel[p]=nil end)
  end)
@@ -78,9 +84,6 @@ function Service.new(options)
    if opts==travel.Options or(ok and typeof(data)=="table"and data.TravelToken==travel.Token)then FirstMatch.resume(p);self:retry(p,travel,tostring(message))end
   end
  end)
- if not self.RoomServer then
-  Players.PlayerAdded:Connect(function(p)task.spawn(function()self:requeueArrival(p)end)end)
- end
  if self.RoomServer then
   self.ArrivalDeadline=os.clock()+100
   Players.PlayerAdded:Connect(function(p)task.spawn(function()self:admitArrival(p)end)end)
@@ -88,7 +91,9 @@ function Service.new(options)
  end
  task.spawn(function()
   while true do
-   task.wait(5)
+   -- a 5 s heartbeat, or at once after a join, an assembled room or an arrival (each pass used to wait up to 5 s)
+   local since=os.clock();repeat task.wait(.1)until self.WakeUp or os.clock()-since>=5
+   self.WakeUp=false
    local ok,err=pcall(function()self:tick()end)
    if not ok then warn("[RTS QUEUE] service retry:",err);for _,t in pairs(self.Tickets)do self:notifyTicket(t,"Matchmaking is reconnecting. You can cancel safely.")end end
   end
@@ -133,8 +138,8 @@ end
 function Service:notifyTicket(t,message)
  for _,id in t.Users do local p=Players:GetPlayerByUserId(id);if p then self:notify(p,message)end end
 end
-function Service:join(p,value)
- if self.RoomServer then return {Ok=false,Message="Return to the courtyard to queue."}end
+function Service:join(p,value,internal)
+ if self.RoomServer and not internal then return {Ok=false,Message="Return to the courtyard to queue."}end
  local mode=typeof(value)=="table"and value.Mode or value
  local difficulty=typeof(value)=="table"and value.Difficulty or"Normal"
  -- story mode: the chapter decides mode and difficulty; the client only names the chapter
@@ -183,6 +188,7 @@ function Service:join(p,value)
  self.Tickets[t.Id]=t
  for _,member in group do self.PlayerTicket[member.UserId]=t.Id;member:SetAttribute("RTS_Queued",true);FirstMatch.queue(member,t.Guided,t.Mode);Funnel.event(member,"Joined",mode)end
  self:notifyTicket(t,Modes.hasBots(mode)and("Preparing "..Modes.label(mode).." with bots.")or("Searching across lobbies for "..Modes.label(mode)..". Your party stays together."))
+ self.WakeUp=true
  return {Ok=true,Message=Modes.hasBots(mode)and("Preparing "..Modes.label(mode))or("Queued for "..Modes.label(mode))}
 end
 function Service:clear(t,message)
@@ -212,6 +218,7 @@ function Service:cancel(p,message)
  if not t then return {Ok=false,Message="You are not queued."}end
  if self.Travel[p]then return {Ok=false,Message="Travel has started. Please wait."}end
  local ok=pcall(function()self:cancelTicket(t,message)end)
+ if ok and self.RoomServer then task.spawn(function()self:returnLobby(p)end)end
  if ok then
   for _, userId in t.Users do
    local member = Players:GetPlayerByUserId(userId)
@@ -250,16 +257,7 @@ function Service:switchToAI(p)
  if not result or result.Status~="Cancelled"then return {Ok=false,Found=true,Message="A human opponent was just found. Stay for the match."}end
  self:clear(t,"You left the human queue.")
  Funnel.event(p,"SwitchedToAI",t.Mode,nil,os.time()-t.Created)
- return self:join(p,Service.aiTarget(t))
-end
--- A player who chose "find another match" in a battle server arrives here with that queue's mode.
-function Service:requeueArrival(p)
- local join=p:GetJoinData();local data=join.TeleportData
- local mode=typeof(data)=="table"and data.Requeue
- if join.SourcePlaceId~=game.PlaceId or typeof(mode)~="string"or #mode>24 or not Modes.battlefield(mode)or Modes.hasBots(mode)then return end
- local deadline=os.clock()+30
- while p.Parent==Players and not guestReady(p)and os.clock()<deadline do task.wait(.5)end
- if p.Parent==Players and guestReady(p)then local r=self:join(p,{Mode=mode});self:notify(p,r.Message)end
+ return self:join(p,Service.aiTarget(t),true)
 end
 function Service:assemble(mode)
  if self.Studio and self.Match.Phase~="Lobby"then return end
@@ -323,9 +321,10 @@ function Service:assemble(mode)
   if self.Studio then
    local roster={};for _,uid in room.Users do local p=Players:GetPlayerByUserId(uid);assert(p,"Local player left");table.insert(roster,p)end
    assert(self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,room.QueuedAt,room.Campaign))
-   for _,entry in selected do local t=self.Tickets[entry.Ticket.Id];if t then self:clear(t,room.Guided and "Easy 1v1 found. Preparing Pine Highlands." or "Studio match found. Ready up.")end end
+   for _,entry in selected do local t=self.Tickets[entry.Ticket.Id];if t then self:clear(t,room.Guided and "Easy 1v1 found. Preparing Pine Highlands." or "Studio match found. Choose the battlefield.")end end
   end
  end)
+ if ok then self.WakeUp=true end -- travel on the next pass, not 5 s later
  if not ok then
   pcall(function()self:abortRoom(id,"Match assembly was interrupted. Please queue again.")end)
   for _,entry in selected do pcall(function()
@@ -383,8 +382,6 @@ function Service:travelPlayer(p,room)
  if self.Travel[p]or p.Parent~=Players then return end
  local opts=Instance.new("TeleportOptions");local token=Http:GenerateGUID(false)
  local data={TravelToken=token}
- local requeue=not room and self.RequeueMode[p];self.RequeueMode[p]=nil
- if requeue then data.Requeue=requeue end
  if room then opts.ReservedServerAccessCode=room.AccessCode;data.MatchId=room.Id;data.Nonce=room.Nonce;data.Protocol=33 end
  opts:SetTeleportData(data)
  local travel={Token=token,Room=room,Options=opts,Attempts=0,Started=os.clock(),Released=false,Preparing=true}
@@ -396,10 +393,13 @@ function Service:travelPlayer(p,room)
  end
  if not released then self:travelFailed(p,travel,"your profile could not be saved safely");return end
  travel.Released=true
- if p.Parent==Players then self:sendTravel(p,travel)end
+ -- tell the loading screen the save is done; it also re-copies itself as the teleport screen with this stage
+ if p.Parent==Players then self:notify(p,room and"Joining your match server…"or"Returning to the courtyard…");self:sendTravel(p,travel)end
 end
 function Service:returnLobby(p)
  if self.Studio then self.Options.EnterLobby(p);return end
+ local t=self.Tickets[self.PlayerTicket[p.UserId]]
+ if t then pcall(function()self:cancelTicket(t,"Returning to the courtyard…")end)end
  self:travelPlayer(p,nil)
 end
 -- The party members who travel together when p leaves a battle: p plus teammates of the same
@@ -407,7 +407,7 @@ end
 function Service:partyReturners(p)
  local room=self.Room;local gid=room and room.Groups and room.Groups[tostring(p.UserId)]
  local members={p}
- if not gid or self.RequeueMode[p]then return members,nil end
+ if not gid then return members,nil end
  for _,uid in room.Users do
   local m=uid~=p.UserId and room.Groups[tostring(uid)]==gid and Players:GetPlayerByUserId(uid)
   if m and not self.Travel[m]and(not self.Match:isParticipant(m)or self.Match.Phase=="Results")then members[#members+1]=m end
@@ -465,12 +465,19 @@ function Service:admitArrival(p)
  self.Room=room;p:SetAttribute("RTS_Queued",true)
  local perk=room.Perks and room.Perks[tostring(p.UserId)];if require(self.Options.RTS.Constants).King.Perks[perk]then p:SetAttribute("RTS_LobbyPerk",perk)end
  self:notify(p,"Waiting for every reserved player to arrive…")
+ -- admit as soon as this player's profile is in, not on the next heartbeat
+ while p.Parent==Players and not guestReady(p)and os.clock()<self.ArrivalDeadline do task.wait(.25)end
+ self.WakeUp=true
 end
 function Service:tick()
  for p,travel in pairs(self.Travel)do
   if p.Parent==Players and not travel.Preparing and os.clock()-travel.Started>45 then self:travelFailed(p,travel,"Roblox did not complete the teleport")end
  end
- if self.RoomServer then
+ if self.RoomServer then self:roomTick()end
+ self:ticketTick()
+end
+-- The reserved server's own match: admit the arrivals, time out a stalled restart.
+function Service:roomTick()
   local room=self.Room
   if not room then return end
   if self.Admitted then
@@ -479,7 +486,7 @@ function Service:tick()
    end
    self.LastPhase=self.Match.Phase
    if self.Match.Phase=="Ready"and os.clock()>(self.ReadyDeadline or math.huge)then
-    self.Match:publish("Ready check timed out. Returning to the courtyard.")
+    self.Match:publish("The match did not restart. Returning to the courtyard.")
     for _,p in table.clone(self.Match.Participants)do self.Match:remove(p,false)end
    end
    return
@@ -504,11 +511,12 @@ function Service:tick()
    if not started then return end
    if self.Match:admit(roster,room.Mode,room.Groups,room.Difficulty,room.Guided,room.QueuedAt or {},room.Campaign)then
     self.Admitted=true;self.ReadyDeadline=os.clock()+180
-    for _,p in roster do p:SetAttribute("RTS_Queued",false);self:notify(p,room.Guided and "Easy 1v1 found. Preparing the battlefield." or "Match found. Ready up.")end
+    for _,p in roster do p:SetAttribute("RTS_Queued",false);self:notify(p,room.Guided and "Easy 1v1 found. Preparing the battlefield." or "Match found. Choose the battlefield.")end
    else for _,p in roster do task.spawn(function()self:returnLobby(p)end)end end
   end
-  return
- end
+end
+-- Tickets owned by this server: keep them alive, travel when their room is ready, assemble new rooms.
+function Service:ticketTick()
  for _,t in pairs(table.clone(self.Tickets))do
   local present=false;for _,uid in t.Users do if Players:GetPlayerByUserId(uid)then present=true;break end end
   if not present then self.Tickets[t.Id]=nil;continue end

@@ -10,6 +10,7 @@ local snapshotRemote = events:WaitForChild("GetMatchState")
 local Constants=require(game.ReplicatedStorage.RTS:WaitForChild("Constants"))
 local MapPreview=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapPreview"))
 local MapNames=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMapNames216"))
+local MatchStage=require(game.ReplicatedStorage.RTS:WaitForChild("RTSMatchStage")) -- versus screen and victory stage
 local previous = playerGui:FindFirstChild("RTSMatchGui")
 if previous then previous:Destroy() end
 local gui = Instance.new("ScreenGui")
@@ -227,7 +228,10 @@ layoutMaps=function()
     value.TextSize=tiny and 18 or 26;value.Position=UDim2.fromOffset(10,tiny and 2 or 7);value.Size=UDim2.new(1,-20,0,tiny and 22 or 30)
     local caption=value.Parent:FindFirstChild("Caption");if caption then caption.Position=UDim2.new(0,8,1,tiny and -20 or -28);caption.Size=UDim2.new(1,-16,0,tiny and 16 or 22)end
    end
-   ordersButton.Position=UDim2.new(.05,0,1,-136);ordersButton.Size=UDim2.new(.9,0,0,44)
+   -- daily orders share the row with the covenant for the next battle (chosen here; no ready step before the ballot)
+   local half=covenant.Visible
+   ordersButton.Position=UDim2.new(.05,0,1,-136);ordersButton.Size=UDim2.new(half and .44 or .9,0,0,44)
+   covenant.Position=UDim2.new(.51,0,1,-136);covenant.Size=UDim2.new(.44,0,0,44)
    local graphTop=resultStats.Position.Y.Offset+resultStats.Size.Y.Offset+10
    local graphHeight=panel.AbsoluteSize.Y-136-8-graphTop
    armyGraph.Position=UDim2.new(.05,0,0,graphTop);armyGraph.Size=UDim2.new(.9,0,0,math.max(0,graphHeight))
@@ -315,9 +319,9 @@ readyButton.Activated:Connect(function()
 	if not latest or not readyButton.Active then return end
  readyButton.Active=false;readyButton.Text="Awaiting confirmation…"
  local revision=latest.Revision
- task.delay(5,function()if latest and latest.Revision==revision then readyButton.Active=true;readyButton.Text=latest.Phase=="Ready"and"READY / RETRY"or"REMATCH / RETRY"end end)
+ task.delay(5,function()if latest and latest.Revision==revision then readyButton.Active=true;readyButton.Text=latest.Phase=="Ready"and"RETRY"or"REMATCH / RETRY"end end)
 	local alone=latest.RematchAvailable==false and(latest.BotCount or 0)==0 and not latest.Campaign
-	if latest.Phase=="Ready" then action:FireServer(latest.RosterIncomplete and alone and"FindAnother"or"Ready",not latest.Ready)
+	if latest.Phase=="Ready" then action:FireServer(latest.RosterIncomplete and alone and"FindAnother"or"Ready")
 	elseif latest.Phase=="Results" then action:FireServer(latest.NextCampaign and"NextChapter"or alone and"FindAnother"or"Rematch") end
 end)
 -- Results footer: who accepted the rematch, or what happens next.
@@ -366,15 +370,15 @@ local function storyScenes(state)
      Shots={{Shot="Overview",Text="Destroy the enemy Castle. Guard your own."}}})
     if latest then apply(latest)end
    end)
-  elseif state.Phase=="Results"and storyOutro~=key and quickCastles then
+  elseif state.Phase=="Results"and storyOutro~=key then
    storyOutro=key
    local home,enemy=Cutscene.castles()
-   local fallen=state.Won and not enemy and quickCastles.Enemy or not state.Won and not home and quickCastles.Home -- only when a Castle really fell
-   if not fallen then return end
+   local fallen=quickCastles and(state.Won and not enemy and quickCastles.Enemy or not state.Won and not home and quickCastles.Home) -- only when a Castle really fell
    task.spawn(function()
     while player:GetAttribute("RTS_CutscenePlaying")==true do task.wait(.2)end
-    Cutscene.play({Kind="Outro",Kicker=state.Won and"VICTORY"or"DEFEAT",Title=state.Won and"The enemy Castle falls!"or"Your Castle has fallen",TitleSeconds=2,ShotSeconds=3.4,
-     Focus=fallen,Shots={{Shot="Ruins",Text=state.Won and"The field is yours."or"Regroup and take your revenge."}}})
+    if fallen then Cutscene.play({Kind="Outro",Kicker=state.Won and"VICTORY"or"DEFEAT",Title=state.Won and"The enemy Castle falls!"or"Your Castle has fallen",TitleSeconds=2,ShotSeconds=3.4,
+     Focus=fallen,Shots={{Shot="Ruins",Text=state.Won and"The field is yours."or"Regroup and take your revenge."}}})end
+    MatchStage.victory(state) -- then the winners' stage: castle on fire, fireworks
     if latest then apply(latest)end
    end)
   end
@@ -405,12 +409,14 @@ function apply(state)
   player:SetAttribute("RTS_OpeningHelpSkipped149",false)
  end
 	latest=state
+ MatchStage.versus(state)
  readyButton.Active=true
  local mine;for _,p in state.Participants or{}do if p.UserId==player.UserId then mine=p end end
  startNow.Visible=state.Participant==true and state.Phase=="Countdown"and state.BattlePrepared==true and state.RequiredPlayers==1 and state.LoadingStage~="Countdown"and not(mine and mine.Loaded)
  if not startNow.Visible then startNow.Text="START NOW"end
  covenant.Text=state.CanChoosePerk and"Choose covenant  ›"or"Review locked covenant  ›"
- covenant.Visible=state.Participant==true and state.Phase=="Ready"
+ covenant.Visible=state.Participant==true and(state.Phase=="Ready"or state.Phase=="Results")
+ if state.Phase~="Results"then covenant.Position=UDim2.new(.25,0,1,-112);covenant.Size=UDim2.new(.5,0,0,44)end
  resultStats.Visible=state.Phase=="Results"
  if state.Phase=="Results"then local row;for _,r in state.Results or{}do if r.UserId==player.UserId then row=r end end;drawArmy(row)else armyGraph.Visible=false;armyGraph:SetAttribute("HasData",false)end
  ordersButton.Visible=state.Phase=="Results"
@@ -421,10 +427,13 @@ function apply(state)
  sizeConstraint.MaxSize=Vector2.new(900,state.Phase=="Results"and(gui.AbsoluteSize.X<560 and 450 or 380)+(armyGraph:GetAttribute("HasData")and GRAPH_EXTRA or 0)or 650)
 	local participating=state.Participant==true
 	backdrop.Visible=participating and state.Phase~="Playing" and state.Phase~="Lobby"
+	-- on a match server nothing but the ballot shows before the battle: the holding pad and your avatar stay hidden
+	local court=workspace:FindFirstChild("RTSLobby")
+	fullShade.BackgroundTransparency=(court and court:GetAttribute("RTS_MatchHolding")and(state.Phase=="Ready"or state.Phase=="Voting"or state.Phase=="Countdown"))and 0 or .25
 	tutorial.Visible=participating and state.Phase=="Playing" and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and game.ReplicatedStorage.RTS:GetAttribute("RTS_Sandbox")==nil and game.ReplicatedStorage.RTS:GetAttribute("RTS_SiegeId")==nil -- pass 211/214: no build steps in the sandbox or a siege
 	surrender.Visible=participating and state.Phase=="Playing" and surrender.Parent.Name=="RTSHudMenu"
 	local names={}
-	for _,p in ipairs(state.Participants or {}) do table.insert(names,require(game.ReplicatedStorage.RTS.RTSTeamColors).name(p.Team).." · "..p.Name.."  —  "..(p.Ready and"Ready"or"Waiting"))end
+	for _,p in ipairs(state.Participants or {}) do table.insert(names,require(game.ReplicatedStorage.RTS.RTSTeamColors).name(p.Team).." · "..p.Name)end
 	roster.Text=table.concat(names,"\n")
  for _,x in rosterCards do x:Destroy()end;rosterCards={}
  if state.Phase=="Ready"then
@@ -434,7 +443,6 @@ function apply(state)
    UI.make("Frame",f,{Size=UDim2.new(0,3,1,0),BorderSizePixel=0,BackgroundColor3=require(game.ReplicatedStorage.RTS.RTSTeamColors).pick(p.Team,Color3.fromRGB(95,149,204),Color3.fromRGB(196,104,89))})
    UI.text(f,"Name",p.Name..(p.UserId==player.UserId and" · You"or""),13,{Font=UI.Strong,Position=UDim2.fromOffset(12,6),Size=UDim2.new(1,-100,0,22),TextTruncate=Enum.TextTruncate.AtEnd,TextWrapped=false})
    UI.text(f,"Covenant",perk and perk.Name or"Royal covenant",10,{Position=UDim2.fromOffset(12,31),Size=UDim2.new(1,-24,0,20),TextColor3=UI.C.Muted})
-   UI.text(f,"Ready",p.Ready and"READY"or"WAITING",10,{Position=UDim2.new(1,-88,0,8),Size=UDim2.fromOffset(76,20),TextXAlignment=Enum.TextXAlignment.Right,TextColor3=p.Ready and UI.C.Green or UI.C.Gold})
    rosterCards[#rosterCards+1]=f
   end
  end
@@ -494,23 +502,21 @@ function apply(state)
 		readyButton.Visible=true;leaveButton.Visible=true;cards.Visible=false
 	elseif state.Phase=="Ready" then
 		title.Text=(state.DisplayMode or state.Mode)..((state.BotCount or 0)>0 and(" / "..(state.Difficulty or"Normal"))or"")
-  local bots=state.BotCount or 0
-  if state.Coop then message.Text=string.format("You and your ally vs %d bots (AI). Ready up to vote on the battlefield.",bots)
-  elseif bots==1 then message.Text="You vs one bot. Ready up to choose the battlefield."
-  elseif bots>1 then message.Text=string.format("%d allied bots, %d enemy bots. Ready up to choose the battlefield.",math.floor(bots/2),math.ceil(bots/2))
-  else message.Text=string.format("%d / %d commanders joined. Ready up to vote.",#state.Participants,state.RequiredPlayers)end
-  local alone=state.RosterIncomplete and bots==0
+  -- Ready is only a resting state now: a player left, or loading failed (Retry). Otherwise the ballot opens at once.
+  local alone=state.RosterIncomplete and(state.BotCount or 0)==0
   if state.RosterIncomplete then
    message.Text=alone and"Your opponent left. Find another match puts you back in the same queue."or"A player left. Return to the courtyard to find another match."
    readyButton.Text=alone and"FIND ANOTHER MATCH"or"WAITING FOR PLAYERS"
+  elseif state.Retry then
+   message.Text=state.Message or"";readyButton.Text="RETRY"
   else
-   readyButton.Text=state.Ready and "NOT READY" or "READY"
+   message.Text="Opening the map vote…";readyButton.Text="OPENING VOTE…"
   end
-  UI.enabled(readyButton,not state.RosterIncomplete or alone)
+  UI.enabled(readyButton,alone or state.Retry==true)
 		readyButton.Visible=true;leaveButton.Visible=true;cards.Visible=false
 	elseif state.Phase=="Voting" or state.Phase=="Countdown" then
 		title.Text=state.Phase=="Voting" and ("Choose the battlefield  /  "..(state.DisplayMode or state.Mode)) or "MATCH STARTING"
-		message.Text=state.Phase=="Countdown" and ("Battlefield: "..displayMap(state.SelectedMap)) or "Four random maps. Choose one to vote; View opens its overview."
+		message.Text=state.Phase=="Countdown" and ("Battlefield: "..displayMap(state.SelectedMap)) or "Pick a map; the battle loads as soon as everyone has chosen. View opens its overview."
   if state.Phase=="Voting"and state.Vote then
    for _,map in ipairs(state.Maps or{})do if map.Name==state.Vote and map.Description and map.Description~=""then message.Text=displayMap(map.Name).." — "..map.Description;break end end
   end

@@ -55,7 +55,7 @@ function D.apply(C)
  C.Units.King.Tooltip="Non-attacking royal support.60 HP; keep him alive and deployed to activate your chosen covenant's aura."
  C.Units.Trebuchet.Tooltip="Deployed building-only siege.50 HP,30 base building damage,6s reload; range43, minimum18. Protect from raids."
  C.Units.BatteringRam.Tooltip="Durable close-range building-only siege.240 HP,10 base damage every5s. Slow and vulnerable without an escort."
- C.Buildings.WizardTower.Description="Deals splash damage to ground troops and boats. Vulnerable to siege and coordinated attacks."
+ C.Buildings.WizardTower.Description="Deals splash damage to ground troops and boats. Weak to siege and big attacks."
  C.Upgrades.MortarBonds.Description="+18% maximum defensive health, preserving health percentage. Wizard Towers retain their configured base health."
  C.Version="10.2.105"
 end

@@ -245,7 +245,7 @@ function Ctx:farmRing(slot,bx,bz,s,key)
  for _,a in {r:NextNumber(65,100),r:NextNumber(115,145),r:NextNumber(215,250)} do spots[#spots+1]={"home",math.rad(a*flip),r:NextNumber(38,46)} end
  spots[#spots+1]={"expansion",math.rad(r:NextNumber(-40,40)),r:NextNumber(70,90)}
  local function clear(x,z) -- off the water, out of the castle, and well inside the carved ground
-  if self:wet(x,z,10) or (x-bx)^2+(z-bz)^2<38^2 then return false end
+  if self:wet(x,z,10) or (x-bx)^2+(z-bz)^2<38^2 or self:farmAt(x,z) then return false end
   return not self.Open or self:open(x,z,9)
  end
  for _,sp in spots do local a,d=sp[2],sp[3]
@@ -269,7 +269,12 @@ function Ctx:castle(slot,team,x,z)
  s:SetAttribute("RTS_PlayerSlot",slot) s:SetAttribute("RTS_TeamId",team) s.Color=TEAM[team] s.Parent=self.Markers
  self:zone(sp.X,sp.Z,10,"castle")
 end
+function Ctx:farmAt(x,z) -- another plot within one Farm (12) plus a 4-stud gap: building one would block the other
+ for _,f in self.Farms:GetChildren() do if math.abs(f.Position.X-x)<16 and math.abs(f.Position.Z-z)<16 then return f end end
+end
 function Ctx:farm(role,slot,x,z)
+ local other=self:farmAt(x,z)
+ if other then warn(("[StoryMaps] %s: skipped a %s plot at (%d,%d), it would overlap %s"):format(self.Name,role,x,z,other.Name)) return end
  local t=T[role] local f=t:Clone() f.CFrame=CFrame.new(x,t.Position.Y,z)
  f.Name=(slot>0 and("P"..slot.."_") or "Centre_")..role.."_"..(#self.Farms:GetChildren()+1)
  f:SetAttribute("RTS_FarmPlanRole153",role) f:SetAttribute("RTS_FarmPlanSlot153",slot) f:SetAttribute("RTS_CentralContested",slot==0) f:SetAttribute("Occupied",false)

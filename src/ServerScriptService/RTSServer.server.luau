@@ -6635,7 +6635,7 @@ function AI.aiExpansion()
   aiBrain.NextWaterWork=os.clock()+6
   local reserve=focus and 30 or 80
   local function afford(kind,n)return state.Gold>=Constants.Buildings[kind].GoldCost*(n or 1)+reserve end
-  if AI.aiCountBuilding("FishingHarbor")<1 and afford("FishingHarbor")then
+  if Constants.BuildingLimits.FishingHarbor~=0 and AI.aiCountBuilding("FishingHarbor")<1 and afford("FishingHarbor")then -- 0: removed from the game
    for _,s in AI.aiUnits("FishingBoat")do if(s:GetAttribute("RTS_FishingIncome")or 0)>0 then
     for _,cf in AI.ring(s:GetPivot().Position,{10,16},8)do if AI.aiWaterWork("FishingHarbor",cf,boat)then return end end
    end end

@@ -38,6 +38,9 @@ do
  local status=new("TextLabel",column,{Position=UDim2.fromOffset(0,256),Size=UDim2.new(1,0,0,26),BackgroundTransparency=1,Font=Enum.Font.GothamBold,TextSize=20,TextColor3=GOLD,TextStrokeTransparency=.5,Text="Raising the banners..."})
  local tip=new("TextLabel",column,{Position=UDim2.fromOffset(0,300),Size=UDim2.new(1,0,0,52),BackgroundTransparency=1,Font=Enum.Font.GothamMedium,TextSize=18,TextWrapped=true,TextColor3=TEXT,TextStrokeTransparency=.6,Text=""})
  gui.Parent=player:WaitForChild("PlayerGui");cover()
+ -- after a teleport Roblox shows the frozen copy of the lobby's loading screen in CoreGui, above everything, until a
+ -- script removes it; left there it hid this live screen for the whole load (stuck at 80%), so drop it at once
+ pcall(function()local old=game:GetService("TeleportService"):GetArrivingTeleportGui();if old then old.Parent=gui.Parent;old:Destroy()end end)
  pcall(function()game:GetService("ReplicatedFirst"):RemoveDefaultLoadingScreen()end)
  local tips={"Spears beat horses. Crossbows shred armour.","Wizard fire hits everyone in the blast.","Farms make gold. Houses raise your army limit.","A new Beat This Siege challenge opens every Monday.","Ranked climbs from Bronze to Champion in 1v1, 2v2 and 3v3.","Walk to the Hall of Champions in the courtyard to see the leaderboards.","Archers bring down flyers. Swords cannot reach them.","Protect your Castle. Destroy theirs."}
  task.spawn(function()
@@ -81,10 +84,13 @@ task.spawn(function()
  -- The lobby model arrives empty and its ~4k parts stream in after it, so also wait for the part count the server
  -- published (RTS_LobbyParts), the lobby's meshes and textures, and the client-built horizon.
  local limit=os.clock()+45;local arrived,preloaded,preloading=false,false,false
+ local CP=game:GetService("ContentProvider");local quiet -- quiet = when the asset download queue last emptied
  repeat task.wait(.1)
   local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
   local court=workspace:FindFirstChild("RTSLobby")
   local menu=player.PlayerGui:FindFirstChild("MainMenuGui")
+  -- a match server has no courtyard to wait for (RTSLobbyWorld holding pad): the match screen takes over at once
+  if court and court:GetAttribute("RTS_MatchHolding")then arrived,preloaded,preloading=true,true,true end
   if court and not arrived then
    local want=court:GetAttribute("RTS_LobbyParts");local n=0
    if want then for _,p in court:GetDescendants()do if p:IsA("BasePart")then n+=1 end end end
@@ -93,13 +99,16 @@ task.spawn(function()
   end
   if arrived and not preloading then
    preloading=true
-   task.spawn(function()pcall(function()game:GetService("ContentProvider"):PreloadAsync({court})end);preloaded=true end)
+   task.spawn(function()pcall(function()CP:PreloadAsync({court,player.PlayerGui})end);preloaded=true end)
    task.delay(10,function()preloaded=true end) -- a stuck asset never holds the screen
   end
   local world=workspace:FindFirstChild("IronvaleWorld201")
-  local horizon=world and world:FindFirstChild("Horizon201")or os.clock()-began>25
-  if preloaded and root then splash.set(.85,"Opening the gates...")end
-  if root and arrived and preloaded and horizon and menu and RTS:GetAttribute("RTS_GameReady")==true then
+  local horizon=world and world:FindFirstChild("Horizon201")or os.clock()-began>25 or court and court:GetAttribute("RTS_MatchHolding")
+  -- also hold until every queued texture, mesh and sound has arrived, so nothing pops in behind the menu
+  local queue=CP.RequestQueueSize
+  if queue>0 then quiet=nil elseif not quiet then quiet=os.clock()end
+  if preloaded and root then splash.set(.85,queue>0 and("Loading the last "..queue.." pieces...")or"Opening the gates...")end
+  if root and arrived and preloaded and horizon and menu and quiet and os.clock()-quiet>.75 and RTS:GetAttribute("RTS_GameReady")==true then
    player:SetAttribute("RTS36_LobbyReady",os.clock()-began)
    splash.close();return
   end

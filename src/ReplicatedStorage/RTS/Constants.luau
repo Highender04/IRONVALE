@@ -54,9 +54,9 @@ C.Features = {
 C.GateControls={
  Order={"Auto","Open","Locked"},
  Modes={
-  Auto={DisplayName="Auto",Description="Opens for nearby allies and closes after they pass. Enemies can follow through an open gate."},
-  Open={DisplayName="Hold Open",Description="Keep the passage open for everyone, including enemies."},
-  Locked={DisplayName="Locked",Description="Keep the gate shut, including to allies. It waits for anyone already in the doorway to clear."},
+  Auto={DisplayName="Auto",Description="Opens for your troops and closes behind them. Enemies can sneak through while it's open."},
+  Open={DisplayName="Hold Open",Description="Keeps the gate open for everyone, enemies too."},
+  Locked={DisplayName="Locked",Description="Keeps the gate shut, even for your own troops."},
  },
 }
 
@@ -279,7 +279,7 @@ C.Buildings = {
 		Trains = {"Trebuchet"},
 		RequiresBuilding = "Armory",
 
-		Description = "Produces long-range Trebuchets. Requires an Armory.",
+		Description = "Builds long-range Trebuchets. Needs an Armory.",
 	},
 
 	Armory = {
@@ -298,7 +298,7 @@ C.Buildings = {
 			"Trebuchet",
 		},
 
-		Description = "Unlocks advanced military units and siege technology.",
+		Description = "Unlocks advanced troops and siege weapons.",
 	},
 
 	TrainingYard = {
@@ -365,7 +365,7 @@ C.Buildings = {
 		HealingPerSecond = 3,
 		CombatLockSeconds = 5,
 
-		Description = "Heals nearby troops outside combat. Overlapping Wells do not stack.",
+		Description = "Heals nearby troops when they are out of combat. Wells don't stack.",
 	},
 
 	Outpost = {
@@ -485,7 +485,7 @@ C.Buildings = {
 		Factory = "LinkedWall",
 		Hidden = true,
 
-		Description = "Automatically connects fortification endpoints.",
+		Description = "Connects your towers automatically.",
 	},
 
 	Wall = {
@@ -1662,7 +1662,7 @@ C.SingleplayerAI = {
 
 C.Match = {
 	DefaultMode = "1v1",
-	VoteSeconds = 20,
+	VoteSeconds = 15, -- the ballot closes earlier as soon as every commander has voted
 	VoteOptions = 4,
 	TargetDurationMinutes = {30,45},
 	-- Player research 2026-12: a player who surrenders after this long still earns the loss rewards for what they did,
@@ -1894,7 +1894,7 @@ C.Units.Ballista.BonusDamage={Armored=24,Siege=24,Building=8};C.Units.Ballista.B
 table.insert(C.Buildings.Barracks.Trains,"Commander");table.insert(C.Buildings.Barracks.Trains,"Hornbearer")
 table.insert(C.Buildings.ArcheryRange.Trains,"Bola");table.insert(C.Buildings.SiegeWorkshop.Trains,"Ballista")
 C.Buildings.SiegeWorkshop.Description="Produces Rams, Catapults and direct-fire Ballistas. Siege limit: five total."
-C.Buildings.Warhorn={DisplayName="Warhorn",GoldCost=180,BuildTime=30,BuildWeight=1.5,MaxHealth=750,Size=Vector3.new(11,10,11),Factory="Warhorn",VisionRadius=36,Description="Unique signal platform. An occupying Hornbearer gives friendly defenses within 44 studs 18% damage resistance. Empty platforms provide no buff."}
+C.Buildings.Warhorn={DisplayName="Warhorn",GoldCost=180,BuildTime=30,BuildWeight=1.5,MaxHealth=750,Size=Vector3.new(11,10,11),Factory="Warhorn",VisionRadius=36,Description="Put your Hornbearer on it and your defenses within 44 studs take 18% less damage. Does nothing when empty. Only one allowed."}
 table.insert(C.BuildMenuOrder,"Warhorn")
 C.Garrison.Buildings.Warhorn={Capacity=1,Allowed="Hornbearer"}
 C.Buildings.Keep.Trains={"Builder","Repairman","Swordsman","Spearman","Commander"}
@@ -1921,7 +1921,7 @@ for kind,seconds in construction77 do C.Buildings[kind].BuildTime=seconds end
 C.Castle.Damage=32
 C.Castle.AttackCooldown=1.25
 C.Castle.CanTargetAir=true
-C.Castle.Description="Royal stronghold and victory objective. Arrow batteries defend against ground troops, boats and aircraft; screened siege remains its counter. Garrisoned troops improve fire rate."
+C.Castle.Description="Your team's main base. Destroy every enemy Castle to win. Shoots arrows at troops, boats and flyers, and troops inside make it fire faster. Siege with an escort is the best way to break it."
 C.Version="10.2.77"
 
 
@@ -1939,7 +1939,7 @@ C.Buildings.SentryTower = {
  VisionRadius = 55, Ranged = true, AttackRange = 40,
  Damage = 4, AttackCooldown = 2, ProjectileSpeed = 105,
  CanTargetGround = true, CanTargetSea = true, CanTargetAir = false,
- Description = "Light timber lookout. Fires arrows at troops and boats, with broad vision. Fragile under attack. Stands alone and never connects walls.",
+ Description = "Cheap wooden lookout with wide vision. Shoots arrows at troops and boats. Breaks easily and doesn't connect to walls.",
 }
 C.Features.SentryTower = true
 C.BuildingPrices.SentryTower = C.Buildings.SentryTower.GoldCost
@@ -1955,7 +1955,7 @@ require(script.Parent.RTSNavalFeatures107).apply(C)
 C.Walls=C.Walls or{};C.Walls.ManualPlayerLinks=false
 C.Features.Gatehouse=false;C.Buildings.Gatehouse.Hidden=true;C.BuildHotkeys.Gatehouse=nil
 for i=#C.BuildMenuOrder,1,-1 do if C.BuildMenuOrder[i]=="Gatehouse"then table.remove(C.BuildMenuOrder,i)end end
-C.Buildings.WallTower.Description="Automatically links to up to two nearby Towers, within 38 studs. Select a wall or Tower to disconnect. Friendly troops pass through; enemy troops must break through. Trees do not block wall connections."
+C.Buildings.WallTower.Description="Links walls to up to two nearby Towers within 38 studs. Select a wall or Tower to disconnect it. Your troops walk through walls, enemies have to break them."
 C.Buildings.Wall.Description="Fortification that blocks enemies. Friendly troops can pass through."
 C.WallControlsRevision="108"
 -- Battle usability111: shared values, applied after all catalog extensions.
@@ -1978,7 +1978,7 @@ for _,r in C.Upgrades do
 end
 for id,r in C.SpecialistResearch do local u=C.Upgrades[id];r.Time=0;if u then r.Building=u.Building end end
 for _,rows in C.BuildingLevels do for _,row in rows do row.Time=0 end end
-C.Buildings.Barracks.Description="Recruit infantry and raiders. Unit techniques and doctrines are purchased instantly at the Blacksmith."
+C.Buildings.Barracks.Description="Trains infantry and raiders. Buy their upgrades at the Blacksmith."
 C.Buildings.Blacksmith.Description="Military and economic research tree, including infantry doctrines and Thief techniques. Purchases apply instantly; costs, prerequisites and exclusive doctrines still matter."
 C.Version="10.2.111"
 -- Close ranks123: personal spacing only; physical navigation/attack bounds remain unchanged.
@@ -2032,7 +2032,7 @@ C.SingleplayerAI.PreferredCounters.ShieldInfantry="Wizard"
 C.UnitPrices.Knight=C.Units.Knight.GoldCost
 C.UnitPrices.Shieldman=C.Units.Shieldman.GoldCost
 C.Units.Battleship.AttackRange=42
-C.Units.Battleship.Tooltip="Heavy bombardment ship. Barely outranges standard shore towers. Slow, costly and vulnerable to flanks. Needs Battleship Design at a Naval Research Facility. Obsidian Hulls allows lava travel."
+C.Units.Battleship.Tooltip="Heavy bombardment ship that just outranges shore towers. Slow, expensive and weak to flanking. Unlocked by Battleship Design at Naval Research."
 
 
 
@@ -2042,7 +2042,7 @@ C.Buildings.IronboltTower={
  MaxHealth=110,MaxLevel=1,Size=Vector3.new(9.2,7.4,9.2),PlacementPivotHeight=.5,VisionRadius=36,
  Ranged=true,AttackRange=32,AttackCooldown=6,ProjectileSpeed=92,Damage=4,SiegeDamage=48,PiercesSiegeArmor=true,
  CanTargetGround=true,CanTargetAir=false,CanTargetSea=false,
- Description="Prioritizes visible siege with heavy single-target bolts. Its slow reload and shorter range leave it vulnerable to infantry and long-range siege.",
+ Description="Fires heavy bolts and goes after siege engines first. Slow to reload with short range, so infantry and long-range siege can take it down.",
 }
 C.Features.IronboltTower=true
 C.BuildingLimits.IronboltTower=2
@@ -2145,6 +2145,13 @@ require(script.Parent.RTSHarborDefinitions).apply(C)
 require(script.Parent.RTSWarWagonDefinitions).apply(C)
 require(script.Parent.RTSBalance196).apply(C) -- pass 196: faster training, more housing, lighter buildings
 require(script.Parent.RTSBalance214).apply(C) -- pass 214: unit prices and counters (docs/balance)
+-- Owner, 2026-12-15: the Admiral Ship and the Fishing Harbor are out of the game. Their definitions stay (balance data,
+-- ship art and older code still name them); nothing trains or builds them, and the server's limit of 0 refuses a request.
+local function noAdmiral(b)local i=b.Trains and table.find(b.Trains,"AdmiralShip");if i then table.remove(b.Trains,i)end end
+noAdmiral(C.Castle);for _,b in C.Buildings do noAdmiral(b)end
+do local i=table.find(C.BuildMenuOrder,"FishingHarbor");if i then table.remove(C.BuildMenuOrder,i)end end
+C.Features.FishingHarbor=false;C.BuildingLimits.FishingHarbor=0;C.UnitLimits.Overrides.AdmiralShip=0
+C.Units.WorkBoat.Tooltip=C.Units.WorkBoat.Tooltip:gsub("Fishing Harbor, ","")
 require(script.Parent.RTSBalance225).apply(C) -- pass 225: Spread line counters splash; spell rework
 require(script.Parent.RTSMirrorGuardDefinitions).apply(C) -- Mirror Guard, from the final Shieldman/Knight values
 return C

@@ -70,7 +70,7 @@ function D.apply(C)
   SpellFactory={{Cost=220,Time=50,HP=200,Summary="Reinforced observatory; preparation 10% faster"}}
  }
  C.Spells={
-  Rally={Name="Rally Standard",Cost=65,Prepare=20,Cooldown=35,Range=90,Radius=14,Duration=6,Description="Friendly ground troops gain 12% movement for 6s. Does not stack with itself."},
+  Rally={Name="Rally Standard",Cost=65,Prepare=20,Cooldown=35,Range=90,Radius=14,Duration=6,Description="Friendly ground troops gain 12% movement for 6s. Doesn't stack."},
   Cinder={Name="Cinder Warning",Cost=90,Prepare=28,Cooldown=45,Range=90,Radius=9,Delay=1.5,Damage=38,Description="A 1.5s warning precedes a modest ground splash strike. Spread or move out; buildings take no damage. Targets resist another Cinder hit for 6s."},
   Mending={Name="Mending Circle",Cost=80,Prepare=24,Cooldown=40,Range=90,Radius=12,Heal=32,Description="Restore up to 32 HP to friendly troops outside combat. No buildings or invulnerability; each troop can receive this heal only once per 8s."}
  }
@@ -84,10 +84,10 @@ function D.apply(C)
  C.Units.Ballista.Tooltip="Direct-fire siege against heavy cavalry, armored infantry and siege. Shield walls resist its bolts; vulnerable to raids and close melee."
  for id,role in pairs(C.UnitRoles)do if C.Units[id]then C.Units[id].Role=role.Role;C.Units[id].CounterHint="Strong: "..role.StrongAgainst.."\nWeakness: "..role.WeakAgainst end end
  C.Garrison.Buildings.Watchtower.Allowed="Ranged"
- C.Garrison.Buildings.Castle.Benefit="Shelter up to 10 foot troops; each adds 4% castle fire rate, capped at 20%. Occupants cannot attack."
- C.Garrison.Buildings.Keep.Benefit="Shelter six foot troops; each adds 4% Keep fire rate, capped at 20%. Occupants cannot attack."
+ C.Garrison.Buildings.Castle.Benefit="Holds up to 10 foot troops. Each one makes the Castle fire 4% faster, up to 20%. Troops inside can't attack."
+ C.Garrison.Buildings.Keep.Benefit="Holds six foot troops. Each one makes the Keep fire 4% faster, up to 20%. Troops inside can't attack."
  C.Garrison.Buildings.Watchtower.Benefit="Two ordinary archers: +12% tower fire rate each. Wizards and siege excluded."
- C.Garrison.Buildings.Hospital.Benefit="Recover wounded non-siege troops out of combat; nearby enemies stop treatment."
+ C.Garrison.Buildings.Hospital.Benefit="Heals wounded troops inside (not siege). Healing stops while enemies are nearby."
  C.Buildings.Chapel.Description="Trains Wizards and extends your King's aura while he is alive. Wizard research is available at the Blacksmith."
 end
 return D

@@ -105,7 +105,7 @@ task.spawn(function()
  while gui.Parent do
   local menu=pg:FindFirstChild("MainMenuGui")
   local home=(player:GetAttribute("RTS_MatchPhase")or"Lobby")=="Lobby"and menu and menu.Enabled and(player:GetAttribute("RTS_HomePage")or"Home")=="Home"
-  open.Visible=home==true;if not home then shade.Visible=false end
+  open.Visible=false;if not home then shade.Visible=false end -- the owner removed the Live button from the lobby
   local live=RTS:GetAttribute("RTS_LiveSiegeLive216")==true
   openTitle.Text=live and"Live  ·  Siege Night"or"Live";openSub.Text=player:GetAttribute("RTS_RatingNudge216")==true and"New: a note from us"or"Events and deals"
   if shade.Visible and state then local now=state.Now+(os.clock()-stateAt);for _,f in timers do f(now)end end

@@ -129,7 +129,7 @@ function D.apply(C)
  end
  C.Upgrades.RendingFangs145.Tree78={Row=3,Column=2};C.Upgrades.RendingFangs145.Focus={Row=3,Column=2}
  C.ResearchRevision145="Capability focus trees; no percentage-only research nodes"
- C.Buildings.Blacksmith.Description="Research land-unit techniques, elemental ammunition, and support doctrines instantly. The technology tree shows prerequisites and exclusive choices."
+ C.Buildings.Blacksmith.Description="Instant upgrades for your land army: new attacks, fire and frost ammo, and support skills. Some upgrades rule out others, so choose carefully."
 
  -- Pass146: price and interaction balance on the existing capability catalogue.
  local prices={InfantryWeapons1=60,SpearDrill=60,InfantryArmor1=75,TemperedSteel=120,ReinforcedShields=85,PlateHarness=150,PikeOrder78=140,AssaultOrder78=140,

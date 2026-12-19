@@ -21,7 +21,7 @@ function MatchService.new(options)
 	local self = setmetatable({
 		Options = options, Phase = "Lobby", Mode = "1v1", Round = 0, Deadline = 0,
 		Participants = {}, Ready = {}, Votes = {}, Maps = {}, Winner = nil, Message = "", Random=Random.new(),
-		RateTimes = {}, QueueGroup = {}, Difficulty = "Normal", Revision = 0, Busy = false, StartedAt=0,FinishedAt=0,ResultReason="", PreparationSerial=0, RematchLoadout=false,
+		RateTimes = {}, QueueGroup = {}, Difficulty = "Normal", Revision = 0, Busy = false, StartedAt=0,FinishedAt=0,ResultReason="", PreparationSerial=0,
 	}, MatchService)
 	local events = options.RTS:WaitForChild("Events")
 	self.Action = ensureRemote(events, "MatchAction", "RemoteEvent")
@@ -61,7 +61,6 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,ca
  self.Mode,self.Difficulty,self.QueueGroup=mode,difficulty or"Normal",table.clone(groups)
  self.Participants=table.clone(roster);self.Ready={};self.Votes={};self.Maps={};self.Winner=nil
  if not self:seatTeams()then self.Participants={};return false end
- self.RematchLoadout=false
  self.Guided=guided==true and mode=="Singleplayer" and difficulty=="Easy"
  -- story mode: a known chapter, solo only; it skips the ballot like a guided match
  local chapter=Modes.isSolo(mode)and(require(game.ReplicatedStorage.RTS.RTSCampaign).ById[campaign]or require(game.ReplicatedStorage.RTS.RTSSieges).ById[campaign])or nil -- pass 210: or a siege
@@ -70,18 +69,12 @@ function MatchService:admit(roster,mode,groups,difficulty,guided,arrivalTimes,ca
  if arrivalTimes then
   for _, player in roster do FirstMatch.arrive(player,self.Guided,self.Mode,arrivalTimes[tostring(player.UserId)]) end
  end
- self.Prepared,self.Counting,self.ClientReady=false,false,{}
+ self.Prepared,self.Counting,self.ClientReady,self.Failed=false,false,{},false
  self.Phase,self.Deadline="Ready",0
- for _,p in roster do p:SetAttribute("RTS_SelectedMode",mode);p:SetAttribute("RTS_LobbyReady",false)end
- if self.Guided or chapter then
-  self.Ready[roster[1].UserId] = true
-  self:publish(chapter and(chapter.Siege and(chapter.Sandbox and chapter.Title.."\n"..chapter.Pitch or string.format("Beat This Siege · %s\n%s",chapter.Title,chapter.Pitch))or string.format("%s · %s\n%s\nGoal: %s",Campaign.label(chapter),chapter.Title,chapter.Story,chapter.Goal))or"Starting your guided battle against Easy AI.")
-  task.defer(function()
-   if(self.Guided or self.Campaign)and self.Phase == "Ready" and self.Participants[1] == roster[1] then self:startVoting() end
-  end)
- else
-  self:publish("Match found. Everyone must ready up before map voting.")
- end
+ for _,p in roster do p:SetAttribute("RTS_SelectedMode",mode)end
+ self:publish(chapter and(chapter.Siege and(chapter.Sandbox and chapter.Title.."\n"..chapter.Pitch or string.format("Beat This Siege · %s\n%s",chapter.Title,chapter.Pitch))or string.format("%s · %s\n%s\nGoal: %s",Campaign.label(chapter),chapter.Title,chapter.Story,chapter.Goal))
+  or self.Guided and"Starting your guided battle against Easy AI."or"Match found. Choose the battlefield.")
+ self:openBallot()
  return true
 end
 
@@ -179,7 +172,7 @@ function MatchService:snapshot(player)
 		Phase = self.Phase, Mode = self.Mode, DisplayMode=Modes.label(self.Mode), BattlefieldMode=Modes.battlefield(self.Mode), BotCount=Modes.hasBots(self.Mode)and(Modes.teamSize(self.Mode)*2-self:requiredPlayers())or 0,Coop=Modes.isCoop(self.Mode), Difficulty = self.Difficulty, Round = self.Round, Revision = self.Revision,
 		Deadline = self.Deadline, Remaining = math.max(0, math.ceil(self.Deadline - workspace:GetServerTimeNow())),
 		Participants = roster, Participant = self:isParticipant(player), Guided = self.Guided==true and self:isParticipant(player), Campaign=self.Campaign, RequiredPlayers = self:requiredPlayers(),
-		Ready = self.Ready[player.UserId] == true, CanChoosePerk=self.Phase=="Results"or(self.Phase=="Ready"and self.RematchLoadout and not self.Ready[player.UserId]), Vote = self.Votes[player.UserId], VoteCounts = counts,
+		Ready = self.Ready[player.UserId] == true, CanChoosePerk=self.Phase=="Results", Vote = self.Votes[player.UserId], VoteCounts = counts,
 		Maps = self.Maps, SelectedMap = self.SelectedMap, Winner = self.Winner,
   BattlePrepared=self.Prepared==true,WorldEpoch=self.Options.RTS:GetAttribute("RTS_RoundEpoch"),
   LoadingStage=self.Phase=="Countdown"and(self.Prepared and(self.Counting and"Countdown"or"Waiting for players")or"Preparing battlefield")or nil,
@@ -189,6 +182,7 @@ function MatchService:snapshot(player)
   RematchAvailable=#self.Participants>=self:requiredPlayers(),
   NextCampaign=self.Phase=="Results"and self.Winner~=nil and player:GetAttribute("RTS_TeamId")==self.Winner and self:nextChapter()or nil,
   RosterIncomplete=self.Phase=="Ready" and #self.Participants<self:requiredPlayers(),
+  Retry=self.Phase=="Ready"and self.Failed==true and not self.Busy,
   StartedAt=self.StartedAt,Duration=self.StartedAt>0 and math.max(0,math.floor((self.FinishedAt>0 and self.FinishedAt or workspace:GetServerTimeNow())-self.StartedAt))or 0,
 	}
 end
@@ -206,7 +200,6 @@ function MatchService:publish(message)
  if self.Phase~="Playing"then self.Options.RTS:SetAttribute("RTS_SuddenDeath",false)end
 	for _, player in ipairs(Players:GetPlayers()) do
 		player:SetAttribute("RTS_MatchPhase", self:isParticipant(player) and self.Phase or "Lobby")
-  player:SetAttribute("RTS_RematchLoadout",self:isParticipant(player)and self.Phase=="Ready"and self.RematchLoadout==true)
   player:SetAttribute("RTS_LobbyReady",self.Ready[player.UserId]==true)
   player:SetAttribute("RTS_GuidedOpening149",self.Guided==true and self:isParticipant(player))
   if self.Guided==true and self:isParticipant(player)then LiveConfig.tutorialVariant(player)end
@@ -220,8 +213,17 @@ function MatchService:notice(player,message)
  self.State:FireClient(player,state)
 end
 
+-- Queueing (or accepting a rematch) is the only ready step: a full roster goes straight to the map ballot.
+function MatchService:rosterComplete()
+ return #self.Participants==self:requiredPlayers()
+end
+function MatchService:openBallot()
+ local round=self.Round
+ task.defer(function()if self.Phase=="Ready"and self.Round==round then self:startVoting()end end)
+end
+-- Everyone accepted the rematch.
 function MatchService:allReady()
-	if #self.Participants ~= self:requiredPlayers() then return false end
+	if not self:rosterComplete() then return false end
 	for _, p in ipairs(self.Participants) do if not self.Ready[p.UserId] then return false end end
 	return true
 end
@@ -231,8 +233,8 @@ function MatchService:preview(map)
  map.Preview=template and require(script.Parent.RTSMapPreviewService).ensure(template)or map.Name
 end
 function MatchService:startVoting()
- if self.Busy or not self:allReady()then return end
- self.Busy=true
+ if self.Busy or self.Phase~="Ready"or not self:rosterComplete()then return end
+ self.Busy=true;self.Failed=false
  local chapter=self.Campaign and(require(game.ReplicatedStorage.RTS.RTSCampaign).ById[self.Campaign]or require(game.ReplicatedStorage.RTS.RTSSieges).ById[self.Campaign])
  local catalog=self:mapOptions(self.Mode,self.Campaign~=nil)
  if chapter and #catalog>0 then
@@ -264,10 +266,13 @@ function MatchService:startVoting()
  if #ballot==0 then self.Busy=false;self:publish("No playable map is available for this mode.");return end
  for _,map in ipairs(ballot)do self:preview(map)end
  self.Busy=false
- if self.Phase~="Ready"or not self:allReady()then self.Maps={};self:publish("Waiting for players to ready up.");return end
+ if self.Phase~="Ready"or not self:rosterComplete()then self.Maps={};self:publish("A player left before the vote.");return end
+ -- send the previews now rather than when each client asks for them
+ local Delivery=require(script.Parent.RTSAssetDelivery213)
+ for _,p in self.Participants do for _,map in ballot do pcall(Delivery.give,p,"MapPreviews",map.Preview)end end
  self.Maps,self.Phase,self.Votes=ballot,"Voting",{}
  self.Deadline=workspace:GetServerTimeNow()+(self.Options.Constants.Match.VoteSeconds or 20)
- self:publish(string.format("%d map%s available. Choose one; View opens its overview.",#ballot,#ballot==1 and ""or"s"))
+ self:publish(string.format("%d map%s available. Pick one; the battle loads as soon as everyone has chosen.",#ballot,#ballot==1 and ""or"s"))
 end
 
 function MatchService:request(player, action, value)
@@ -327,20 +332,17 @@ function MatchService:request(player, action, value)
 		for _, member in ipairs(group) do
 			table.insert(self.Participants, member)
 			self.QueueGroup[member.UserId] = party and party.Id or tostring(member.UserId)
-			self.Ready[member.UserId] = false
 			member:SetAttribute("RTS_SelectedMode", self.Mode)
-			member:SetAttribute("RTS_LobbyReady", false)
 		end
-		if #self.Participants == required then self:seatTeams() end
 		self.Phase, self.Deadline = "Ready", 0
-		self:publish("Waiting for players to ready up.")
+		if #self.Participants == required then self:seatTeams();self:publish("Match found. Choose the battlefield.");self:openBallot()
+		else self:publish(string.format("%d / %d commanders joined.",#self.Participants,required))end
 	elseif action == "Ready" then
-		if self.Phase ~= "Ready" or not self:isParticipant(player) or typeof(value) ~= "boolean" then return end
-		self.Ready[player.UserId] = value; player:SetAttribute("RTS_LobbyReady", value)
-		if self:allReady() then self:startVoting() else self:publish() end
+		-- Retry: with a full roster the match only rests in Ready after loading or starting failed.
+		if self.Phase == "Ready" and self:isParticipant(player) then self:startVoting() end
 	elseif action == "Vote" then
 		if self.Phase ~= "Voting" or not self:isParticipant(player) or typeof(value) ~= "string" or #value > 80 then return end
-		for _, map in ipairs(self.Maps) do if map.Name == value then self.Votes[player.UserId] = value; self:publish(); if Modes.isSolo(self.Mode)then self:beginPreparation(value)end; return end end
+		for _, map in ipairs(self.Maps) do if map.Name == value then self.Votes[player.UserId] = value; self:publish(); self:closeBallot(false); return end end
 	elseif action == "Leave" then
 		if self.Phase == "Playing" and self:isParticipant(player) then
 			if self:concede(player, player.DisplayName .. " surrendered.") then self:remove(player, false); return end
@@ -364,21 +366,17 @@ function MatchService:request(player, action, value)
   FirstMatch.acceptRematch(player,self.Round)
   self.Ready[player.UserId]=true
   if self:allReady() then
+   -- Accepting is the ready step: straight to a new ballot (a siege straight back to its own map).
+   -- The covenant for the next battle is chosen on the results screen.
    self.Guided = false
 			self.Options.Reset()
 			self.Winner, self.SelectedMap, self.Deadline = nil, nil, 0
-			self.Phase = "Ready";self.RematchLoadout=true;self.Ready={}
+			self.Phase = "Ready";self.Ready={}
    self.Prepared,self.Counting,self.ClientReady=false,false,{}
    self.StartedAt,self.FinishedAt=0,0
-   -- pass 210: a siege retries at once: same challenge, same map, no ready check
    local siege=self.Campaign and require(game.ReplicatedStorage.RTS.RTSSieges).ById[self.Campaign]
-   if siege and #self.Participants==1 then
-    local p=self.Participants[1];self.Ready[p.UserId]=true
-    self:publish("Retrying "..siege.Title.."…")
-    task.defer(function()if self.Phase=="Ready"and self.Participants[1]==p then self:startVoting()end end)
-    return
-   end
-   self:publish("Rematch accepted. Review your covenant, then ready up for a new ballot.")
+   self:publish(siege and"Retrying "..siege.Title.."…"or"Rematch accepted. Choose the battlefield.")
+   self:openBallot()
 		else self:publish("Waiting for the other players to accept the rematch.") end
 	elseif action == "ReturnLobby" then
 		if self.Phase == "Results" then self:remove(player, false) end
@@ -409,11 +407,11 @@ function MatchService:restartChapter(id)
  self.Campaign,self.Mode,self.Difficulty,self.Guided=chapter.Id,chapter.Mode,chapter.Difficulty,false
  self.Winner,self.SelectedMap,self.Deadline,self.Votes,self.Maps=nil,nil,0,{},{}
  self.Prepared,self.Counting,self.ClientReady=false,false,{}
- self.StartedAt,self.FinishedAt,self.RematchLoadout=0,0,false
- self.Phase="Ready";self.Ready={[player.UserId]=true}
+ self.StartedAt,self.FinishedAt=0,0
+ self.Phase="Ready";self.Ready={}
  player:SetAttribute("RTS_SelectedMode",self.Mode)
  self:publish(string.format("%s · %s\n%s\nGoal: %s",Campaign.label(chapter),chapter.Title,chapter.Story,chapter.Goal))
- task.defer(function()if self.Phase=="Ready"and self.Campaign==chapter.Id and self.Participants[1]==player then self:startVoting()end end)
+ self:openBallot()
  return true
 end
 
@@ -461,8 +459,17 @@ function MatchService:finish(winner, reason, departedPlayer)
 	return true
 end
 
+-- The ballot closes once every commander has voted (one click in solo), or at the deadline with the votes so far.
+function MatchService:closeBallot(timeUp)
+ if self.Phase~="Voting"or self.Busy then return end
+ local counts,voters,best,ties={},0,-1,{}
+ for uid,map in self.Votes do local pl=Players:GetPlayerByUserId(uid);voters+=1;counts[map]=(counts[map]or 0)+((pl and pl:GetAttribute("RTS_DoubleVote190")==true)and 2 or 1)end -- pass 190 Double Vote
+ if not timeUp and voters<#self.Participants then return end
+ for _,map in self.Maps do local votes=counts[map.Name]or 0;if votes>best then best=votes;ties={map.Name}elseif votes==best then ties[#ties+1]=map.Name end end
+ if #ties>0 then self:beginPreparation(ties[self.Random:NextInteger(1,#ties)])end
+end
 function MatchService:beginPreparation(selected)
- if self.Busy or self.Phase~="Voting"or not self:allReady()then return end
+ if self.Busy or self.Phase~="Voting"or not self:rosterComplete()then return end
  self.PreparationSerial+=1;local serial=self.PreparationSerial
  local roster=table.clone(self.Participants)
  self.SelectedMap,self.Phase,self.Prepared,self.Counting=selected,"Countdown",false,false
@@ -476,15 +483,15 @@ function MatchService:beginPreparation(selected)
   if serial~=self.PreparationSerial then
    self.Options.Reset();self.Busy=false;self.Ready={}
    self.Prepared,self.Counting,self.ClientReady=false,false,{}
-   self:publish("The roster changed. Ready up again when your group is complete.");return
+   self:publish("The roster changed.");return
   end
   self.Busy=false
-  if self.Phase~="Countdown"or not self:allReady()then
-   self.Options.Reset();self.Phase,self.Deadline,self.Ready="Ready",0,{};self:publish("The roster changed. Ready up again.");return
+  if self.Phase~="Countdown"or not self:rosterComplete()then
+   self.Options.Reset();self.Phase,self.Deadline,self.Ready="Ready",0,{};self:publish("The roster changed.");return
   end
   if not ok then
    for _, player in roster do FirstMatch.mark(player,"LoadingFailed","Preparation") end
-   warn("[RTS MATCH] Preparation failed:",err);self.Options.Reset();self.Phase,self.Deadline,self.Ready="Ready",0,{};self:publish("The battlefield could not load. Please ready up to retry.");return
+   warn("[RTS MATCH] Preparation failed:",err);self.Options.Reset();self.Phase,self.Deadline,self.Ready="Ready",0,{};self.Failed=true;self:publish("The battlefield could not load. Press Retry to choose again.");return
   end
   self.Prepared=true;self.Options.RTS:SetAttribute("RTS_BattlePrepared",true)
   self.ClientDeadline=workspace:GetServerTimeNow()+self.Options.Constants.Loading.ClientTimeout
@@ -506,11 +513,8 @@ function MatchService:tick()
   end
   return
  end
- if self.Phase=="Voting"and not self.Busy and now>=self.Deadline then
-  local counts,best,ties={},-1,{}
-  for uid,map in self.Votes do local pl=game.Players:GetPlayerByUserId(uid);counts[map]=(counts[map]or 0)+((pl and pl:GetAttribute("RTS_DoubleVote190")==true)and 2 or 1)end -- pass 190 Double Vote
-  for _,map in self.Maps do local votes=counts[map.Name]or 0;if votes>best then best=votes;ties={map.Name}elseif votes==best then ties[#ties+1]=map.Name end end
-  if #ties>0 then self:beginPreparation(ties[self.Random:NextInteger(1,#ties)])end
+ if self.Phase=="Voting"and now>=self.Deadline then
+  self:closeBallot(true)
  elseif self.Phase=="Countdown"and self.Prepared and not self.Busy then
   local ready=true;for _,p in self.Participants do if not self.ClientReady[p.UserId]then ready=false end end
   if not self.Counting then
@@ -523,10 +527,10 @@ function MatchService:tick()
     end
     self.Options.Reset();self.Phase,self.Deadline,self.Ready,self.Prepared="Ready",0,{},false
     self.Counting=false;self.ClientReady={};self.Options.RTS:SetAttribute("RTS_BattlePrepared",false)
-    self:publish("A player could not finish loading. Everyone can ready up to retry.")
+    self.Failed=true;self:publish("A player could not finish loading. Press Retry to choose again.")
    end
   elseif now>=self.Deadline then
-   if not self:allReady()then self.Options.Reset();self.Phase,self.Deadline="Ready",0;self:publish("The roster changed.");return end
+   if not self:rosterComplete()then self.Options.Reset();self.Phase,self.Deadline="Ready",0;self:publish("The roster changed.");return end
    self.Phase,self.Deadline="Playing",0;self.StartedAt,self.FinishedAt,self.ResultReason=now,0,""
    local ok,err=pcall(self.Options.Start,self.Participants,self.Mode)
    if ok then
@@ -540,7 +544,7 @@ function MatchService:tick()
     self:publish("Match started. Train a Builder at your castle, then build a Farm.")
    else
     for _, player in self.Participants do FirstMatch.mark(player,"LoadingFailed","Start") end
-    warn("[RTS MATCH] Start failed:",err);self.Options.Reset();self.Phase,self.Deadline,self.Ready="Ready",0,{};self:publish("The match could not start. Ready up to retry.")
+    warn("[RTS MATCH] Start failed:",err);self.Options.Reset();self.Phase,self.Deadline,self.Ready="Ready",0,{};self.Failed=true;self:publish("The match could not start. Press Retry to choose again.")
    end
   end
  end
