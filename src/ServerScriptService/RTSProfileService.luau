@@ -689,20 +689,13 @@ function ProfileService:cosmeticAction(p,action,value)
  else ok,res=Cosmetics.equip(d.Cosmetics,value)end
  if not ok then return {Ok=false,Message=res,Profile=self:snapshot(p)}end
  profile.Revision=(profile.Revision or 0)+1
- local revision=profile.Revision
  local committed=true
- if action=="ClaimDaily"or action=="ClaimSeason"or action=="OpenPetChest"then
-  -- Answer at once: waiting for the DataStore write made claims hang for seconds (a second write to the same key
-  -- within ~6 s is throttled). The profile is session-locked and saved as one record, so a crash before this save
-  -- only rolls the whole claim back (the tier or chest comes back, the reward goes); nothing can be duplicated.
-  -- Autosave and leave-save retry it. Gold purchases below still wait for the save before confirming.
+ if action~="EquipSkin"and action~="EquipSkinType"and action~="EquipPet"then
+  -- Claims and Royal Gold buys answer at once: waiting for the DataStore write made them hang for seconds (a second
+  -- write to the same key within ~6 s is throttled). The profile is session-locked and saved as one record, so a
+  -- crash before this save rolls the whole action back together (gold returns with the item, a tier or chest comes
+  -- back with its reward); nothing can be duplicated. Autosave and leave-save retry it. Robux receipts still wait.
   task.spawn(function()pcall(self.save,self,p,false)end)
- elseif action~="EquipSkin"and action~="EquipSkinType"and action~="EquipPet"then
-  profile.PendingPurchase={Id=action,Revision=revision};profile.ProgressionBusy=true
-  local called,saved=pcall(function()return self:save(p,false)end)
-  profile.ProgressionBusy=false
-  committed=called and saved and(profile.SavedRevision or -1)>=revision and not profile.PendingPurchase
-  if not called then warn("[RTS PROFILE] Cosmetic save deferred:",saved)end
  end
  self:publish(p)
  local skin=typeof(value)=="string"and Cosmetics.ById[value]or typeof(value)=="table"and Cosmetics.ById[value.Id]
@@ -732,15 +725,11 @@ function ProfileService:unlockPlaystyle(p,id)
  local ok,why=Progression.purchase(profile.Data.Progression,id)
  if not ok then return {Ok=false,Message=why,Profile=self:snapshot(p)}end
  profile.Revision=(profile.Revision or 0)+1
- local revision=profile.Revision
- profile.PendingPurchase={Id=id,Revision=revision};profile.ProgressionBusy=true
- -- Gold and ownership are one session-locked profile write. Never confirm an unsaved purchase.
- local called,saved=pcall(function()return self:save(p,false)end)
- profile.ProgressionBusy=false
- local committed=called and saved and(profile.SavedRevision or -1)>=revision and not profile.PendingPurchase
- if not called then warn("[RTS PROFILE] Unlock save deferred:",saved)end
+ -- Gold and ownership are one session-locked profile record, so answer at once and save in the background (as for
+ -- Royal Gold buys in cosmeticAction): a crash before the save returns the gold together with the unlock.
+ task.spawn(function()pcall(self.save,self,p,false)end)
  self:publish(p)
- return {Ok=committed==true,Message=committed and"Playstyle unlocked. Select it for your next match."or"Purchase pending: saving will retry automatically. No second payment is needed.",Profile=self:snapshot(p)}
+ return {Ok=true,Message="Playstyle unlocked. Select it for your next match.",Profile=self:snapshot(p)}
 end
 function ProfileService:publicProfile(requester,id)
  if os.clock()-(self.PublicRates[requester.UserId]or -math.huge)<.6 then return {Ok=false,Message="Please wait a moment."}end
