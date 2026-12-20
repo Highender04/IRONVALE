@@ -27,6 +27,10 @@ B.Spells={
 B.NewSpells={
  SiegeBreaker={Name="Siegebreaker",Cost=110,Prepare=40,Cooldown=75,Range=90,Radius=9,Delay=5,SiegeDamage=70,Damage=4,Description="A giant lance falls for 5s, then deals 70 damage to siege engines (kills catapults, ballistas and trebuchets) and 4 to other troops. No building damage."},
 }
+-- Navy (2026-12-20): pass 77 shrank ship HP to the land scale but missed the Patrol Ship (420 HP, more than two
+-- Battleships for 105 g) and kept the Scout Ship's old 6 damage (most damage per gold in the game). docs/navy-review.
+B.Units={PatrolShip={MaxHealth=45},RiverScout={AttackDamage=1}}
+B.BattleshipDesignText="Unlock Battleships at the Dockyard and the two final fleet doctrines. Choose only one final doctrine per match."
 function B.apply(C)
  if C.Balance225 then return end
  C.Balance225=true
@@ -43,6 +47,12 @@ function B.apply(C)
  if C.Spells and C.SpellOrder then
   for id,def in B.NewSpells do C.Spells[id]=table.clone(def);if not table.find(C.SpellOrder,id)then table.insert(C.SpellOrder,id)end end
  end
+ for id,fields in B.Units do
+  local u=C.Units and C.Units[id]
+  if u then for k,v in fields do u[k]=v end end
+ end
+ local bd=C.Upgrades and C.Upgrades.BattleshipDesign76
+ if bd then bd.Description=B.BattleshipDesignText end
 end
 function B.test()
  local C={Formations={Spread={Columns=5,SpacingMultiplier=1.65}},TerrainControls={SpreadFormationSpacing=4.95},Pathfinding={FormationSpacing=1.8},
@@ -54,7 +64,10 @@ function B.test()
  assert(C.Spells.Cinder.Name=="Fire Rain"and C.Spells.Cinder.Damage==9 and C.Spells.Cinder.Range==90 and C.Spells.Mending.Heal==10)
  assert(C.Spells.Rally.SpeedMultiplier==1.25 and C.Spells.Meteor==nil)
  for id,s in B.Spells do assert(s.Description and s.Cost and s.Cost>0,id)end
+ local N={Units={PatrolShip={MaxHealth=420},RiverScout={AttackDamage=6,VisionRadius=58}},Upgrades={BattleshipDesign76={Description="...Admiral Ship..."}}}
+ B.apply(N);assert(N.Units.PatrolShip.MaxHealth==45 and N.Units.RiverScout.AttackDamage==1 and N.Units.RiverScout.VisionRadius==58)
+ assert(not N.Upgrades.BattleshipDesign76.Description:find("Admiral"))
  local sb=C.Spells.SiegeBreaker;assert(sb and sb.SiegeDamage>=50 and sb.Delay>=4 and C.SpellOrder[3]=="SiegeBreaker"and #C.SpellOrder==3)
- return "RTSBalance225: 6/6 checks passed"
+ return "RTSBalance225: 7/7 checks passed"
 end
 return B

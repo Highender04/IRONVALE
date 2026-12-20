@@ -6475,7 +6475,7 @@ function AI.aiExpansion()
    end
   end
   if map:GetAttribute("RTS_NavalEnabled")and AI.aiCountBuilding("Farm")>=(AI.navalFocus()and 1 or 2)then
-   local first,second=AI.navalFocus()and"OceanDock"or"Dock",AI.navalFocus()and"Dock"or"OceanDock"
+   local first,second="OceanDock","Dock" -- the Dockyard trains ships; the Shipyard (Dock) only repairs them
    build(first)
    if AI.aiCompletedBuilding(first)>0 or AI.aiCountBuilding(first)==0 and state.Gold>=Constants.Buildings[second].GoldCost+reserve+60 then build(second)end
    if(AI.aiCompletedBuilding("Dock")>0 or AI.aiCompletedBuilding("OceanDock")>0)and AI.aiCountBuilding("NavalResearch")<1 then build("NavalResearch")end

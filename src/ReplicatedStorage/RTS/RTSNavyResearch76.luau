@@ -7,7 +7,7 @@ N.Covenant={Name="Admiralty Charter",Playstyle="Fleets and coastal control",Summ
  Counterplay="Attack before their fleet is ready, guard your beaches and build shore defenses.",
  KingRule="Armed ships near your King attack 10% faster. The other bonuses stay even if the King dies.",
  Modifiers={{Effect="MaxHealth",Group="Navy76",Multiplier=1.10},{Effect="TrainTime",Group="Navy76",Multiplier=.90},{Effect="Damage",Group="ArmedNavy76",Multiplier=1.08},{Effect="TrainTime",Group="LandMilitary76",Multiplier=1.15},{Effect="AttackSpeed",Group="ArmedNavy76",Multiplier=1.10,Scope="Aura"}},
- AIPreference={"RiverScout","ArrowGalley","PatrolShip","Destroyer"}}
+ AIPreference={"RiverScout","PatrolShip","Destroyer"}}
 local gates={ArrowGalley="RiverPatrolPlans76",FireBarge="NavalGunnery76",Destroyer="NavalGunnery76",Cruiser="CruiserDesign76",Battleship="BattleshipDesign76"}
 function N.apply(C)
  C.Buildings.NavalResearch={DisplayName="Naval Research Facility",Factory="NavalResearch",Category="Navy",GoldCost=150,BuildTime=30,BuildWeight=1.5,MaxHealth=700,Size=Vector3.new(18,11,16),PlacementPivotHeight=.4,FoundationHeight76=.8,VisionRadius=32,ProvidesUpgrades=true,
