@@ -691,10 +691,11 @@ function ProfileService:cosmeticAction(p,action,value)
  profile.Revision=(profile.Revision or 0)+1
  local revision=profile.Revision
  local committed=true
- if action=="ClaimDaily"then
-  -- Answer at once: the profile was written moments ago on join, and a second write to the same key within ~6 s is
-  -- throttled by DataStore, which made the claim hang. Nothing is spent, so a crash before this save only means the
-  -- day can be claimed again; autosave and leave-save retry it.
+ if action=="ClaimDaily"or action=="ClaimSeason"or action=="OpenPetChest"then
+  -- Answer at once: waiting for the DataStore write made claims hang for seconds (a second write to the same key
+  -- within ~6 s is throttled). The profile is session-locked and saved as one record, so a crash before this save
+  -- only rolls the whole claim back (the tier or chest comes back, the reward goes); nothing can be duplicated.
+  -- Autosave and leave-save retry it. Gold purchases below still wait for the save before confirming.
   task.spawn(function()pcall(self.save,self,p,false)end)
  elseif action~="EquipSkin"and action~="EquipSkinType"and action~="EquipPet"then
   profile.PendingPurchase={Id=action,Revision=revision};profile.ProgressionBusy=true
