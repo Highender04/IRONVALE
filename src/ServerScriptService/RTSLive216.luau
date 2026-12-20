@@ -17,7 +17,7 @@ local Clans=require(script.Parent.RTSClans197)
 local L={}
 
 -- OWNER: create these badges in the Creator Hub and paste the ids (0 = badge off).
-L.Badges={FirstWin=0,TenMatches=0,ChapterComplete=0,StoryComplete=0,FirstLiveSiege=0,ClanWin=0}
+L.Badges={FirstWin=224439470057817,TenMatches=3081816965811955,ChapterComplete=1312210948544143,StoryComplete=1322570152257870,FirstLiveSiege=431201566804600,ClanWin=0} -- ClanWin: not created yet (5 free badges a day)
 -- OWNER: the IRONVALE Roblox group id (0 = no group reward).
 L.GroupId=0
 

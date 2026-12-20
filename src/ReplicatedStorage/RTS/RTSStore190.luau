@@ -18,15 +18,15 @@ S.Products={
 -- (entries with Robux=<Key>), granted by RTSMonetization190.ProcessReceipt. Id 0 = "Coming soon".
 -- pass 216: skin packs of Royal Gold skins (still buyable with gold). OWNER: create each developer product, then fill Id.
 S.Bundles={
- {Key="OrcPack",Id=0,Price=250,Name="Orc Pack",Skins={"OrcWarband","OrcStronghold"},Accent={78,100,52},Blurb="Orc Warband units and the Orc Stronghold buildings. Looks only."},
- {Key="FrostPack",Id=0,Price=400,Name="Frost Pack",Skins={"FrostVanguard","FrostHold"},Accent={70,104,140},Blurb="Frost Vanguard units and the Frost Hold buildings. Looks only."},
- {Key="SunPack",Id=0,Price=500,Name="Sun Pack",Skins={"SunLegion","SunCourt"},Accent={150,104,40},Blurb="Sun Legion units and the Sun Court buildings. Looks only."},
- {Key="GrandArmoury",Id=0,Price=1250,Name="Grand Armoury",Skins={"OrcWarband","OrcStronghold","FrostVanguard","FrostHold","SunLegion","SunCourt","ArmouryCrest"},Accent={80,70,60},Blurb="All three Orc, Frost and Sun sets plus the Grand Armoury crest. Looks only."},
+ {Key="OrcPack",Id=3748993076,Price=250,Name="Orc Pack",Skins={"OrcWarband","OrcStronghold"},Accent={78,100,52},Blurb="Orc Warband units and the Orc Stronghold buildings. Looks only."},
+ {Key="FrostPack",Id=3748993333,Price=400,Name="Frost Pack",Skins={"FrostVanguard","FrostHold"},Accent={70,104,140},Blurb="Frost Vanguard units and the Frost Hold buildings. Looks only."},
+ {Key="SunPack",Id=3748993686,Price=500,Name="Sun Pack",Skins={"SunLegion","SunCourt"},Accent={150,104,40},Blurb="Sun Legion units and the Sun Court buildings. Looks only."},
+ {Key="GrandArmoury",Id=3748993904,Price=1250,Name="Grand Armoury",Skins={"OrcWarband","OrcStronghold","FrostVanguard","FrostHold","SunLegion","SunCourt","ArmouryCrest"},Accent={80,70,60},Blurb="All three Orc, Frost and Sun sets plus the Grand Armoury crest. Looks only."},
 }
 -- pass 216: one-time Starter Pack (developer product), offered for 24 h after the first finished match. OWNER: fill Id.
-S.StarterPack={Key="StarterPack",Id=0,Price=49,Name="Starter Pack",Skins={"StarterBanner"},Gold=300,Starter=true,Blurb="The Starter Banner crest and 300 Royal Gold."}
+S.StarterPack={Key="StarterPack",Id=3748992128,Price=49,Name="Starter Pack",Skins={"StarterBanner"},Gold=300,Starter=true,Blurb="The Starter Banner crest and 300 Royal Gold."}
 -- pass 216: Royal Patron subscription. OWNER: create it in the Creator Hub and paste its id ("EXP-...").
-S.Patron={Id="",Price=199,Name="Royal Patron",Blurb="40 Royal Gold every day, +50% Season XP and the Royal Patron crest. Looks and rewards only."}
+S.Patron={Id="EXP-2762049791144886890",Price=199,Name="Royal Patron",Blurb="40 Royal Gold every day, +50% Season XP and the Royal Patron crest. Looks and rewards only."}
 -- retired 6 Dec 2026 (the owner sells the Brainrot Pack game pass instead); kept, not sold. Move back into S.Bundles to sell.
 S.RetiredBundles={
  {Key="BrainrotBundle",Id=0,Price=1200,Name="Brainrot Bundle",Skins={"BrainrotSquad","BrainrotCastle"},Accent={214,72,170},
@@ -35,8 +35,8 @@ S.RetiredBundles={
 -- Pet Chests (developer products, consumable): Chests = how many stored chests a purchase adds (RTSPets odds apply).
 -- Id 0 = not on sale yet; the owner creates the products and fills the ids.
 S.PetChests={
- {Key="PetChest1",Id=0,Price=99,Name="Pet Chest",Chests=1,Blurb="One Pet Chest. Each pet gives a small match perk; rarer pets have a stronger perk and a fancier look."},
- {Key="PetChest5",Id=0,Price=399,Name="5 Pet Chests",Chests=5,Blurb="Five Pet Chests. Best value."},
+ {Key="PetChest1",Id=3748994102,Price=99,Name="Pet Chest",Chests=1,Blurb="One Pet Chest. Each pet gives a small match perk; rarer pets have a stronger perk and a fancier look."},
+ {Key="PetChest5",Id=3748994282,Price=399,Name="5 Pet Chests",Chests=5,Blurb="Five Pet Chests. Best value."},
 }
 S.PassByKey={};S.PassById={};S.ProductById={};S.ProductByKey={};S.BundleByKey={}
 for _,p in S.Passes do S.PassByKey[p.Key]=p;if p.Id>0 then S.PassById[p.Id]=p end end
