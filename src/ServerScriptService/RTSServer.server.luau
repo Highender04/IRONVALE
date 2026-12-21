@@ -5496,7 +5496,9 @@ function AI.createBrain(botSlot)
    for _,o in spots do
     local raw=base+f*o[1]+right*o[2]
     local ground=AI.aiGroundPoint(raw.X,raw.Z,base.Y)
-    if ground and math.abs(ground.Y-base.Y)<=6 and not pointInsideWater(ground)and areaIsClear(CFrame.new(ground),def.Size,builder,buildingType)then return CFrame.new(ground)end
+    local taken=false -- flat traps don't block each other's footprint: spread them across the choke
+    if ground and def.Trap then for _,b in AI.aiBuildings(buildingType)do local bp=getObjectPosition(b);if bp and distanceXZ(bp,ground)<3.5 then taken=true;break end end end
+    if ground and not taken and math.abs(ground.Y-base.Y)<=6 and not pointInsideWater(ground)and areaIsClear(CFrame.new(ground),def.Size,builder,buildingType)then return CFrame.new(ground)end
    end
   end
 		if frontDistance and enemyPos then
