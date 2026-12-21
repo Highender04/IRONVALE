@@ -138,6 +138,46 @@ function T.counterAttack(ours,enemyLeft,count)
  return count>=4 and ours>=enemyLeft*1.2
 end
 
+-- Pass 230: defence. The choke point (bridge, ramp, pass, gate) on the walking route from our Castle to the enemy:
+-- the narrowest stretch on our half of the route, past our own Castle. samples = {{Along,Width}} in route order
+-- (Along = studs from home, Width = walkable width there); a stretch counts at the widest of three neighbouring samples,
+-- so one rock or tree beside the road is not a choke. Returns the sample index, or nil on an open map.
+function T.chokePoint(samples,total,opts)
+ opts=opts or{}
+ local maxAlong=math.min(total*(opts.MaxFrac or .5),opts.MaxAlong or 170)
+ local best,score
+ for i,s in samples do
+  local w=math.max(s.Width,(samples[i-1]or s).Width,(samples[i+1]or s).Width)
+  if s.Along>=(opts.MinAlong or 35)and s.Along<=maxAlong and w<=(opts.Narrow or 30)then
+   local v=w+s.Along*.03 -- nearly as narrow but closer to home wins
+   if not score or v<score then best,score=i,v end
+  end
+ end
+ return best
+end
+-- Where the defenders stand: the first sample behind the choke (toward home) where the ground opens up again,
+-- so the line covers the mouth of the choke. Returns a sample index.
+function T.chokeMouth(samples,i,back)
+ for j=i-1,1,-1 do
+  if samples[i].Along-samples[j].Along>(back or 30)then return j+1 end
+  if samples[j].Width>=samples[i].Width+8 then return j end
+ end
+ return math.max(1,i-1)
+end
+-- Troops that stay home on the choke while the rest attack.
+function T.homeGuard(count)
+ return count<8 and 0 or math.min(4,math.floor(count/4))
+end
+-- Who answers an attack on our base. groups = {{Strength,Distance,Home}}: the troops at home always go, then the
+-- nearest groups away from home are called back until we outweigh the attackers by 20%. Returns {[index]=true}.
+function T.responders(groups,threat)
+ local away,have,out={},0,{}
+ for i,g in groups do if g.Home then out[i]=true;have+=g.Strength else away[#away+1]=i end end
+ table.sort(away,function(a,b)return groups[a].Distance<groups[b].Distance end)
+ for _,i in away do if have>=threat*1.2 then break end;out[i]=true;have+=groups[i].Strength end
+ return out
+end
+
 -- Self-check, run from the Studio command bar: require(game.ReplicatedStorage.RTS.RTSBotTactics).test()
 function T.test()
  local L={AttackSize=6,WaveGrowth=2}
@@ -172,6 +212,25 @@ function T.test()
  i,job=T.centreTask({{Ours=true,Distance=9},{Ours=true,Distance=3}},0);assert(i==2 and job=="Hold")
  assert(T.centreTask({},10)==nil)
  assert(T.counterAttack(130,100,4)and not T.counterAttack(110,100,4)and not T.counterAttack(999,0,3))
- return "RTSBotTactics: 22/22 checks passed"
+ -- pass 230
+ local S={}
+ for k=0,30 do S[#S+1]={Along=k*6,Width=40}end -- an open field 180 studs long
+ assert(T.chokePoint(S,180)==nil)
+ S[13].Width=8 -- one rock beside the road at 72 studs: not a choke
+ assert(T.chokePoint(S,180)==nil)
+ for k=12,15 do S[k].Width=10 end -- a bridge from 66 to 84 studs
+ local c=T.chokePoint(S,180);assert(c and S[c].Along>=66 and S[c].Along<=84)
+ assert(T.chokeMouth(S,c)==11) -- the defenders stand where the road opens again on our side
+ for k=3,6 do S[k].Width=12 end -- a narrow gate right by our Castle (12-30 studs): too close to hold
+ c=T.chokePoint(S,180);assert(S[c].Along>=66)
+ for k=24,27 do S[k].Width=6 end -- a narrower pass on the enemy's half: not ours to hold
+ c=T.chokePoint(S,180);assert(S[c].Along<=90)
+ assert(T.chokePoint(S,100)==nil) -- a short map: the bridge at 72 studs is past half way
+ assert(T.homeGuard(7)==0 and T.homeGuard(8)==2 and T.homeGuard(13)==3 and T.homeGuard(40)==4)
+ local r=T.responders({{Home=true,Strength=100},{Strength=50,Distance=200},{Strength=80,Distance=90}},150)
+ assert(r[1]and r[3]and not r[2]) -- home plus the nearer group is enough
+ r=T.responders({{Home=true,Strength=200},{Strength=50,Distance=10}},150);assert(r[1]and not r[2]) -- home alone wins
+ r=T.responders({{Home=true,Strength=0},{Strength=50,Distance=200},{Strength=80,Distance=90}},500);assert(r[1]and r[2]and r[3])
+ return "RTSBotTactics: 33/33 checks passed"
 end
 return T
