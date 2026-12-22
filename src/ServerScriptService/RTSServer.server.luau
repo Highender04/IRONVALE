@@ -1600,6 +1600,8 @@ local function createLinkedWall(player, towerA, towerB, manual)
 	if not towerA or not towerB or towerA == towerB then return nil end
 	if not towerA.Parent or not towerB.Parent then return nil end
 	if towerA:GetAttribute("RTS_UnderConstruction") == true or towerB:GetAttribute("RTS_UnderConstruction") == true then return nil end
+	local sideA,sideB=towerA:GetAttribute("RTS_FortSide"),towerB:GetAttribute("RTS_FortSide")
+	if sideA and sideB and sideA~=sideB then return nil end -- pass 233: a bot's gate gap stays open
 	local typeA = towerA:GetAttribute("RTS_BuildingType")
 	local typeB = towerB:GetAttribute("RTS_BuildingType")
 	local validA = typeA == "WallTower" or typeA == "Gatehouse"
@@ -3553,8 +3555,10 @@ local function attackUnit(player, unit, target, token,policy)
 				if not moved then task.wait(0.35) end
             elseif not lineOfSight(unit,target,def.Ranged and projectileOrigin(unit)or unitPos+Vector3.new(0,.4,0),def.Ranged and targetPoint(target,projectileOrigin(unit))or(target:GetAttribute("RTS_ObjectType")=="Building"and V9.CombatContact111.point(unitPos,target)or targetPoint(target)))then
                 unit:SetAttribute("RTS_Attacking",false);losFailures+=1
-                if losFailures>=6 then unit:SetAttribute("RTS_AttackApproachStatus","Attack obstructed · reposition");break end
-                local point=assigned and V9.BuildingApproach:claim(unit,target,attackRange,token,losFailures)or approach(unitPos,firingDistance,losFailures)
+                if losFailures>=6 then unit:SetAttribute("RTS_AttackApproachStatus","Attack obstructed · reposition");unit:SetAttribute("RTS_NoShotUntil",os.clock()+5);break end
+                local point=assigned and V9.BuildingApproach:claim(unit,target,attackRange,token,losFailures)
+                if not point and followingUnit then point=V9.RangedApproach124:view(unit,target,firingDistance,minimum,token)or getObjectPosition(target) -- pass 233: only walk where there is a shot; no such spot: close in
+                elseif not point then point=approach(unitPos,firingDistance,losFailures)end
                 if point then
                  local shotsAvailable=followingUnit and function()return reachClearShot(closingGap and firingDistance or attackRange)end or nil
                  local moved=moveDuringOrder(player,unit,point,token,.2,shotsAvailable,followingUnit and 1.35 or nil)
@@ -5091,7 +5095,8 @@ task.spawn(function()
         end)
        end
       end
-      if not target and (stance~="Hold" or not prefersClearShot) then target=nearestEnemyUnit(unit,range)end
+      -- pass 233: after giving up on a blocked shot, stand still a moment instead of trying the same enemy again
+      if not target and (stance~="Hold" or not prefersClearShot) and os.clock()>=(unit:GetAttribute("RTS_NoShotUntil")or 0) then target=nearestEnemyUnit(unit,range)end
 
 						if target and validAttackTarget(def, target) then
 							local owner = V9.ownerPlayerForObject(unit)
@@ -5563,8 +5568,9 @@ function AI.createBrain(botSlot)
 		return true
 	end
 
-	function AI.aiCreateBuilding(buildingType, target, builder)
-		if aiBrain.BuildBusy or not builder or not builder.Parent then return false end
+	function AI.aiCreateBuilding(buildingType, target, builder, fort)
+		local lock=fort and"FortBusy"or"BuildBusy" -- pass 233: towers and walls have their own crew
+		if aiBrain[lock] or not builder or not builder.Parent then return false end
 		local def = Constants.Buildings[buildingType]
 		local factory = def and FACTORIES[buildingType]
 		if not def or def.Hidden or not factory then return false end
@@ -5598,7 +5604,7 @@ function AI.createBrain(botSlot)
   if require(RTS.RTSPlacementGeometry130).noBuild(map,buildingType,ensurePlayerState(aiController).TeamId,cf,def.Size)then return false end
   if not V9.Army:canBuild(aiController,cf,def.Size,buildingType)then return false end
   if V9.Expansion and not V9.Expansion:canBuild(buildingType,cf)then return false end
-  aiBrain.BuildBusy = true
+  aiBrain[lock] = true
   builder:SetAttribute("RTS_AIConstructionOrder", true)
 
 		task.spawn(function()
@@ -5608,41 +5614,41 @@ function AI.createBrain(botSlot)
 
 			if not builder.Parent or not arrived or not builderCloseEnough(builder, destination) then
 				if builder.Parent then builder:SetAttribute("RTS_AIConstructionOrder", false) end
-				aiBrain.BuildBusy = false
+				aiBrain[lock] = false
 				return
 			end
 
 			local clear, overlappingTrees = areaIsClear(cf, def.Size, builder, buildingType)
 			if not clear then
 				builder:SetAttribute("RTS_AIConstructionOrder", false)
-				aiBrain.BuildBusy = false
+				aiBrain[lock] = false
 				return
 			end
 
-			if not V9.Army:canBuild(aiController,cf,def.Size,buildingType)then builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return end
+			if not V9.Army:canBuild(aiController,cf,def.Size,buildingType)then builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain[lock]=false;return end
    local lavaBerth
    if def.NavalOnly and V9.Expansion then
     local validDock,_,needsLavaResearch=V9.Expansion:canBuild(buildingType,cf)
-    if not validDock then builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return end
+    if not validDock then builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain[lock]=false;return end
     lavaBerth=needsLavaResearch
    end
    local state = ensurePlayerState(aiController)
    if state.Gold < (def.GoldCost or 0) then
 				builder:SetAttribute("RTS_AIConstructionOrder", false)
-				aiBrain.BuildBusy = false
+				aiBrain[lock] = false
 				return
 			end
 
 			if currentBuildWeight(aiController) + (def.BuildWeight or 0) > buildCapacityCap(aiController) + 0.001
 				and buildingType ~= "BuildHut" then
 				builder:SetAttribute("RTS_AIConstructionOrder", false)
-				aiBrain.BuildBusy = false
+				aiBrain[lock] = false
 				return
 			end
 
 			-- Navigation yields; another builder may have claimed the contested plot meanwhile.
    if farmSpot and(not farmSpot.Parent or V9.FarmOccupancy[farmSpot]==true or V9.plotBurnt(farmSpot)>0)then
-    builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain.BuildBusy=false;return
+    builder:SetAttribute("RTS_AIConstructionOrder",false);aiBrain[lock]=false;return
    end
 			state.Gold -= def.GoldCost or 0
 
@@ -5661,11 +5667,12 @@ function AI.createBrain(botSlot)
 					setFarmSpotVisual(farmSpot, false)
 				end
 				builder:SetAttribute("RTS_AIConstructionOrder", false)
-				aiBrain.BuildBusy = false
+				aiBrain[lock] = false
 				return
 			end
 
 			building:SetAttribute("RTS_AIControlled", true)
+			if fort and fort.Side then building:SetAttribute("RTS_FortSide",fort.Side) end
    if buildingType=="Dock" or buildingType=="OceanDock" then building:SetAttribute("RTS_BuildSurfaceY",cf.Position.Y) end
    if lavaBerth then building:SetAttribute("RTS_DockLavaBerth",true) end
 			building.Parent = buildingsFolder
@@ -5687,10 +5694,88 @@ function AI.createBrain(botSlot)
 			end
 
 			if builder.Parent then builder:SetAttribute("RTS_AIConstructionOrder", false) end
-			aiBrain.BuildBusy = false
+			aiBrain[lock] = false
 		end)
 
 		return true
+	end
+
+	-- pass 233: the fortress (RTSBotTactics.Fort). One entry at a time, by its own Builder, at normal cost and build time.
+	function AI.fortFrame(at)
+		local own,foe=AI.aiCastle(),AI.humanCastle()
+		local a,b=own and getObjectPosition(own),foe and getObjectPosition(foe)
+		if not a or not b then return nil end
+		local facing=Vector3.new(b.X-a.X,0,b.Z-a.Z);facing=facing.Magnitude>1 and facing.Unit or Vector3.zAxis
+		if at=="Castle"then return a,facing end
+		local c=aiBrain.Choke
+		if c then return c.Anchor,c.Facing end
+		return a+facing*34,facing
+	end
+	function AI.fortTier()
+		local level=AI.level()
+		return require(RTS.RTSBotTactics).fortTier(level==Constants.SingleplayerAI.Difficulties.Boss and"Boss"or level==Constants.SingleplayerAI.Difficulties.Hard and"Hard"or level==Constants.SingleplayerAI.Difficulties.Easy and"Easy"or"Normal",
+			V9.Newcomer~=nil or Constants.SingleplayerAI.Rookie~=nil and table.find({Constants.SingleplayerAI.Rookie.Easy,Constants.SingleplayerAI.Rookie.Normal},level)~=nil)
+	end
+	function AI.fortify()
+		aiBrain.FortNeed=nil
+		local tier=AI.fortTier()
+		if tier<2 or AI.aiCompletedBuilding("Barracks")+AI.aiCompletedBuilding("ArcheryRange")<1 or AI.aiCountBuilding("Farm")<2 then return end
+		local T=require(RTS.RTSBotTactics)
+		local _,phase=AI.aiDesiredPlan()
+		-- research comes first until the army has its weapons: only the opening defences until then
+		if aiBrain.AttackWave==0 and (AI.level().TechBeforeAttack or 0)>AI.techDone() then phase="Early" end
+		local size=T.fortSize(tier,phase)
+		aiBrain.FortSkip=aiBrain.FortSkip or{}
+		local now=os.clock()
+		local enemies,siege={},false
+		for _,e in AI.aiEnemyUnits()do if AI.canSee(e)then
+			local p=getObjectPosition(e);if p then enemies[#enemies+1]=p end
+			if e:GetAttribute("RTS_CombatClass")=="Siege"then siege=true end
+		end end
+		local function spot(e,f,l)
+			local base,facing=AI.fortFrame(e.At);if not base then return nil end
+			return base+facing*(e.F+(f or 0))+Vector3.new(-facing.Z,0,facing.X)*(e.L+(l or 0)*math.sign(e.L)),base
+		end
+		-- a standing tower fills the nearest free entry of its kind, so nothing is counted twice
+		local filled={}
+		for _,kind in {"SentryTower","WallTower","IronboltTower","WizardTower"}do for _,b in AI.aiBuildings(kind)do
+			local bp=getObjectPosition(b);local best,bestD
+			if bp then for i,e in T.Fort do if e.Kind==kind and not filled[i]then local p=spot(e);local d=p and distanceXZ(p,bp);if d and d<=10 and(not bestD or d<bestD)then best,bestD=i,d end end end end
+			if best then filled[best]=true end
+		end end
+		local index=T.nextFort(size,function(i)return filled[i]end,function(i,e)
+			if (aiBrain.FortSkip[i]or 0)>now then return true end
+			local limit=Constants.BuildingLimits[e.Kind];if limit and AI.aiCountBuilding(e.Kind)>=limit then return true end
+			local p=spot(e);if not p then return true end
+			for _,q in enemies do if distanceXZ(p,q)<=35 then return true end end -- no Builder walks into a fight
+			return false
+		end,siege)
+		if not index then return end
+		local entry=T.Fort[index];local def=Constants.Buildings[entry.Kind]
+		if V9.Development and not V9.Development:allowed(aiController,"Building",entry.Kind)then aiBrain.FortSkip[index]=now+60;return end
+		local builder=AI.aiChooseBuilder()
+		if currentBuildWeight(aiController)+(def.BuildWeight or 0)>buildCapacityCap(aiController)+0.001 then
+			-- more room first
+			if builder and AI.aiCountBuilding("BuildHut")<8 and AI.aiCanPayBuilding("BuildHut")and not aiBrain.BuildBusy then
+				local cf=AI.aiFindBuildCF("BuildHut",builder);if cf then AI.aiCreateBuilding("BuildHut",cf,builder)end
+			end
+			return
+		end
+		aiBrain.FortNeed=(def.GoldCost or 0)+(Constants.SingleplayerAI.MinimumGoldReserve or 0)
+		if aiBrain.FortBusy or not builder or not AI.aiCanPayBuilding(entry.Kind)then return end
+		for _,o in {{0,0},{-3,0},{0,3},{-3,3},{3,0},{-6,2},{0,6},{-6,6}}do
+			local raw,base=spot(entry,o[1],o[2])
+			local ground=raw and AI.aiGroundPoint(raw.X,raw.Z,base.Y)
+			if ground and math.abs(ground.Y-base.Y)<=6 and not pointInsideWater(ground)then
+				local _,facing=AI.fortFrame(entry.At)
+				local cf=CFrame.lookAt(ground,ground+facing)
+				if areaIsClear(cf,def.Size,builder,entry.Kind)and AI.aiCreateBuilding(entry.Kind,cf,builder,entry)then
+					aiBrain.FortSkip[index]=now+45;aiBrain.LastFortAt=now;aiBrain.FortNeed=nil
+					return
+				end
+			end
+		end
+		aiBrain.FortSkip[index]=now+90;aiBrain.FortNeed=nil -- no room here: go on with the rest of the plan
 	end
 
 	function AI.aiDesiredPlan()
@@ -5795,9 +5880,11 @@ function AI.createBrain(botSlot)
 			{"Keep", plan.Keeps or 0},
 		}
 
+		local fortified=AI.fortTier()>=2
 		for _, entry in ipairs(ordered) do
 			local buildingType, desired = entry[1], entry[2]
    desired=math.min(desired,Constants.BuildingLimits[buildingType]or math.huge)
+   if fortified and (buildingType=="SentryTower"or buildingType=="WallTower"or buildingType=="IronboltTower"or buildingType=="WizardTower")then continue end -- pass 233: AI.fortify places these
 			if AI.aiCountBuilding(buildingType) < desired and AI.aiCanPayBuilding(buildingType) then
 				local cf = AI.aiFindBuildCF(buildingType, builder)
 				if cf then
@@ -6000,7 +6087,7 @@ function AI.createBrain(botSlot)
 		local combat = AI.aiUnits("Combat")
 		if #combat >= (V9.Newcomer and V9.Newcomer.ArmyCap or Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
 
-		if #AI.aiUnits("Builder") < 2 then return "Builder" end
+		if #AI.aiUnits("Builder") < (AI.fortTier()>=2 and AI.aiCountBuilding("Farm")>=2 and 3 or 2) then return "Builder" end
 		-- Repairmen: one once the base has a producer or a tower to keep up, a second while something is damaged.
 		-- Checked before the saving rules below, so a burning base always gets its repair crew.
 		do
@@ -6011,8 +6098,12 @@ function AI.createBrain(botSlot)
 				if maxHP > 0 and (tonumber(building:GetAttribute("RTS_Health")) or 0) < maxHP * 0.8 then damaged = true; break end
 			end
 			local want = defended and (damaged and 2 or 1) or 0
+			if want>0 and AI.fortTier()>=3 then want+=1 end
 			if #AI.aiUnits("Repairman") < want and AI.aiCanTrain("Repairman") then return "Repairman" end
 		end
+		-- pass 233: put the next tower aside when it is due (at most one every 20 s) and no attack is under way
+		if aiBrain.FortNeed and not aiBrain.FortBusy and not aiBrain.HoldFight and #combat>=4 and os.clock()-(aiBrain.LastFortAt or 0)>=20
+			and ensurePlayerState(aiController).Gold<aiBrain.FortNeed+20 then return nil end
 		-- a navy-first story bot saves for its harbour (Dockyard, then water works) once it has a Farm and a few troops
 		if AI.navalSaving() and AI.aiCompletedBuilding("Farm") >= 1 and #combat >= 3 then return nil end
 		do -- pass 193: with the core army built and tech missing, bank gold for research instead of more troops
@@ -6159,7 +6250,7 @@ function AI.createBrain(botSlot)
 		for _, building in ipairs(AI.aiBuildings(nil, true)) do
 			local hp = tonumber(building:GetAttribute("RTS_Health")) or 0
 			local maxHP = tonumber(building:GetAttribute("RTS_MaxHealth")) or 0
-			if maxHP > 0 and hp < maxHP * 0.8 then table.insert(damaged, building) end
+			if maxHP > 0 and hp < maxHP * 0.95 then table.insert(damaged, building) end
 		end
 
 		local castle = AI.aiCastle()
@@ -7298,7 +7389,7 @@ function AI.aiDevelopment()
   local anchor,facing=AI.holdLine()
   if not anchor then return false end
   aiBrain.Hold=aiBrain.Hold or{}
-  local want=Tactics.homeGuard(#combat)
+  local want=Tactics.homeGuard(#combat,AI.fortTier())
   local hold={}
   for u in aiBrain.Hold do if u.Parent and(tonumber(u:GetAttribute("RTS_Health"))or 0)>0 and #hold<want then hold[#hold+1]=u else aiBrain.Hold[u]=nil end end
   for _,u in combat do
@@ -7680,6 +7771,7 @@ function AI.aiDevelopment()
 		aiBrain.Ally = aiTeamId==humanState.TeamId
 		aiBrain.HumanPlayer = humanPlayer
 		aiBrain.BuildBusy = false
+		aiBrain.FortBusy=nil;aiBrain.FortSkip=nil;aiBrain.FortNeed=nil;aiBrain.LastFortAt=nil;aiBrain.LastFortDecision=nil
 		aiBrain.LastBuildDecision = 0
 		aiBrain.LastTrainDecision = 0
 		aiBrain.LastCommand = 0
@@ -7816,6 +7908,7 @@ function AI.aiDevelopment()
 					aiBrain.LastBuildDecision = now
 					AI.aiChooseBuildOrder()
 				end
+				if now-(aiBrain.LastFortDecision or 0)>=2 then aiBrain.LastFortDecision=now;AI.fortify()end
 
 				if now - aiBrain.LastTrainDecision >= (Constants.SingleplayerAI.TrainDecisionInterval or 1.25) then
 					aiBrain.LastTrainDecision = now

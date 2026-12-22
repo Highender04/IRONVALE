@@ -17,27 +17,51 @@ end
 function A:contact(unit,target,from,range,minimum,token)
  return from and self.O.Valid(unit,token)and target.Parent
   and self.O.Distance(from,target)<=range and self.O.Distance(from,target)>=minimum
-  and self.O.Sight(unit,target,from)and self.Positions:currentContact(unit,target,from,token)
+  and self.O.Sight(unit,target,from)
+end
+-- pass 233: spots on several ranks around the target, a body apart, nearest to the troop first.
+function A.spots(centre,from,outer,inner,step)
+ local rows={};local base=math.atan2(from.Z-centre.Z,from.X-centre.X);local radius=outer
+ for _=1,5 do
+  local turn=step/math.max(radius,step)
+  for i=0,math.floor(math.pi/turn)do for side=-1,(i==0 and -1 or 1),2 do
+   local a=base+i*turn*side
+   local at=Vector3.new(centre.X+math.cos(a)*radius,from.Y,centre.Z+math.sin(a)*radius)
+   rows[#rows+1]={Point=at,Cost=flat(from,at)}
+  end end
+  radius-=step;if radius<inner then break end
+ end
+ table.sort(rows,function(a,b)return a.Cost<b.Cost end)
+ return rows
+end
+-- Nearest standing spot that can actually see a moving target (another troop). No reservation: nil = no view from here.
+function A:view(unit,target,range,minimum,token)
+ local o=self.O;local from,centre=o.Position(unit),o.Target(target)
+ if not from or not centre or not o.Valid(unit,token)then return end
+ local body=o.Radius(unit);local size=Vector3.new(body*2,5,body*2)
+ for i,row in A.spots(centre,from,math.max(minimum+.4,range-.6),math.max(minimum+.4,range*.4),math.max(4,body*2))do
+  if i>40 then return end
+  if i%6==0 then task.wait();if not o.Valid(unit,token)or not target.Parent then return end end
+  local cf=o.Surface(row.Point,size)
+  if cf and o.InBounds(cf.Position)and o.Clear(cf,size,unit)and o.Sight(unit,target,cf.Position+Vector3.new(0,3,0))then return cf.Position+Vector3.new(0,3,0)end
+ end
 end
 function A:claim(unit,target,range,minimum,token)
  local o=self.O;local from,centre=o.Position(unit),o.Target(target)
  if not from or not centre or not target.Parent or not o.Valid(unit,token)then return end
- if self:contact(unit,target,from,range,minimum,token)then return from end
+ -- pass 233: a troop that can already shoot stays put, even shoulder to shoulder; it books its place when that is free
+ if self:contact(unit,target,from,range,minimum,token)then self.Positions:currentContact(unit,target,from,token);return from end
  local body=o.Radius(unit);local size=Vector3.new(body*2,5,body*2)
  local cf,extent=o.Bounds(target);local floor=cf.Position.Y-extent.Y/2
- local away=Vector3.new(from.X-centre.X,0,from.Z-centre.Z);away=away.Magnitude>.01 and away.Unit or Vector3.zAxis
- local rows={};local outer=math.max(minimum+.2,range-.4)
- for _,radius in {outer,math.max(minimum+.2,outer-body*2)}do
-  for _,degrees in {0,15,-15,30,-30,60,-60,90,-90,135,-135,180}do
-   local v=CFrame.Angles(0,math.rad(degrees),0):VectorToWorldSpace(away)
-   local at=centre+v*radius;at=Vector3.new(at.X,math.max(from.Y,floor+3),at.Z)
-   rows[#rows+1]={Point=at,Cost=flat(from,at)}
-  end
- end
- table.sort(rows,function(a,b)return a.Cost<b.Cost end)
+ local outer=math.max(minimum+.2,range-.4)
+ local step=(o.SpacingRadius and o.SpacingRadius(unit)or body)*2+.15
+ local rows=A.spots(centre,Vector3.new(from.X,math.max(from.Y,floor+3),from.Z),outer,math.max(minimum+.2,math.min(extent.X,extent.Z)/2+body),step)
  local rejected=self.Rejected[unit]
- for i,row in rows do
-  if i%6==0 then task.wait();if not o.Valid(unit,token)or not target.Parent then return end end
+ local checked=0
+ for _,row in rows do
+  if not self.Positions:available(unit,target,row.Point)then continue end -- a friend stands or is heading there
+  checked+=1
+  if checked%6==0 then task.wait();if not o.Valid(unit,token)or not target.Parent then return end end
   local cf=o.Surface(row.Point,size)
   if cf and o.InBounds(cf.Position)and o.Clear(cf,size,unit)then
    local at=cf.Position+Vector3.new(0,3,0);local distance=o.Distance(at,target);local excluded=false

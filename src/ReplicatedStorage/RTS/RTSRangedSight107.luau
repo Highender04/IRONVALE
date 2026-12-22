@@ -32,8 +32,9 @@ function Sight.clear(attacker,target,origin,destination,map,buildings,castles)
   at=hit.Position+delta.Unit*.03
  end
  local fromBuilding=attacker and attacker:GetAttribute('RTS_BuildingType')~=nil
+ local team=attacker and attacker:GetAttribute('RTS_TeamId') -- pass 233: troops also shoot over their own side's walls
  for _,folder in {buildings,castles}do if folder then for _,model in folder:GetChildren()do
-  if model~=attacker and model~=target and model:IsA('Model')and not(fromBuilding and Sight.Walls[model:GetAttribute('RTS_BuildingType')])and(model:GetAttribute('RTS_Health')or 0)>0 and model:GetAttribute('RTS_UnderConstruction')~=true then
+  if model~=attacker and model~=target and model:IsA('Model')and not(Sight.Walls[model:GetAttribute('RTS_BuildingType')]and(fromBuilding or team~=nil and model:GetAttribute('RTS_TeamId')==team))and(model:GetAttribute('RTS_Health')or 0)>0 and model:GetAttribute('RTS_UnderConstruction')~=true then
    local bounds,size=model:GetBoundingBox()
    if intersects(origin,destination,bounds,size)then
     local parts=colliders[model]

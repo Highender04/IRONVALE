@@ -164,9 +164,57 @@ function T.chokeMouth(samples,i,back)
  end
  return math.max(1,i-1)
 end
--- Troops that stay home on the choke while the rest attack.
-function T.homeGuard(count)
- return count<8 and 0 or math.min(4,math.floor(count/4))
+-- Troops that stay home on the choke while the rest attack (tier: see T.fortTier).
+function T.homeGuard(count,tier)
+ return count<8 and 0 or math.min((tier or 0)>=3 and 6 or 4,math.floor(count/((tier or 0)>=3 and 3 or 4)))
+end
+-- Pass 233: the bot's fortress, in building order. Frame: F = toward the enemy, L = sideways, in studs.
+-- At="Line": the choke (or a line 34 studs out on open ground). At="Castle": around the Castle.
+-- Wall Towers of one Side link into a wall; the two sides never link, so an 11-stud gate gap stays open between them:
+-- our own troops walk through it and attackers are funnelled into it. Shooting towers cover the gap from behind.
+T.Fort={
+ {Kind="SentryTower",At="Line",F=-11,L=10},
+ {Kind="WallTower",At="Line",F=0,L=9,Side="R"},
+ {Kind="WallTower",At="Line",F=0,L=-9,Side="L"},
+ {Kind="SentryTower",At="Line",F=-11,L=-10},
+ {Kind="SentryTower",At="Castle",F=6,L=25},
+ {Kind="WallTower",At="Line",F=0,L=27,Side="R"},
+ {Kind="WallTower",At="Line",F=0,L=-27,Side="L"},
+ {Kind="IronboltTower",At="Line",F=-22,L=12},
+ {Kind="SentryTower",At="Castle",F=6,L=-25},
+ {Kind="WizardTower",At="Line",F=-22,L=-12},
+ {Kind="SentryTower",At="Line",F=-11,L=25},
+ {Kind="SentryTower",At="Line",F=-11,L=-25},
+ {Kind="SentryTower",At="Castle",F=-25,L=8},
+ {Kind="WallTower",At="Line",F=-4,L=45,Side="R"},
+ {Kind="WallTower",At="Line",F=-4,L=-45,Side="L"},
+ {Kind="IronboltTower",At="Castle",F=22,L=12},
+ {Kind="WizardTower",At="Castle",F=22,L=-12},
+ {Kind="SentryTower",At="Castle",F=-25,L=-10},
+ {Kind="SentryTower",At="Line",F=-24,L=28},
+ {Kind="SentryTower",At="Line",F=-24,L=-28},
+}
+-- How hard a bot fortifies: 1 = the old light defence (Easy and a player's first matches), 4 = the story boss.
+function T.fortTier(difficulty,rookie)
+ return rookie and 1 or({Easy=1,Normal=2,Hard=3,Boss=4})[difficulty]or 2
+end
+-- How many entries of T.Fort the bot wants by now.
+function T.fortSize(tier,phase)
+ local row=({[2]={Early=3,Mid=9,Late=14},[3]={Early=4,Mid=13,Late=20},[4]={Early=7,Mid=16,Late=20}})[tier]
+ return row and row[phase]or 0
+end
+-- The next entry to build: the first missing one. has(i,entry)=standing, blocked(i,entry)=no room or under fire now.
+-- Siege in sight moves the Ironbolt Towers to the front of the list.
+function T.nextFort(size,has,blocked,siege)
+ local first
+ for i=1,math.min(size,#T.Fort)do local e=T.Fort[i]
+  if not has(i,e)and not blocked(i,e)then
+   if not siege then return i end
+   if e.Kind=="IronboltTower"then return i end
+   first=first or i
+  end
+ end
+ return first
 end
 -- Who answers an attack on our base. groups = {{Strength,Distance,Home}}: the troops at home always go, then the
 -- nearest groups away from home are called back until we outweigh the attackers by 20%. Returns {[index]=true}.
@@ -231,6 +279,16 @@ function T.test()
  assert(r[1]and r[3]and not r[2]) -- home plus the nearer group is enough
  r=T.responders({{Home=true,Strength=200},{Strength=50,Distance=10}},150);assert(r[1]and not r[2]) -- home alone wins
  r=T.responders({{Home=true,Strength=0},{Strength=50,Distance=200},{Strength=80,Distance=90}},500);assert(r[1]and r[2]and r[3])
- return "RTSBotTactics: 33/33 checks passed"
+ -- pass 233
+ assert(T.homeGuard(24,3)==6 and T.homeGuard(24,2)==4 and T.homeGuard(7,4)==0)
+ assert(T.fortTier("Hard",true)==1 and T.fortTier("Hard")==3 and T.fortSize(1,"Late")==0 and T.fortSize(4,"Late")==#T.Fort and T.fortSize(3,"Early")<T.fortSize(3,"Mid"))
+ local none=function()return false end
+ assert(T.nextFort(4,none,none)==1 and T.nextFort(0,none,none)==nil and T.nextFort(20,none,none,true)==8 and T.nextFort(4,none,none,true)==1)
+ assert(T.nextFort(4,function(n)return n~=2 end,none)==2) -- a destroyed tower is rebuilt first
+ assert(T.nextFort(4,none,function(n)return n==1 end)==2 and T.nextFort(4,function()return true end,none)==nil)
+ for a,x in T.Fort do for b,y in T.Fort do if a<b and x.At==y.At then
+  assert((Vector2.new(x.F,x.L)-Vector2.new(y.F,y.L)).Magnitude>=11,"fort entries overlap: "..a.."/"..b)
+ end end;assert(x.At~="Line"or math.abs(x.L)>=9,"the gate gap must stay open")end
+ return "RTSBotTactics: 41/41 checks passed"
 end
 return T
