@@ -48,6 +48,7 @@ function Guide.collect(player)
  end
  local map=workspace:FindFirstChild("RTSMap")
  s.Guided=player:GetAttribute("RTS_GuidedOpening149")==true
+ s.FightFirst=s.Guided and game.ReplicatedStorage.RTS:GetAttribute("RTS_FightFirst")==true
  s.HasRiver=map and(map:GetAttribute("RTS_WaterCount")or 0)>0 or false
  local static=map and map:FindFirstChild("Static")
  for _,o in static and static:GetChildren()or(map and map:GetChildren()or{})do if o:GetAttribute("RTS_BuildingType")=="Castle"and o:IsA("Model")then producer(o)end end
@@ -81,7 +82,10 @@ function Guide.collect(player)
 end
 function Guide.evaluate(s,C)
  local done=s.Progress or{}
- local function step(index,text,action,button)return {Step=index,Total=8,Text=index.."/8  "..text,Action=action,Button=button or"Show"}end
+ -- pass 231: fight first moves the two battle lessons (4, 5) ahead of Builder, Farm and recruiting (1-3)
+ local function step(index,text,action,button)
+  if s.FightFirst and index<=5 then index=index>=4 and index-3 or index+2 end
+  return {Step=index,Total=8,Text=index.."/8  "..text,Action=action,Button=button or"Show"}end
  local function build(kind,index,text)
   local site=s.Sites[kind]
   if site then
@@ -97,6 +101,10 @@ function Guide.evaluate(s,C)
  end
  if not s.Guided and done.Moved and done.Fought and done.Farm and done.Recruited then
   return {Step=8,Total=8,Text="Opening complete. Protect income, expand and destroy every enemy Castle.",Button="Done",Complete=true}
+ end
+ if s.FightFirst and not done.Fought and s.Army>0 then
+  if not done.Moved and not done.AtPass then return step(4,"Select your two Swordsmen and move them to the pass in the middle.","Guide:Pass","Pass")end
+  return step(5,"Enemy scouts are coming. Attack-move into them at the pass.","Guide:Army","Attack")
  end
  if(s.Units.Builder or 0)==0 and not done.Farm then
   if(s.Queued.Builder or 0)>0 then return step(1,s.BuilderStatus=="Exit blocked"and"Builder ready: clear the Castle exit."or("Builder training: "..math.floor((s.BuilderProgress or 0)*100).."%."),"Guide:Train:Builder","Castle")end
@@ -171,6 +179,11 @@ function Guide.test()
  assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1}}).Action=="Guide:Research")
  assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1},ResearchReviewed=true}).Action=="Guide:Boats")
  assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1},ResearchReviewed=true,BoatsReviewed=true}).Complete)
- return "RTSOpeningGuide: 6/6 checks passed"
+ local fresh={FightFirst=true,Units={Swordsman=2},Buildings={},Army=2,Progress={Farm=false}}
+ local function first(progress)fresh.Progress={Farm=false};for k,v in progress do fresh.Progress[k]=v end;return at(fresh)end
+ assert(first({}).Step==1 and first({}).Action=="Guide:Pass"and first({Moved=true}).Step==2)
+ assert(first({Moved=true,Fought=true}).Step==3 and first({Moved=true,Fought=true}).Action=="Guide:Train:Builder")
+ fresh.Units={Builder=1};assert(first({Moved=true,Fought=true}).Step==4)
+ return "RTSOpeningGuide: 9/9 checks passed"
 end
 return Guide

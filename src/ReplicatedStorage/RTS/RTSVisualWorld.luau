@@ -70,6 +70,7 @@ end
 function Visual:clear()
 	for _,record in pairs(self.Objects) do record.Model:Destroy() end
 	self.Objects={};self.Pending={}
+	for _,ghost in self.Ghosts or{}do ghost:Destroy()end;self.Ghosts={}
 	for _,r in pairs(self.Effects) do r.Part:Destroy() end;self.Effects={}
 end
 local function anchorBuildingHealth(record)
@@ -295,7 +296,29 @@ function Visual:banner(record)
 	end
 	if record.Crest then record.Crest.BackgroundColor3=color end
 end
+-- pass 231: the last-seen look of an enemy building, grey and see-through. Pure scenery: no attributes, clicks or health.
+function Visual:remember(id,model)
+ self.Ghosts=self.Ghosts or{}
+ if self.Ghosts[id]then self.Ghosts[id]:Destroy()end
+ local ghost=model:Clone();ghost.Name="RememberedBuilding"
+ for name in ghost:GetAttributes()do if name:sub(1,3)~="RBX"then ghost:SetAttribute(name,nil)end end
+ for _,o in ghost:GetDescendants()do
+  if o:IsA("BasePart")then
+   if o.Transparency>=.98 then o.Transparency=1 else o.Transparency=math.max(o.Transparency,.45)end
+   o.Color=o.Color:Lerp(Color3.fromRGB(120,125,135),.6);if o.Material==Enum.Material.Neon then o.Material=Enum.Material.SmoothPlastic end
+   o.Anchored=true;o.CanCollide=false;o.CanQuery=false;o.CanTouch=false;o.CastShadow=false
+  elseif o:IsA("BillboardGui")or o:IsA("Highlight")or o:IsA("ParticleEmitter")or o:IsA("Light")or o:IsA("Fire")or o:IsA("Smoke")or o:IsA("Sound")then o:Destroy()end
+ end
+ local folder=workspace:FindFirstChild("RTSRemembered")
+ if not folder then folder=Instance.new("Folder");folder.Name="RTSRemembered";folder.Parent=workspace end
+ ghost.Parent=folder;self.Ghosts[id]=ghost
+end
+function Visual:forget(id)
+ local ghost=self.Ghosts and self.Ghosts[id]
+ if ghost then ghost:Destroy();self.Ghosts[id]=nil end
+end
 function Visual:create(data)
+	self:forget(data.Id)
 	local template=self.Assets:FindFirstChild(data.Key)
 	if not template then self.Pending[data.Id]=data;return end
 	local old=self.Objects[data.Id];if old then old.Model:Destroy() end
@@ -486,6 +509,8 @@ function Visual:apply(packet)
   if r.Kind then local at=r.Target.Position;local d=at-r.Start;self.FX.landing(r.Kind,at,d.Magnitude>.01 and d.Unit or nil)end
   r.Part:Destroy();self.Effects[id]=nil end end
 	local fallen={};for _,id in ipairs(packet.Fallen or {})do fallen[id]=true end -- pass 214: killed, not just out of sight
+	for _,id in packet.Forget or{}do self:forget(id)end
+	for _,id in packet.Remember or{}do local r=self.Objects[id];if r then self:remember(id,r.Model)end end
 	for _,id in ipairs(packet.Remove or {}) do local r=self.Objects[id];if r then
 		local dead=fallen[id]or(r.LastHealth or 1)<=0
 		if r.Kind=="Unit"and dead then self:deathPoof(r)end

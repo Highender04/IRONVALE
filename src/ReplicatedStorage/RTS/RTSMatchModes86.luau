@@ -22,6 +22,24 @@ function Modes.isCoop(mode)return typeof(mode)=="string"and coop[mode]~=nil end
 -- Bots fill the empty seats (solo and co-op); bot matches pay Singleplayer rewards.
 function Modes.hasBots(mode)return Modes.isSolo(mode)or Modes.isCoop(mode)end
 function Modes.isSwift(mode)return typeof(mode)=="string"and swift[mode]~=nil end
+-- Sudden death and time limit for a match; nil when a story chapter, siege or the sandbox sets its own goal.
+function Modes.clock(constants,mode,campaign)
+ if campaign then return nil end
+ return Modes.isSwift(mode)and constants.Match.Swiftplay or constants.Match.Standard
+end
+-- Who wins on time: most castles standing, then the healthiest castles, then the most valuable army and town.
+-- teams[id]={Castles,Share,Value}; nil on an exact tie.
+function Modes.leader(teams)
+ local best,tie=nil,false
+ for id,t in teams do
+  local b=best and teams[best]
+  local d=not b and 1 or t.Castles-b.Castles
+  if d==0 and math.abs(t.Share-b.Share)>1e-6 then d=t.Share-b.Share end
+  if d==0 then d=t.Value-b.Value end
+  if d>0 then best,tie=id,false elseif d==0 then tie=true end
+ end
+ return not tie and best or nil
+end
 function Modes.isFreeForAll(mode)return Modes.battlefield(mode)=="FFA"end
 function Modes.mapMode(mode)
  local format=Modes.battlefield(mode)
@@ -68,6 +86,11 @@ function Modes.test()
  assert(Modes.hasBots("Coop2v2")and Modes.hasBots("Singleplayer")and not Modes.hasBots("2v2")and not Modes.hasBots("Swift1v1"))
  assert(Modes.requiredHumans(C,"Coop2v2")==2 and Modes.requiredHumans(C,"2v2")==4 and Modes.teamSize("Coop2v2")==2)
  assert(Modes.label("Coop2v2")=="2v2 vs AI · co-op"and Modes.label("2v2")=="2v2")
- return "RTSMatchModes86: 4/4 checks passed"
+ local M={Match={Swiftplay={TimeLimitMinutes=15},Standard={TimeLimitMinutes=40}}}
+ assert(Modes.clock(M,"Swift1v1").TimeLimitMinutes==15 and Modes.clock(M,"1v1").TimeLimitMinutes==40 and Modes.clock(M,"Singleplayer","Ch1")==nil)
+ local function t(c,s,v)return {Castles=c,Share=s,Value=v}end
+ assert(Modes.leader({t(1,1,50),t(2,.2,10)})==2 and Modes.leader({t(1,.9,10),t(1,.8,99)})==1)
+ assert(Modes.leader({t(1,1,50),t(1,1,80)})==2 and Modes.leader({t(1,1,50),t(1,1,50)})==nil and Modes.leader({t(1,1,5),t(1,1,5),t(1,1,9)})==3)
+ return "RTSMatchModes86: 7/7 checks passed"
 end
 return Modes

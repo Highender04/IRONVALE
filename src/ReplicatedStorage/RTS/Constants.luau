@@ -1720,6 +1720,9 @@ C.Match = {
 		},
 	},
 
+	-- Pass 231: every other battle ends too. Story chapters, sieges and the sandbox keep their own goals (MatchModes.clock).
+	Standard = { SuddenDeathMinutes = 30, TimeLimitMinutes = 40, SuddenDeathCastleDamage = 2 },
+
 	-- Swiftplay (Swift1v1, Swift2v2, SwiftFFA): shorter matches on the normal battlefields.
 	Swiftplay = {
 		-- Player research 2026-12: Roblox sessions are short, so a Swiftplay match always ends. From minute 12 castles take

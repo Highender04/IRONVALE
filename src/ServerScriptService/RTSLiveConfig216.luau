@@ -7,7 +7,7 @@ local ConfigService=game:GetService("ConfigService")
 local Players=game:GetService("Players")
 local L={}
 L.Defaults={
- TutorialVariant="Classic",      -- A/B hook: "Classic" or "FightFirst"; sent to the client as RTS_TutorialVariant216
+ TutorialVariant="FightFirst",   -- pass 231: two Swordsmen and early scouts; A/B hook: "Classic" or "FightFirst"; sent to the client as RTS_TutorialVariant216
  CoPlayXPBonus=0.5,              -- extra Season XP share when a Roblox friend played the same match (0 = off)
  WeeklySiegeEnabled=true,        -- scheduled weekly live siege (RTSLive216)
  WeeklySiegeWeekday=7,           -- 1 = Monday ... 7 = Sunday, UTC
@@ -63,10 +63,10 @@ Players.PlayerRemoving:Connect(function(p)snapshots[p]=nil end)
 -- Tutorial A/B hook: call when a player starts the guided opening. Sets RTS_TutorialVariant216 once, off-thread.
 function L.tutorialVariant(player)
  if player:GetAttribute("RTS_TutorialVariant216")~=nil then return end
- player:SetAttribute("RTS_TutorialVariant216","Classic")
+ player:SetAttribute("RTS_TutorialVariant216",L.Defaults.TutorialVariant)
  task.spawn(function()
   local v=L.forPlayer(player,"TutorialVariant")
-  if v~="Classic"and v~="FightFirst"then v="Classic"end
+  if v~="Classic"and v~="FightFirst"then v=L.Defaults.TutorialVariant end
   if player.Parent==Players then player:SetAttribute("RTS_TutorialVariant216",v)end
  end)
 end

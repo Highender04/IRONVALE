@@ -30,7 +30,7 @@ function Stream.new(options)
 		self.RequestTimes[p]=now;self.Previous[p]=nil;self.PreviousFarms[p]=nil
 		return self:packet(p)
 	end
-	Players.PlayerRemoving:Connect(function(p) self.Previous[p]=nil;self.PreviousFarms[p]=nil;self.Sources[p]=nil;if self.RequestTimes then self.RequestTimes[p]=nil end;if self.HadEffects then self.HadEffects[p]=nil end end)
+	Players.PlayerRemoving:Connect(function(p) self.Previous[p]=nil;self.PreviousFarms[p]=nil;self.Sources[p]=nil;if self.Remembered then self.Remembered[p]=nil end;if self.RequestTimes then self.RequestTimes[p]=nil end;if self.HadEffects then self.HadEffects[p]=nil end end)
 	Stream.Current=self
 	return self
 end
@@ -277,7 +277,23 @@ function Stream:packet(p)
 			end
 		end
 	end
+ -- pass 231: an enemy building that slips back into the fog stays on that client as a faded ghost. If it is gone by the
+ -- time the player sees the spot again, Forget clears it; until then the player is told nothing new.
+ self.Remembered=self.Remembered or{}
+ local memory=self.Remembered[p]or{};self.Remembered[p]=memory
+ local revealed=not active or self.Options.Phase()=="Results"
+ for id,at in memory do
+  if nextVisible[id]then memory[id]=nil
+  elseif revealed or not self.Objects[id]and self:canSeePoint(p,at)then
+   memory[id]=nil;packet.Forget=packet.Forget or{};table.insert(packet.Forget,id)
+  end
+ end
 	for id in pairs(previous) do if not nextVisible[id] then table.insert(packet.Remove,id)
+		local record=not revealed and self.Objects[id]
+		local def=record and record.Kind~="Unit"and C.Buildings[previous[id].Attributes.RTS_BuildingType]
+		if record and record.Kind~="Unit"and record.Model.Parent and not(def and def.Trap)and previous[id].Attributes.RTS_TeamId~=p:GetAttribute("RTS_TeamId")then
+			memory[id]=previous[id].CF.Position;packet.Remember=packet.Remember or{};table.insert(packet.Remember,id)
+		end
 		if self.Fallen and self.Fallen[id] then packet.Fallen=packet.Fallen or {};table.insert(packet.Fallen,id)end end end
 	for name in previousFarms do if nextFarms[name]==nil then packet.Farms[name]=false end end
  self.PreviousFarms[p]=nextFarms
@@ -287,7 +303,7 @@ end
 
 function Stream:reset(epoch)
 	self.Epoch=epoch or self.Epoch+1
-	self.Previous={};self.PreviousFarms={};self.Sources={};self.TeamSources={};self.SightCache={}
+	self.Previous={};self.PreviousFarms={};self.Remembered={};self.Sources={};self.TeamSources={};self.SightCache={}
 	self.Delta:FireAllClients({Epoch=self.Epoch,Reset=true,Create={},Update={},Remove={}})
 	for id,record in pairs(self.Objects) do if not record.Model.Parent then self.Objects[id]=nil end end
 end
@@ -313,7 +329,7 @@ function Stream:start()
 			for _,p in ipairs(Players:GetPlayers()) do
 				local packet=self:packet(p)
 				visible+=#packet.Create+#packet.Update
-				if next(packet.Farms)or #packet.Create>0 or #packet.Update>0 or #packet.Remove>0 or #packet.Effects>0 or self.HadEffects and self.HadEffects[p] then self.Delta:FireClient(p,packet) end
+				if next(packet.Farms)or packet.Forget or #packet.Create>0 or #packet.Update>0 or #packet.Remove>0 or #packet.Effects>0 or self.HadEffects and self.HadEffects[p] then self.Delta:FireClient(p,packet) end
 				self.HadEffects=self.HadEffects or {};self.HadEffects[p]=#packet.Effects>0
 			end
 			self.FrameCache=nil

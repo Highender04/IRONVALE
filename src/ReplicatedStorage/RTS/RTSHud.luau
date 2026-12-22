@@ -205,8 +205,8 @@ function Hud:update()
   if state.Building then self:updateBuildingActions(state)end
   local root=game.ReplicatedStorage.RTS;local at=root:GetAttribute("RTS_MatchStartedAt")or 0;local secs=at>0 and math.max(0,math.floor(workspace:GetServerTimeNow()-at))or 0
   local ends=root:GetAttribute("RTS_MatchEndsAt")or 0
-  if ends>0 then -- Swiftplay: count down to the time limit
-   local left=math.max(0,math.floor(ends-workspace:GetServerTimeNow()))
+  local left=math.max(0,math.floor(ends-workspace:GetServerTimeNow()))
+  if ends>0 and(left<=600 or Modes.isSwift(root:GetAttribute("RTS_MatchMode")))then -- count down to the time limit
    self.MatchInfo.Text=string.format("%s   /   %s%02d:%02d left",Modes.label(root:GetAttribute("RTS_MatchMode")),root:GetAttribute("RTS_SuddenDeath")==true and"SUDDEN DEATH  "or"",math.floor(left/60),left%60)
   else
    self.MatchInfo.Text=string.format("%s   /   %02d:%02d",Modes.label(root:GetAttribute("RTS_MatchMode")),math.floor(secs/60),secs%60)

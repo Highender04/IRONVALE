@@ -397,7 +397,7 @@ function Home:renderPlay(solo)
    local left=shortCards and 48 or 64
    text(b,"Name",id=="Swift"and"Swiftplay"or"Full war",shortCards and 20 or 24,{Font=Enum.Font.LuckiestGuy,TextWrapped=false,TextTruncate=Enum.TextTruncate.AtEnd,TextColor3=yes and T.Gold or T.Text,
     Position=UDim2.fromOffset(left,roomy and 12 or 0),Size=UDim2.new(1,-left-88,roomy and 0 or 1,roomy and 28 or 0),TextYAlignment=roomy and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center})
-   text(b,"Length",id=="Swift"and((rules.TimeLimitMinutes or 15).." min")or"30-45 min",shortCards and 16 or 18,{Font=Enum.Font.BuilderSansBold,TextWrapped=false,TextXAlignment=Enum.TextXAlignment.Right,TextColor3=yes and T.Gold or T.Muted,
+   text(b,"Length",id=="Swift"and((rules.TimeLimitMinutes or 15).." min")or"Up to 40 min",shortCards and 16 or 18,{Font=Enum.Font.BuilderSansBold,TextWrapped=false,TextXAlignment=Enum.TextXAlignment.Right,TextColor3=yes and T.Gold or T.Muted,
     AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,roomy and 14 or 0),Size=UDim2.new(0,80,roomy and 0 or 1,roomy and 22 or 0)})
    if roomy then
     text(b,"Rules",id=="Swift"and string.format("Troops train %dx faster, %dx income, %dx starting gold and a small army",math.floor(1/rules.TrainTimeMultiplier+.5),rules.IncomeMultiplier,rules.StartingGoldMultiplier)

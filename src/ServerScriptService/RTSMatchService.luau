@@ -195,7 +195,7 @@ function MatchService:publish(message)
 	self.Options.RTS:SetAttribute("RTS_MatchMode", self.Mode)
 	self.Options.RTS:SetAttribute("RTS_MatchDeadline", self.Deadline)
  self.Options.RTS:SetAttribute("RTS_MatchStartedAt",self.StartedAt)
- local sw=Modes.isSwift(self.Mode)and self.Phase=="Playing"and self.Options.Constants.Match.Swiftplay
+ local sw=self.Phase=="Playing"and Modes.clock(self.Options.Constants,self.Mode,self.Campaign)
  self.Options.RTS:SetAttribute("RTS_MatchEndsAt",sw and sw.TimeLimitMinutes and self.StartedAt+sw.TimeLimitMinutes*60 or 0)
  if self.Phase~="Playing"then self.Options.RTS:SetAttribute("RTS_SuddenDeath",false)end
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -500,9 +500,10 @@ function MatchService:beginPreparation(selected)
 end
 function MatchService:tick()
  local now=workspace:GetServerTimeNow()
- -- Swiftplay always ends: sudden death, then the strongest castle wins at the time limit.
- if self.Phase=="Playing"and self.StartedAt>0 and Modes.isSwift(self.Mode)then
-  local sw=self.Options.Constants.Match.Swiftplay;local t=now-self.StartedAt;local rts=self.Options.RTS
+ -- Every match with a clock ends: sudden death, then the strongest side wins at the time limit.
+ local sw=self.Phase=="Playing"and self.StartedAt>0 and Modes.clock(self.Options.Constants,self.Mode,self.Campaign)
+ if sw then
+  local t=now-self.StartedAt;local rts=self.Options.RTS
   if sw.SuddenDeathMinutes and t>=sw.SuddenDeathMinutes*60 and rts:GetAttribute("RTS_SuddenDeath")~=true then
    rts:SetAttribute("RTS_SuddenDeath",true)
    self:publish(string.format("Sudden death: castles take %dx damage. At %d:00 the strongest castle wins.",sw.SuddenDeathCastleDamage or 2,sw.TimeLimitMinutes or 15))

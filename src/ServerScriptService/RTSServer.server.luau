@@ -505,10 +505,13 @@ function V9.unitQuote(player,unitType)
  end
  return quote
 end
--- Housing that Swiftplay's starting army occupies; added on top of the normal cap.
-function V9.startingArmyHousing()
+-- pass 231: a new player's guided battle opens with a fight. Decided once per match in prepareMatch.
+V9.FightFirstUnits={{Type="Swordsman",Count=2}}
+-- Housing that the starting army occupies; added on top of the normal cap.
+function V9.startingArmyHousing(player)
  local rules=V9.ModeRules;local total=0
- for _,entry in rules and rules.StartingUnits or{}do
+ local units=rules and rules.StartingUnits or V9.FightFirst and typeof(player)=="Instance"and V9.FightFirstUnits
+ for _,entry in units or{}do
   local def=Constants.Units[entry.Type];total+=(def and(def.Housing or 1)or 1)*(entry.Count or 0)
  end
  return total
@@ -616,7 +619,7 @@ local function housingCap(player)
  for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(player,b)and b:GetAttribute("RTS_UnderConstruction")~=true then cap+=b:GetAttribute("RTS_ExtraHousing")or 0 end end
  local limit=modeInfo.HousingLimit
  cap=limit and math.min(cap,limit)or cap
- cap+=V9.startingArmyHousing()
+ cap+=V9.startingArmyHousing(player)
  return V9.Expansion and V9.Expansion:cap(player,cap)or cap
 end
 
@@ -3084,7 +3087,7 @@ local function damageObject(target, amount, attacker, category, researchSecondar
  -- pass 225: troops holding the Spread line take less from every splash hit (siege, wizards, ships, spells)
  if category=="Splash"and target:GetAttribute("RTS_Formation")=="Spread"then amount*=Constants.Formations.Spread.SplashTaken or 1 end
  amount *= V9.Kings:modifier(target,"DamageTaken",{Category=category,Target=attacker})
- if RTS:GetAttribute("RTS_SuddenDeath")==true and target:GetAttribute("RTS_BuildingType")=="Castle"then amount*=Constants.Match.Swiftplay.SuddenDeathCastleDamage or 2 end
+ if RTS:GetAttribute("RTS_SuddenDeath")==true and target:GetAttribute("RTS_BuildingType")=="Castle"then amount*=(MatchModes.clock(Constants,V9.Match.Mode)or{}).SuddenDeathCastleDamage or 2 end
  if V9.FocusResearch145 then amount=V9.FocusResearch145:beforeDamage(target,amount,attacker,category)end
 	target:SetAttribute("RTS_LastDamagedAt", os.clock())
  if target:GetAttribute("RTS_ObjectType")=="Building"then
@@ -6776,9 +6779,10 @@ function AI.aiDevelopment()
    end
    return true
   end
-  if defending or elapsed<56 then return true end
+  -- pass 231: fight-first scouts leave as the prologue (about 29 s) ends; the player already has troops
+  if defending or elapsed<(V9.FightFirst and 28 or 56) then return true end
   local human = aiBrain.HumanPlayer
-  if elapsed<80 then
+  if elapsed<80 and not V9.FightFirst then
    if countCompletedBuilding(human,"Farm")<1 then return true end
    local hasTroop = false
    for _, unit in unitsFolder:GetChildren() do
@@ -7721,6 +7725,10 @@ function AI.aiDevelopment()
 			local unit = createUnit(aiController, unitType, AI.spawnCFForSlot(aiSlot, (index - 2.5) * 4))
 			if unit then unit:SetAttribute("RTS_AIControlled", true);if vanguard then unit:SetAttribute("RTS_ChapterVanguard",true)end end
 		end
+		if V9.FightFirst then -- one free scout for the opening fight (AI.guidedOpening149)
+			local scout = createUnit(aiController, "Swordsman", AI.spawnCFForSlot(aiSlot, 4))
+			if scout then scout:SetAttribute("RTS_AIControlled", true) end
+		end
 
 
 
@@ -8383,7 +8391,7 @@ end
 function V9.spawnStartingArmy(player, slot)
 	local rules = V9.ModeRules
 	local chapter = V9.Match and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
-	local units = chapter and chapter.PlayerUnits or rules and rules.StartingUnits
+	local units = chapter and chapter.PlayerUnits or rules and rules.StartingUnits or V9.FightFirst and V9.FightFirstUnits
 	local spawn = slotSpawns[slot]
 	if not units or not spawn then return 0 end
 	local spawned, index = 0, 0
@@ -8409,6 +8417,8 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
  V9.resetRound()
 	local authoredMode = MatchModes.battlefield(requestedMode)
 	V9.ModeRules = MatchModes.isSwift(requestedMode) and Constants.Match.Swiftplay or nil
+	V9.FightFirst = V9.Match.Guided == true and participants[1]:GetAttribute("RTS_TutorialVariant216") == "FightFirst"
+	RTS:SetAttribute("RTS_FightFirst", V9.FightFirst)
 	RTS:SetAttribute("RTS_TrainTimeMultiplier", V9.ModeRules and V9.ModeRules.TrainTimeMultiplier or Constants.Match.BattleTrainTimeMultiplier) -- pass 196
 	RTS:SetAttribute("RTS_IncomeMultiplier", V9.ModeRules and V9.ModeRules.IncomeMultiplier or nil)
 	assert(loadSelectedSavedMap(selectedMapName, requestedMode), "Selected map was not loaded.")
@@ -9025,16 +9035,23 @@ V9.Match = require(script.Parent.RTSMatchService).new({
  Results=function(participants)return V9.Feedback and V9.Feedback:snapshot(participants)or{}end,
 	Prepare = V9.prepareMatch, Start = V9.startMatch, Finish = V9.finishMatch, EnterLobby = V9.enterLobby,
 	Eliminate = V9.eliminatePlayer,
- -- Swiftplay time limit: the team whose castles keep the largest share of their health; nil on an exact tie.
+ -- Time limit: MatchModes.leader ranks the teams by castles, castle health, then army and town value.
  CastleLeader=function()
-  local hp,max={},{}
+  local teams={}
   for _,castle in V9.CastleSpace:GetChildren()do
    local owner=V9.ownerPlayerForObject(castle);local team=owner and ensurePlayerState(owner).TeamId
-   if team then hp[team]=(hp[team]or 0)+math.max(0,castle:GetAttribute("RTS_Health")or 0);max[team]=(max[team]or 0)+(castle:GetAttribute("RTS_MaxHealth")or 1)end
+   local hp=castle:GetAttribute("RTS_Health")or 0
+   if team and hp>0 then
+    local t=teams[team]or{Castles=0,HP=0,Max=0,Value=0};teams[team]=t
+    t.Castles+=1;t.HP+=hp;t.Max+=castle:GetAttribute("RTS_MaxHealth")or 1
+   end
   end
-  local best,share,tie=nil,-1,false
-  for team,h in hp do local s=h/math.max(1,max[team]);if s>share+1e-6 then best,share,tie=team,s,false elseif math.abs(s-share)<=1e-6 then tie=true end end
-  return not tie and best or nil
+  for folder,defs in {[unitsFolder]=Constants.Units,[buildingsFolder]=Constants.Buildings}do for _,o in folder:GetChildren()do
+   local t=teams[o:GetAttribute("RTS_TeamId")];local def=defs[o:GetAttribute("RTS_UnitType")or o:GetAttribute("RTS_BuildingType")]
+   if t and def and(o:GetAttribute("RTS_Health")or 0)>0 and o:GetAttribute("RTS_UnderConstruction")~=true then t.Value+=def.GoldCost or 0 end
+  end end
+  for _,t in teams do t.Share=t.HP/math.max(1,t.Max)end
+  return MatchModes.leader(teams)
  end,
 })
 
