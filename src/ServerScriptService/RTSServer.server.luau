@@ -6765,7 +6765,7 @@ function AI.aiDevelopment()
     local toward = castle and getObjectPosition(castle)
     if toward then
      probe.Stage, probe.At, probe.Token = "Skirmish", elapsed, nextToken(unit)
-     V9.attackMove(aiController,unit,field.Position:Lerp(toward,0.28),probe.Token)
+     V9.attackMove(aiController,unit,field.Position:Lerp(toward,V9.FightFirst and 0.85 or 0.28),probe.Token)
     end
    elseif (probe.Stage=="Approach" and elapsed>=probe.At+27) or (probe.Stage=="Skirmish" and elapsed>=probe.At+20) then
     local castle = AI.aiCastle()
