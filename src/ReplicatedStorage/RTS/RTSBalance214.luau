@@ -37,6 +37,9 @@ B.Units={
 B.AI={Normal={TechWaitCap=420},Hard={TechWaitCap=360}}
 B.Rookie={Easy={AssaultDelay=240,AttackSize=4},Normal={AssaultDelay=180,AttackSize=6,TechBeforeAttack=0,RaidAfter=420}}
 B.RookieMatches=3
+-- pass 232: until a first win, the tutorial enemy is a small camp: share of a Castle's health and damage, most troops it keeps, and no
+-- towers or walls (a wall across the pass would leave a beginner no way in)
+B.Newcomer={CastleShare=.35,ArmyCap=4,Builds={Farm=true,House=true,BuildHut=true,Barracks=true}}
 B.Castle={Damage=10}
 B.TheftGold=32
 B.BurntFarmSeconds=45
@@ -55,7 +58,7 @@ function B.apply(C)
  if levels then
   local rookie={}
   for id,fields in B.Rookie do if levels[id]then rookie[id]=table.clone(levels[id]);for k,v in fields do rookie[id][k]=v end end end
-  C.SingleplayerAI.Rookie=rookie;C.SingleplayerAI.RookieMatches=B.RookieMatches
+  C.SingleplayerAI.Rookie=rookie;C.SingleplayerAI.RookieMatches=B.RookieMatches;C.SingleplayerAI.Newcomer=B.Newcomer
  end
  if C.Economy then C.Economy.FarmsPerMarket=1;C.Economy.MaxMarketFarms=2;C.Economy.BurntFarmSeconds=B.BurntFarmSeconds end
  if C.Castle then for k,v in B.Castle do C.Castle[k]=v end end

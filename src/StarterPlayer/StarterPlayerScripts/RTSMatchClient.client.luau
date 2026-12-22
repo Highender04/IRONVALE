@@ -85,8 +85,9 @@ ordersMenuButton.Activated:Connect(function()
  if ordersMenuButton.Parent:IsA("GuiObject")then ordersMenuButton.Parent.Visible=false end
 end)
 local orderReward
+local matchReward -- pass 232: what this match paid, shown on the results screen
 local resultsSeenRound
-events:WaitForChild("ProfileChanged").OnClientEvent:Connect(function(profile)orderReward=profile.ChallengeReward end)
+events:WaitForChild("ProfileChanged").OnClientEvent:Connect(function(profile)orderReward=profile.ChallengeReward;matchReward=profile.ProgressionReward end)
 local covenant=button(panel,"ReadyCovenant","Review covenant  ›",UDim2.new(.25,0,1,-112),UDim2.new(.5,0,0,44))
 covenant.Activated:Connect(function()local e=player.PlayerScripts:FindFirstChild("RTSOpenCovenant");if e then e:Fire()end end)
 local stage=label(panel,"Stage",UDim2.new(.05,0,0,12),UDim2.new(.9,0,0,14),10);stage.TextColor3=UI.C.Muted;stage.Text="MUSTER  /  CHOOSE THE FIELD  /  MARCH"
@@ -354,6 +355,7 @@ local function storyScenes(state)
    task.delay(.8,function()Cutscene.play({Kicker=P.Kicker,Title=P.Title,Kind="Intro",Shots=P.Intro,Goal=P.Goal});if latest then apply(latest)end end)
   elseif state.Phase=="Results"and state.Won and storyOutro~=key then
    storyOutro=key;require(game.ReplicatedStorage.RTS.RTSStoryDialogue).say("Brenna",Cast.Lessons.Won)
+   if player:GetAttribute("RTS_Tutorial")~="Done"then saveTutorial({Tutorial="Done",TutorialStep=8,VisualGuideSeen132=true})end
   end
   return
  end
@@ -490,8 +492,8 @@ function apply(state)
   end
   local canRematch=state.RematchAvailable~=false
   local bots=(state.BotCount or 0)>0
-  if state.Campaign then
-   readyButton.Text=state.NextCampaign and"NEXT CHAPTER  ›"or state.Won and"PLAY AGAIN"or"RETRY CHAPTER"
+  if state.Campaign or state.NextCampaign then
+   readyButton.Text=state.NextCampaign and(state.Campaign and"NEXT CHAPTER  ›"or"START CHAPTER 1  ›")or state.Won and"PLAY AGAIN"or"RETRY CHAPTER"
    UI.enabled(readyButton,true)
   elseif not canRematch and not bots then
    readyButton.Text="FIND ANOTHER MATCH";UI.enabled(readyButton,true)
@@ -617,6 +619,9 @@ RunService.Heartbeat:Connect(function(dt)
  if latest.Phase=="Results"then
   local fresh=orderReward and(orderReward.At or 0)>=(latest.StartedAt or math.huge)
   ordersButton.Text=fresh and string.format("Daily order earned · +%d Royal Gold / +%d XP",orderReward.Gold or 0,orderReward.XP or 0)or"View daily orders and campaign"
+  if not fresh and matchReward and(matchReward.At or 0)>=(latest.StartedAt or math.huge)and(matchReward.Gold or 0)>0 then
+   ordersButton.Text=(matchReward.FirstWin and"First victory! "or"").."+"..matchReward.Gold.." Royal Gold"..(matchReward.PetChest and" and a Pet Chest"or"")
+  end
  end
  if menu and surrender.Parent~=menu then
   surrender.Parent=menu;surrender.Position=UDim2.new();surrender.Size=UDim2.new(1,0,0,44)
@@ -644,8 +649,6 @@ RunService.Heartbeat:Connect(function(dt)
  else timer.Text="" end
  if tutorial.Visible then
   local snapshot=OpeningGuide.collect(player);snapshot.KingPerks=kingGuideStatus;snapshot.Capacity=openingState101.Capacity;snapshot.Gold=openingState101.Gold
-  snapshot.ResearchReviewed=player:GetAttribute("RTS_GuideResearch149")==latest.StartedAt
-  snapshot.BoatsReviewed=player:GetAttribute("RTS_GuideBoats")==latest.StartedAt
   local nextStep=OpeningGuide.evaluate(snapshot,Constants)
   local stepKey = tostring(latest.Round).."/"..tostring(nextStep.Step).."/"..tostring(nextStep.Action)
   if lastGuideStep149~=stepKey then lastGuideStep149, guideStepAt149 = stepKey, os.clock()

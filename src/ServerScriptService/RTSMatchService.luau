@@ -368,7 +368,7 @@ function MatchService:request(player, action, value)
   if self:allReady() then
    -- Accepting is the ready step: straight to a new ballot (a siege straight back to its own map).
    -- The covenant for the next battle is chosen on the results screen.
-   self.Guided = false
+   self.Guided = self.Guided==true and player:GetAttribute("RTS_TeamId")~=self.Winner -- a lost tutorial is retried with its help
 			self.Options.Reset()
 			self.Winner, self.SelectedMap, self.Deadline = nil, nil, 0
 			self.Phase = "Ready";self.Ready={}
@@ -396,6 +396,7 @@ end
 
 -- Story: retry or move on inside the same server. The chapter sets mode and difficulty and skips the ballot.
 function MatchService:nextChapter()
+ if self.Guided then return Campaign.Chapters[1].Id end -- the tutorial is the prologue
  local c=self.Campaign and Campaign.ById[self.Campaign]
  local n=c and Campaign.Chapters[c.Number+1]
  return n and n.Id or nil

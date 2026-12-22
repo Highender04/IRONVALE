@@ -43,9 +43,7 @@ Cast.Lessons={
  ["Guide:Pass"]="See the pass in the middle? Whoever holds it chooses where the fight happens. Send your Swordsman there.",
  ["Guide:Army"]="Select your troops and give them an order. A soldier standing still is gold wasted.",
  ["Guide:Train:Spearman"]="Horsemen! Spears beat cavalry. Train Spearmen and keep them in front of everyone else.",
- ["Guide:Research"]="A Blacksmith! Open research and see what it can teach your soldiers.",
- ["Guide:Build:Blacksmith"]="Steel needs a forge. Build a Blacksmith and our smiths will teach the troops new tricks.",
- ["Guide:Boats"]="Rivers are roads too. A River Dock on the shore trains ferries and warships.",
+ ["Guide:Assault"]="That's an army, commander. Send them all at once and burn that camp down.",
  Complete="That's all of it, commander. Grow, gather, strike. Now go and burn that camp.",
  Won="Well fought. The border needs a commander like you. The Chronicle begins in Story mode.",
 }

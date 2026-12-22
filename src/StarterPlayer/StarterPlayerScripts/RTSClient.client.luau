@@ -3644,12 +3644,18 @@ function V9.guideStep(action,kind)
     return
    end
   end
- elseif action=="Boats"then
-  -- tutorial look step: show the nearest water (if the map has any) and explain boats
-  player:SetAttribute("RTS_GuideBoats",RTS:GetAttribute("RTS_MatchStartedAt"))
-  local water=require(RTS.RTSGuideBeacon).target("Guide:Boats",player)
-  if water then V9.Camera:focus(water.Position)end
-  showMessage("INFO","Build a River Dock on a shore (Construction → Navy). It trains Ferries that carry troops and boats that fight on water.")
+ elseif action=="Assault"then
+  -- pass 232: one press sends the whole army at the enemy Castle
+  local goal=RTS:GetAttribute("RTS_StoryEnemyCastle")
+  local list={}for _,u in allOwnedUnits()do if not u:GetAttribute("RTS_Garrisoned")and require(RTS.RTSOpeningGuide).isCombat(u:GetAttribute("RTS_UnitType"))then list[#list+1]=u end end
+  if not goal or #list==0 then showMessage("INFO","Recruit combat troops first.");return end
+  exitBuildMode();setUnitSelection(list,false);focusObject(list[1]);refreshActionPanels();V9.CommandMode=nil
+  -- aim at the near side: nobody can path to the middle of a Castle
+  local from=objectPosition(list[1]);local away=from and Vector3.new(from.X-goal.X,0,from.Z-goal.Z)or Vector3.zero
+  if away.Magnitude>18 then goal+=away.Unit*18 end
+  CommandRequested:FireServer(V9.commandName("AttackMove"),list,goal,nil)
+  createOrderMarker(goal,Color3.fromRGB(255,175,70))
+  showMessage("INFO","Your army is marching on the enemy Castle!")
  elseif action=="Perks"then
   player:SetAttribute("RTS_PerkReviewedMatch",RTS:GetAttribute("RTS_MatchStartedAt"))
   for _,u in allOwnedUnits()do if u:GetAttribute("RTS_UnitType")=="King"then

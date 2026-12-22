@@ -3376,8 +3376,10 @@ local function attackUnit(player, unit, target, token,policy)
   if not policy or not policy.Anchor then return false end
   local at,to=getObjectPosition(unit),getObjectPosition(target)
   local range=V9.attackRangeForUnit(unit,def)
+  -- Targets are chosen by distance to the wall, so leash to the wall too: a Castle's centre is always "too far".
+  local away=to and(target:GetAttribute("RTS_ObjectType")=="Building"and attackSurfaceDistance(policy.Anchor,target)or distanceXZ(to,policy.Anchor))
   local outside=not at or not to or distanceXZ(at,policy.Anchor)>policy.Leash
-   or distanceXZ(to,policy.Anchor)>policy.Leash+range
+   or away>policy.Leash+range
   if outside and policy.OnDisengage and not policy.Disengaged then policy.Disengaged=true;policy.OnDisengage()end
   return outside
  end
@@ -4012,7 +4014,8 @@ function V9.nearestEnemyForAttackMove(unit, range, ignored)
 		local d = p and attackSurfaceDistance(origin, candidate)
   if not d or d>allowedRange or(bestDistance and d>=bestDistance)then return end
   if owner and not V9.canOwnerSee(owner,candidate)then return end
-  best=candidate;bestDistance=d
+  -- a first-timer's army goes for the weakened Castle before huts, or its arrows wear them down
+  best=candidate;bestDistance=candidate:GetAttribute("RTS_CampShare")and -1 or d
 	end
 
 	for _, candidate in ipairs(V9.Spatial:query(origin,range+36)) do
@@ -4022,11 +4025,14 @@ function V9.nearestEnemyForAttackMove(unit, range, ignored)
 	return best
 end
 
+-- unit -> token of its running attack-move. It is not Busy between steps, but idle aggro must not take it over.
+V9.Marching = setmetatable({}, { __mode = "k" })
 function V9.attackMove(player, unit, destination, token)
 	local def = Constants.Units[unit:GetAttribute("RTS_UnitType")]
 	if not def then return end
 
 	unit:SetAttribute("RTS_Busy", true)
+	V9.Marching[unit] = token
 
 	task.defer(function()
 		local failedMoves = 0
@@ -4085,6 +4091,7 @@ function V9.attackMove(player, unit, destination, token)
 
 		if tokenValid(unit, token) then
 			unit:SetAttribute("RTS_Busy", false)
+			V9.Marching[unit] = nil
 		end
 	end)
 end
@@ -4948,6 +4955,7 @@ function V9.defenseStats(b)
  local owner=V9.ownerPlayerForObject(b)
  local multiplier=V9.Kings:modifier(b,"Damage")
  if kind~="WizardTower"then multiplier*=V9.effect(owner,"TowerDamage",1)end
+ multiplier*=b:GetAttribute("RTS_CampShare")or 1
  local damage=((def.Damage or 0)+(b:GetAttribute("RTS_ExtraDamage")or 0))*multiplier
  local siegeDamage=def.SiegeDamage and def.SiegeDamage*multiplier
  if siegeDamage then b:SetAttribute("RTS_EffectiveSiegeDamage185",siegeDamage)end
@@ -4959,6 +4967,7 @@ function V9.defenseStats(b)
   local base=kind=="LinkedWall"and Constants.Buildings.WallTower.WallMaxHealth or def.MaxHealth
   for i=1,(b:GetAttribute("RTS_Level")or 1)-1 do local row=Constants.BuildingLevels[kind]and Constants.BuildingLevels[kind][i];if row then base+=(row.HP or 0)end end
   if kind=="Keep"and V9.hasUpgrade(owner,"KeepMuster2")then base+=Constants.Buildings.Keep.MusterHealthBonus or 500 end
+  base*=b:GetAttribute("RTS_CampShare")or 1
   local max=math.floor(base*(kind=="WizardTower"and 1 or V9.effect(owner,"DefenseHealth",1)));local old=b:GetAttribute("RTS_MaxHealth")or max
   if max~=old then local hp=b:GetAttribute("RTS_Health")or old;b:SetAttribute("RTS_MaxHealth",max);b:SetAttribute("RTS_Health",hp/math.max(1,old)*max)end
  end
@@ -5046,6 +5055,7 @@ task.spawn(function()
 		if matchEnded then continue end
 		for _, unit in ipairs(unitsFolder:GetChildren()) do
 			if unit:IsA("Model") and unit.Parent and unit:GetAttribute("RTS_OutpostGuard")~=true and unit:GetAttribute("RTS_Busy") ~= true
+				and not (V9.Marching[unit] and tokenValid(unit, V9.Marching[unit]))
 				and (manualLockUntil[unit] or 0)-1.65 <= os.clock()
     and(not V9.OrderQueues[unit]or #V9.OrderQueues[unit]==0)and(not V9.PendingMoves100 or not V9.PendingMoves100[unit])then
 				local unitType = unit:GetAttribute("RTS_UnitType")
@@ -5254,6 +5264,7 @@ function AI.createBrain(botSlot)
 		castle:SetAttribute("RTS_TeamId", teamId)
 		castle:SetAttribute("RTS_Team", "Team" .. teamId)
 		castle:SetAttribute("RTS_AIControlled", true)
+		castle:SetAttribute("RTS_CampShare", V9.Newcomer and V9.Newcomer.CastleShare or nil) -- applied with the other defense stats
 
 		for _, d in ipairs(castle:GetDescendants()) do
 			if d:IsA("BasePart") then d.CanQuery = true end
@@ -5540,7 +5551,7 @@ function AI.createBrain(botSlot)
 
 	function AI.aiCanPayBuilding(buildingType)
 		local def = Constants.Buildings[buildingType]
-		if not def then return false end
+		if not def or V9.Newcomer and not V9.Newcomer.Builds[buildingType] then return false end
   if V9.Development and not V9.Development:allowed(aiController,"Building",buildingType)then return false end
 		local state = ensurePlayerState(aiController)
 		local reserve = Constants.SingleplayerAI.MinimumGoldReserve or 0
@@ -5987,7 +5998,7 @@ function AI.createBrain(botSlot)
 
 	function AI.aiChooseUnitToTrain()
 		local combat = AI.aiUnits("Combat")
-		if #combat >= (Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
+		if #combat >= (V9.Newcomer and V9.Newcomer.ArmyCap or Constants.SingleplayerAI.MaxArmySize or 28) then return nil end
 
 		if #AI.aiUnits("Builder") < 2 then return "Builder" end
 		-- Repairmen: one once the base has a producer or a tower to keep up, a second while something is damaged.
@@ -8419,6 +8430,7 @@ function V9.prepareMatch(participants, requestedMode, selectedMapName, roundId, 
 	V9.ModeRules = MatchModes.isSwift(requestedMode) and Constants.Match.Swiftplay or nil
 	V9.FightFirst = V9.Match.Guided == true and participants[1]:GetAttribute("RTS_TutorialVariant216") == "FightFirst"
 	RTS:SetAttribute("RTS_FightFirst", V9.FightFirst)
+	V9.Newcomer = V9.Match.Guided == true and (participants[1]:GetAttribute("RTS_Wins") or 0) == 0 and Constants.SingleplayerAI.Newcomer or nil
 	RTS:SetAttribute("RTS_TrainTimeMultiplier", V9.ModeRules and V9.ModeRules.TrainTimeMultiplier or Constants.Match.BattleTrainTimeMultiplier) -- pass 196
 	RTS:SetAttribute("RTS_IncomeMultiplier", V9.ModeRules and V9.ModeRules.IncomeMultiplier or nil)
 	assert(loadSelectedSavedMap(selectedMapName, requestedMode), "Selected map was not loaded.")

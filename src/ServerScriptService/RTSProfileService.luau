@@ -27,6 +27,7 @@ local QOL=require(game.ReplicatedStorage.RTS.RTSQOLRules115)
 local RATE_GROUPS={UnlockPlaystyle="Unlock",RedeemCode="Code",ClaimDaily="Claim",ClaimSeason="Claim",BuySkin="Buy",BuyPetChest="Buy",
  OpenPetChest="Chest",EquipSkin="Equip",EquipSkinType="Equip",EquipPet="Pet",FeatureMedal="Profile",Appearance="Appearance",Settings="Settings",
  Title="Profile",Banner="Profile"}
+local FIRST_WIN_GOLD=100
 local DEFAULT_SETTINGS={QOLIdleBuilderKey="Period",QOLIdleArmyKey="Comma",QOLProductionKey="F2",QOLShowPaths=true,MusicVolume=0.35,SfxVolume=0.65,Quality="Balanced",CameraMode="Follow",ShowTutorial=true,VisualGuideSeen132=false,Tutorial="",TutorialStep=0,AvatarSpeed=18,ReducedMotion=false,HideOtherPets=false}
 local BANNERS={{Name="Royal Blue",XP=0},{Name="King's Gold",XP=200},{Name="War Banner",XP=500},{Name="Forest Guard",XP=1000}}
 local function copy(value)
@@ -342,7 +343,8 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
 	table.insert(d.RecentRounds,roundKey);while #d.RecentRounds>20 do table.remove(d.RecentRounds,1) end
 	profile.Revision=(profile.Revision or 0)+1
  local round=self.ChallengeRounds[p.UserId]
- local qualified=allowChallengeCompletion~=false and round and round.Key==roundKey and self.Clock()-round.Started>=Challenges.Definitions.MinimumMatchSeconds and round.Actions>=Challenges.Definitions.MinimumActions
+ local firstWin=won and d.Wins==0 -- pass 232: the first win, however quick, always pays a Pet Chest and extra Royal Gold
+ local qualified=allowChallengeCompletion~=false and round and round.Key==roundKey and self.Clock()-round.Started>=(firstWin and 0 or Challenges.Definitions.MinimumMatchSeconds)and round.Actions>=Challenges.Definitions.MinimumActions
  if allowChallengeCompletion~=false then self:finishChallenges(p,roundKey)end
  if qualified then
   local gold,medals=Progression.match(d.Progression,won,MatchModes.hasBots(mode),round.Metrics,self.Now(),{Mode=MatchModes.battlefield(mode),Seconds=self.Clock()-round.Started,Playstyle=round.Playstyle})
@@ -352,7 +354,11 @@ function ProfileService:addMatch(p,won,mode,roundKey,allowChallengeCompletion)
   local mult,why=Live.seasonMultiplier(p,mode,self.Now());sxp=math.floor(sxp*mult+.5);profile.LastProgressionReward.SeasonBonus=#why>0 and table.concat(why," + ")or nil
   profile.LastProgressionReward.SeasonXP=Season.addXP(d.Season,sxp,self.Now());profile.LastProgressionReward.SeasonBoosted=boosted
   d.Pets=d.Pets or Pets.normalize(nil)
-  if Random.new():NextNumber()<(won and Pets.WinChestChance or Pets.LossChestChance)then profile.LastProgressionReward.PetChest=Pets.addChests(d.Pets,1)end
+  if firstWin then
+   local g=d.Progression;g.Gold=math.min(100000000,(g.Gold or 0)+FIRST_WIN_GOLD);g.LifetimeGold=math.min(100000000,(g.LifetimeGold or 0)+FIRST_WIN_GOLD)
+   profile.LastProgressionReward.Gold+=FIRST_WIN_GOLD;profile.LastProgressionReward.FirstWin=true
+  end
+  if firstWin or Random.new():NextNumber()<(won and Pets.WinChestChance or Pets.LossChestChance)then profile.LastProgressionReward.PetChest=Pets.addChests(d.Pets,1)end
   if self.Referral then self.Referral:matchQualified(p)end
  else d.Progression.Stats.CurrentStreak=0;profile.LastProgressionReward={Round=roundKey,Gold=0,Medals={},At=self.Now(),Reason="Finish an active match lasting at least three minutes. Leaving or surrendering grants no Royal Gold."}end
  if won and d.Wins==0 then FirstMatch.firstWin(p,d.Funnel,d.Matches)end

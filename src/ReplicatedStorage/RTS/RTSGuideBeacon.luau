@@ -55,17 +55,17 @@ function Beacon.target(action,player)
  elseif verb=="Army"then return unit(player,Guide.isCombat),"Your army"
  elseif verb=="Research"then return building(player,"Blacksmith"),"Research"
  elseif verb=="Perks"then return unit(player,function(t)return t=="King"end),"Your King"
- elseif verb=="Boats"then
-  local map=workspace:FindFirstChild("RTSMap")
-  if Beacon.WaterMap~=map then -- scan once per map; the beacon refreshes several times a second
-   Beacon.WaterMap,Beacon.Water=map,nil
-   local home=castle(player);local best
-   for _,o in map and map:GetDescendants()or{}do if o:IsA("BasePart")and o:GetAttribute("RTS_MapObjectType")=="Water"then
-    local d=home and(o.Position-pos(home)).Magnitude or 0
-    if not best or d<best then best,Beacon.Water=d,o end
-   end end
+ elseif verb=="Assault"then
+  -- fog can hide the enemy Castle, so the marker stands on its public map position
+  local goal=script.Parent:GetAttribute("RTS_StoryEnemyCastle")
+  if not goal then return nil end
+  local mark=Beacon.Mark
+  if not mark or not mark.Parent then
+   mark=Instance.new("Part");mark.Name="RTSGuideMark";mark.Anchored=true;mark.Transparency=1;mark.Size=Vector3.new(1,30,1)
+   mark.CanCollide=false;mark.CanTouch=false;mark.CanQuery=false;mark.CastShadow=false;mark.Parent=workspace;Beacon.Mark=mark
   end
-  if Beacon.Water and Beacon.Water.Parent then return Beacon.Water,"Boats sail here"end
+  mark.Position=goal+Vector3.new(0,15,0)
+  return mark,"Enemy Castle"
  end
 end
 
@@ -74,7 +74,7 @@ function Beacon.icon(action)
  local verb,kind=tostring(action):match("^Guide:(%a+):?(%a*)$")
  if verb=="Train"then return kind=="Builder"and"House"or"Army"end
  if verb=="Build"or verb=="Site"then return kind=="Farm"and"Wheat"or kind=="Blacksmith"and"Book"or"Castle"end
- return({Pass="Flag",Army="Sword",Research="Book",Perks="Crown",Boats="Anchor"})[verb]or"Star"
+ return({Pass="Flag",Army="Sword",Research="Book",Perks="Crown",Assault="Castle"})[verb]or"Star"
 end
 
 local gui,arrow,caption,current,lift

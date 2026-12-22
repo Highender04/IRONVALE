@@ -4,6 +4,7 @@ local Http=game:GetService("HttpService")
 local C=require(script.Parent.Constants)
 local OpeningGround=require(script.Parent.RTSOpeningGround160)
 local progress=setmetatable({},{__mode="k"})
+Guide.AssaultArmy=8
 function Guide.isCombat(kind)
  local d=C.Units[kind]
  return d~=nil and d.CanAttackUnits==true and(d.AttackDamage or 0)>0 and not d.Companion and d.CombatClass~="Support"and kind~="King"and kind~="Commander"
@@ -71,6 +72,8 @@ function Guide.collect(player)
  if s.Guided and player:GetAttribute("RTS_GuideFight149")==at then record.Fought=true end
  record.Army=math.max(record.Army or 0,s.Army)
  record.Recruited=record.Recruited or s.Army>0
+ -- pass 232: ready to storm at 8 troops; a beaten assault (under 3 left) goes back to recruiting
+ record.Ready=s.Army>=(record.Ready and 3 or Guide.AssaultArmy)
  for _,u in units and units:GetChildren()or{}do if u:GetAttribute("RTS_OwnerUserId")==player.UserId and Guide.isCombat(u:GetAttribute("RTS_UnitType"))then
   local current=u:GetPivot().Position;local before=record.Positions[u];record.Positions[u]=current
   if u:GetAttribute("RTS_MoveReceipt101")and(u:GetAttribute("RTS_MoveStartedAt101")or 0)>=(at or math.huge)and before and(current-before).Magnitude>.8 then record.Moved=true end
@@ -112,8 +115,8 @@ function Guide.evaluate(s,C)
  end
  if not done.Farm and(s.Buildings.Farm or 0)==0 then return build("Farm",2,"Build on an empty Farm plot: "..C.Buildings.Farm.GoldCost.."G, "..string.format("%g",C.Economy.FarmIncome*60).."/min base.")end
  local housing=s.Capacity and s.Capacity.Units
- if housing and housing.Current>=housing.Cap and(s.QueuedArmy or 0)==0 and s.Army<4 then
-  return build("House",3,"Housing is full, including queues. A House adds "..C.Buildings.House.HousingBonus.." slots.")
+ if housing and housing.Current>=housing.Cap and(s.QueuedArmy or 0)==0 and s.Army<(s.Guided and Guide.AssaultArmy or 4)and not done.Ready then
+  return build("House",s.Guided and done.Fought and 7 or 3,"Housing is full, including queues. A House adds "..C.Buildings.House.HousingBonus.." slots.")
  end
  if s.Army<1 and (s.Guided or not done.Recruited) then
   local replacing=s.Guided and (done.Recruited or done.Fought)
@@ -129,7 +132,7 @@ function Guide.evaluate(s,C)
   return step(3,"Recruit a Swordsman at your Castle.","Guide:Train:Swordsman","Recruit")
  end
  if s.Guided then
-  -- Tutorial (first 5 minutes): build, economy, train, move, fight, tech, research, boats.
+  -- Tutorial (first 5 minutes): build, economy, train, move, fight, then a bigger army and the enemy Castle (pass 232).
   if not done.Fought and not done.Moved and not done.AtPass then
    return step(4,"Select your Swordsman and move it to the pass in the middle.","Guide:Pass","Pass")
   end
@@ -139,20 +142,13 @@ function Guide.evaluate(s,C)
   if not done.Fought then
    return step(5,"Enemy scouts are coming. Attack-move into them at the pass.","Guide:Army","Attack")
   end
-  if (s.Buildings.Blacksmith or 0)==0 then
-   if s.Sites.Blacksmith then return build("Blacksmith",6,"") end
-   local cost=C.Buildings.Blacksmith.GoldCost
-   local gold=math.floor(s.Gold or 0)
-   return step(6,gold>=cost and("Build a Blacksmith with your Builder ("..cost.."G). It unlocks research.")
-    or("Save up for a Blacksmith: "..gold.."/"..cost.."G. Your Farm keeps earning."),"Guide:Build:Blacksmith")
+  if not done.Ready then
+   if not done.Expanded and (s.Units.Builder or 0)>0 then
+    return build("Farm",6,"More gold, bigger army. Build a second Farm ("..C.Buildings.Farm.GoldCost.."G).")
+   end
+   return step(7,"Build an army at your Castle: "..s.Army.." of "..Guide.AssaultArmy.." troops"..((s.QueuedArmy or 0)>0 and" ("..s.QueuedArmy.." training)."or"."),"Guide:Train:Swordsman","Recruit")
   end
-  if not s.ResearchReviewed then
-   return step(7,"Open research at your Blacksmith and pick an upgrade.","Guide:Research","Research")
-  end
-  if not s.BoatsReviewed then
-   return step(8,"Boats: a River Dock on a shore trains ferries and warships. Tap Look to see the water.","Guide:Boats","Look")
-  end
-  return {Step=8,Total=8,Text="Tutorial complete! Grow your army and destroy the enemy Castle.",Button="Done",Complete=true}
+  return step(8,"Your army is ready. Press Attack and destroy the enemy Castle!","Guide:Assault","Attack!")
  end
  if not done.Expanded and(s.Buildings.Farm or 0)<2 and s.Army+(s.QueuedArmy or 0)<2 then
   return step(4,"Expand with another Farm, or recruit a second soldier for early pressure.","Guide:Train:Swordsman","Recruit")
@@ -175,15 +171,16 @@ function Guide.test()
  end
  assert(at({}).Action=="Guide:Pass")
  assert(at({Progress={Moved=true}}).Step==5)
- assert(at({Progress={Moved=true,Fought=true}}).Action=="Guide:Build:Blacksmith")
- assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1}}).Action=="Guide:Research")
- assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1},ResearchReviewed=true}).Action=="Guide:Boats")
- assert(at({Progress={Moved=true,Fought=true},Buildings={Farm=1,Blacksmith=1},ResearchReviewed=true,BoatsReviewed=true}).Complete)
+ assert(at({Progress={Moved=true,Fought=true}}).Action=="Guide:Build:Farm"and at({Progress={Moved=true,Fought=true}}).Step==6)
+ assert(at({Units={},Progress={Moved=true,Fought=true}}).Step==7)
+ assert(at({Army=5,Progress={Moved=true,Fought=true,Expanded=true}}).Action=="Guide:Train:Swordsman")
+ assert(at({Army=8,Progress={Moved=true,Fought=true,Expanded=true,Ready=true}}).Action=="Guide:Assault")
+ assert(at({Army=7,Capacity={Units={Current=10,Cap=10}},Progress={Moved=true,Fought=true,Expanded=true}}).Action=="Guide:Build:House")
  local fresh={FightFirst=true,Units={Swordsman=2},Buildings={},Army=2,Progress={Farm=false}}
  local function first(progress)fresh.Progress={Farm=false};for k,v in progress do fresh.Progress[k]=v end;return at(fresh)end
  assert(first({}).Step==1 and first({}).Action=="Guide:Pass"and first({Moved=true}).Step==2)
  assert(first({Moved=true,Fought=true}).Step==3 and first({Moved=true,Fought=true}).Action=="Guide:Train:Builder")
  fresh.Units={Builder=1};assert(first({Moved=true,Fought=true}).Step==4)
- return "RTSOpeningGuide: 9/9 checks passed"
+ return "RTSOpeningGuide: 10/10 checks passed"
 end
 return Guide
