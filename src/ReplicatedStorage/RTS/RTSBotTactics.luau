@@ -200,7 +200,7 @@ function T.fortTier(difficulty,rookie)
 end
 -- How many entries of T.Fort the bot wants by now.
 function T.fortSize(tier,phase)
- local row=({[2]={Early=3,Mid=9,Late=14},[3]={Early=4,Mid=13,Late=20},[4]={Early=7,Mid=16,Late=20}})[tier]
+ local row=({[2]={Early=4,Mid=9,Late=14},[3]={Early=4,Mid=13,Late=20},[4]={Early=7,Mid=16,Late=20}})[tier]
  return row and row[phase]or 0
 end
 -- The next entry to build: the first missing one. has(i,entry)=standing, blocked(i,entry)=no room or under fire now.
@@ -215,6 +215,36 @@ function T.nextFort(size,has,blocked,siege)
   end
  end
  return first
+end
+-- Pass 234: the front line walks up the road toward the enemy. FrontFrac = how far along the road (0 home, 1 = the
+-- staging ground in front of the enemy Castle) each stage stands; every stage is fortified before the next one.
+T.FrontFrac={[2]={.35,.5,.62},[3]={.38,.54,.68},[4]={.4,.58,.72}}
+-- The best road sample near that fraction: narrow ground first, further forward between equals. nil = no road there.
+function T.linePick(samples,total,frac)
+ local best,score
+ for i,s in samples do
+  local at=s.Along/math.max(1,total)
+  if math.abs(at-frac)<=.08 then
+   local w=math.max(s.Width,(samples[i-1]or s).Width,(samples[i+1]or s).Width)
+   local v=math.min(w,36)-at*60
+   if not score or v<score then best,score=i,v end
+  end
+ end
+ return best
+end
+-- Move the line? f={Stage,Max,Since,Core,Army,Ours,Seen,Near,Local}: Core = standing towers of the first four on the
+-- line, Near/Local = enemy/our strength at the line. +1 = push on, -1 = fall back to the line behind, 0 = stay.
+function T.frontMove(f)
+ if f.Near>0 then return f.Stage>1 and f.Core<=1 and f.Since>=20 and f.Near>f.Local*1.6 and -1 or 0 end
+ local ready=f.Core>=4 and f.Since>=25 or f.Core>=2 and f.Since>=90 -- a spot without room must not stop the advance
+ return ready and f.Stage<f.Max and f.Army>=4+2*f.Stage and f.Ours>=f.Seen*.9 and 1 or 0
+end
+-- Farms a bot wants once it holds the land behind its line, and how many of them get their own Sentry Tower.
+T.LandFarms={[2]=6,[3]=8,[4]=10}
+T.FarmGuards={[2]=2,[3]=4,[4]=6}
+-- Far ahead of the army we have seen: strike now instead of waiting for the full wave.
+function T.pressAdvantage(ours,seen,count,size)
+ return seen>0 and count>=math.max(8,math.ceil(size*.6))and ours>=seen*1.8
 end
 -- Who answers an attack on our base. groups = {{Strength,Distance,Home}}: the troops at home always go, then the
 -- nearest groups away from home are called back until we outweigh the attackers by 20%. Returns {[index]=true}.
@@ -289,6 +319,15 @@ function T.test()
  for a,x in T.Fort do for b,y in T.Fort do if a<b and x.At==y.At then
   assert((Vector2.new(x.F,x.L)-Vector2.new(y.F,y.L)).Magnitude>=11,"fort entries overlap: "..a.."/"..b)
  end end;assert(x.At~="Line"or math.abs(x.L)>=9,"the gate gap must stay open")end
- return "RTSBotTactics: 41/41 checks passed"
+ -- pass 234
+ local road={};for i=0,20 do road[#road+1]={Along=i*10,Width=i==11 and 12 or i==10 and 12 or i==12 and 12 or 48}end
+ assert(road[T.linePick(road,200,.54)].Along==110 and T.linePick(road,200,2)==nil and road[T.linePick(road,200,.3)].Along==70)
+ local f={Stage=1,Max=3,Since=30,Core=4,Army=8,Ours=100,Seen=80,Near=0,Local=0}
+ local function move(change)local g=table.clone(f);for k,v in change do g[k]=v end;return T.frontMove(g)end
+ assert(move{}==1 and move{Core=3}==0 and move{Core=2,Since=95}==1 and move{Army=5}==0 and move{Seen=200}==0 and move{Stage=3}==0)
+ assert(move{Near=50,Local=60}==0 and move{Near=200,Local=60,Core=0,Stage=2}==-1 and move{Near=200,Local=60,Core=0}==0 and move{Near=200,Local=60,Core=3,Stage=2}==0)
+ for tier=2,4 do local last=0;for _,x in T.FrontFrac[tier]do assert(x>last and x<.8);last=x end end
+ assert(T.pressAdvantage(200,100,8,12)and not T.pressAdvantage(200,0,20,12)and not T.pressAdvantage(150,100,20,12)and not T.pressAdvantage(900,10,5,12))
+ return "RTSBotTactics: 46/46 checks passed"
 end
 return T

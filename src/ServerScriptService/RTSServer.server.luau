@@ -5520,6 +5520,16 @@ function AI.createBrain(botSlot)
     if ground and not taken and math.abs(ground.Y-base.Y)<=6 and not pointInsideWater(ground)and areaIsClear(CFrame.new(ground),def.Size,builder,buildingType)then return CFrame.new(ground)end
    end
   end
+  -- pass 234: the patrol tower, a second barracks and range, the Hospital and the Keep stand just behind the front line
+  if choke and AI.fortTier()>=2 and(buildingType=="Outpost"or buildingType=="Hospital"or buildingType=="Keep"
+   or(buildingType=="Barracks"or buildingType=="ArcheryRange")and AI.aiCountBuilding(buildingType)>=1)then
+   local f=choke.Facing;local right=Vector3.new(-f.Z,0,f.X)
+   for _,o in {{-36,18},{-36,-18},{-48,20},{-48,-20},{-44,32},{-44,-32},{-60,18},{-60,-18},{-62,34},{-62,-34}}do
+    local raw=choke.Anchor+f*o[1]+right*o[2]
+    local ground=AI.aiGroundPoint(raw.X,raw.Z,choke.Anchor.Y)
+    if ground and math.abs(ground.Y-choke.Anchor.Y)<=8 and not pointInsideWater(ground)and areaIsClear(CFrame.new(ground),def.Size,builder,buildingType)then return CFrame.new(ground)end
+   end
+  end
 		if frontDistance and enemyPos then
 			local direction = Vector3.new(enemyPos.X - castlePos.X, 0, enemyPos.Z - castlePos.Z)
 			if direction.Magnitude > 1 then
@@ -5672,7 +5682,7 @@ function AI.createBrain(botSlot)
 			end
 
 			building:SetAttribute("RTS_AIControlled", true)
-			if fort and fort.Side then building:SetAttribute("RTS_FortSide",fort.Side) end
+			if fort and fort.Side then building:SetAttribute("RTS_FortSide",fort.Side..(aiBrain.LineStage or 0)) end -- walls of two front lines never link either
    if buildingType=="Dock" or buildingType=="OceanDock" then building:SetAttribute("RTS_BuildSurfaceY",cf.Position.Y) end
    if lavaBerth then building:SetAttribute("RTS_DockLavaBerth",true) end
 			building.Parent = buildingsFolder
@@ -5716,6 +5726,45 @@ function AI.createBrain(botSlot)
 		return require(RTS.RTSBotTactics).fortTier(level==Constants.SingleplayerAI.Difficulties.Boss and"Boss"or level==Constants.SingleplayerAI.Difficulties.Hard and"Hard"or level==Constants.SingleplayerAI.Difficulties.Easy and"Easy"or"Normal",
 			V9.Newcomer~=nil or Constants.SingleplayerAI.Rookie~=nil and table.find({Constants.SingleplayerAI.Rookie.Easy,Constants.SingleplayerAI.Rookie.Normal},level)~=nil)
 	end
+	function AI.claimLand(tier,phase,enemies)
+		local T=require(RTS.RTSBotTactics)
+		local castle,line=AI.aiCastle(),aiBrain.Choke
+		local home=castle and getObjectPosition(castle)
+		if not home or not line or phase=="Early" or aiBrain.FortBusy then return false end
+		local builder=AI.aiChooseBuilder();if not builder then return false end
+		local function quiet(p)for _,q in enemies do if distanceXZ(p,q)<=35 then return false end end;return true end
+		local reach=distanceXZ(home,line.Anchor)+15
+		if AI.aiCountBuilding("Farm")<T.LandFarms[tier]and AI.aiCanPayBuilding("Farm")then
+			local plot=AI.aiFindEmptyFarmSpot()
+			if plot and distanceXZ(plot.Position,home)<=reach and quiet(plot.Position)and AI.aiCreateBuilding("Farm",plot,builder,{})then return true end
+		end
+		if not AI.aiCanPayBuilding("SentryTower")then return false end
+		aiBrain.FarmGuardSkip=aiBrain.FarmGuardSkip or setmetatable({},{__mode="k"})
+		local guards,todo=0,{}
+		local towers=AI.aiBuildings("SentryTower")
+		for _,farm in AI.aiBuildings("Farm")do
+			local p=getObjectPosition(farm)
+			if p and distanceXZ(p,home)>50 then
+				local covered=false
+				for _,b in towers do local q=getObjectPosition(b);if q and distanceXZ(p,q)<=22 then covered=true;break end end
+				if covered then guards+=1 elseif os.clock()>=(aiBrain.FarmGuardSkip[farm]or 0)and quiet(p)then todo[#todo+1]=farm end
+			end
+		end
+		if guards>=T.FarmGuards[tier]or #todo==0 then return false end
+		local farm=todo[1];local p=getObjectPosition(farm);local _,facing=AI.fortFrame("Castle")
+		aiBrain.FarmGuardSkip[farm]=os.clock()+60
+		if not facing then return false end
+		local size=Constants.Buildings.SentryTower.Size
+		for _,far in {11,14,17}do for _,turn in {0,45,-45,90,-90}do
+			local raw=p+CFrame.Angles(0,math.rad(turn),0):VectorToWorldSpace(facing)*far
+			local ground=AI.aiGroundPoint(raw.X,raw.Z,p.Y)
+			if ground and math.abs(ground.Y-p.Y)<=6 and not pointInsideWater(ground)then
+				local cf=CFrame.lookAt(ground,ground+facing)
+				if areaIsClear(cf,size,builder,"SentryTower")and AI.aiCreateBuilding("SentryTower",cf,builder,{})then return true end
+			end
+		end end
+		return false
+	end
 	function AI.fortify()
 		aiBrain.FortNeed=nil
 		local tier=AI.fortTier()
@@ -5750,6 +5799,8 @@ function AI.createBrain(botSlot)
 			for _,q in enemies do if distanceXZ(p,q)<=35 then return true end end -- no Builder walks into a fight
 			return false
 		end,siege)
+		-- pass 234: once the line stands, take the land behind it: every free plot, and a tower beside the far ones
+		if (not index or index>4)and AI.claimLand(tier,phase,enemies)then return end
 		if not index then return end
 		local entry=T.Fort[index];local def=Constants.Buildings[entry.Kind]
 		if V9.Development and not V9.Development:allowed(aiController,"Building",entry.Kind)then aiBrain.FortSkip[index]=now+60;return end
@@ -6392,6 +6443,9 @@ function AI.createBrain(botSlot)
   local own=AI.aiBuildings(nil,true)
 		for _, enemy in ipairs(AI.aiEnemyUnits()) do
 			local pos = getObjectPosition(enemy)
+   local info=Constants.Units[enemy:GetAttribute("RTS_UnitType")]
+   -- pass 234: a lone worker near a forward tower is no attack; the towers deal with it
+   if info and info.CanBuild and pos and distanceXZ(pos,castlePos)>70 then continue end
 			local near = pos and (pos - castlePos).Magnitude <= (Constants.SingleplayerAI.DefenseRadius or 70)+((aiBrain.HitAt and(aiBrain.HitAt[castle]or 0)>os.clock())and 25 or 0)
    -- pass 192: farms and other buildings are defended too, not only the Castle
    -- pass 230: a building that just lost health is under fire from further out (archers, siege): look wider around it
@@ -7364,6 +7418,12 @@ function AI.aiDevelopment()
     end
    end
    local i=Tactics.chokePoint(samples,along)
+   local tier=AI.fortTier()
+   if tier>=2 then -- pass 234: Normal and harder bots start well up the road and push on from there (AI.frontTick)
+    aiBrain.Road={Samples=samples,Total=along}
+    if not i or samples[i].Along<along*.3 then i=Tactics.linePick(samples,along,Tactics.FrontFrac[tier][1])or i end
+    if i then AI.setLine(i,1);return end
+   end
    if not i then print(string.format("[RTS AI] Choke point: none (open ground, %d samples over %.0f studs).",#samples,along));return end
    local m=samples[Tactics.chokeMouth(samples,i)]
    aiBrain.Choke={Point=samples[i].Position,Anchor=m.Position,Facing=samples[i].Facing,Width=samples[i].Width,Along=samples[i].Along}
@@ -7371,6 +7431,41 @@ function AI.aiDevelopment()
     samples[i].Width,samples[i].Along,along,m.Position.X,m.Position.Z))
   end)
   return false
+ end
+ -- pass 234: fortress, guard, rally point and traps all follow aiBrain.Choke, so moving it moves the whole front.
+ function AI.setLine(i,stage)
+  local road=aiBrain.Road;local s=road.Samples[i]
+  local m=road.Samples[s.Width<=30 and Tactics.chokeMouth(road.Samples,i)or i]
+  aiBrain.Choke={Point=s.Position,Anchor=m.Position,Facing=s.Facing,Width=s.Width,Along=s.Along}
+  aiBrain.Lines=aiBrain.Lines or{};aiBrain.Lines[stage]=i
+  aiBrain.LineStage=stage;aiBrain.LineAt=os.clock();aiBrain.FortSkip=nil;aiBrain.NextFrontTick=nil
+  print(string.format("[RTS AI] Front line %d: %.0f%% of the way to the enemy, %d studs wide, at (%.0f, %.0f).",stage,s.Along/math.max(1,road.Total)*100,s.Width,m.Position.X,m.Position.Z))
+ end
+ function AI.frontTick(combat)
+  local road,c,now=aiBrain.Road,aiBrain.Choke,os.clock()
+  if not road or not c or now<(aiBrain.NextFrontTick or 0)then return end
+  aiBrain.NextFrontTick=now+2
+  local stage=aiBrain.LineStage or 1
+  local fracs=Tactics.FrontFrac[AI.fortTier()];if not fracs then return end
+  local near,ours={},{}
+  for _,e in AI.aiEnemyUnits()do local d,p=unitDef(e),getObjectPosition(e)
+   if d and not d.CanBuild and not d.MovementLayer and p and distanceXZ(p,c.Anchor)<=50 and AI.canSee(e)then near[#near+1]=e end end
+  for _,u in combat do local p=getObjectPosition(u);if p and distanceXZ(p,c.Anchor)<=50 then ours[#ours+1]=u end end
+  local core=0
+  for _,kind in {"SentryTower","WallTower"}do for _,b in AI.aiBuildings(kind,true)do local p=getObjectPosition(b);if p and distanceXZ(p,c.Anchor)<=22 then core+=1 end end end
+  -- while the first research is still running, two lines are enough: the gold belongs to the forge
+  local max=aiBrain.AttackWave==0 and(AI.level().TechBeforeAttack or 0)>AI.techDone()and math.min(2,#fracs)or #fracs
+  local step=Tactics.frontMove({Stage=stage,Max=max,Since=now-(aiBrain.LineAt or now),Core=core,Army=#combat,
+   Ours=Tactics.strength(facts(combat)),Seen=AI.enemySeenStrength(),Near=Tactics.strength(facts(near)),Local=Tactics.strength(facts(ours))})
+  if step==0 then return end
+  if step<0 then -- back to the last line we fortified; its towers still stand there
+   for k=stage-1,1,-1 do if aiBrain.Lines[k]then AI.setLine(aiBrain.Lines[k],k);return end end
+   return
+  end
+  local i=Tactics.linePick(road.Samples,road.Total,fracs[stage+step])
+  -- the first line may be a choke beyond the next stage's spot: never step "forward" to somewhere behind us
+  if not i or road.Samples[i].Along<=c.Along+8 then aiBrain.LineStage=stage+1;return end
+  AI.setLine(i,stage+1)
  end
  -- The line the home guard holds: the choke's mouth, else the old rally point facing the enemy.
  function AI.holdLine()
@@ -7474,7 +7569,7 @@ function AI.aiDevelopment()
    end
    if alive==0 or os.clock()-raid.At>75 then
     for u in raid.Units do send(u,AI.rallyPoint(),false,"RaidReturn")end
-    aiBrain.Raid=nil;aiBrain.NextRaid=os.clock()+90
+    aiBrain.Raid=nil;aiBrain.NextRaid=os.clock()+(AI.fortTier()>=3 and 50 or 90)
    end
    return
   end
@@ -7492,7 +7587,7 @@ function AI.aiDevelopment()
   end end
   if #fast<2 or #combat<6 then return end
   aiBrain.Raid={Units={},Target=target,At=os.clock()}
-  for i=1,math.min(3,#fast)do aiBrain.Raid.Units[fast[i]]=true;send(fast[i],target,true,"Raid")end
+  for i=1,math.min(AI.fortTier()>=3 and 4 or 3,#fast)do aiBrain.Raid.Units[fast[i]]=true;send(fast[i],target,true,"Raid")end
   print("[RTS AI] Raid launched on an enemy farm plot.")
  end
  function AI.runWave(combat,elapsed,level)
@@ -7557,7 +7652,11 @@ function AI.aiDevelopment()
   local size=Tactics.waveSize(level,aiBrain.AttackWave,Constants.SingleplayerAI.MaxArmySize)
   if aiBrain.Role=="Guard"then size=math.min(size+4,(Constants.SingleplayerAI.MaxArmySize or 28)-2)end
   local counter=os.clock()<(aiBrain.CounterUntil or 0)and Tactics.counterAttack(Tactics.strength(facts(free)),AI.enemySeenStrength(),#free)
-  if counter then aiBrain.CounterUntil=nil;print("[RTS AI] Their attack is spent: counter-attacking.")
+  -- pass 234: far stronger than anything we have seen: strike before they rebuild
+  if not counter and AI.fortTier()>=2 and elapsed>=level.AssaultDelay*.6 and os.clock()>=(aiBrain.RegroupUntil or 0)
+   and Tactics.pressAdvantage(Tactics.strength(facts(free)),AI.enemySeenStrength(),#free,size)then counter=true;print("[RTS AI] Far ahead: pressing the advantage.")
+  end
+  if counter then aiBrain.CounterUntil=nil;print("[RTS AI] Striking now.")
   elseif elapsed<level.AssaultDelay or os.clock()<(aiBrain.RegroupUntil or 0)or not Tactics.readyToLaunch(atRally,#free,size)then return end
   -- pass 193: the first wave waits for its research; every wave needs an army that outclasses what we have seen
   if not counter and aiBrain.AttackWave==0 and not Tactics.techReady(AI.techDone(),level.TechBeforeAttack,elapsed,level.TechWaitCap)then return end
@@ -7647,8 +7746,10 @@ function AI.aiDevelopment()
   if AI.guidedOpening149(combat,elapsed,defending) then return end
 		local level = AI.level()
   AI.runCentre(combat,level) -- pass 209
+  AI.frontTick(combat) -- pass 234: push the front line on, or fall back to the one behind
   local holding=not defending and AI.runHold(combat) -- pass 230: guard the choke point; a fight there comes first
-  if not defending and not holding then AI.runWave(combat,elapsed,level) end
+  -- pass 234: an army already out keeps fighting while home deals with raiders (AI.defendOrders calls it back when needed)
+  if not defending and not holding or aiBrain.Wave then AI.runWave(combat,elapsed,level) end
 
 		-- King follows the combat group but is not counted as an attacking unit.
 		local king = AI.aiKing()
@@ -7807,7 +7908,7 @@ function AI.aiDevelopment()
 		AI.configureAICastle(aiSlot, aiTeamId)
   aiBrain.Wave=nil;aiBrain.Raid=nil;aiBrain.RegroupUntil=nil;aiBrain.NextRaid=nil;aiBrain.Seen=nil;aiBrain.CentreClaim=nil;aiBrain.Guard=nil;aiBrain.CentrePlots=nil;aiBrain.GuardJob=nil;aiBrain.GuardSpot=nil
   aiBrain.ControlAt=nil;aiBrain.BeatWarned=nil;aiBrain.BeatDone=nil;aiBrain.NextWaterWork=nil;aiBrain.StoryBattery=nil;aiBrain.StoryPosts=nil
-  aiBrain.Choke=nil;aiBrain.Hold=nil;aiBrain.HoldFight=nil;aiBrain.LastHP=nil;aiBrain.HitAt=nil -- pass 230
+  aiBrain.Choke=nil;aiBrain.Road=nil;aiBrain.Lines=nil;aiBrain.LineStage=nil;aiBrain.LineAt=nil;aiBrain.NextFrontTick=nil;aiBrain.FarmGuardSkip=nil;aiBrain.Hold=nil;aiBrain.HoldFight=nil;aiBrain.LastHP=nil;aiBrain.HitAt=nil -- pass 230
   if AI.level().CentreRush and farmSpots and aiCastleObject then
    local plots={}
    for _,spot in AI.centrePlots()do plots[#plots+1]={Position=spot.Position,Spot=spot,Taken=V9.FarmOccupancy[spot]==true}end
