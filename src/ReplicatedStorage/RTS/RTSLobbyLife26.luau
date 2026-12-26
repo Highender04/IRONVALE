@@ -6,6 +6,7 @@ local Run=game:GetService("RunService")
 local Materials=require(script.Parent.RTSMaterials)
 local L={}
 local V3,CF,rgb=Vector3.new,CFrame.new,Color3.fromRGB
+local SHIFT=CF(0,0,-1200) -- RTSLobbyWorld.ensure moves the scene here; the positions below are the authored ones
 local SKIN={rgb(234,190,150),rgb(196,146,104),rgb(128,88,62)}
 local HAIR={rgb(84,56,36),rgb(44,36,32),rgb(176,120,60)}
 -- closed loops along the open paths; Speed in studs/s, From = where on the loop they start (0-1)
@@ -70,7 +71,7 @@ local function step(dt)
  acc+=dt;if acc<(quality=="Low"and 1/15 or 1/30)then return end
  local span=acc;acc=0;local t=os.clock()
  local cam=workspace.CurrentCamera
- if not cam or(cam.CFrame.Position-V3(0,0,10)).Magnitude>260 then return end -- the menu camera sits down in the valley
+ if not cam or(cam.CFrame.Position-SHIFT*V3(0,0,10)).Magnitude>260 then return end -- the menu camera sits down in the valley
  local parts,cfs={},{}
  for i,w in people do
   if w.Path then
@@ -100,6 +101,7 @@ local function step(dt)
   local flap=math.sin(t*(9+i))*.6
   for _,s in {-1,1}do parts[#parts+1]=d.Wings[s];cfs[#cfs+1]=cf*CFrame.Angles(0,0,s*flap)*CF(s*.75,0,0)end
  end
+ for i,cf in cfs do cfs[i]=SHIFT*cf end -- the banners below are already in world space
  if Players.LocalPlayer:GetAttribute("RTS_ReducedMotion")~=true then for _,b in banners do
   local a=math.rad(4)*(math.sin(t*1.4+b.Phase)+.4*math.sin(t*3.1+b.Phase))
   parts[#parts+1]=b.Part;cfs[#cfs+1]=b.Top*CFrame.Angles(a,0,a*.3)*CF(0,-b.Part.Size.Y/2,0)
