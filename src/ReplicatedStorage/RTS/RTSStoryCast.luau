@@ -35,14 +35,13 @@ Cast.Prologue={Kicker="PROLOGUE",Title="The Levy",Goal="Build your kingdom and d
   {Shot="Front",Speaker="Brenna",Text="A small enemy is the best teacher. Do as I say, commander, and we'll have them gone by supper."}}}
 -- Brenna's reason for each opening step (RTSOpeningGuide actions). The step card keeps the exact instruction.
 Cast.Lessons={
- ["Guide:Train:Builder"]="A kingdom is built by hands, not banners. Select your Castle and train a Builder.",
- ["Guide:Build:Farm"]="Gold grows in fields. Send the Builder to an empty Farm plot. Every Farm pays you for the whole battle.",
- ["Guide:Site:Farm"]="Good. A Builder works faster with nobody standing on the plot.",
+ ["Guide:Defend"]="Raiders at the pass! Two good Swordsmen can hold it. Send them, commander.",
+ ["Guide:Train:Builder"]="A kingdom is built by hands, not banners. Train a Builder at your Castle.",
+ ["Guide:Build:Farm"]="Well fought! Now we need gold, and gold grows in fields. Build two Farms.",
+ ["Guide:Build:Blacksmith"]="Those raiders will be back with friends. Build a Blacksmith and we will be ready.",
+ ["Guide:Research"]="Hear that hammer? Open the forge and buy better blades. Every Swordsman gets one.",
  ["Guide:Build:House"]="No roof, no soldiers. A House makes room for more troops.",
- ["Guide:Train:Swordsman"]="Now steel. Train a Swordsman at the Castle. One soldier is a start. Five is an army.",
- ["Guide:Pass"]="See the pass in the middle? Whoever holds it chooses where the fight happens. Send your Swordsman there.",
- ["Guide:Army"]="Select your troops and give them an order. A soldier standing still is gold wasted.",
- ["Guide:Train:Spearman"]="Horsemen! Spears beat cavalry. Train Spearmen and keep them in front of everyone else.",
+ ["Guide:Train:Swordsman"]="Sharp steel needs strong arms. Recruit Swordsmen until you have eight troops.",
  ["Guide:Assault"]="That's an army, commander. Send them all at once and burn that camp down.",
  Complete="That's all of it, commander. Grow, gather, strike. Now go and burn that camp.",
  Won="Well fought. The border needs a commander like you. The Chronicle begins in Story mode.",

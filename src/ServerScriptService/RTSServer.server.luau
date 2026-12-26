@@ -506,7 +506,7 @@ function V9.unitQuote(player,unitType)
  return quote
 end
 -- pass 231: a new player's guided battle opens with a fight. Decided once per match in prepareMatch.
-V9.FightFirstUnits={{Type="Swordsman",Count=2}}
+V9.FightFirstUnits={{Type="Swordsman",Count=2},{Type="Builder",Count=1}}
 -- Housing that the starting army occupies; added on top of the normal cap.
 function V9.startingArmyHousing(player)
  local rules=V9.ModeRules;local total=0
@@ -8929,6 +8929,41 @@ function V9.directStory(player,chapter)
  end)
 end
 
+-- Pass 236: the guided match pays gold for its first four steps, each once, judged here and never by the client.
+function V9.runTutorial(player)
+ local rewards=require(RTS.RTSOpeningGuide).Rewards
+ local round,paid,foughtAt=V9.Match.Round,{},nil
+ local function pay(step,text)
+  if paid[step]then return end
+  paid[step]=true;ensurePlayerState(player).Gold+=rewards[step];sendInfo(player,text.." +"..rewards[step].." gold.");sendAllStates()
+ end
+ local function raidersNear()
+  local mine,theirs={},{}
+  for _,unit in unitsFolder:GetChildren()do
+   local at=getObjectPosition(unit)
+   if at and(unit:GetAttribute("RTS_Health")or 0)>0 then table.insert(isOwnedByPlayer(player,unit)and mine or theirs,at)end
+  end
+  for _,a in mine do for _,b in theirs do if(a-b).Magnitude<45 then return true end end end
+  return false
+ end
+ task.spawn(function()
+  while true do
+   task.wait(1)
+   if player.Parent~=Players or matchEnded or not V9.Match or V9.Match.Round~=round then return end
+   if not paid[1]and player:GetAttribute("RTS_GuideFight149")==V9.Match.StartedAt then
+    foughtAt=foughtAt or os.clock()
+    -- beaten, driven off, or 25 seconds of fighting: the lesson is over either way
+    if os.clock()-foughtAt>=25 or os.clock()-foughtAt>=4 and not raidersNear()then
+     player:SetAttribute("RTS_GuideBeaten36",V9.Match.StartedAt);pay(1,"The raiders are beaten!")
+    end
+   end
+   if countCompletedBuilding(player,"Farm")>=2 then pay(2,"Two Farms are working.")end
+   if countCompletedBuilding(player,"Blacksmith")>=1 then pay(3,"The Blacksmith is open.")end
+   for _,id in Constants.UpgradeOrder do if id:sub(1,5)=="Forge"and V9.hasUpgrade(player,id)then pay(4,"Your first upgrade is ready!");break end end
+  end
+ end)
+end
+
 function V9.startMatch(participants, requestedMode)
 	matchEnded = false
  if not V9.sandbox()then V9.Profiles:beginChallenges(participants,V9.Profiles.Session..":"..V9.Match.Round)end -- pass 211: sandbox battles count for nothing
@@ -8944,6 +8979,7 @@ function V9.startMatch(participants, requestedMode)
 	local chapter=not siege and V9.Match.Campaign and require(RTS.RTSCampaign).ById[V9.Match.Campaign]
 	if chapter then V9.directStory(participants[1],chapter)end
  if not siege and not V9.sandbox()and not chapter then V9.Hill:start(map,participants)end -- maybe a King's Hill this match
+	if V9.Match.Guided then V9.runTutorial(participants[1])end
 	sendAllStates()
 	print(string.format("[RTS MATCH] Round %d playing %s on %s", V9.Match.Round, requestedMode, tostring(map:GetAttribute("RTS_MapName"))))
 end

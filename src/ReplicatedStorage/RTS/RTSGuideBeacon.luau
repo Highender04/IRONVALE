@@ -1,11 +1,13 @@
 -- Opening guide, presentation only: finds the world object a guide step is about and floats a
--- bouncing marker over it. Reads public replicated state; never sends anything to the server.
+-- turning gold arrow over it, with a pulsing ring on the ground. Reads public replicated state; never sends anything to the server.
 local Beacon={}
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local Theme=require(script.Parent.RTSInterfaceTheme90)
 local Guide=require(script.Parent.RTSOpeningGuide)
 local Ground=require(script.Parent.RTSOpeningGround160)
+local Models=require(script.Parent.RTSForgeModels36)
+local UI=require(script.Parent.IronvaleUI)
 
 local function mine(o,player)return o:GetAttribute("RTS_OwnerUserId")==player.UserId and(o:GetAttribute("RTS_Health")or 1)>0 end
 local function pos(o)if o:IsA("Model")then return o:GetPivot().Position end;return o.Position end
@@ -51,10 +53,9 @@ function Beacon.target(action,player)
   if kind=="Farm"then return freePlot(player)or unit(player,function(t)return t=="Builder"end),"Build a Farm"end
   return unit(player,function(t)return t=="Builder"end),"Your Builder"
  elseif verb=="Site"then return building(player,kind,true),"Under construction"
- elseif verb=="Pass"then return Ground.field(workspace:FindFirstChild("RTSMap")),"Hold the pass"
+ elseif verb=="Defend"then return Ground.field(workspace:FindFirstChild("RTSMap")),"Stop them here"
  elseif verb=="Army"then return unit(player,Guide.isCombat),"Your army"
- elseif verb=="Research"then return building(player,"Blacksmith"),"Research"
- elseif verb=="Perks"then return unit(player,function(t)return t=="King"end),"Your King"
+ elseif verb=="Research"then return building(player,"Blacksmith"),"The forge"
  elseif verb=="Assault"then
   -- fog can hide the enemy Castle, so the marker stands on its public map position
   local goal=script.Parent:GetAttribute("RTS_StoryEnemyCastle")
@@ -69,42 +70,39 @@ function Beacon.target(action,player)
  end
 end
 
--- Icon-sheet kind for a guide action (the objective card's picture).
-function Beacon.icon(action)
- local verb,kind=tostring(action):match("^Guide:(%a+):?(%a*)$")
- if verb=="Train"then return kind=="Builder"and"House"or"Army"end
- if verb=="Build"or verb=="Site"then return kind=="Farm"and"Wheat"or kind=="Blacksmith"and"Book"or"Castle"end
- return({Pass="Flag",Army="Sword",Research="Book",Perks="Crown",Assault="Castle"})[verb]or"Star"
-end
-
-local gui,arrow,caption,current,lift
+local gui,arrow,caption,lift,ring,ringSize
 local function ensure()
  if gui and gui.Parent then return end
  gui=Instance.new("BillboardGui");gui.Name="RTSGuideBeacon";gui.AlwaysOnTop=true;gui.LightInfluence=0
- gui.Size=UDim2.fromOffset(160,92);gui.StudsOffsetWorldSpace=Vector3.new(0,14,0);gui.ResetOnSpawn=false
+ gui.Size=UDim2.fromOffset(180,104);gui.StudsOffsetWorldSpace=Vector3.new(0,14,0);gui.ResetOnSpawn=false
  caption=Instance.new("TextLabel");caption.Name="Caption";caption.BackgroundTransparency=1;caption.Size=UDim2.new(1,0,0,26)
  caption.Font=Theme.Heading;caption.TextSize=18;caption.TextColor3=Theme.C.Gold;caption.TextStrokeColor3=Theme.C.Edge;caption.TextStrokeTransparency=0;caption.Parent=gui
- arrow=Instance.new("TextLabel");arrow.Name="Arrow";arrow.BackgroundTransparency=1;arrow.Position=UDim2.fromOffset(0,24);arrow.Size=UDim2.new(1,0,0,60)
- arrow.Font=Enum.Font.BuilderSansBold;arrow.Text="▼";arrow.TextSize=54;arrow.TextColor3=Theme.C.Gold;arrow.TextStrokeColor3=Theme.C.Edge;arrow.TextStrokeTransparency=0;arrow.Parent=gui
+ arrow=Models.picture(gui,"arrow",{Name="Arrow",AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,24),Size=UDim2.fromOffset(68,68)})
+ ring=Instance.new("Part");ring.Name="RTSGuideRing";ring.Shape=Enum.PartType.Cylinder;ring.Material=Enum.Material.Neon;ring.Color=Theme.C.Gold
+ ring.Anchored=true;ring.CanCollide=false;ring.CanTouch=false;ring.CanQuery=false;ring.CastShadow=false;ring.Transparency=1;ring.Parent=workspace
  gui.Parent=Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 RunService.RenderStepped:Connect(function()
  if not(gui and gui.Enabled and arrow)then return end
- local t=os.clock()
- arrow.Position=UDim2.fromOffset(0,24+math.abs(math.sin(t*3))*-12+12)
+ local t=UI.reducedMotion()and 0 or os.clock()
+ arrow.Position=UDim2.new(.5,0,0,36-math.abs(math.sin(t*3))*12);arrow:SetAttribute("Turn",24+t*90%360)
+ local pulse=t*.8%1;local d=ringSize*(.7+.4*pulse)
+ ring.Size=Vector3.new(.15,d,d);ring.Transparency=.55+.45*pulse
 end)
+local function off()gui.Enabled=false;gui.Adornee=nil;ring.Transparency=1 end
 -- Point the marker at target (nil hides it).
 function Beacon.show(target,text)
  ensure()
- if not target or not target.Parent then gui.Enabled=false;gui.Adornee=nil;current=nil;return end
- current=target
+ if not target or not target.Parent then off();return end
  gui.Adornee=target:IsA("Model")and(target.PrimaryPart or target:FindFirstChildWhichIsA("BasePart",true))or target
  -- float just above the object's top, whatever part it is anchored to
  local cf,size
  if target:IsA("Model")then cf,size=target:GetBoundingBox()else cf,size=target.CFrame,target.Size end
  lift=gui.Adornee and(cf.Position.Y+size.Y/2-gui.Adornee.Position.Y+2)or 0
  gui.StudsOffsetWorldSpace=Vector3.new(0,lift,0)
+ ringSize=math.clamp(math.max(size.X,size.Z)+6,8,60)
+ ring.CFrame=CFrame.new(cf.Position-Vector3.new(0,size.Y/2-.3,0))*CFrame.Angles(0,0,math.pi/2)
  caption.Text=text or"";gui.Enabled=gui.Adornee~=nil
 end
-function Beacon.hide()if gui then gui.Enabled=false;gui.Adornee=nil;current=nil end end
+function Beacon.hide()if gui then off()end end
 return Beacon

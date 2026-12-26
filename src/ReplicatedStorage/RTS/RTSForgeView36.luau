@@ -29,7 +29,7 @@ function View.new(parent,o)
  local function fit()
   local w,h=list.AbsoluteSize.X-6,list.AbsoluteSize.Y
   local columns=w>=690 and 3 or w>=440 and 2 or 1
-  local cell=Vector2.new(math.floor((w-(columns-1)*10)/columns),columns==3 and math.max(216,math.floor((h-12)/2))or 216)
+  local cell=Vector2.new(math.floor((w-(columns-1)*10)/columns),columns==3 and math.max(260,math.floor((h-12)/2))or 260)
   self.Grid.CellSize=UDim2.fromOffset(cell.X,cell.Y)
   self.K=math.clamp(math.min(cell.X/340,cell.Y/235),1,1.35) -- bigger cards, bigger text
   for _,c in self.Cards do c.Key=nil end

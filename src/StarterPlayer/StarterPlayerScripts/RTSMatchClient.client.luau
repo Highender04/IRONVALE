@@ -269,10 +269,12 @@ local kingGuideStatus;local openingState101={};local openingCompleteAt101
 local lastGuideStep149, guideStepAt149
 local lastLesson212
 local stalledOpeningHints149 = {
+ ["Guide:Defend"]="Press Defend, or select your Swordsmen and right-click the pass.",
  ["Guide:Train:Builder"]="Select your Castle and choose Builder in recruitment.",
- ["Guide:Build:Farm"]="Select your Builder to see a suggested plot. Move closer if needed.",
- ["Guide:Train:Swordsman"]="Select your Castle and choose Swordsman in recruitment.",
- ["Guide:Build:Blacksmith"]="Select your Builder, open Construction → Army and choose Blacksmith.",
+ ["Guide:Build:Farm"]="Select your Builder, choose Farm, then pick the marked plot.",
+ ["Guide:Train:Swordsman"]="Select your Castle and press Swordsman a few times.",
+ ["Guide:Build:Blacksmith"]="Select your Builder, open Construction, then Army, and choose Blacksmith.",
+ ["Guide:Research"]="Select the Blacksmith, open Forge and press the button under Blades.",
 }
 -- Tutorial progress lives in the profile, so the home screen can offer Continue / Replay.
 local function saveTutorial(values)
@@ -285,18 +287,33 @@ local tutorial=Instance.new("Frame")
 tutorial.Name, tutorial.AnchorPoint, tutorial.Position, tutorial.Size="OpeningGuide",Vector2.zero,UDim2.fromOffset(12,98),UDim2.fromOffset(300,44)
 tutorial.BackgroundColor3, tutorial.BackgroundTransparency, tutorial.BorderSizePixel=UI.C.Panel,0.14,0
 rounded(tutorial); tutorial.Visible=false; tutorial.Parent=gui;UI.panel(tutorial)
--- Objective card: step picture, "Step n of 8" with progress pips, the instruction, Show me.
+-- Pass 236 objective card: a 3D model of the step, its title, the instruction, the gold it pays and one button.
 local GuideBeacon=require(game.ReplicatedStorage.RTS:WaitForChild("RTSGuideBeacon"))
-local guideIcon=UI.icon(tutorial,"House",52);guideIcon.Position=UDim2.fromOffset(10,12)
-local guideHeader=label(tutorial,"StepHeader",UDim2.fromOffset(72,8),UDim2.new(1,-112,0,20),15)
-guideHeader.Font=UI.Heading;guideHeader.TextColor3=UI.C.Gold;guideHeader.TextStrokeColor3=UI.C.Edge;guideHeader.TextStrokeTransparency=.3;guideHeader.TextXAlignment=Enum.TextXAlignment.Left
+local ForgeModels=require(game.ReplicatedStorage.RTS:WaitForChild("RTSForgeModels36"))
+local guideStage=UI.make("Frame",tutorial,{Name="Stage",Position=UDim2.fromOffset(10,10),BackgroundColor3=Color3.fromRGB(74,56,38),BackgroundTransparency=.35,BorderSizePixel=0});rounded(guideStage)
+local guidePicture=ForgeModels.picture(guideStage,"helmet",{Size=UDim2.fromScale(1,1)})
+local guideHeader=label(tutorial,"StepHeader",UDim2.fromOffset(116,8),UDim2.new(0,150,0,18),13)
+guideHeader.Font=UI.Strong;guideHeader.TextColor3=UI.C.Gold;guideHeader.TextXAlignment=Enum.TextXAlignment.Left
 local guidePips={}
-for i=1,8 do
- local pip=Instance.new("Frame");pip.Name="Pip"..i;pip.BorderSizePixel=0;pip.Size=UDim2.fromOffset(20,6);pip.Position=UDim2.fromOffset(72+(i-1)*24,32)
+for i=1,OpeningGuide.Total do
+ local pip=Instance.new("Frame");pip.Name="Pip"..i;pip.BorderSizePixel=0;pip.Size=UDim2.fromOffset(26,6);pip.Position=UDim2.fromOffset(116+(i-1)*30,29)
  pip.BackgroundColor3=UI.C.Line;Instance.new("UICorner",pip).CornerRadius=UDim.new(0,3);pip.Parent=tutorial;guidePips[i]=pip
 end
-local guide=label(tutorial,"Guide",UDim2.fromOffset(72,44),UDim2.new(1,-84,0,40),14)
+local guideTitle=label(tutorial,"StepTitle",UDim2.fromOffset(116,38),UDim2.new(1,-126,0,26),20)
+guideTitle.Font=UI.Heading;guideTitle.TextColor3=UI.C.Bright;guideTitle.TextXAlignment=Enum.TextXAlignment.Left
+local guide=label(tutorial,"Guide",UDim2.fromOffset(116,64),UDim2.new(1,-126,0,38),14)
 guide.Font=UI.Body;guide.TextXAlignment=Enum.TextXAlignment.Left;guide.TextYAlignment=Enum.TextYAlignment.Top
+local guideReward=label(tutorial,"Reward",UDim2.new(0,116,1,-40),UDim2.fromOffset(120,28),14)
+guideReward.Font=UI.Strong;guideReward.TextColor3=UI.C.Gold;guideReward.TextXAlignment=Enum.TextXAlignment.Left
+local lastGuideReward
+-- One full turn of the model when a step is finished.
+local function spinGuide()
+ if UI.reducedMotion()then return end
+ task.spawn(function()
+  local t=0
+  while t<1 and tutorial.Parent do t=math.min(1,t+task.wait()/.7);guidePicture:SetAttribute("Turn",24+360*(1-(1-t)^3))end
+ end)
+end
 local stepDing=Instance.new("Sound");stepDing.SoundId="rbxasset://sounds/electronicpingshort.wav";stepDing.Volume=.35;stepDing.Parent=tutorial
 local lastGuideNumber,guideDoneUntil=0,0
 local surrender=button(gui,"SurrenderButton","SURRENDER",UDim2.new(1,-150,0,56),UDim2.fromOffset(136,34),Color3.fromRGB(104,54,54))
@@ -355,7 +372,7 @@ local function storyScenes(state)
    task.delay(.8,function()Cutscene.play({Kicker=P.Kicker,Title=P.Title,Kind="Intro",Shots=P.Intro,Goal=P.Goal});if latest then apply(latest)end end)
   elseif state.Phase=="Results"and state.Won and storyOutro~=key then
    storyOutro=key;require(game.ReplicatedStorage.RTS.RTSStoryDialogue).say("Brenna",Cast.Lessons.Won)
-   if player:GetAttribute("RTS_Tutorial")~="Done"then saveTutorial({Tutorial="Done",TutorialStep=8,VisualGuideSeen132=true})end
+   if player:GetAttribute("RTS_Tutorial")~="Done"then saveTutorial({Tutorial="Done",TutorialStep=OpeningGuide.Total,VisualGuideSeen132=true})end
   end
   return
  end
@@ -634,7 +651,7 @@ RunService.Heartbeat:Connect(function(dt)
  local share=player:GetAttribute("RTS_CastleShare")
  siegeSurrender.Visible=latest.Participant and latest.Phase=="Playing"and not latest.Campaign and share~=nil and share>0 and share<(Constants.Match.SurrenderPromptShare or .35)
  tutorial.Position=UDim2.fromOffset(12,viewport.Y<440 and 58 or 104)
- tutorial.Size=UDim2.fromOffset(math.min(phone and 320 or 400,viewport.X-24),phone and 112 or 124)
+ tutorial.Size=UDim2.fromOffset(math.min(phone and 340 or 420,viewport.X-24),152)
  tutorial.Visible=latest.Participant and latest.Phase=="Playing"and player:GetAttribute("RTS_ShowTutorial")~=false and player:GetAttribute("RTS_GuideHidden")~=true and player:GetAttribute("RTS_OverlayOpen")~=true and game.ReplicatedStorage.RTS:GetAttribute("RTS_Sandbox")==nil and game.ReplicatedStorage.RTS:GetAttribute("RTS_SiegeId")==nil
  local placement=hud and hud:FindFirstChild("BuildPlacementStatus",true)
  local details=hud and hud:FindFirstChild("BuildingContextPanel",true)
@@ -653,6 +670,7 @@ RunService.Heartbeat:Connect(function(dt)
  else timer.Text="" end
  if tutorial.Visible then
   local snapshot=OpeningGuide.collect(player);snapshot.KingPerks=kingGuideStatus;snapshot.Capacity=openingState101.Capacity;snapshot.Gold=openingState101.Gold
+  for id,owned in openingState101.Secrets or{}do if owned==true and id:sub(1,17)=="RTS_Upgrade_Forge"then snapshot.Forged=true;break end end
   local nextStep=OpeningGuide.evaluate(snapshot,Constants)
   local stepKey = tostring(latest.Round).."/"..tostring(nextStep.Step).."/"..tostring(nextStep.Action)
   if lastGuideStep149~=stepKey then lastGuideStep149, guideStepAt149 = stepKey, os.clock()
@@ -669,34 +687,36 @@ RunService.Heartbeat:Connect(function(dt)
   if latest.Guided and os.clock()-guideStepAt149>22 then
    hint = stalledOpeningHints149[nextStep.Action] or hint
   end
-  guideTarget=nextStep.Action;guide.Text=(hint:gsub("^%d+/%d+%s+",""));showMe.Text=nextStep.Button=="Show"and"Show me"or nextStep.Button
+  guideTarget=nextStep.Action;guide.Text=hint;showMe.Text=nextStep.Button
   showMe.Active=nextStep.Action~=nil;showMe.Visible=not nextStep.Complete
   -- progress: pips fill as steps pass; a finished step gets a check, a ding and a moment on screen
   local n=nextStep.Step or 0
-  if n>lastGuideNumber and lastGuideNumber>0 then guideDoneUntil=os.clock()+1.6;stepDing:Play()end
+  if n>lastGuideNumber and lastGuideNumber>0 then guideDoneUntil=os.clock()+2;stepDing:Play();spinGuide();guideReward:SetAttribute("Paid",lastGuideReward)end
+  lastGuideReward=nextStep.Reward
   if latest.Guided then
-   local reached=nextStep.Complete and 8 or n-1
-   if nextStep.Complete and player:GetAttribute("RTS_Tutorial")~="Done"then savedTutorialStep=8;saveTutorial({Tutorial="Done",TutorialStep=8,VisualGuideSeen132=true})
+   local reached=nextStep.Complete and OpeningGuide.Total or n-1
+   if nextStep.Complete and player:GetAttribute("RTS_Tutorial")~="Done"then savedTutorialStep=OpeningGuide.Total;saveTutorial({Tutorial="Done",TutorialStep=OpeningGuide.Total,VisualGuideSeen132=true})
    elseif reached>savedTutorialStep and reached>(player:GetAttribute("RTS_TutorialStep")or 0)then savedTutorialStep=reached;saveTutorial({TutorialStep=reached})end
   end
   lastGuideNumber=n
   for i,pip in guidePips do pip.BackgroundColor3=(i<n or nextStep.Complete)and UI.C.Green or i==n and UI.C.Gold or UI.C.Line end
-  guideHeader.Text=nextStep.Complete and"✓ Opening complete!"or os.clock()<guideDoneUntil and"✓ Step done!"or string.format("Step %d of %d",n,nextStep.Total or 8)
-  guideHeader.Font=guideHeader.Text:sub(1,1)=="✓"and Enum.Font.BuilderSansBold or UI.Heading
-  guideHeader.TextColor3=guideHeader.Text:sub(1,1)=="✓"and UI.C.Green or UI.C.Gold
-  local kind=nextStep.Complete and"Trophy"or GuideBeacon.icon(nextStep.Action)
-  if guideIcon:GetAttribute("Kind")~=kind then local fresh=UI.icon(tutorial,kind,52);fresh:SetAttribute("Kind",kind);fresh.Position=guideIcon.Position;guideIcon:Destroy();guideIcon=fresh end
-  -- phones: a slim strip (step icon, "2/8" and the instruction, a Go button) instead of the full card
+  local justDone=os.clock()<guideDoneUntil;local paid=guideReward:GetAttribute("Paid")
+  guideHeader.Text=nextStep.Complete and"Opening complete"or justDone and(paid and"Step done! +"..paid.." gold"or"Step done!")or string.format("Step %d of %d",n,nextStep.Total)
+  guideHeader.TextColor3=(nextStep.Complete or justDone)and UI.C.Green or UI.C.Gold
+  guideTitle.Text=nextStep.Title
+  if guidePicture:GetAttribute("Model")~=nextStep.Model then guidePicture:SetAttribute("Model",nextStep.Model)end
+  -- phones: a slim strip (model, "2/6" and the instruction, a Go button) instead of the full card
   local slim=viewport.Y<440 and require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
   if slim then
    tutorial.Size=UDim2.fromOffset(math.min(300,viewport.X-24),60)
-   guide.Text=string.format("%d/%d  ",n,nextStep.Total or 8)..guide.Text
+   guide.Text=string.format("%d/%d  ",n,nextStep.Total)..guide.Text
    showMe.Text="Go"
   end
-  guideIcon.Size=UDim2.fromOffset(slim and 36 or 52,slim and 36 or 52);guideIcon.Position=UDim2.fromOffset(slim and 8 or 10,12)
-  for _,pip in guidePips do pip.Visible=not slim end;guideHeader.Visible=not slim
-  guide.Position=UDim2.fromOffset(slim and 52 or 72,slim and 6 or 44);guide.Size=slim and UDim2.new(1,-150,1,-12)or UDim2.new(1,-84,0,40);guide.TextSize=slim and 12 or 14;guide.TextWrapped=true
-  showMe.Size=UDim2.fromOffset(slim and 52 or 112,36);showMe.Position=slim and UDim2.new(1,-96,.5,-18)or UDim2.new(1,-124,1,-46)
+  guideStage.Size=slim and UDim2.fromOffset(42,48)or UDim2.new(0,96,1,-20);guideStage.Position=UDim2.fromOffset(slim and 6 or 10,slim and 6 or 10)
+  for _,pip in guidePips do pip.Visible=not slim end;guideHeader.Visible=not slim;guideTitle.Visible=not slim
+  guideReward.Visible=not slim and nextStep.Reward~=nil;guideReward.Text="Reward: "..(nextStep.Reward or 0).." gold"
+  guide.Position=UDim2.fromOffset(slim and 54 or 116,slim and 6 or 64);guide.Size=slim and UDim2.new(1,-152,1,-12)or UDim2.new(1,-126,0,38);guide.TextSize=slim and 12 or 14;guide.TextWrapped=true
+  showMe.Size=UDim2.fromOffset(slim and 52 or 112,36);showMe.Position=slim and UDim2.new(1,-96,.5,-18)or UDim2.new(1,-122,1,-44)
   closeGuide.Position=slim and UDim2.new(1,-44,.5,-16)or UDim2.new(1,-62,0,6);closeGuide.Size=UDim2.fromOffset(slim and 40 or 56,32);closeGuide.TextSize=slim and 11 or 13;showMe.TextSize=slim and 16 or 14
   if nextStep.Complete then GuideBeacon.hide()else GuideBeacon.show(GuideBeacon.target(nextStep.Action,player))end
   if nextStep.Complete then

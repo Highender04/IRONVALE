@@ -2187,11 +2187,11 @@ function V9.updateGuidedFarm149()
  end
  local plot
  if builder then
-  local hasFarm = false
+  local farms = 0
   for _, building in buildingsFolder:GetChildren() do
-   if isOwned(building) and building:GetAttribute("RTS_BuildingType")=="Farm" then hasFarm=true;break end
+   if isOwned(building) and building:GetAttribute("RTS_BuildingType")=="Farm" then farms+=1 end
   end
-  if not hasFarm then plot=V9.guidedFarm149(builder,true) or V9.guidedFarm149(builder,false) end
+  if farms<2 then plot=V9.guidedFarm149(builder,true) or V9.guidedFarm149(builder,false) end
  end
  if plot and not V9.FarmGuideOutline149 then
   local outline=Instance.new("SelectionBox")
@@ -3610,32 +3610,6 @@ function V9.guideStep(action,kind)
    V9.emphasizeGuide(function(b)return b.Name==kind.."Button"end)
    showMessage("INFO",kind=="Builder"and"Choose Builder in your castle's recruitment panel."or"Recruit troops here. Spears stop cavalry; protect archers with infantry.")
   end
- elseif action=="Pass" then
-  local field = require(RTS.RTSOpeningGround160).field(map)
-  if not field then
-   showMessage("INFO","Send your troops toward the middle on clear ground.")
-   return
-  end
-  local troops={}
-  for _,unit in selectedUnits do
-   if unit.Parent and isOwned(unit) and require(RTS.RTSOpeningGuide).isCombat(unit:GetAttribute("RTS_UnitType")) then
-    troops[#troops+1]=unit
-   end
-  end
-  if #troops==0 then
-   for _,unit in allOwnedUnits() do
-    if not unit:GetAttribute("RTS_Garrisoned") and require(RTS.RTSOpeningGuide).isCombat(unit:GetAttribute("RTS_UnitType")) then
-     troops[#troops+1]=unit
-    end
-   end
-  end
-  if #troops==0 then showMessage("INFO","Recruit a combat troop before moving to the pass.");return end
-  exitBuildMode()
-  setUnitSelection(troops,false)
-  focusObject(field)
-  refreshActionPanels()
-  if V9.Mobile then V9.CommandMode="TouchMove" end
-  showMessage("INFO",V9.Mobile and "Tap clear ground beside the central Farm to move your troops." or "Right-click clear ground beside the central Farm to move your troops.")
  elseif action=="Research" then
   for _, building in buildingsFolder:GetChildren() do
    if isOwned(building) and building:GetAttribute("RTS_BuildingType")=="Blacksmith" and not building:GetAttribute("RTS_UnderConstruction") then
@@ -3644,25 +3618,19 @@ function V9.guideStep(action,kind)
     return
    end
   end
- elseif action=="Assault"then
-  -- pass 232: one press sends the whole army at the enemy Castle
-  local goal=RTS:GetAttribute("RTS_StoryEnemyCastle")
+ elseif action=="Assault"or action=="Defend"then
+  -- one press sends the whole army: at the enemy Castle, or to the pass in the first fight
+  local field=action=="Defend"and require(RTS.RTSOpeningGround160).field(map)
+  local goal=field and field.Position or RTS:GetAttribute("RTS_StoryEnemyCastle")
   local list={}for _,u in allOwnedUnits()do if not u:GetAttribute("RTS_Garrisoned")and require(RTS.RTSOpeningGuide).isCombat(u:GetAttribute("RTS_UnitType"))then list[#list+1]=u end end
   if not goal or #list==0 then showMessage("INFO","Recruit combat troops first.");return end
   exitBuildMode();setUnitSelection(list,false);focusObject(list[1]);refreshActionPanels();V9.CommandMode=nil
   -- aim at the near side: nobody can path to the middle of a Castle
   local from=objectPosition(list[1]);local away=from and Vector3.new(from.X-goal.X,0,from.Z-goal.Z)or Vector3.zero
-  if away.Magnitude>18 then goal+=away.Unit*18 end
+  if not field and away.Magnitude>18 then goal+=away.Unit*18 end
   CommandRequested:FireServer(V9.commandName("AttackMove"),list,goal,nil)
   createOrderMarker(goal,Color3.fromRGB(255,175,70))
-  showMessage("INFO","Your army is marching on the enemy Castle!")
- elseif action=="Perks"then
-  player:SetAttribute("RTS_PerkReviewedMatch",RTS:GetAttribute("RTS_MatchStartedAt"))
-  for _,u in allOwnedUnits()do if u:GetAttribute("RTS_UnitType")=="King"then
-   setUnitSelection({u},false);focusObject(u);refreshActionPanels()
-   if V9.Hud then V9.Hud.PerkView:open()end
-   return
-  end end
+  showMessage("INFO",field and"Your troops are marching to the pass!"or"Your army is marching on the enemy Castle!")
  elseif action=="Army"then
   local list={}for _,u in allOwnedUnits()do local def=Constants.Units[u:GetAttribute("RTS_UnitType")]
    if def and def.CanAttackUnits and not def.CanBuild and u:GetAttribute("RTS_UnitType")~="King"then list[#list+1]=u end
