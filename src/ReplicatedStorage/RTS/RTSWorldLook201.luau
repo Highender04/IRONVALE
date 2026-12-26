@@ -159,6 +159,7 @@ function W.paint(st,p)
   local n=math.noise(p.Position.X/60,p.Position.Z/60,.37)
   p.Color=jitter(pal.Grass[n>.08 and 2 or 1],p.Position,.03);if up then st.Grass[#st.Grass+1]=p end
  elseif class=="Earth"then p.Color=jitter(pal.Earth,p.Position,.05)
+ elseif class=="Road"and p.Size.Y>2.5 and not walk(p,st.Root)then p.Color=jitter(pal.Stone[3],p.Position,.14) -- ruins and standing masonry, not paving
  elseif class=="Road"then p.Color=pal.Road;st.Roads[#st.Roads+1]=p
  elseif class=="Sand"then p.Color=jitter(pal.Sand,p.Position,.04)
  elseif class=="Snow"then p.Color=jitter(pal.Snow,p.Position,.02)end
@@ -175,6 +176,7 @@ local LEDGE={["Rock shelf"]=true,["Natural ridge"]=true,["Perimeter rock wall"]=
 local function crags(st)
  local player=Players.LocalPlayer
  local light=player and(player:GetAttribute("RTS_Quality")=="Low"or require(RTS.RTSInput216).touch())
+ st.Light=light
  local folder=Instance.new("Folder");folder.Name="Crags";folder.Parent=st.Folder
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={st.Folder}
  local isRock={}for _,p in st.Rocks do isRock[p]=true end
@@ -355,18 +357,18 @@ local function castleDirt(st)
   end
  end
 end
--- Grass tufts, flower patches and low stones, in the ground's own hues (cosmetic only).
+-- Grass tufts of thin leaning blades, small flowers and low stones, in the ground's own hues (cosmetic only).
 local function scatter(st)
  local g=st.Root:FindFirstChild("Ground")
  if not g or not g:IsA("BasePart")or #st.Grass==0 then return end
  local isGrass={}for _,p in st.Grass do isGrass[p]=true end
  local blocked=RaycastParams.new();blocked.FilterType=Enum.RaycastFilterType.Exclude;blocked.FilterDescendantsInstances={st.Folder}
  local flowers=st.Key~="Snow"and st.Key~="Ash"
- local petals={rgb(226,212,150),rgb(234,230,218),rgb(198,160,196),rgb(160,178,214)}
+ local petals={rgb(236,206,92),rgb(238,234,222),rgb(190,120,190),rgb(110,140,214),rgb(214,84,78)}
  local parts,tries=0,0
  local function piece(name,size,cf,color)parts+=1;return cosmetic(st.Folder,name,size,cf,color,false)end
  for x=-g.Size.X/2+5,g.Size.X/2-5,10 do for z=-g.Size.Z/2+5,g.Size.Z/2-5,10 do
-  if parts>=2000 then return end
+  if parts>=2400 then return end
   local at=g.CFrame:PointToWorldSpace(V3(x,0,z))
   local rng=Random.new(math.abs(math.floor(at.X*3.31+at.Z*5.77)))
   if rng:NextNumber()<.45 then continue end
@@ -376,41 +378,111 @@ local function scatter(st)
   while hit and not isGrass[hit.Instance]and hit.Instance.Transparency>=.95 do blocked:AddToFilter(hit.Instance);hit=workspace:Raycast(at,V3(0,-160,0),blocked)end
   if not hit or not isGrass[hit.Instance]or hit.Normal.Y<.99 then continue end
   local base=hit.Instance.Color
-  local function spot(r)local a=rng:NextNumber(0,6.28);local d=rng:NextNumber(0,r);return hit.Position+V3(math.cos(a)*d,0,math.sin(a)*d)end
-  if rng:NextNumber()<.35 then
-   local w,d=rng:NextInteger(2,4)*2,rng:NextInteger(2,4)*2
-   piece("Grass patch",V3(w,.1,d),CFrame.new(hit.Position+V3(0,.05,0)),base:Lerp(rng:NextNumber()<.6 and rgb(58,88,44)or rgb(150,160,96),.18))
+  local function stalk(name,w,h,reach,lean,color) -- one thin stalk rooted near the spot, leaning outwards; returns its tip
+   local a,d=rng:NextNumber(0,6.28),rng:NextNumber(0,reach)
+   local cf=CFrame.new(hit.Position+V3(math.cos(a)*d,-.1,math.sin(a)*d))*CFrame.Angles(0,-a,0)*CFrame.Angles(0,0,-lean*rng:NextNumber(.3,1))
+   piece(name,V3(w,h,w),cf*CFrame.new(0,h/2,0),color);return cf*CFrame.new(0,h,0)
   end
   local kind=rng:NextNumber()
   if kind<.72 or(kind<.9 and not flowers)then
-   for _=1,rng:NextInteger(3,5)do
-    local h=rng:NextNumber(1.2,2.2);local s=spot(1)
-    piece("Grass tuft",V3(.9,h,.9),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rng:NextNumber()<.5 and rgb(40,72,30)or rgb(168,198,104),.2))
-   end
+   for _=1,rng:NextInteger(5,7)do stalk("Grass tuft",.28,rng:NextNumber(1,2.1),.45,.55,base:Lerp(rng:NextNumber()<.5 and rgb(44,78,32)or rgb(158,186,96),.3))end
   elseif kind<.9 then
    local petal=petals[rng:NextInteger(1,#petals)]
    for _=1,rng:NextInteger(3,5)do
-    local h=rng:NextNumber(.9,1.5);local s=spot(1.4)
-    piece("Flower stem",V3(.4,h,.4),CFrame.new(s+V3(0,h/2,0)),base:Lerp(rgb(36,64,28),.3))
-    piece("Flower",V3(1.1,.6,1.1),CFrame.new(s+V3(0,h+.3,0)),petal)
+    local tip=stalk("Flower stem",.16,rng:NextNumber(.8,1.4),1.5,.25,base:Lerp(rgb(36,64,28),.4))
+    piece("Flower",V3(.62,.2,.62),tip,petal);piece("Flower heart",V3(.26,.3,.26),tip,petals[1]:Lerp(rgb(150,96,30),.45))
    end
-  else
-   for _=1,rng:NextInteger(1,2)do
-    local sz=V3(rng:NextInteger(2,3),1,rng:NextInteger(2,3))
-    piece("Stone",sz,CFrame.new(spot(1.2)+V3(0,.5,0)),st.Pal.Stone[2])
-   end
-  end
+  else local s=rng:NextNumber(1.6,2.9);Rock.stone(st.Folder,CFrame.new(hit.Position+V3(0,s*.22,0))*CFrame.Angles(0,rng:NextNumber(0,6),0),V3(s,s*.5,s*.8),st.Pal.Stone[2],false);parts+=2 end
  end end
 end
--- Farm plots: four furrows, following the plot's own visibility in W.step.
+-- Imported props: the library meshes were tinted grey, which turned the pines almost black; cherry trees were striped
+-- beehives, so each is redrawn as a forked trunk with separate studded blossom clumps. Houses lose their photo textures.
+local PHOTO={RoofShingles=true,ClayRoofTiles=true,WoodPlanks=true,Wood=true,Brick=true,Cobblestone=true,Plaster=true,Sandstone=true,CeramicTiles=true,Fabric=true}
+local PINKS={rgb(236,160,186),rgb(226,136,168),rgb(244,186,204),rgb(212,116,152)}
+local function cherry(st,p)
+ local s=p.Size;local base=p.CFrame*CFrame.new(0,-s.Y/2,0);local rng=Random.new(math.floor(math.abs(p.Position.X*3.7+p.Position.Z*7.1)))
+ local function put(name,w,h,d,cf,color,studs)local q=cosmetic(st.Folder,name,V3(s.X*w,s.Y*h,s.X*d),base*cf,color,studs);q.CastShadow=p.CastShadow end
+ local bark=rgb(92,66,56);local turn=CFrame.Angles(0,rng:NextInteger(0,3)*math.pi/2,0)
+ put("Cherry trunk",.13,.5,.13,CFrame.new(0,s.Y*.25,0),bark,false)
+ for _,a in{-1,1}do put("Cherry trunk",.09,.34,.09,turn*CFrame.new(a*s.X*.12,s.Y*.55,0)*CFrame.Angles(0,0,-a*.6),bark,false)end
+ for i,c in{{0,.84,0,.5},{-.27,.66,.08,.46},{.28,.69,-.06,.44},{.04,.63,.29,.42},{-.03,.67,-.29,.42}}do -- x, y, z, width of a clump
+  local w=c[4]*rng:NextNumber(.9,1.1);local at=turn*CFrame.new(c[1]*s.X,c[2]*s.Y,c[3]*s.X);local tone=PINKS[(i-1)%2+1]
+  put("Blossom",w,.13,w*.84,at,tone,true);put("Blossom",w*.74,.21,w*.74,at*CFrame.new(s.X*.02,s.Y*.02,-s.X*.02)*CFrame.Angles(0,math.pi/4,0),PINKS[3],true)
+  put("Blossom",w*.72,.07,w*.7,at*CFrame.new(0,-s.Y*.08,0),PINKS[4],false)
+ end
+ st.Spawns[p]=p.LocalTransparencyModifier;p.LocalTransparencyModifier=1 -- restored in W.restore
+end
+local function pine(st,p) -- the library pine is almost black: tiers of two crossed studded slabs instead
+ local s=p.Size;local base=p.CFrame*CFrame.new(0,-s.Y/2,0);local dark,pale=rgb(48,88,52),rgb(72,116,62);local w0=math.max(s.X,s.Z)
+ local function put(name,w,h,y,yaw,color,studs)local q=cosmetic(st.Folder,name,V3(w0*w,s.Y*h,w0*w),base*CFrame.new(0,s.Y*y,0)*CFrame.Angles(0,yaw,0),color,studs);q.CastShadow=p.CastShadow end
+ put("Pine trunk",.14,.3,.15,0,rgb(84,62,48),false)
+ for i=0,5 do
+  local w=.92-i*.14;local tone=dark:Lerp(pale,i/6)
+  put("Pine tier",w,.09,.24+i*.125,(i%2)*.4,tone,true)
+  if not st.Light then put("Pine tier",w*.8,.1,.28+i*.125,(i%2)*.4+math.pi/4,st.Key=="Snow"and st.Pal.Snow or tone:Lerp(pale,.45),true)end
+ end
+ put("Pine tier",.09,.1,.96,0,st.Key=="Snow"and st.Pal.Snow or pale,false)
+ st.Spawns[p]=p.LocalTransparencyModifier;p.LocalTransparencyModifier=1 -- restored in W.restore
+end
+local function props(st)
+ for i,d in st.Root:GetDescendants()do
+  if i%800==0 then task.wait()end
+  if not d:IsA("BasePart")or st.Saved[d]or d:IsDescendantOf(st.Folder)then continue end
+  local kind=d:IsA("MeshPart")and d.Parent and d.Parent.Name:match("^StudArt189_(%a+)$")
+  if kind=="Cherry"then cherry(st,d)
+  elseif kind=="Pine"then pine(st,d)
+  elseif kind then remember(st,d);d.Color=Color3.new(1,1,1)
+  elseif st.Battle and PHOTO[d.Material.Name]and not d:IsA("MeshPart")and d.Anchored and st.Root:FindFirstChild("Static")and d:IsDescendantOf(st.Root.Static)then
+   remember(st,d);d.Material=Enum.Material.Plastic;d.MaterialVariant=""
+   if d.Name=="ShingledRoof"then d.Color=rgb(150,66,50)end -- its red came from the texture
+  end
+ end
+end
+-- Cliff tops fill most of the RTS view: bushes, stones and grass on the larger caps. Cosmetic only; capped for phones.
+local function capScatter(st)
+ if st.Real or st.Key=="Ash"then return end
+ local crags=st.Folder:FindFirstChild("Crags");if not crags then return end
+ local snow=st.Key=="Snow";local leafA,leafB=snow and rgb(196,212,224)or rgb(62,106,50),snow and rgb(222,232,240)or rgb(94,140,64)
+ local parts,most,area=0,st.Light and 400 or 1300,0
+ for _,cap in crags:GetChildren()do if cap.Name=="Crag cap"and cap.Size.X>=7 and cap.Size.Z>=7 then area+=cap.Size.X*cap.Size.Z end end
+ local share=math.min(1,most/(area/64*2.4)) -- thin out evenly instead of stopping halfway across the map
+ for i,cap in crags:GetChildren()do
+  if parts>=most then return end
+  if i%400==0 then task.wait()end
+  if cap.Name~="Crag cap"or cap.Size.X<7 or cap.Size.Z<7 then continue end
+  for x=-cap.Size.X/2+4,cap.Size.X/2-3,8 do for z=-cap.Size.Z/2+4,cap.Size.Z/2-3,8 do
+   local at=cap.CFrame*CFrame.new(x,.45,z);local rng=Random.new(math.abs(math.floor(at.X*7.13+at.Z*3.97+at.Y)));local roll=rng:NextNumber()/share
+   local cf=at*CFrame.new(rng:NextNumber(-1,1),0,rng:NextNumber(-1,1))*CFrame.Angles(0,rng:NextNumber(0,3),0)
+   if roll<.2 then
+    local w=rng:NextNumber(2.4,3.8)
+    cosmetic(st.Folder,"Bush",V3(w,w*.5,w*.86),cf*CFrame.new(0,w*.25,0),leafA,true)
+    cosmetic(st.Folder,"Bush",V3(w*.72,w*.76,w*.72),cf*CFrame.new(0,w*.38,0)*CFrame.Angles(0,math.pi/4,0),leafB,true);parts+=2
+   elseif roll<.27 then local w=rng:NextNumber(2.6,4.4);Rock.stone(st.Folder,cf*CFrame.new(0,w*.3,0),V3(w,w*.65,w*.8),st.Pal.Stone[2],false);parts+=4
+   elseif roll<.6 and not snow then
+    for _=1,5 do
+     local a,h=rng:NextNumber(0,6.28),rng:NextNumber(1,2)
+     cosmetic(st.Folder,"Grass tuft",V3(.28,h,.28),cf*CFrame.Angles(0,a,0)*CFrame.Angles(0,0,-rng:NextNumber(.15,.55))*CFrame.new(0,h/2,0),cap.Color:Lerp(rng:NextNumber()<.5 and rgb(44,78,32)or rgb(158,186,96),.3),false);parts+=1
+    end
+   end
+  end end
+ end
+end
+-- Farm plots: studded soil with four sown ridges, following the plot's own visibility in W.step.
 local function fields(st,plots)
  for _,plot in plots do
+  if not st.Saved[plot]then -- not remember(): the server owns a plot's transparency
+   st.Saved[plot]={Color=plot.Color,Material=plot.Material,MaterialVariant=plot.MaterialVariant,TopSurface=plot.TopSurface}
+   plot.Material=Enum.Material.Plastic;plot.MaterialVariant="";plot.Color=rgb(104,76,54);plot.TopSurface=Enum.SurfaceType.Studs
+  end
   if #st.Fields>=36 or math.abs(plot.CFrame.UpVector.Y)<.99 or math.min(plot.Size.X,plot.Size.Z)<3 then continue end
   local record={Plot=plot,Rows={},Alpha=-1}
-  local tone=plot.Color:Lerp(rgb(173,140,86),.48)
   for row=1,4 do
    local x=(row-2.5)*plot.Size.X*.20
-   record.Rows[row]=cosmetic(st.Folder,"Field furrow",V3(math.clamp(plot.Size.X*.05,.2,.6),.05,plot.Size.Z*.85),plot.CFrame*CFrame.new(x,plot.Size.Y/2+.025,0),tone,false)
+   local w=math.clamp(plot.Size.X*.1,.4,1.4);local rows=record.Rows
+   rows[#rows+1]=cosmetic(st.Folder,"Field furrow",V3(w,.3,plot.Size.Z*.86),plot.CFrame*CFrame.new(x,plot.Size.Y/2+.15,0),rgb(132,98,68),false)
+   for k=0,4 do -- young crop
+    local h=.55+.25*((row+k)%3);rows[#rows+1]=cosmetic(st.Folder,"Field sprout",V3(w*.5,h,w*.5),plot.CFrame*CFrame.new(x,plot.Size.Y/2+.3+h/2,(k-2)*plot.Size.Z*.18+(row%2-.5)*.8),(row+k)%2==0 and rgb(122,150,62)or rgb(148,166,74),false)
+   end
   end
   st.Fields[#st.Fields+1]=record
  end
@@ -479,7 +551,7 @@ function W.style(root,key)
   end
  end
  if not root.Parent then return st end
- crags(st);capRocks(st);ramps(st);strata(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
+ crags(st);capRocks(st);ramps(st);strata(st);shorelines(st);castleDirt(st);scatter(st);props(st);capScatter(st);fields(st,plots);dressCitadel(st)
  return st
 end
 -- Parts that stream in after the first pass get the same paint (no caps or shorelines).
