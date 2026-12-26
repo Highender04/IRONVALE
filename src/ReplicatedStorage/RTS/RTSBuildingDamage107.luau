@@ -7,7 +7,49 @@ local function stage(m)
  return ratio<=.3 and 3 or ratio<=.55 and 2 or ratio<=.8 and 1 or 0
 end
 Damage.stage=stage
+-- A castle's art is a few merged meshes, so no tower can be taken off it. Each stage instead blows masonry off a corner
+-- and leaves a rubble pile there, with fire and smoke above it.
+local CORNERS={Vector3.new(1,0,-1),Vector3.new(-1,0,1),Vector3.new(1,0,1)} -- where stage 1, 2 and 3 break
+local STONE={Color3.fromRGB(121,131,139),Color3.fromRGB(92,102,112),Color3.fromRGB(74,80,86)}
+local function emitter(parent,props)
+ local e=Instance.new('ParticleEmitter');for k,v in props do e[k]=v end;e.Parent=parent
+end
+local function ramp(a,b)return NumberSequence.new(a,b)end
+local function castle(record)
+ local m=record.Model;local old=record.CastleDamage26;local now=stage(m)
+ if old and old.Stage==now then return end
+ if old and old.Folder then old.Folder:Destroy()end
+ local state={Stage=now};record.CastleDamage26=state
+ if now==0 then return end
+ local cf,size=(m:FindFirstChild('ArtistArchitecture95')or m):GetBoundingBox()
+ cf=CFrame.new(cf.Position)*m:GetPivot().Rotation
+ local folder=Instance.new('Folder');folder.Name='CastleDamage26';folder.Parent=m;state.Folder=folder
+ local rng=Random.new(26);local foot=-size.Y/2
+ local function block(name,s,at,color)
+  local p=Instance.new('Part');p.Name=name;p.Size=s;p.CFrame=at;p.Color=color;p.Material=Enum.Material.SmoothPlastic
+  p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Parent=folder;return p
+ end
+ for n=1,now do
+  local c=CORNERS[n];local out=Vector3.new(c.X*size.X*.5,0,c.Z*size.Z*.5)
+  for _=1,7+n*2 do
+   local s=rng:NextNumber(.7,2.2);local spread=Vector3.new(rng:NextNumber(-3.4,3.4),0,rng:NextNumber(-3.4,3.4))
+   local lift=foot+s*.3+math.max(0,2-spread.Magnitude)*.5 -- higher in the middle of the pile
+   block('Rubble',Vector3.new(s,s*.7,s*.9),cf*CFrame.new(out*.98+spread+Vector3.new(0,lift,0))*CFrame.Angles(rng:NextNumber(-.4,.4),rng:NextNumber(0,3),rng:NextNumber(-.4,.4)),STONE[rng:NextInteger(1,3)])
+  end
+  local seat=block('FireSeat',Vector3.new(4,.4,4),cf*CFrame.new(out*.62+Vector3.new(0,size.Y*.12,0)),STONE[3]);seat.Transparency=1
+  emitter(seat,{Name='CastleFire',Texture='rbxasset://textures/particles/fire_main.dds',Color=ColorSequence.new(Color3.fromRGB(255,214,130),Color3.fromRGB(200,60,24)),LightEmission=.5,
+   Rate=8+n*4,Lifetime=NumberRange.new(.5,.9),Speed=NumberRange.new(3,5),SpreadAngle=Vector2.new(14,14),Size=ramp(2,.3),Transparency=ramp(.1,1)})
+  emitter(seat,{Name='CastleSmoke',Texture='rbxasset://textures/particles/smoke_main.dds',Color=ColorSequence.new(Color3.fromRGB(70,64,60)),
+   Rate=2+n,Lifetime=NumberRange.new(3,4.5),Speed=NumberRange.new(4,6),SpreadAngle=Vector2.new(9,9),Size=ramp(1.5,7),Transparency=ramp(.45,1)})
+  if n==3 then local l=Instance.new('PointLight');l.Color=Color3.fromRGB(255,140,60);l.Range=22;l.Brightness=1.6;l.Shadows=false;l.Parent=seat end
+ end
+ if old and now>old.Stage then -- only a fresh hit breaks masonry off; a castle first seen as a ruin just stands there
+  local c=CORNERS[now]
+  require(script.Parent.RTSBattleFX).breach((cf*CFrame.new(c.X*size.X*.42,size.Y*.1,c.Z*size.Z*.42)).Position,cf:VectorToWorldSpace(c),(cf*CFrame.new(0,foot,0)).Position.Y,STONE)
+ end
+end
 function Damage.update(record)
+ if record.Kind=='Castle'then return castle(record)end
  if record.Kind~='Building'then return end
  local m=record.Model;local level=m:GetAttribute('RTS_Level')or 1;local nextStage=stage(m)
  local state=record.BuildingDamage107

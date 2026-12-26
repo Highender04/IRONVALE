@@ -62,6 +62,7 @@ local function act(action,value)
  local res,why=UI.request(remote,15,action,value)
  if typeof(res)~="table"then status.Text=why or"Try again in a moment.";return end
  if res.Message then status.Text=res.Message end
+ if res.Ok and action:find("^Claim")then require(game:GetService("ReplicatedStorage").RTS.RTSAudio).new():play("Claim")end
  if res.State then state=res.State;stateAt=os.clock()end
  draw()
 end

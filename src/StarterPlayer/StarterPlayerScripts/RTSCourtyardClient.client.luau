@@ -6,6 +6,7 @@ local back=UI.action(gui,"ReturnCouncil","←  Home",function()player:SetAttribu
 back.Position=UDim2.new(1,-184,0,20);back.Size=UDim2.fromOffset(168,44)
 local active=false;local controls;local t=0;local observedLobby;local signsConnection
 local environment=require(game.ReplicatedStorage.RTS:WaitForChild("RTSLobbyEnvironment74"))
+local life=require(game.ReplicatedStorage.RTS:WaitForChild("RTSLobbyLife26"))
 local scenes=require(game.ReplicatedStorage.RTS:WaitForChild("RTSSceneView131")).new(player)
 task.spawn(function()local m=player.PlayerScripts:WaitForChild("PlayerModule",20);if m then controls=require(m):GetControls()end end)
 local blur=Instance.new("BlurEffect");blur.Name="IronvaleHomeFrost88";blur.Enabled=false;blur.Size=0;blur.Parent=workspace.CurrentCamera
@@ -51,6 +52,7 @@ local sceneConnection=Run.Heartbeat:Connect(function()
  scenes:update(phase)
  environment:update(phase=="Lobby",scenes:root("RTSLobby"),player:GetAttribute("RTS_SfxVolume")or .65)
  scenes:weather(phase)
+ life.update(phase=="Lobby"and scenes:root("RTSLobby")or nil)
 end)
 Run:BindToRenderStep("IronvaleLobbyComposition",Enum.RenderPriority.Camera.Value+4,function(dt)
  local phase=player:GetAttribute("RTS_MatchPhase")or"Lobby"
@@ -84,6 +86,6 @@ script.Destroying:Once(function()
  Run:UnbindFromRenderStep("IronvaleLobbyComposition")
  sceneConnection:Disconnect()
  if signsConnection then signsConnection:Disconnect()end
- restore();scenes:destroy();environment:update(false,nil,0);blur:Destroy();gui:Destroy()
+ restore();life.update(nil);scenes:destroy();environment:update(false,nil,0);blur:Destroy();gui:Destroy()
 end)
 

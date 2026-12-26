@@ -8,7 +8,7 @@ function E:update(enabled,scene,volume)
   self.Active=false;self.Id=nil;return
  end
  self.Active=true
- local id=tostring(scene:GetAttribute("RTS_LobbyAmbience74")or"")
+ local id=tostring(scene:GetAttribute("RTS_LobbyAmbience74")or"9119383684")
  if id~=self.Id then
   self.Id=id;if self.Sound then self.Sound:Destroy();self.Sound=nil end
   if id:match("^%d+$")then local sound=Instance.new("Sound");sound.Name="Lobby ambience";sound.SoundId="rbxassetid://"..id;sound.Looped=true;sound.Volume=0;sound.Parent=S;sound:Play();self.Sound=sound end

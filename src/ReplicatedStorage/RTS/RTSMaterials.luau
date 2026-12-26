@@ -55,4 +55,14 @@ function Materials.quality(model,quality)
   end
  end
 end
+-- Small scenery stops casting shadows: those cost the most and show the least, above all on phones.
+local SHADOW_LIMIT={Low=8,Balanced=4,High=2} -- longest side in studs
+function Materials.shadow(p,quality)
+ if not p:IsA("BasePart")then return end
+ local off=p:GetAttribute("RTS_ShadowOff26")==true;if not off and not p.CastShadow then return end
+ local small=math.max(p.Size.X,p.Size.Y,p.Size.Z)<(SHADOW_LIMIT[quality]or 4)
+ if small and not off then p:SetAttribute("RTS_ShadowOff26",true);p.CastShadow=false
+ elseif off and not small then p:SetAttribute("RTS_ShadowOff26",nil);p.CastShadow=true end
+end
+function Materials.shadows(root,quality)for _,p in root:GetDescendants()do Materials.shadow(p,quality)end end
 return Materials

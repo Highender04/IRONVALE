@@ -429,6 +429,7 @@ function Visual:create(data)
 	self.Life:attach(record)
  UnitMotion.attach(record)
  Materials.quality(m,Players.LocalPlayer:GetAttribute("RTS_Quality")or"Balanced")
+ if data.Kind=="Unit"and not old and os.clock()>(self.QuietUntil or 0)and m:GetAttribute("RTS_OwnerUserId")==Players.LocalPlayer.UserId then self.Audio:play("Recruit",data.CF.Position)end -- not for the starting army
 	self.Pending[data.Id]=nil
 end
 function Visual:retryPending()
@@ -463,7 +464,7 @@ function Visual:deathPoof(record)
 end
 function Visual:apply(packet)
 	if typeof(packet)~="table" or (packet.Epoch or -1)<self.Epoch then return end
-	if packet.Reset or packet.Epoch~=self.Epoch then self:clear();self.Epoch=packet.Epoch end
+	if packet.Reset or packet.Epoch~=self.Epoch then self:clear();self.Epoch=packet.Epoch;self.QuietUntil=os.clock()+6 end
 	local map=workspace:FindFirstChild("RTSMap");local plots=map and map:FindFirstChild("FarmSpots")
 	for name,occupied in pairs(packet.Farms or {}) do
 		local spot=plots and plots:FindFirstChild(name)

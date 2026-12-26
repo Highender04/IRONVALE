@@ -208,6 +208,39 @@ function FX.death(pos,color,dir)
  emit("Dust",pos-Vector3.new(0,1.2,0),5)
  if opts.Audio then opts.Audio:play("Fall",pos)end
 end
+-- A castle lost a corner of its walls: blocks tumble off it, bounce once and are cleared away.
+function FX.breach(pos,out,groundY,colours)
+ init()
+ if not near(pos)then return end
+ emit("RingBig",Vector3.new(pos.X,groundY+.3,pos.Z),1);emit("Dust",pos,14);emit("Smoke",pos,6);emit("Earth",pos,14);flash(pos,1.6,18,.25)
+ local cam=workspace.CurrentCamera
+ if opts.Shake and cam then opts.Shake(math.clamp(.6*(1-(cam.CFrame.Position-pos).Magnitude/CULL),.1,.5))end
+ if opts.Audio then opts.Audio:play("Collapse",pos)end
+ if low()or Players.LocalPlayer:GetAttribute("RTS_ReducedMotion")==true then return end
+ local rnd=math.random;local blocks={};out=out.Unit
+ for i=1,12 do
+  local s=.8+rnd()*1.8
+  local p=Instance.new("Part");p.Name="Masonry";p.Size=Vector3.new(s,s*.8,s);p.Color=colours[rnd(#colours)];p.Material=Enum.Material.SmoothPlastic
+  p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+  p.Position=pos+Vector3.new(rnd()-.5,rnd()-.3,rnd()-.5)*4;p.Parent=workspace
+  blocks[i]={Part=p,Vel=out*(5+rnd()*9)+Vector3.new((rnd()-.5)*8,6+rnd()*12,(rnd()-.5)*8),Spin=CFrame.Angles(rnd()*.16,rnd()*.16,rnd()*.16)}
+ end
+ task.spawn(function()
+  local t0=os.clock()
+  while os.clock()-t0<3.4 do
+   local dt=math.min(task.wait(),.05)
+   for _,c in blocks do if not c.Rest then
+    c.Vel-=Vector3.new(0,55*dt,0);local at=c.Part.Position+c.Vel*dt;local floor=groundY+c.Part.Size.Y*.4
+    if at.Y<=floor and c.Vel.Y<0 then
+     at=Vector3.new(at.X,floor,at.Z)
+     if c.Bounced then c.Rest=true else c.Bounced=true;c.Vel=Vector3.new(c.Vel.X*.5,-c.Vel.Y*.3,c.Vel.Z*.5);emit("Puff",at,2)end
+    end
+    c.Part.CFrame=CFrame.new(at)*c.Part.CFrame.Rotation*c.Spin
+   end end
+  end
+  for _,c in blocks do c.Part:Destroy()end
+ end)
+end
 -- Pass 214: a destroyed building collapses. The local replica (not a gameplay instance) tilts and sinks into the
 -- ground in a cloud of dust and chunks of its own colour, then is removed. FX owns and destroys the model.
 function FX.collapse(model)
@@ -229,7 +262,7 @@ function FX.collapse(model)
  flash(base,1.4,14*k,.25)
  local cam=workspace.CurrentCamera
  if opts.Shake and cam then opts.Shake(math.clamp(.5*(1-(cam.CFrame.Position-base).Magnitude/CULL),.08,.45))end
- if opts.Audio then opts.Audio:play("Blast",base)end
+ if opts.Audio then opts.Audio:play("Collapse",base)end
  if low()or Players.LocalPlayer:GetAttribute("RTS_ReducedMotion")==true then model:Destroy();return end
  local start=model:GetPivot();local tilt=(math.random()<.5 and-1 or 1)*math.rad(9);local t0=os.clock();local dusted=false
  task.spawn(function()

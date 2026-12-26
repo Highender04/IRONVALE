@@ -5,6 +5,7 @@
 local Players=game:GetService("Players")
 local SoundService=game:GetService("SoundService")
 local Environment=require(script.Parent.RTSEnvironment134)
+local Roles=require(script.Parent.RTSUnitArt).Roles
 local A={};A.__index=A
 local rgb=Color3.fromRGB
 local V3=Vector3.new
@@ -19,6 +20,8 @@ A.Beds={
  Desert={Id=9125485470,Volume=.45},  -- desert dusk, crickets
 }
 A.FlushSound=9113443901 -- bird flying away
+-- loops that follow what the camera sees: armour on the march, hooves, rain
+A.Loops={March={Id=9117651453,Volume=.3,Pitch=1},Hooves={Id=9114127875,Volume=.34,Pitch=1.15},Rain={Id=9118029218,Volume=.4,Pitch=1}}
 
 local SPARK="rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE="rbxasset://textures/particles/smoke_main.dds"
@@ -52,7 +55,20 @@ function A.new()
   Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.8),NumberSequenceKeypoint.new(1,2.6)}),
   Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.55),NumberSequenceKeypoint.new(1,1)})},self.DustPart)
  self.Bed=make("Sound",{Name="Ironvale biome ambience",Looped=true,Volume=0},SoundService)
+ self.Rain=holder("Rain");self.Rain.Size=V3(150,1,150);self.Rain.Parent=self.Root
+ self.RainFx=make("ParticleEmitter",{Name="Rain",Enabled=false,LockedToPart=false,Texture=SPARK,Color=ColorSequence.new(rgb(200,214,228)),LightInfluence=.6,
+  Orientation=Enum.ParticleOrientation.VelocityParallel,Squash=NumberSequence.new(2.4),Size=NumberSequence.new(.5),Transparency=NumberSequence.new(.45),
+  EmissionDirection=Enum.NormalId.Bottom,SpreadAngle=Vector2.new(3,3),Speed=NumberRange.new(62,74),Lifetime=NumberRange.new(.62,.75)},self.Rain)
+ self.Loops={}
+ for name,l in A.Loops do self.Loops[name]={Goal=0,Sound=make("Sound",{Name="Ironvale "..name,SoundId="rbxassetid://"..l.Id,Looped=true,Volume=0,PlaybackSpeed=l.Pitch},SoundService)}end
  return self
+end
+-- Goal 0-1 per loop, faded so starting and stopping never clicks
+function A:fadeLoops(dt,volume)
+ for name,l in self.Loops do
+  local s=l.Sound;s.Volume+=(l.Goal*A.Loops[name].Volume*volume-s.Volume)*math.min(1,dt*2.5)
+  if s.Volume>.004 then if not s.IsPlaying then s:Play()end elseif s.IsPlaying then s:Stop()end
+ end
 end
 
 local function isTree(m)
@@ -139,13 +155,19 @@ end
 
 function A:step(dt,playing)
  self.Time+=dt
- local camera=workspace.CurrentCamera;if not camera or not self.Map or not self.Map.Parent then self.Bed.Volume=0;return end
+ local camera=workspace.CurrentCamera;if not camera or not self.Map or not self.Map.Parent then self.Bed.Volume=0;self.RainFx.Enabled=false;self:fadeLoops(dt,0);return end
  local q=quality();local low=q=="Low";local calm=reduced()
  -- sound bed fades in during matches only
  local target=playing and self.BedVolume*(Players.LocalPlayer:GetAttribute("RTS_SfxVolume")or .65)or 0
  self.Bed.Volume+= (target-self.Bed.Volume)*math.min(1,dt*.8)
  if self.Bed.Volume>.005 and not self.Bed.IsPlaying and self.Bed.SoundId~=""then self.Bed:Play()elseif self.Bed.Volume<=.005 and self.Bed.IsPlaying then self.Bed:Stop()end
  local f=focus(camera)
+ local raining=playing and Environment.mood(self.Map)=="Rain"
+ self.Loops.Rain.Goal=raining and 1 or 0
+ if not playing then self.Loops.March.Goal=0;self.Loops.Hooves.Goal=0 end
+ self:fadeLoops(dt,Players.LocalPlayer:GetAttribute("RTS_SfxVolume")or .65)
+ self.RainFx.Enabled=raining and not low
+ if raining then self.Rain.Position=f+V3(0,44,0);self.RainFx.Rate=(q=="High"and 420 or 220)*(calm and .5 or 1)end
  -- air particles: a box around what the camera sees
  local air=self.AirDef
  self.AirFx.Enabled=playing and not low and air~=nil
@@ -164,10 +186,10 @@ function A:step(dt,playing)
   end
   if age>5 then for _,b in fl.Birds do b.Body:Destroy();for _,w in b.Wings do w.Part:Destroy()end end;table.remove(self.Flocks,i)end
  end
- if not playing or low then return end
+ if not playing then return end
  -- wind in the trees near the camera, 30 Hz
  self.Tick+=dt
- if self.Tick>=1/30 and not calm then
+ if self.Tick>=1/30 and not calm and not low then
   self.Tick=0
   local t=self.Time;local gust=.6+.4*math.sin(t*.23)*math.sin(t*.61+1.3)
   local range=q=="High"and 190 or 130
@@ -187,20 +209,29 @@ function A:step(dt,playing)
  if self.DustTick>=.4 then
   local step=self.DustTick;self.DustTick=0
   local units=workspace:FindFirstChild("RTSUnits");if not units then return end
-  local puffs=0;local near={}
+  local puffs=0;local near={};local feet,hooves=0,0
   for _,u in units:GetChildren()do
    local ok,pos=pcall(function()return u:GetPivot().Position end)
    if ok then
     local last=self.Last[u];self.Last[u]=pos
     if(pos-f).Magnitude<140 then
      near[#near+1]=pos
-     if last and(pos-last).Magnitude/step>5 and puffs<24 then
+     local moving=last and(pos-last).Magnitude/step>5
+     if moving and(pos-f).Magnitude<90 then
+      local role=Roles[u:GetAttribute("RTS_UnitType")]
+      if role and role.Mounted then hooves+=1 elseif not(role and role.Siege)then feet+=1 end
+     end
+     if moving and not low and puffs<24 then
       puffs+=1;self.DustPart.Position=pos-V3(0,2.4,0);self.DustFx:Emit(2)
      end
     end
    end
   end
   for u in self.Last do if not u.Parent then self.Last[u]=nil end end
+  local zoom=math.clamp(1.3-(camera.CFrame.Position-f).Magnitude/150,.25,1)
+  self.Loops.March.Goal=feet>=4 and math.min(1,feet/24)*zoom or 0 -- a lone scout stays quiet
+  self.Loops.Hooves.Goal=hooves>0 and math.min(1,.25+hooves/12)*zoom or 0
+  if low then return end
   for _,tree in self.Trees do
    if tree.Perch and self.Time-(tree.Flushed or -1e9)>75 and(tree.Base.Position-f).Magnitude<150 then
     for _,pos in near do
@@ -213,7 +244,7 @@ end
 
 function A:destroy()
  for _,tree in self.Trees do for _,p in tree.Parts do if p.Part.Parent then p.Part.CFrame=tree.Base*p.Offset end end end
- self.Root:Destroy();self.Bed:Destroy()
+ self.Root:Destroy();self.Bed:Destroy();for _,l in self.Loops do l.Sound:Destroy()end
 end
 
 -- self-check: every biome profile has a bed, air and dust entry

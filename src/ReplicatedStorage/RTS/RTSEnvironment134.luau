@@ -34,6 +34,27 @@ function E.profileKey(scene)
  if b:find("pine")or b:find("forest")or b:find("jungle")or b:find("marsh")then return "Pine"end
  return "Default"
 end
+-- Match moods: the same map at another hour or in rain. Looks only; vision and fog of war never read this.
+-- Colours are pulled from the biome palette, so a snow dawn still reads as snow.
+E.Moods={
+ Dawn={Time=7.5,Brightness=2.35,Color=rgb(240,212,204),Decay=rgb(156,132,146),Mix=.6,Haze=.4,Tint=rgb(255,240,234),Top=rgb(120,78,60)},
+ Sunset={Time=17,Brightness=2.35,Color=rgb(255,206,160),Decay=rgb(188,122,92),Mix=.6,Haze=.4,Tint=rgb(255,234,212),Top=rgb(140,78,30)},
+ Rain={Brightness=1.7,Color=rgb(172,184,196),Decay=rgb(112,124,138),Mix=.75,Haze=.7,Tint=rgb(236,243,250),Top=rgb(40,44,52),Saturation=.08},
+}
+E.MoodChoices={
+ Default={"Day","Day","Dawn","Sunset","Rain"},Pine={"Day","Day","Dawn","Sunset","Rain"},Coast={"Day","Day","Dawn","Sunset","Rain"},
+ Snow={"Day","Day","Dawn","Sunset"},Desert={"Day","Day","Dawn","Sunset"},Ash={"Day"}, -- ash is already a low red sun
+}
+function E.pickMood(key,seed)
+ local n=7;for i=1,#seed do n=(n*31+string.byte(seed,i))%2147483647 end
+ local list=E.MoodChoices[key]or E.MoodChoices.Default;return list[n%#list+1]
+end
+-- Same answer on every client: server, round and map. Story and siege maps keep their authored light.
+function E.mood(scene)
+ local name=tostring(scene and scene:GetAttribute("RTS_MapName")or"")
+ if not scene or name:find("^Story")or name:find("^Siege")then return "Day"end
+ return E.pickMood(E.profileKey(scene),game.JobId..":"..tostring(script.Parent:GetAttribute("RTS_RoundEpoch"))..":"..name)
+end
 local authored={"RTS_LobbyClockTime74","RTS_LobbyBrightness74","RTS_LobbyAmbient112","RTS_LobbyOutdoor112","RTS_LobbyAtmosphere74"}
 local lightProperties={"ClockTime","GeographicLatitude","Brightness","Ambient","OutdoorAmbient","ColorShift_Top","ColorShift_Bottom","EnvironmentDiffuseScale","EnvironmentSpecularScale","ExposureCompensation","GlobalShadows","ShadowSoftness"}
 local function numeric(value,fallback,min,max)
@@ -44,6 +65,11 @@ function E.settings(scene,lobby)
  local key=E.profileKey(scene);local p=E.Profiles[key]
  -- battle fill is 12% under the palette so shaded voxel faces separate from lit ones (visual audit 2026-12)
  local v={Key=key,Time=p.Time,Brightness=p.Brightness or 2.6,Ambient=p.Ambient,Outdoor=p.Outdoor:Lerp(Color3.new(0,0,0),.12),Density=p.Density}
+ local mood=not lobby and E.Moods[E.mood(scene)]
+ if mood then
+  v.Mood=mood;v.Time=mood.Time or v.Time;v.Brightness=math.min(mood.Brightness,v.Brightness)
+  p=table.clone(p);p.Color=p.Color:Lerp(mood.Color,mood.Mix);p.Decay=p.Decay:Lerp(mood.Decay,mood.Mix);p.Haze+=mood.Haze
+ end
  if lobby and scene then
   v.Time=numeric(scene:GetAttribute(authored[1]),v.Time,0,24)
   v.Brightness=numeric(scene:GetAttribute(authored[2]),v.Brightness,.1,5)
@@ -86,21 +112,21 @@ function E:update(scene,lobby,force)
  if not force and os.clock()<self.Next then return end self.Next=os.clock()+.3
  local quality=self.Player and self.Player:GetAttribute("RTS_Quality")or"High"
  local reduced=self.Player and self.Player:GetAttribute("RTS_ReducedMotion")==true
- local signature=tostring(scene:GetAttribute("RTS_Biome"))..":"..tostring(lobby)..":"..tostring(quality)..":"..tostring(reduced)
+ local signature=tostring(scene:GetAttribute("RTS_Biome"))..":"..tostring(lobby)..":"..tostring(quality)..":"..tostring(reduced)..":"..(lobby and""or E.mood(scene))
  if lobby then for _,key in authored do signature..=":"..tostring(scene:GetAttribute(key))end end
  if not force and self.Scene==scene and self.Signature==signature then return end
  local first=not self.Scene;self.Scene=scene;self.Signature=signature
- local v,p=E.settings(scene,lobby);self:remember(Lighting,lightProperties)
+ local v,p=E.settings(scene,lobby);self:remember(Lighting,lightProperties);local mood=v.Mood or{}
  local citadel=lobby and scene:GetAttribute("RTS_UpperCitadel171")==true
  Lighting.GlobalShadows=true;Lighting.ShadowSoftness=citadel and .3 or .2
  self:transition(Lighting,{ClockTime=citadel and math.min(18,v.Time+.49)or v.Time,Brightness=v.Brightness,
-  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=rgb(120,85,40),
+  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=mood.Top or rgb(120,85,40),
   ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=lobby and 1 or .6,EnvironmentSpecularScale=lobby and .35 or .5,
   GeographicLatitude=lobby and 0 or 20,ExposureCompensation=citadel and .14 or lobby and .1 or(p.Exposure or 0)},first or reduced)
  local a=self:effect("Atmosphere","Atmosphere",{"Density","Offset","Color","Decay","Haze","Glare"})
  self:transition(a,{Density=v.Density,Offset=lobby and .12 or .2,Color=lobby and p.Color:Lerp(rgb(214,200,170),.45)or p.Color,Decay=p.Decay,Haze=p.Haze,Glare=lobby and .35 or 0},first or reduced)
  local grade=self:effect("ColorCorrectionEffect","IronvaleGrade",{"Enabled","Brightness","Contrast","Saturation","TintColor"})
- grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .18,Saturation=lobby and .12 or .16,TintColor=lobby and rgb(255,244,228)or rgb(255,247,235)},first or reduced) -- warm afternoon grade
+ grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .18,Saturation=lobby and .12 or mood.Saturation or .16,TintColor=lobby and rgb(255,244,228)or mood.Tint or rgb(255,247,235)},first or reduced) -- warm afternoon grade
  local bloom=self:effect("BloomEffect","Bloom",{"Enabled","Intensity","Size","Threshold"})
  bloom.Enabled=quality~="Low";bloom.Intensity=lobby and .4 or v.Key=="Ash"and .55 or .42;bloom.Size=lobby and 28 or 24;bloom.Threshold=lobby and 1.4 or 1.15 -- only lit windows, fire and highlights glow
  -- Diorama focus: in battle (not on Low), the far map softens so the fight under the camera reads like a miniature.
@@ -139,4 +165,5 @@ function E:destroy()
  for object in self.Created do object:Destroy()end
  table.clear(self.Saved);table.clear(self.Tweens);table.clear(self.Versions);table.clear(self.Created)
 end
+for key in E.Profiles do assert(E.MoodChoices[key],"RTSEnvironment134: no moods for "..key)end
 return E

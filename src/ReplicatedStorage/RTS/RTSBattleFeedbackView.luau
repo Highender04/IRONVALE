@@ -111,7 +111,7 @@ function View:marker(data)
  local billboard=make("BillboardGui",marker,{Size=UDim2.fromOffset(180,44),StudsOffsetWorldSpace=Vector3.new(0,6,0),AlwaysOnTop=true,MaxDistance=800})
  make("TextLabel",billboard,{Size=UDim2.fromScale(1,1),BackgroundColor3=UI.C.Panel,BackgroundTransparency=.12,Text=data.Name.." · "..data.Type,TextColor3=color,TextSize=13,Font=Enum.Font.FredokaOne,TextWrapped=true})
  game:GetService("TweenService"):Create(marker,TweenInfo.new(.5,Enum.EasingStyle.Quad,Enum.EasingDirection.Out,2,true),{Size=Vector3.new(.16,10,10),Transparency=.65}):Play()
- require(script.Parent.RTSAudio).new():play("Result",data.Position)
+ require(script.Parent.RTSAudio).new():play("Ping",data.Position)
  table.insert(self.Markers,{World=marker,Position=data.Position});Debris:AddItem(marker,8)
 end
 function View:clear()

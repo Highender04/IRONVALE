@@ -51,6 +51,8 @@ local function act(action,value,after)
   if ok and typeof(r)=="table"then
    if r.Profile then profile=r.Profile;task.defer(redraw)end
    say(r.Message or(r.Ok and"Done."or"Something went wrong."),r.Ok==true)
+   local claim=action:find("^Claim")
+   if r.Ok and(claim or action:find("^Buy")or action:find("^Unlock"))then require(game:GetService("ReplicatedStorage").RTS.RTSAudio).new():play(claim and"Claim"or"Buy")end
    if after then after(r)end
   else say("Connection interrupted. Please try again.")end
  end)

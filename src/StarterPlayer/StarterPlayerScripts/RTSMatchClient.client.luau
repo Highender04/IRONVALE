@@ -404,6 +404,10 @@ end
 function apply(state)
 	if typeof(state)~="table" then return end
 	if latest and state.Revision < latest.Revision then return end
+ if state.Phase=="Results"and latest and latest.Phase=="Playing"then
+  local won=nil;if state.Winner~=nil then won=state.Won==true end
+  require(game.ReplicatedStorage.RTS.RTSAudio).new():result(won)
+ end
  storyScenes(state)
  if state.Guided and (not latest or not latest.Guided or state.Round~=latest.Round) then
   player:SetAttribute("RTS_GuideHidden",false)

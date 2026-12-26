@@ -15,7 +15,7 @@ function Life.new(constants)
  self:bindMap(workspace:FindFirstChild("RTSMap"))
  Players.LocalPlayer:GetAttributeChangedSignal("RTS_Quality"):Connect(function()
   local quality=Players.LocalPlayer:GetAttribute("RTS_Quality")or"Balanced"
-  local map=workspace:FindFirstChild("RTSMap");if map then Materials.quality(map,quality)end
+  local map=workspace:FindFirstChild("RTSMap");if map then Materials.quality(map,quality);Materials.shadows(map,quality)end
  end)
  return self
 end
@@ -29,7 +29,8 @@ function Life:bindMap(map)
  Materials.quality(map,Players.LocalPlayer:GetAttribute("RTS_Quality")or"Balanced")
  local function add(x)if x:IsA("Texture")and x.Name=="IronvaleWaterRipples"then self.Water[#self.Water+1]=x end end
  for _,x in map:GetDescendants()do add(x)end
- self.MapConnection=map.DescendantAdded:Connect(add)
+ Materials.shadows(map,Players.LocalPlayer:GetAttribute("RTS_Quality")or"Balanced")
+ self.MapConnection=map.DescendantAdded:Connect(function(x)add(x);Materials.shadow(x,Players.LocalPlayer:GetAttribute("RTS_Quality")or"Balanced")end)
 end
 
 local function part(r,name,size,cf,color,material)
