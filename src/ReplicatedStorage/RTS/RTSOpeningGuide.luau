@@ -126,10 +126,10 @@ function Guide.evaluate(s,C)
  end
  if not s.Forged then
   if(s.Buildings.Blacksmith or 0)==0 then
-   return build("Blacksmith",3,"Build a Blacksmith","It makes your whole army stronger. It costs "..C.Buildings.Blacksmith.GoldCost.." gold.","anvil")
+   return build("Blacksmith",3,"Build a Blacksmith","Here you choose how your army fights. It costs "..C.Buildings.Blacksmith.GoldCost.." gold.","anvil")
   end
-  if s.Forging then return step(4,"Forge better blades","Your blades are in the fire: "..math.floor(s.Forging*100).."%","Guide:Research","blade2","Look")end
-  return step(4,"Forge better blades","Open the forge and buy Blades. All your Swordsmen will hit harder.","Guide:Research","blade2","Open forge")
+  if s.Forging then return step(4,"Choose your damage","Your blades are in the fire: "..math.floor(s.Forging*100).."%","Guide:Research","fire","Look")end
+  return step(4,"Choose your damage","Open the forge. Fire, frost, poison? Pick what your Blades do.","Guide:Research","fire","Open forge")
  end
  if s.Army<Guide.AssaultArmy then
   return recruit(5,"Recruit an army","Troops: "..s.Army.." of "..Guide.AssaultArmy..(s.QueuedArmy>0 and", "..s.QueuedArmy.." in training."or". Recruit more at your Castle."))

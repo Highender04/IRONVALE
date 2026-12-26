@@ -69,6 +69,7 @@ function F.selection(C,model,now)
     or remaining>0 and(remaining.."s recovery")or row[4]==1 and"Move to charge"or(tonumber(row[3])or 0)>1 and(row[3].." hits to charge")or"Ready"
    if not e and r.Focus145 and r.Focus145.Capability=="Crossbow142"then status="Active ammunition";brief=brief or(id=="WarArrows"and"FIRE BOLTS"or"PIERCING BOLTS")end
    lines[#lines+1]=r.DisplayName.." — "..status
+   if not brief and r.Forge and r.Forge.Choice then brief=require(script.Parent.RTSForge36).Choices[r.Forge.Choice].Name:upper()end
    if not brief and e and e.Trigger=="Hit"then brief=(names[e.Mode]or"TECHNIQUE").." "..(remaining>0 and(remaining.."s")or row[4]==1 and"MOVE"or(tonumber(row[3])or 0)>1 and(row[3].." HITS")or"READY")end
   end
  end

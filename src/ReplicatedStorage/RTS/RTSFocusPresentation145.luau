@@ -9,6 +9,28 @@ local styles={
  Cleanse={Color=Color3.fromRGB(165,214,177),Texture="rbxasset://textures/particles/sparkles_main.dds",Rate=0,Size=.48,Speed=1.35,Gravity=1.4},
  Lightning={Color=Color3.fromRGB(185,188,245),Texture="rbxasset://textures/particles/sparkles_main.dds",Rate=0,Size=.63,Speed=1.05,Gravity=.4},
 }
+-- Pass 237: a weapon glows in the colour of the damage type its owner chose at the Blacksmith. The weapon is part of the
+-- hand mesh, so the sparks rise from the bigger hand.
+local Forge=require(script.Parent.RTSForge36)
+function P.weapon(record,quality,camera)
+ local m=record.Model;local root=m.PrimaryPart;if not root then return end
+ local element=m:GetAttribute("RTS_ForgeElement")
+ if element=="Steel"or not Forge.Choices[element or""]then element=nil end
+ local e=record.ForgeGlow
+ if not element and not e then return end
+ if element and(not e or not e.Parent)then
+  local hand=root
+  for _,name in{"LHand","RHand"}do local p=m:FindFirstChild(name,true);if p and p:IsA("BasePart")and(hand==root or p.Size.Magnitude>=hand.Size.Magnitude)then hand=p end end
+  e=Instance.new("ParticleEmitter");e.Name="ForgeGlow";e.Texture="rbxasset://textures/particles/sparkles_main.dds";e.Lifetime=NumberRange.new(.35,.7);e.Speed=NumberRange.new(.1,.5);e.SpreadAngle=Vector2.new(180,180)
+  e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.55),NumberSequenceKeypoint.new(1,0)});e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.15),NumberSequenceKeypoint.new(1,1)})
+  e.LightEmission=.7;e.Parent=hand;record.ForgeGlow=e
+ end
+ if element and record.ForgeElement~=element then
+  record.ForgeElement=element;e.Color=ColorSequence.new(Forge.Choices[element].Color)
+  e.Acceleration=Vector3.new(0,element=="Fire"and 3 or(element=="Blood"or element=="Poison")and-5 or 0,0)
+ end
+ e.Rate=element and quality~="Low"and camera and(camera.CFrame.Position-root.Position).Magnitude<130 and 5 or 0
+end
 function P.render(record,quality,camera,allow)
  local m=record.Model;local root=m.PrimaryPart;if not root then return false end
  local now=workspace:GetServerTimeNow()

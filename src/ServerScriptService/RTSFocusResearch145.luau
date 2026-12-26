@@ -2,8 +2,9 @@
 local F={};F.__index=F
 local Http=game:GetService("HttpService")
 local Combat=require(game.ReplicatedStorage.RTS.RTSCombatRules)
-F.Supported={Hit={Fire=true,Poison=true,Bleed=true,Frost=true,Sabotage=true,SelfWard=true,Charge=true,FireCloud=true,PoisonCloud=true,FrostCloud=true,Lightning=true,Cleave=true,Quake=true,Pierce=true},Defense={Ward=true,Reflect=true,Snare=true},Aura={Heal=true,Cleanse=true,Ward=true,Foundation=true,RepairWard=true,RecruitWard=true},Capability={InvestmentRefund=true}}
-local colors={Fire=Color3.fromRGB(238,145,62),Poison=Color3.fromRGB(126,193,82),Bleed=Color3.fromRGB(181,83,83),Frost=Color3.fromRGB(130,207,225),Lightning=Color3.fromRGB(178,190,255),Ward=Color3.fromRGB(208,189,126),Smoke=Color3.fromRGB(160,170,177),Cleanse=Color3.fromRGB(174,220,178)}
+local Forge=require(game.ReplicatedStorage.RTS.RTSForge36)
+F.Supported={Hit={Fire=true,Poison=true,Bleed=true,Frost=true,Sabotage=true,SelfWard=true,Charge=true,FireCloud=true,PoisonCloud=true,FrostCloud=true,Lightning=true,Cleave=true,Quake=true,Pierce=true,Steel=true,Blood=true},Defense={Ward=true,Reflect=true,Snare=true},Aura={Heal=true,Cleanse=true,Ward=true,Foundation=true,RepairWard=true,RecruitWard=true},Capability={InvestmentRefund=true}}
+local colors={Blood=Color3.fromRGB(226,64,68),Fire=Color3.fromRGB(238,145,62),Poison=Color3.fromRGB(126,193,82),Bleed=Color3.fromRGB(181,83,83),Frost=Color3.fromRGB(130,207,225),Lightning=Color3.fromRGB(178,190,255),Ward=Color3.fromRGB(208,189,126),Smoke=Color3.fromRGB(160,170,177),Cleanse=Color3.fromRGB(174,220,178)}
 local function health(x)
  local h=x and x:FindFirstChildOfClass("Humanoid")
  return h and h.Health or x and(x:GetAttribute("RTS_Health")or 0)or 0,h
@@ -13,7 +14,7 @@ local function flat(a,b)return Vector3.new(a.X-b.X,0,a.Z-b.Z).Magnitude end
 local function layer(x)return x:GetAttribute("RTS_MovementLayer")or x:GetAttribute("RTS_TargetLayer")or"Ground"end
 function F.new(o)
  for _,id in o.C.UpgradeOrder do local f=o.C.Upgrades[id].Focus145;local e=f and f.Effect;if e then assert(F.Supported[e.Trigger]and F.Supported[e.Trigger][e.Mode],"Missing research handler: "..id)end end
- return setmetatable({O=o,Records=setmetatable({},{__mode="k"}),Touched=setmetatable({},{__mode="k"}),Dots=setmetatable({},{__mode="k"}),Wards=setmetatable({},{__mode="k"}),WardRecovery=setmetatable({},{__mode="k"}),HealRecovery=setmetatable({},{__mode="k"}),Queue={},Index=1,Applying=false},F)
+ return setmetatable({O=o,Records=setmetatable({},{__mode="k"}),Touched=setmetatable({},{__mode="k"}),Dots=setmetatable({},{__mode="k"}),Wards=setmetatable({},{__mode="k"}),WardRecovery=setmetatable({},{__mode="k"}),HealRecovery=setmetatable({},{__mode="k"}),Forged=setmetatable({},{__mode="k"}),Queue={},Index=1,Applying=false},F)
 end
 -- pass 201: techniques stack; a later doctrine adds to the earlier one instead of switching it off
 function F:enabled(p,id,source)
@@ -22,10 +23,10 @@ end
 function F:projectile(source)
  local p=self:owner(source);if not p then return end
  local r=self:record(source)
- local priority={Lightning=6,Poison=5,PoisonCloud=5,Frost=4,FrostCloud=4,Fire=3,FireCloud=3,Bleed=1}
+ local priority={Blood=2,Lightning=6,Poison=5,PoisonCloud=5,Frost=4,FrostCloud=4,Fire=3,FireCloud=3,Bleed=1}
  local best,rank=nil,0
  for _,id in r.Ids do local e=self.O.C.Upgrades[id].Focus145.Effect
-  if e and e.Trigger=="Hit"and self:enabled(p,id,source)and self:ready(r,id,e)and(priority[e.Mode]or 0)>rank
+  if e and e.Trigger=="Hit"and self:enabled(p,id,source)and(e.Forge or self:ready(r,id,e))and(priority[e.Mode]or 0)>rank
    and(not e.Every or((r.Counts[id]or 0)+1)%e.Every==0)then best,rank=e.Mode,priority[e.Mode]end
  end
  if best then local element=best:gsub("Cloud","");return colors[element],element end
@@ -33,6 +34,51 @@ end
 function F:owner(x)
  local p=x and self.O.Owner(x)
  return p and self.O.Playing(p)and p or nil
+end
+-- Pass 237, the Blacksmith's damage types. An owner's choices, read at most once a second.
+function F:forged(x)
+ local p=self:owner(x);if not p then return end
+ local t=self.O.Now();local set=self.Forged[p]
+ if not set or t-set.At>1 then
+  set={At=t};self.Forged[p]=set
+  local function has(id)return self.O.Has(p,id)end
+  for _,slot in Forge.Order do local choice=Forge.choice(slot,has);if choice then set[slot]={Choice=choice,Level=Forge.level(slot,has),Power=Forge.power(slot,has,choice)}end end
+ end
+ return set
+end
+function F:forge(x)
+ local slot=Forge.WeaponOf[x:GetAttribute("RTS_UnitType")or x:GetAttribute("RTS_BuildingType")]
+ local set=slot and x:GetAttribute("RTS_OutpostGuard")~=true and self:forged(x)
+ return set and set[slot]
+end
+-- A rune shield weakens every damage type except Steel and Blood.
+function F:resist(target)
+ local set=Forge.ArmourOf[target:GetAttribute("RTS_UnitType")]and self:forged(target);local a=set and set.Armour
+ return a and a.Choice=="Ward"and 1-Forge.Choices.Ward.Resist[a.Level]or 1
+end
+-- Extra damage on the hit itself.
+function F:bonus(source,target)
+ local w=self:forge(source);if not w then return 1 end
+ local share=Forge.Choices[w.Choice].Share*w.Power
+ if w.Choice=="Steel"then return 1+share end
+ if w.Choice=="Fire"and target:GetAttribute("RTS_ObjectType")=="Building"or w.Choice=="Frost"and(target:GetAttribute("RTS_FocusFrostUntil145")or 0)>self.O.Now()then return 1+share*self:resist(target)end
+ return 1
+end
+-- What happens after the hit.
+function F:strike(source,target,raw,category,e,id,r)
+ local w=self:forge(source);if not w then return end
+ local d,t=Forge.Choices[w.Choice],self.O.Now();local unit=target:GetAttribute("RTS_ObjectType")=="Unit"
+ if e.Mode=="Blood"then
+  local hp,h=health(source);local max=source:GetAttribute("RTS_MaxHealth")or 0
+  if hp>0 and hp<max then hp=math.min(max,hp+raw*d.Share*w.Power);if h then h.Health=hp else source:SetAttribute("RTS_Health",hp)end end
+ elseif e.Mode=="Lightning"then
+  if self:ready(r,id,e)then self:commit(r,id,source);self:proc(source,target,raw*w.Power,category,e)end
+ elseif e.Mode=="Frost"then if unit then self:frost(source,target,d.Slow*w.Power*self:resist(target))end
+ elseif unit and(e.Mode=="Fire"or e.Mode=="Poison")and t-(r.At[id]or-math.huge)>=1.5 then
+  r.At[id]=t
+  if e.Mode=="Fire"then self:dot(source,target,raw*d.Burn*w.Power*self:resist(target),3,"Fire","Direct")
+  else self:dot(source,target,math.min((target:GetAttribute("RTS_MaxHealth")or 0)*d.Share,raw*4)*w.Power*self:resist(target),4,"Poison","Direct")end
+ end
 end
 function F:record(x)
  local r=self.Records[x];if r then return r end
@@ -62,6 +108,8 @@ function F:publish(source,r)
  if not source.Parent then return end
  local p=self:owner(source);if not p then source:SetAttribute("RTS_ResearchLoadout147",nil);return end
  r=r or self:record(source)
+ local w=self:forge(source);local element=w and w.Choice or nil -- everyone can see it: weapons glow in this colour
+ if source:GetAttribute("RTS_ForgeElement")~=element then source:SetAttribute("RTS_ForgeElement",element)end
  local rows={}
  for _,id in r.Ids do if self:enabled(p,id,source)then
   local f=self.O.C.Upgrades[id].Focus145;local e=f.Effect
@@ -193,6 +241,7 @@ function F:ward(target,e)
  target:SetAttribute("RTS_FocusWardUntil145",self.Wards[target].Until);self:tag(target,e.Element or"Ward",e.Duration or 5);return true
 end
 function F:beforeDamage(target,amount,source,category)
+ if not self.Applying and source and source.Parent and amount>0 then amount*=self:bonus(source,target)end
  if self.DotApplying or category~="Direct"or not alive(target)then return amount end
  local p=self:owner(target);local def=source and(self.O.C.Units[source:GetAttribute("RTS_UnitType")]or self.O.C.Buildings[source:GetAttribute("RTS_BuildingType")]or source:GetAttribute("RTS_BuildingType")=="Castle"and self.O.C.Castle)
  local ranged=def and(def.Ranged or(def.AttackRange or 0)>10)
@@ -260,7 +309,7 @@ function F:proc(source,target,raw,category,e)
   local lightningDealtDamage=false
   for i=1,math.min(#list,e.Targets or 2,self.O.C.FocusResearch145.MaximumExtraTargets)do
    local other=list[i].Unit
-   local secondaryAmount=self:secondaryRaw(source,target,other,raw)*(e.Fraction or .5)
+   local secondaryAmount=self:secondaryRaw(source,target,other,raw)*(e.Fraction or .5)*(mode=="Lightning"and self:resist(other)or 1)
    if mode=="PoisonCloud"or mode=="FireCloud"then self:dot(source,other,secondaryAmount,duration,mode=="FireCloud"and"Fire"or"Poison","Splash")
    elseif mode=="FrostCloud"then self:frost(source,other,duration)
    elseif mode=="Lightning" then
@@ -287,6 +336,7 @@ function F:hit(source,target,raw,category)
  if p and source:GetAttribute("RTS_OutpostGuard")~=true and self.O.Team(source)~=self.O.Team(target)then
   local r=self:record(source);self:sample(source,r)
   for _,id in r.Ids do local e=self.O.C.Upgrades[id].Focus145.Effect
+   if e and e.Forge then if self:enabled(p,id,source)then self:strike(source,target,raw,category,e,id,r)end;continue end
    if e and e.Trigger=="Hit"and self:enabled(p,id,source)and self:primary(target,e)then
     r.Counts[id]=(r.Counts[id]or 0)+1
     if(not e.Every or r.Counts[id]%e.Every==0)and self:ready(r,id,e)then self:commit(r,id,source);self:proc(source,target,raw,category,e)end
@@ -388,8 +438,8 @@ end
 function F:reset()
  for target in self.Dots do if target.Parent then target:SetAttribute("RTS_BurningUntil142",nil)end end
  for target in self.Wards do if target.Parent then target:SetAttribute("RTS_FocusWardUntil145",nil)end end
- for target in self.Touched do if target.Parent then for _,key in {"RTS_ResearchElement145","RTS_ResearchUntil145","RTS_FocusFrostUntil145","RTS_FocusFrostImmune145","RTS_SabotagedUntil145","RTS_FoundationWardUsed145","RTS_RecruitWardUsed145","RTS_ResearchLoadout147","RTS_PoisonUntil147","RTS_BleedUntil147","RTS_LightningCastUntil","RTS_LightningHitUntil"}do target:SetAttribute(key,nil)end end end
- table.clear(self.Dots);table.clear(self.Wards);table.clear(self.WardRecovery);table.clear(self.HealRecovery);table.clear(self.Records);table.clear(self.Touched);self.Queue={};self.Index=1;self.NextScan=nil;self.FXWindow=nil;self.FXUsed=0;self.DotApplying=false
+ for target in self.Touched do if target.Parent then for _,key in {"RTS_ResearchElement145","RTS_ResearchUntil145","RTS_FocusFrostUntil145","RTS_FocusFrostImmune145","RTS_SabotagedUntil145","RTS_FoundationWardUsed145","RTS_RecruitWardUsed145","RTS_ResearchLoadout147","RTS_PoisonUntil147","RTS_BleedUntil147","RTS_LightningCastUntil","RTS_LightningHitUntil","RTS_ForgeElement"}do target:SetAttribute(key,nil)end end end
+ table.clear(self.Dots);table.clear(self.Forged);table.clear(self.Wards);table.clear(self.WardRecovery);table.clear(self.HealRecovery);table.clear(self.Records);table.clear(self.Touched);self.Queue={};self.Index=1;self.NextScan=nil;self.FXWindow=nil;self.FXUsed=0;self.DotApplying=false
 end
 function F:aiScore(id,units)
  local r=self.O.C.Upgrades[id];local f=r and r.Focus145;if not f or not f.Effect then return nil end

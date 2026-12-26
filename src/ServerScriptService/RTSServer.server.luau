@@ -6830,6 +6830,7 @@ function AI.aiDevelopment()
      for _,b in buildingsFolder:GetChildren()do if isOwnedByPlayer(aiController,b)and b:GetAttribute("RTS_Researching")==k then return true end end
      return false
     end)
+    ok=ok and require(RTS.RTSForge36).botWants(r,function(k)return V9.hasUpgrade(aiController,k)end,aiBrain.ForgeStyle)
     if ok and state.Gold>=r.GoldCost+reserve then
      local relevance=0
      for _,u in units do local ud=Constants.Units[u:GetAttribute("RTS_UnitType")]
@@ -7871,6 +7872,7 @@ function AI.aiDevelopment()
 		aiBrain.TeamId = aiTeamId
 		aiBrain.Ally = aiTeamId==humanState.TeamId
 		aiBrain.HumanPlayer = humanPlayer
+		local styles=require(RTS.RTSForge36).Elements;aiBrain.ForgeStyle=styles[math.random(#styles)] -- the damage type this bot plays
 		aiBrain.BuildBusy = false
 		aiBrain.FortBusy=nil;aiBrain.FortSkip=nil;aiBrain.FortNeed=nil;aiBrain.LastFortAt=nil;aiBrain.LastFortDecision=nil
 		aiBrain.LastBuildDecision = 0
@@ -8408,6 +8410,11 @@ function V9.canResearch(player)
  return castle ~= nil and castle.Parent ~= nil and (castle:GetAttribute("RTS_Health") or 0) > 0
 end
 
+-- A new damage type or armour at the Blacksmith replaces the old one in that slot.
+function V9.ownUpgrade(player,upgradeId)
+ for _,other in Constants.Upgrades[upgradeId].Swaps or{}do V9.setSecret(player,"RTS_Upgrade_"..other,nil)end
+ V9.setSecret(player,"RTS_Upgrade_"..upgradeId,true)
+end
 function V9.beginResearch(player,upgradeId,building)
  if not V9.canResearch(player) then return end
  if typeof(player)=="Instance"then building=V9.Stream:resolve(building)end
@@ -8432,7 +8439,7 @@ function V9.beginResearch(player,upgradeId,building)
  state.Gold-=def.GoldCost
  -- Commit before notifications/visual updates: repeats cannot purchase or refund twice.
  if (def.ResearchTime or 0)<=0 then
-  V9.setSecret(player,"RTS_Upgrade_"..upgradeId,true)
+  V9.ownUpgrade(player,upgradeId)
   if V9.Profiles then V9.Profiles:challengeEvent(player,"ResearchCompleted",1,upgradeId)end
   V9.applyUpgradeToExistingUnits(player)
   sendInfo(player,(def.DisplayName or upgradeId).." completed.");sendAllStates();return true
@@ -8454,7 +8461,7 @@ function V9.beginResearch(player,upgradeId,building)
   building:SetAttribute("RTS_Researching", nil)
   building:SetAttribute("RTS_ResearchProgress", nil)
   if epoch == V9.RoundEpoch and elapsed >= total and V9.canResearch(player) and ownsProductionBuilding(player, building) then
-   V9.setSecret(player, "RTS_Upgrade_"..upgradeId, true)
+   V9.ownUpgrade(player,upgradeId)
    if V9.Profiles then V9.Profiles:challengeEvent(player, "ResearchCompleted", 1, upgradeId) end
    V9.applyUpgradeToExistingUnits(player)
    sendInfo(player, (def.DisplayName or upgradeId).." completed.")

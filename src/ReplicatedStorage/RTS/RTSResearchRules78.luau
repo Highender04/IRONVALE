@@ -7,6 +7,10 @@ function R.allowed(C,id,has,pending)
  local r=C.Upgrades[id];if not r or r.Retired then return false,"Unknown research."end
  if has(id)then return false,"Completed"end
  for _,need in r.RequiresUpgrades or{}do if not has(need)then return false,"Requires "..C.Upgrades[need].DisplayName end end
+ if r.RequiresAny then
+  local any=false;for _,need in r.RequiresAny do if has(need)then any=true;break end end
+  if not any then return false,"Choose a type first"end
+ end
  for _,other in r.ExcludesUpgrades or{}do
   if has(other)then return false,"Excluded by "..C.Upgrades[other].DisplayName end
   if pending and pending(other)then return false,"Conflicting doctrine is researching; cancel it first."end

@@ -184,29 +184,12 @@ def shield(g, face, rim):
     g.prof(7, 39, lambda v: 12 if v > .42 else 12 * (v / .42) ** .6 + .3, -4, 1, face)
 
 
-def arrows(g, glow):
-    for x, y in ((-9, 4), (0, 8), (9, 4)):
-        g.box(x - 1, x + 1, y, y + 28, -1, 1, 'woodL')
-        g.box(x - 3, x + 3, y, y + 6, -1, 1, 'white').box(x - 1, x + 1, y - 1, y + 8, -2, 2, 'red')
-        g.prof(y + 27, y + 38, lambda v: 5 * (1 - v) + .6, -2, 2, glow, x).box(x - 2, x + 2, y + 25, y + 28, -2, 2, 'ironD')
-
-
-def bolt(g, x, y, z=0):
-    for x0, x1, y0, y1 in ((-1, 5, 14, 20), (-4, 2, 9, 15), (-3, 5, 7, 10), (0, 4, 3, 8), (-1, 2, 0, 4)): g.box(x + x0, x + x1, y + y0, y + y1, z - 1, z + 1, 'Gbolt')
-
-
 def special(name):
     def deco(f):
         g = G()
         f(g)
         M[name] = g
     return deco
-
-
-@special('fireblade')
-def _(g):
-    blade(g, 2, 'ironD', 'Gfire', 'GfireL')
-    for x, y, h in ((-7, 18, 9), (7, 22, 10), (-6, 28, 9), (6, 33, 9)): g.flame(x, y, 0, h, 3)
 
 
 @special('cleaver')
@@ -219,14 +202,6 @@ def _(g):
             g.box(*sorted((2 * s, w * s)), y, y + 2, -2, 2, 'steel').box(*sorted(((w - 3) * s, w * s)), y, y + 2, -1, 1, 'steelL')
         g.box(*sorted((2 * s, 5 * s)), 28, 38, -3, 3, 'steelD')
     g.box(-3, 3, 43, 47, -3, 3, 'gold')
-
-
-@special('frostarrows')
-def _(g): arrows(g, 'Gice')
-
-
-@special('venomarrows')
-def _(g): arrows(g, 'Gven')
 
 
 @special('wardshield')
@@ -242,50 +217,60 @@ def _(g):
         for k, w in ((-4, 3), (-7, 2), (-10, 1)): g.box(x - w, x + w, y - w, y + w, k - 3, k + 1, 'steel' if w > 1 else 'steelL')
 
 
-@special('frostcharge')
+def line(g, a, r0, r1, w, c, cx=0, cy=24, z=2):
+    """stepped bar from radius r0 to r1 at angle a (degrees)"""
+    ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+    u, v = (g.X - cx) * ca + (g.Y - cy) * sa, (g.Y - cy) * ca - (g.X - cx) * sa
+    return g.put((u > r0) & (u < r1) & (abs(v) < w) & (abs(g.Z) < z), c)
+
+
+# the damage types
+@special('fire')
 def _(g):
-    for a0, a1 in ((-52, 180), (-180, -128)): g.ring(0, 24, 10, 17, -3, 3, 'steel', a0, a1).ring(0, 24, 15, 17, -4, 4, 'steelL', a0, a1)
-    for a in (-30, 10, 50, 130, 170, -150):
-        x, y = 13 * math.cos(math.radians(a)), 24 + 13 * math.sin(math.radians(a))
-        g.box(x - 1, x + 1, y - 1, y + 1, -4, 4, 'black')
-    for x, h, w in ((-13, 14, 3), (13, 17, 3), (-6, 9, 2), (6, 11, 2), (0, 15, 3)): g.prof(2, 2 + h, lambda v: w * (1 - v) + .6, -w, w, 'Gice', x)
+    g.flame(0, 3, 0, 44, 13).flame(-12, 3, 0, 24, 6).flame(12, 3, 0, 29, 6)
+    g.box(-15, 15, 0, 4, -6, 6, 'redD')
 
 
-@special('stormlance')
+@special('frost')
 def _(g):
-    g.box(-1, 1, 0, 34, -1, 1, 'blueD').box(-2, 2, 4, 11, -2, 2, 'leather').prof(11, 17, lambda v: 8 - v * 5, -4, 4, 'gold')
-    g.prof(32, 47, lambda v: 5 * (1 - v) + .6, -2, 2, 'steelL')
-    bolt(g, -11, 20)
-    bolt(g, 9, 16)
+    for a in range(0, 360, 60):
+        line(g, a + 30, 0, 22, 2, 'Gice')
+        x, y = 13 * math.cos(math.radians(a + 30)), 24 + 13 * math.sin(math.radians(a + 30))
+        for d in (-50, 50): line(g, a + 30 + d, 0, 8, 1.4, 'Gice', x, y)
+    for a in (30, 90, 150): line(g, a, -8, 8, 3.4, 'white', z=3)
 
 
-@special('pitch')
+@special('poison')
 def _(g):
-    g.prof(3, 26, lambda v: 10 + 3 * math.sin(v * math.pi), -13, 13, 'wood')
-    g.put((g.a > 0) & (np.hypot(g.X, g.Z) > 12.6), None)
-    for y in (6, 20): g.put((g.a > 0) & (g.Y > y) & (g.Y < y + 2), 'ironD')
-    g.box(-8, 8, 25, 27, -8, 8, 'black')
-    for x, z, h in ((0, 0, 20), (-6, 2, 13), (6, -2, 14)): g.flame(x, 26, z, h, 5)
+    q = lambda v: np.floor(v / 2) * 2 + 1
+    r = np.sqrt(q(g.X) ** 2 + (q(g.Y) - 17) ** 2 + (q(g.Z) * 1.4) ** 2)
+    g.put(r < 17, 'white').put((r < 17) & (g.Y < 21), 'Gven')
+    g.box(-5, 5, 31, 41, -5, 5, 'white').box(-7, 7, 39, 42, -6, 6, 'stoneL').box(-4, 4, 42, 47, -4, 4, 'wood')
+    for x, y, w in ((-7, 14, 2), (4, 9, 2), (7, 17, 1)): g.box(x - w, x + w, y - w, y + w, -14, -9, 'GfireL')
 
 
-@special('quake')
+@special('storm')
 def _(g):
-    g.box(-2, 2, 0, 30, -2, 2, 'wood').box(-3, 3, 4, 10, -3, 3, 'leather')
-    g.box(-15, 15, 28, 42, -8, 8, 'stone').box(-15, 15, 40, 42, -8, 8, 'stoneL').sym(12, 16, 27, 43, -9, 9, 'ironD')
-    for x0, x1, y0, y1 in ((-8, -5, 32, 38), (-5, 0, 34, 36), (0, 3, 30, 36), (3, 8, 36, 38)): g.box(x0, x1, y0, y1, -9, 9, 'Gfire')
+    t = np.floor(g.Y / 2) * 2 + 1
+    g.put((g.Y > 22) & (abs(g.X - (-4 + (t - 22) * .5)) < 7) & (abs(g.Z) < 3), 'Gbolt')
+    g.put((g.Y < 28) & (abs(g.X - (-7 + t * .5)) < .6 + t * .28) & (abs(g.Z) < 3), 'Gbolt')
+    g.put((g.Y > 26) & (abs(g.X - (-3 + (t - 22) * .5)) < 2) & (abs(g.Z) < 4), 'white')
 
 
-@special('stormtower')
+@special('blood')
 def _(g):
-    wall(g, 2, *METAL[2])
-    g.box(-2, 2, 35, 38, -2, 2, 'gold').prof(37, 48, lambda v: 4 * math.sin(v * math.pi) + .8, -3, 3, 'Gbolt')
+    f = lambda v: 15 * math.sin(v / .35 * math.pi / 2) ** .6 if v < .35 else 15 * math.cos((v - .35) / .65 * math.pi / 2) ** .8
+    g.prof(2, 46, lambda v: f(v) + .5, -5, 5, 'redD').prof(4, 42, lambda v: f(v) - 2, -7, 7, 'red')
+    g.box(-8, -5, 12, 22, -8, -6, 'white').box(-5, -2, 9, 12, -8, -6, 'white')
 
 
-@special('venomtower')
+@special('boots')
 def _(g):
-    wall(g, 2, *METAL[2])
-    g.box(-8, 8, 35, 38, -8, 8, 'Gven').ell(-3, 40, -2, 3, 3, 3, 'Gven').ell(4, 39, 3, 2.4, 2.4, 2.4, 'Gven')
-    for x, h in ((-8, 9), (-1, 14), (6, 7)): g.box(x, x + 2, 32 - h, 35, -14, -12, 'Gven')
+    for s in (-1, 1):
+        x = s * 9
+        g.box(x - 5, x + 5, 4, 27, -3, 8, 'leather').box(x - 5, x + 5, 4, 12, -14, 8, 'leather').box(x - 6, x + 6, 1, 4, -15, 9, 'woodD')
+        g.box(x - 6, x + 6, 24, 29, -4, 9, 'gold').box(x - 5, x + 5, 14, 16, -4, 9, 'goldD')
+        for k in range(3): g.box(*sorted((x + s * 5, x + s * (13 - k * 2))), 21 - k * 5, 25 - k * 5, 1, 4, 'white')
 
 
 @special('anvil')
@@ -381,7 +366,7 @@ print('BOXES', {n: len(b) for n, b in B.items()}, sum(map(len, B.values())))
 lines = ['-- Generated by art/forge36/forge_models.py (Blender). Blacksmith gear and tutorial props as merged boxes; nothing is uploaded.',
          '-- Seven characters per box: x y z width height depth colour, each a place in M.Digits, on a 48-cell grid (y up, front = -Z).', 'local M={}',
          'M.Colors={' + ','.join('Color3.fromRGB(%d,%d,%d)' % PAL[k] for k in KEYS) + '}',
-         'M.Digits="%s"' % DIGITS,] == 'G')], 'M.Data={']
+         'M.Digits="%s"' % DIGITS, 'M.Data={']
 for n in sorted(B): lines.append(' %s="%s",' % (n, ''.join(''.join(DIGITS[v] for v in (x + 24, y, z + 24, w, h, d, c)) for x, y, z, w, h, d, c in B[n])))
 lines.append('}')
 lines.append(open(os.path.join(HERE, 'loader.luau'), encoding='utf8').read())

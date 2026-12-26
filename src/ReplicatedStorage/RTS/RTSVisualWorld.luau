@@ -630,7 +630,7 @@ function Visual:render(dt)
       if(cue=="Blade"or cue=="Cavalry")and r.Model.PrimaryPart then self.FX.clash(r.Model.PrimaryPart.Position+r.Model.PrimaryPart.CFrame.LookVector*1.5)end
      end
     end
-    TacticalPresentation.render(r,quality,camera)
+    TacticalPresentation.render(r,quality,camera);require(self.RTS.RTSFocusPresentation145).weapon(r,quality,camera)
     hoofDust(r,speed,quality,camera)
     if r.Model:GetAttribute("RTS_UnitType")=="Builder" then animateBuilderWork(r,elapsed,camera,quality,speed) end
     UnitMotion.render(r,elapsed,self.Life.Time,quality,camera,speed);if not r.Model:GetAttribute("RTS_ArtistRoster93")then require(self.RTS.RTSExpansionArt).animate(r,self.Life.Time,speed,quality,camera)end end

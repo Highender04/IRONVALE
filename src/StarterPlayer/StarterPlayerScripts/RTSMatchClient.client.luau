@@ -274,7 +274,7 @@ local stalledOpeningHints149 = {
  ["Guide:Build:Farm"]="Select your Builder, choose Farm, then pick the marked plot.",
  ["Guide:Train:Swordsman"]="Select your Castle and press Swordsman a few times.",
  ["Guide:Build:Blacksmith"]="Select your Builder, open Construction, then Army, and choose Blacksmith.",
- ["Guide:Research"]="Select the Blacksmith, open Forge and press the button under Blades.",
+ ["Guide:Research"]="Select the Blacksmith, open Forge and choose a damage type for your Blades.",
 }
 -- Tutorial progress lives in the profile, so the home screen can offer Continue / Replay.
 local function saveTutorial(values)

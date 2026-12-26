@@ -5,7 +5,7 @@ local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local UI=require(script.Parent.IronvaleUI)
 local Models=require(script.Parent.RTSForgeModels36)
-local Cards={{"helmet","Defend","Beat the raiders at the pass"},{"anvil","Build and forge","Earn gold and make better blades"},{"castle","Attack","Burn down their Castle"}}
+local Cards={{"helmet","Defend","Beat the raiders at the pass"},{"anvil","Build and forge","Earn gold and choose your damage"},{"castle","Attack","Burn down their Castle"}}
 local Guide={}
 local current
 function Guide.eligible(status,matches,seen,tutorial,phase)
