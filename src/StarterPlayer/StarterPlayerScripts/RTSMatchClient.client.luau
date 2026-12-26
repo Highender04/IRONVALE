@@ -291,7 +291,7 @@ rounded(tutorial); tutorial.Visible=false; tutorial.Parent=gui;UI.panel(tutorial
 local GuideBeacon=require(game.ReplicatedStorage.RTS:WaitForChild("RTSGuideBeacon"))
 local ForgeModels=require(game.ReplicatedStorage.RTS:WaitForChild("RTSForgeModels36"))
 local guideStage=UI.make("Frame",tutorial,{Name="Stage",Position=UDim2.fromOffset(10,10),BackgroundColor3=Color3.fromRGB(74,56,38),BackgroundTransparency=.35,BorderSizePixel=0});rounded(guideStage)
-local guidePicture=ForgeModels.picture(guideStage,"helmet",{Size=UDim2.fromScale(1,1)})
+local guidePicture=ForgeModels.picture(guideStage,"helmet",{Position=UDim2.fromScale(0,.1),Size=UDim2.fromScale(1,.8)})
 local guideHeader=label(tutorial,"StepHeader",UDim2.fromOffset(116,8),UDim2.new(0,150,0,18),13)
 guideHeader.Font=UI.Strong;guideHeader.TextColor3=UI.C.Gold;guideHeader.TextXAlignment=Enum.TextXAlignment.Left
 local guidePips={}

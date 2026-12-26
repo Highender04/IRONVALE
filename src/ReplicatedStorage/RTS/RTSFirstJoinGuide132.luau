@@ -43,7 +43,7 @@ function Guide.open(options)
  for i,c in Cards do
   local x=UI.make("Frame",picture,{Name=c[2],Position=UDim2.new((i-1)/3,i==1 and 0 or 5,0,0),Size=UDim2.new(1/3,i==2 and-10 or-5,1,0),BackgroundColor3=Color3.fromRGB(74,56,38),BackgroundTransparency=.35,BorderSizePixel=0});UI.make("UICorner",x,{CornerRadius=UDim.new(0,8)})
   Models.picture(x,c[1],{Name="Picture",Position=UDim2.fromOffset(0,4),Size=UDim2.new(1,0,1,-66)})
-  UI.text(x,"Name",i..". "..c[2],18,{Font=UI.Heading,TextColor3=UI.C.Bright,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,4,1,-62),Size=UDim2.new(1,-8,0,24)})
+  UI.text(x,"Heading",i..". "..c[2],18,{Font=UI.Heading,TextColor3=UI.C.Bright,TextXAlignment=Enum.TextXAlignment.Center,Position=UDim2.new(0,4,1,-62),Size=UDim2.new(1,-8,0,24)})
   lines[i]=UI.text(x,"Line",c[3],14,{TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Top,Position=UDim2.new(0,6,1,-38),Size=UDim2.new(1,-12,0,36)})
  end
  local title=UI.text(panel,"Title",options.Replay and"Replay the tutorial battle?"or"Raiders are coming!",25,{Font=UI.Heading,TextColor3=UI.C.Bright})
@@ -68,7 +68,7 @@ function Guide.open(options)
   picture.Visible=imageHeight>=60
   for _,x in lines do
    x.Visible=not compact and w>=480
-   x.Parent.Picture.Size=UDim2.new(1,0,1,x.Visible and -66 or -30);x.Parent.Name.Position=UDim2.new(0,4,1,x.Visible and -62 or -28);x.Parent.Name.TextSize=x.Visible and 18 or 14
+   x.Parent.Picture.Size=UDim2.new(1,0,1,x.Visible and -66 or -30);x.Parent.Heading.Position=UDim2.new(0,4,1,x.Visible and -62 or -28);x.Parent.Heading.TextSize=x.Visible and 18 or 14
   end
   local top=picture.Visible and imageHeight+56 or 40
   picture.Position=UDim2.fromOffset(16,44);picture.Size=UDim2.new(1,-32,0,imageHeight)
