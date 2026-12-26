@@ -16,7 +16,7 @@ function View.new(o)
  close.Activated:Connect(function()sh.Visible=false end)
  game:GetService("UserInputService").InputBegan:Connect(function(input)if sh.Visible and input.KeyCode==Enum.KeyCode.Escape then sh.Visible=false end end)
  self.TabButtons={}
- local tabs=make("Frame",p,{Position=UDim2.fromOffset(16,54),Size=UDim2.new(1,-32,0,44),BackgroundTransparency=1,ZIndex=652})
+ local tabs=make("Frame",p,{Position=UDim2.fromOffset(16,54),Size=UDim2.new(1,-32,0,44),BackgroundTransparency=1,ZIndex=652});self.Tabs=tabs
  for i,name in ipairs({"Overview","Research","Economy","Spells"})do
   local b=make("TextButton",tabs,{Name=name,Text=name,Position=UDim2.new((i-1)/4,0,0,0),Size=UDim2.new(.25,-4,1,0),BackgroundColor3=UI.C.Raised,TextColor3=text,Font=Enum.Font.BuilderSansBold,TextSize=12,BorderSizePixel=0,ZIndex=653})
   self.TabButtons[name]=b
@@ -24,7 +24,11 @@ function View.new(o)
  end
  self.List=make("ScrollingFrame",p,{Position=UDim2.fromOffset(16,108),Size=UDim2.new(1,-32,1,-124),CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=3,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=652})
  make("UIListLayout",self.List,{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder})
- self.Tree=require(script.Parent.RTSResearchTree).new(p,o)
+ -- pass 236: the Blacksmith has its own screen; the old tree keeps the Keep, fleet and aviary research
+ local other=table.clone(o);local order={}
+ for _,id in o.C.UpgradeOrder do if o.C.Upgrades[id].Building~="Blacksmith"then order[#order+1]=id end end
+ other.C=setmetatable({UpgradeOrder=order},{__index=o.C})
+ self.Tree=require(script.Parent.RTSResearchTree).new(p,other);self.Forge=require(script.Parent.RTSForgeView36).new(p,o)
  task.spawn(function()while o.Gui.Parent do task.wait(.2);if sh.Visible then self:refresh()end end end)
  return self
 end
@@ -38,12 +42,12 @@ function View:row(label,detail,callback,height,spellId,disabled)
  if b:IsA("GuiButton")then b.Active=not disabled end
  return b
 end
-function View:open(b,tab)if self.O.SpellsOpen and(tab=="Spells"or b:GetAttribute("RTS_BuildingType")=="SpellFactory"and not tab)then self.Shade.Visible=false;self.O.SpellsOpen(b);return end;self.Building=b;self.Tree:openBuilding(b);local kind=b:GetAttribute("RTS_BuildingType");self.Tab=tab or((kind=="Market"or kind=="Bank")and"Economy"or kind=="SpellFactory"and"Spells"or(kind=="Blacksmith"or kind=="NavalResearch"or kind=="OceanDock"or kind=="Keep"or kind=="Aviary")and"Research"or"Overview");self.Signature=nil;self.Shade.Visible=true;self:refresh()end
+function View:open(b,tab)if self.O.SpellsOpen and(tab=="Spells"or b:GetAttribute("RTS_BuildingType")=="SpellFactory"and not tab)then self.Shade.Visible=false;self.O.SpellsOpen(b);return end;self.Building=b;local kind=b:GetAttribute("RTS_BuildingType");if kind=="Blacksmith"then self.Forge:openBuilding(b)else self.Tree:openBuilding(b)end;self.Tab=tab or((kind=="Market"or kind=="Bank")and"Economy"or kind=="SpellFactory"and"Spells"or(kind=="Blacksmith"or kind=="NavalResearch"or kind=="OceanDock"or kind=="Keep"or kind=="Aviary")and"Research"or"Overview");self.Signature=nil;self.Shade.Visible=true;self:refresh()end
 function View:send(action,value)self.O.Remote:FireServer(action,self.Building:GetAttribute("RTS_NetworkId"),value)end
 function View:refresh()
  local b=self.Building;if not b or not b.Parent or not self.O.Playing()then self.Shade.Visible=false;return end
  local C=self.O.C;local perk=self.O.Perk and self.O.Perk();local kind=b:GetAttribute("RTS_BuildingType");local level=b:GetAttribute("RTS_Level")or 1
- local size=self.O.Gui.AbsoluteSize;self.Panel.Size=UDim2.fromOffset(math.min(self.Tab=="Research"and 1180 or 520,size.X-24),math.min(self.Tab=="Research"and 740 or 610,size.Y-24))
+ local size=self.O.Gui.AbsoluteSize;self.Panel.Size=UDim2.fromOffset(math.min(self.Tab=="Research"and(kind=="Blacksmith"and 1420 or 1180)or 520,size.X-24),math.min(self.Tab=="Research"and(kind=="Blacksmith"and 860 or 740)or 610,size.Y-24))
  self.Panel.AnchorPoint=Vector2.new(.5,.5);self.Panel.Position=UDim2.fromScale(.5,.5)
  local names={"Overview"};for _,id in ipairs(C.UpgradeOrder)do if require(script.Parent.RTSResearchRules78).supports(C.Upgrades[id],kind)then names[#names+1]="Research";break end end
  if kind=="Market"or kind=="Farm"or kind=="Bank"then names[#names+1]="Economy"end
@@ -55,8 +59,13 @@ function View:refresh()
  end
  self.Title.Text=(C.Buildings[kind]and C.Buildings[kind].DisplayName or kind).." · Level "..level
  local treeActive=self.Tab=="Research"and table.find(names,"Research")~=nil
- self.List.Visible=not treeActive;self.Tree.Root.Visible=treeActive;self.Tree.Building=b
- if treeActive then self.Tree:update();return end
+ local forge=treeActive and kind=="Blacksmith"
+ self.List.Visible=not treeActive;self.Tree.Root.Visible=treeActive and not forge;self.Forge.Root.Visible=forge
+ -- the forge fills the panel: its two tabs move up beside the title
+ self.Tabs.Position=kind=="Blacksmith"and UDim2.new(1,-330,0,8)or UDim2.fromOffset(16,54);self.Tabs.Size=kind=="Blacksmith"and UDim2.fromOffset(240,44)or UDim2.new(1,-32,0,44)
+ self.TabButtons.Research.Text=kind=="Blacksmith"and"Forge"or"Research"
+ if forge then self.Title.Text="Blacksmith";self.Forge:update();return end
+ if treeActive then self.Tree.Building=b;self.Tree:update();return end
  local now=workspace:GetServerTimeNow()
  for _,t in ipairs(self.Timers)do if t.Object.Parent then
   t.Object.Text="<b>"..t.Label.."</b> · "..math.max(0,math.ceil(t.At-now)).."s\n"..t.Detail

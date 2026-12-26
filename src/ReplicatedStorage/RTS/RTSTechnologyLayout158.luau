@@ -2,10 +2,8 @@
 -- bands only. Deep chains keep a distinct row for every prerequisite level.
 local Layout={}
 Layout.Groups={
- {Id="Army",Name="Army",Icon="Sword",Branches={"Infantry","Archery","Cavalry","Leadership"}},
- {Id="Engineering",Name="Engineering",Icon="Siege",Branches={"Siege","Fortifications"}},
- {Id="Kingdom",Name="Kingdom",Icon="Economy",Branches={"Stewardship","Fieldcraft"}},
- {Id="Arcana",Name="Arcana & Support",Icon="Magic",Branches={"Arcana","Support"}},
+ -- pass 236: land army upgrades moved to the Blacksmith's own screen (RTSForge36)
+ {Id="Keep",Name="Keep",Icon="Tower",Branches={"Fortifications"}},
  {Id="Fleet",Name="Fleet & Air",Icon="Naval",Branches={"Naval","Aviation"}},
 }
 Layout.Tiers={"Foundation","Advanced","Specialization"}
@@ -15,7 +13,7 @@ for _,group in Layout.Groups do
 end
 
 function Layout.group(branch)
- return branchGroup[branch] or "Kingdom"
+ return branchGroup[branch] or "Keep"
 end
 
 function Layout.plan(C,groupId)

@@ -4,7 +4,7 @@ function R.timeLabel(seconds)return (seconds or 0)<=0 and"Instant"or tostring(se
 local cache=setmetatable({},{__mode="k"})
 function R.supports(r,kind)return r and(r.Building==kind or table.find(r.Buildings or{},kind)~=nil)end
 function R.allowed(C,id,has,pending)
- local r=C.Upgrades[id];if not r then return false,"Unknown research."end
+ local r=C.Upgrades[id];if not r or r.Retired then return false,"Unknown research."end
  if has(id)then return false,"Completed"end
  for _,need in r.RequiresUpgrades or{}do if not has(need)then return false,"Requires "..C.Upgrades[need].DisplayName end end
  for _,other in r.ExcludesUpgrades or{}do

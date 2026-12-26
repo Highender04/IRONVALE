@@ -2156,4 +2156,5 @@ do local i=table.find(C.BuildMenuOrder,"FishingHarbor");if i then table.remove(C
 C.Features.FishingHarbor=false;C.BuildingLimits.FishingHarbor=0;C.UnitLimits.Overrides.AdmiralShip=0
 C.Units.WorkBoat.Tooltip=C.Units.WorkBoat.Tooltip:gsub("Fishing Harbor, ","")
 require(script.Parent.RTSBalance225).apply(C) -- pass 225: Spread line counters splash; spell rework
+require(script.Parent.RTSForge36).apply(C) -- pass 236: six simple gear tracks at the Blacksmith
 return C

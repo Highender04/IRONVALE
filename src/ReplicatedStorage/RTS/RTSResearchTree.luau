@@ -57,7 +57,7 @@ local function label(p,t,size,pos,dim,color)
  return make("TextLabel",p,{Text=t,Font=Enum.Font.BuilderSansMedium,TextSize=size,Position=pos,Size=dim,TextColor3=color or UI.C.Text,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,BackgroundTransparency=1,ZIndex=p.ZIndex+1})
 end
 function Tree.new(parent,o)
- local self=setmetatable({O=o,Nodes={},Links={},Branch="Army"},Tree)
+ local self=setmetatable({O=o,Nodes={},Links={},Branch="Fleet"},Tree)
  local root=make("Frame",parent,{Name="TechnologyTree158",Position=UDim2.fromOffset(16,108),Size=UDim2.new(1,-32,1,-124),BackgroundTransparency=1,Visible=false,ZIndex=652});self.Root=root
  self.Tabs=make("ScrollingFrame",root,{Name="Disciplines",Size=UDim2.new(1,0,0,48),CanvasSize=UDim2.fromOffset(#Layout.Groups*136,0),ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=3,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=653})
  self.Tabs.Position=UDim2.fromOffset(38,0);self.Tabs.Size=UDim2.new(1,-76,0,48)
@@ -146,8 +146,7 @@ end
 function Tree:openBuilding(building)
  if not building then return end
  self.Building=building;self.LastBuilding=building;self.Confirm=nil;self.DetailOpen=false
- local C=self.O.C;local kind=building:GetAttribute("RTS_BuildingType");local chosen=kind=="NavalResearch" and C.Upgrades.ObsidianHulls and "ObsidianHulls"
-  or kind=="Blacksmith" and C.Upgrades.InfantryWeapons1 and "InfantryWeapons1" or nil
+ local C=self.O.C;local kind=building:GetAttribute("RTS_BuildingType");local chosen=kind=="NavalResearch" and C.Upgrades.ObsidianHulls and "ObsidianHulls" or nil
  -- Prefer this producer's own progression over shared Dock research.
  if not chosen then for _,id in C.UpgradeOrder do if C.Upgrades[id].Building==kind then chosen=id;break end end end
  if not chosen then for _,id in C.UpgradeOrder do if Rules.supports(C.Upgrades[id],kind)then chosen=id;break end end end

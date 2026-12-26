@@ -2790,7 +2790,7 @@ function V9.refreshContextPanel()
 	elseif buildingType=="Blacksmith"or buildingType=="NavalResearch"or buildingType=="Market"or buildingType=="Bank"then
   hasContent=true
   local target=selectedBuilding
-  local button=V9.contextButton(buildingType=="NavalResearch"and"Open naval research"or buildingType=="Blacksmith"and"Open research tree"or(buildingType=="Bank"and"Open loan charter"or"Open investments"),10,function()V9.DevelopmentView:open(target,(buildingType=="Blacksmith"or buildingType=="NavalResearch")and"Research"or"Economy")end)
+  local button=V9.contextButton(buildingType=="NavalResearch"and"Open naval research"or buildingType=="Blacksmith"and"Open the forge"or(buildingType=="Bank"and"Open loan charter"or"Open investments"),10,function()V9.DevelopmentView:open(target,(buildingType=="Blacksmith"or buildingType=="NavalResearch")and"Research"or"Economy")end)
   button.Name="OpenSpecialistManagement"
  elseif buildingType=="Gatehouse" then
   hasContent=true
