@@ -10,6 +10,7 @@ local Markers=require(SS.RTSLobbyMarkers74)
 local Art=require(SS.RTSStudLobbyBuilder189)
 local UNITS=SS.RTSStudUnits189
 local facet=require(game:GetService("ReplicatedStorage").RTS.RTSFacet30)
+local Rock=require(game:GetService("ReplicatedStorage").RTS.RTSStudRock33)
 local V=Vector3.new
 local rgb=Color3.fromRGB
 local K={}
@@ -573,69 +574,43 @@ function K.outside(root)
  local MOSS={rgb(104,106,66),rgb(118,114,72),rgb(92,98,62)}
  local woods=group(static,"Wild woods")
  local function pine(x,y,z,h)put(woods,"Pine",x,y,z,h,rng:NextNumber(0,360))end
- -- lobby pass 31: the crag is a faceted rock face (sloped triangles) instead of stacked boxes. gap = half width of the gully
- -- under the stairway; cell = stud size of a facet
- local function crag(name,x0,x1,z0,z1,summit,run,gap,cell)
-  local g=group(static,name);local drop=summit-VALLEY;local R=run*1.4
+ -- lobby pass 33: the crag is stacked studded ledges, like the rock on the match maps. gap = half width of the gully under
+ -- the stairway; C = stud size of a block (x0..z1 must be multiples of it)
+ local function crag(name,x0,x1,z0,z1,summit,run,gap,C)
+  local g=group(static,name);local drop=summit-VALLEY;local reach=math.ceil(run*1.4/C)
   block(g,"Crag core",(x0+x1)/2,(z0+z1)/2,x1-x0-1,z1-z0-1,VALLEY-1,summit-1.2,ROCK[1])
-  local function axis(a0,a1,inner,first)
-   local t={};local n=math.ceil(R/first)
-   for i=n,1,-1 do t[#t+1]=a0-R*i/n end
-   for _,v in inner do t[#t+1]=v end
-   for i=1,n do t[#t+1]=a1+R*i/n end
-   return t
-  end
-  local ix={};local half=math.round((x1-gap)/cell)
-  for i=half,0,-1 do ix[#ix+1]=-gap-(x1-gap)*i/half end
-  if gap>0 then for i=0,half do ix[#ix+1]=gap+(x1-gap)*i/half end else for i=1,half do ix[#ix+1]=x1*i/half end end
-  local iz={};local rows=math.max(2,math.round((z1-z0)/(cell*2.4)));for i=0,rows do iz[#iz+1]=z0+(z1-z0)*i/rows end
-  local xs,zs=axis(x0,x1,ix,cell),axis(z0,z1,iz,cell*.8)
   local function top(x,z)
    local dx,dz=math.max(x0-x,x-x1,0),math.max(z0-z,z-z1,0);local d=math.sqrt(dx*dx+dz*dz)
-   if d<=0 then return summit-.7 end
    local t=d/(run*(1+.55*math.noise(x/46.3,z/46.3,7.3)))
    if t>=1 then return VALLEY-2 end
    local h=drop*((1-t)^.8*.94+.02)+math.noise(x/21.7,z/21.7,3.1)*24*math.sin(math.pi*t)
    local k=h/15;local f=k-math.floor(k);f=math.clamp((f-.45)/.5,0,1) -- ledges with steep faces between them
    return VALLEY+math.clamp((math.floor(k)+f*f*(3-2*f))*15,-2,drop-1.5)
   end
-  local pts={}
-  for i,x in xs do pts[i]={}
-   for k,z in zs do
-    local border=x>=x0 and x<=x1 and z>=z0 and z<=z1
-    local px,pz,y=x,z
-    if not border then
-     if math.abs(x)>gap+1 then px+=math.noise(x/7.7,z/7.7,1.1)*cell*.8 end
-     pz+=math.noise(x/7.7,z/7.7,5.1)*cell*.6
-    end
-    y=top(px,pz)
-    if gap>0 and z<z0 and math.abs(x)<=gap+1 then y=math.min(y,VALLEY+math.max(0,(1-(z0-pz)/80)*60)-4)end -- under the stairway
-    pts[i][k]=V(px,y,pz)
-   end
-  end
-  for i=1,#xs-1 do for k=1,#zs-1 do
-   local a,b,c,d=pts[i][k],pts[i+1][k],pts[i+1][k+1],pts[i][k+1]
-   local inside=xs[i]>=x0 and xs[i+1]<=x1 and zs[k]>=z0 and zs[k+1]<=z1
-   local high=math.max(a.Y,b.Y,c.Y,d.Y)
-   if not inside and high>VALLEY then
-    local flat=0
-    for _,t in ((i+k)%2==0 and{{a,b,c},{a,c,d}}or{{a,b,d},{b,c,d}})do
-     local n=(t[2]-t[1]):Cross(t[3]-t[1]);n=n.Magnitude>.01 and n.Unit or V(0,1,0);local up=math.abs(n.Y);local m=(t[1]+t[2]+t[3])/3
-     local color
-     if up>.84 then color=MOSS[rng:NextInteger(1,3)];flat+=1
-     else color=ROCK[1]:Lerp(ROCK[3],math.clamp(.25+(m.Y-VALLEY)/drop*.45+math.noise(m.X/9,m.Y/6,m.Z/9)*.7+up*.25,0,1))end
-     facet(g,"Crag",t[1],t[2],t[3],color,.5)
-    end
-    local m=(a+b+c+d)/4;local steep=high-math.min(a.Y,b.Y,c.Y,d.Y)
-    if m.Y>VALLEY and steep<7 and m.Z<z1 then
-     local r=rng:NextNumber();local clear=m.Z<z0 and(high>summit-16 or math.abs(m.X)<44) -- keep the view from the stairs open
-     if r<.55 and not clear then pine(m.X,m.Y-.8,m.Z,rng:NextNumber(11,22))end
-    end
+  local cells={}
+  for i=x0/C-reach,x1/C+reach-1 do for k=z0/C-reach,z1/C+reach-1 do
+   local x,z=(i+.5)*C,(k+.5)*C
+   if x>x0 and x<x1 and z>z0 and z<z1 then cells[Rock.key(i,k)]={i,k,summit-1.2,VALLEY-1,Skip=true}
+   else
+    local y=top(x,z)
+    if gap>0 and z<z0 and math.abs(x)<=gap+C/2 then y=math.min(y,VALLEY+math.max(0,(1-(z0-z)/80)*60)-4)end -- under the stairway
+    if y>VALLEY+1 then cells[Rock.key(i,k)]={i,k,math.round(y/4)*4,VALLEY-1}end
    end
   end end
+  Rock.cliff(g,cells,C,{Shaped=true,
+   Side=function(y,tone)return ROCK[1]:Lerp(ROCK[3],math.clamp(.3+(y-VALLEY)/drop*.4+tone*.28,0,1))end,
+   Cap=function(y)return MOSS[math.floor(math.abs(y)/4)%3+1]end})
+  local order={};for _,c in cells do if not c.Skip then order[#order+1]=c end end
+  table.sort(order,function(a,b)return a[1]<b[1]or a[1]==b[1]and a[2]<b[2]end)
+  for _,c in order do
+   local x,z=(c[1]+.5)*C,(c[2]+.5)*C;local flat=not c.Bare
+   for _,s in{{1,0},{-1,0},{0,1},{0,-1}}do local n=cells[Rock.key(c[1]+s[1],c[2]+s[2])];if not n or n.Skip or math.abs(n.Top-c.Top)>4 then flat=false end end
+   local clear=z<z0 and(c.Top>summit-16 or math.abs(x)<44) -- keep the view from the stairs open
+   if flat and not clear and rng:NextNumber()<.0042*C*C then pine(x,c.Top-.4,z,rng:NextNumber(11,22))end
+  end
  end
- crag("Crag",-120,120,-100,130,0,78,11,11.5)
- crag("Far crag",-80,80,-500,-410,VALLEY+31,38,0,15)
+ crag("Crag",-120,120,-100,130,0,78,11,5)
+ crag("Far crag",-80,80,-500,-410,VALLEY+31,38,0,10)
  -- the steppe: loose patches of darker and paler grass, and churned mud where the armies meet, all with uneven outlines
  local land=group(static,"Valley land")
  local TONE={B=rgb(120,116,78),D=rgb(111,109,71),L=rgb(128,122,83),E=rgb(108,93,69),F=rgb(93,78,60)}

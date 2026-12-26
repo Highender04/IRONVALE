@@ -11,6 +11,7 @@ local RTS=script.Parent
 local Environment=require(RTS:WaitForChild("RTSEnvironment134"))
 local Profiles=require(RTS:WaitForChild("RTSLandscapeProfiles158"))
 local facet=require(RTS:WaitForChild("RTSFacet30"))
+local Rock=require(RTS:WaitForChild("RTSStudRock33"))
 local W={}
 local rgb=Color3.fromRGB
 local V3=Vector3.new
@@ -165,6 +166,77 @@ function W.paint(st,p)
  -- pass 229: walkable wedges (ramps, bridge approaches) get studded steps instead of one smooth slope
  if p:IsA("WedgePart")and walk(p,st.Root)and class~="Rock"then st.Ramps[#st.Ramps+1]=p end
  return class
+end
+-- Rocks: map rock is authored as stacked boxes. Ledges and ridges are redrawn as one studded cliff with uneven ledges, boulders
+-- as a few offset studded blocks (RTSStudRock33). The boxes keep their collision and are only hidden locally, and the drawn
+-- rock stays on their footprint, so nothing walkable looks blocked.
+local BOULDER={["Weathered rock"]=true,GraniteRock=true,["Weathered stone"]=true}
+local LEDGE={["Rock shelf"]=true,["Natural ridge"]=true,["Perimeter rock wall"]=true,["Rock outcrop"]=true,["Slate quarry face"]=true,["River bluff"]=true,["Cliff face"]=true,["Broken edge"]=true}
+local function crags(st)
+ local player=Players.LocalPlayer
+ local light=player and(player:GetAttribute("RTS_Quality")=="Low"or require(RTS.RTSInput216).touch())
+ local folder=Instance.new("Folder");folder.Name="Crags";folder.Parent=st.Folder
+ local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={st.Folder}
+ local isRock={}for _,p in st.Rocks do isRock[p]=true end
+ local function open(p) -- nothing but rock stands on it
+  local from=p.CFrame:PointToWorldSpace(V3(0,p.Size.Y/2,0))+V3(0,8,0)
+  local hit=workspace:Raycast(from,V3(0,-8.5,0),params)
+  while hit and not isRock[hit.Instance]and hit.Instance.Transparency>=.95 do params:AddToFilter(hit.Instance);hit=workspace:Raycast(from,V3(0,-8.5,0),params)end
+  return not hit or isRock[hit.Instance]
+ end
+ local big,done,area={},{},0
+ for i,p in st.Rocks do
+  if i%150==0 then task.wait()end
+  if not p.Parent then continue end
+  if BOULDER[p.Name]then Rock.stone(folder,p.CFrame,p.Size,p.Color,not light);done[p]=true
+  elseif LEDGE[p.Name]and p:IsA("Part")and p.CFrame.UpVector.Y>.98 and open(p)then big[#big+1]=p;done[p]=true;area+=p.Size.X*p.Size.Z end
+ end
+ -- grid over the ledges: a cell is rock when two thirds of it is; it gets coarser until the cliffs fit the part budget
+ local key,most=Rock.key,light and 1100 or 2400
+ local C,cells,near=math.clamp(math.sqrt(area/most),4,8),nil,nil
+ local function inside(p,x,z)local l=p.CFrame:PointToObjectSpace(V3(x,p.Position.Y,z));return math.abs(l.X)<=p.Size.X/2 and math.abs(l.Z)<=p.Size.Z/2 end
+ while true do
+  cells,near={}, {};local list,count={},0
+  for _,p in big do
+   local r,l=p.CFrame.RightVector,p.CFrame.LookVector
+   local ex=math.abs(r.X)*p.Size.X/2+math.abs(l.X)*p.Size.Z/2;local ez=math.abs(r.Z)*p.Size.X/2+math.abs(l.Z)*p.Size.Z/2
+   for i=math.floor((p.Position.X-ex)/C),math.floor((p.Position.X+ex)/C)do for k=math.floor((p.Position.Z-ez)/C),math.floor((p.Position.Z+ez)/C)do
+    local q=near[key(i,k)];if not q then q={};near[key(i,k)]=q;list[#list+1]={i,k}end;q[#q+1]=p
+   end end
+  end
+  for n,c in list do
+   if n%250==0 then task.wait()end
+   local hits,sum,low=0,0,math.huge
+   for a=-1,1 do for b=-1,1 do
+    local x,z,best=(c[1]+.5+a*.36)*C,(c[2]+.5+b*.36)*C,nil
+    for _,p in near[key(c[1],c[2])]do if inside(p,x,z)then low=math.min(low,p.Position.Y-p.Size.Y/2);best=math.max(best or-math.huge,p.Position.Y+p.Size.Y/2)end end
+    if best then hits+=1;sum+=best end
+   end end
+   if hits>=6 then cells[key(c[1],c[2])]={c[1],c[2],sum/hits,low};count+=1 end
+  end
+  if count<=most or C>13 then break end;C*=1.15
+ end
+ for _,p in big do -- too thin for the grid: a row of boulders along the box
+  local seen=0
+  for _,o in{{0,0},{.3,.3},{-.3,.3},{.3,-.3},{-.3,-.3}}do local w=p.CFrame*V3(o[1]*p.Size.X,0,o[2]*p.Size.Z);if cells[key(math.floor(w.X/C),math.floor(w.Z/C))]then seen+=1 end end
+  if seen<3 then
+   local s=p.Size;local alongX=s.X>=s.Z;local long,short=math.max(s.X,s.Z),math.min(s.X,s.Z)
+   local n=math.clamp(math.ceil(long/(math.max(short,6)*1.6)),1,12)
+   for i=1,n do
+    local at=(i-.5)/n*long-long/2;local h=s.Y*(.86+.14*math.noise(p.Position.X+at,p.Position.Z,.5)*2)
+    Rock.stone(folder,p.CFrame*CFrame.new(alongX and at or 0,(h-s.Y)/2,alongX and 0 or at),alongX and V3(long/n,h,short)or V3(short,h,long/n),p.Color,not light)
+   end
+  end
+ end
+ local pal=st.Pal;local green=st.Key=="Snow"and pal.Snow or st.Key=="Desert"and pal.Sand or pal.Grass[1]
+ Rock.cliff(folder,cells,C,{Shadow=not light,
+  Side=function(y,tone)return pal.Stone[1]:Lerp(pal.Stone[3],math.clamp(.3+(y-st.FieldY)/45+tone*.25,0,1))end,
+  Cap=st.Key~="Ash"and function(y)if y-st.FieldY>(st.Key=="Snow"and math.huge or 30)then return nil end;local t=math.clamp((y-st.FieldY)/32,0,1);return green:Lerp(Color3.new(0,0,0),.16*(1-t)):Lerp(Color3.new(1,1,.82),.14*t)end or nil})
+ local rest={}
+ for _,p in st.Rocks do
+  if done[p]then st.Spawns[p]=p.LocalTransparencyModifier;p.LocalTransparencyModifier=1 else rest[#rest+1]=p end -- restored with the spawn pads in W.restore
+ end
+ st.Rocks=rest
 end
 -- Grass caps: every rock block with an open top gets a one-plate grass (snow, sand) cap with studs.
 local function capRocks(st)
@@ -407,7 +479,7 @@ function W.style(root,key)
   end
  end
  if not root.Parent then return st end
- capRocks(st);ramps(st);strata(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
+ crags(st);capRocks(st);ramps(st);strata(st);shorelines(st);castleDirt(st);scatter(st);fields(st,plots);dressCitadel(st)
  return st
 end
 -- Parts that stream in after the first pass get the same paint (no caps or shorelines).
@@ -601,7 +673,7 @@ local function facetRing(spec,parent,light)
    local m=(t[1]+t[2]+t[3])/3;local up=math.abs((t[2]-t[1]):Cross(t[3]-t[1]).Unit.Y);local h=m.Y-spec.Field
    local rough=math.noise(m.X/31,m.Z/31,s+2.2)
    local color
-   if h>84+rough*50 then color=pal.Snow:Lerp(pal.Stone[3],math.clamp(.62-up,0,.35))
+   if h>84+rough*50 and spec.Key~="Ash"and spec.Key~="Desert"then color=pal.Snow:Lerp(pal.Stone[3],math.clamp(.62-up,0,.35))
    elseif h<26+rough*24 and up>.72 then color=pal.Grass[rough>0 and 2 or 1]
    else color=pal.Stone[1]:Lerp(pal.Stone[3],math.clamp(h/110+rough*.8,0,1))end
    facet(parent,"Horizon land",spec.Frame:PointToWorldSpace(t[1]),spec.Frame:PointToWorldSpace(t[2]),spec.Frame:PointToWorldSpace(t[3]),jitter(color,m,.03),2)
@@ -642,7 +714,8 @@ function W.buildHorizon(parent,root)
  if not spec.Tall then curb(spec,folder)end
  -- Phones and Low quality: coarser near hills and no far mountain ring (the horizon was ~12k parts on every map).
  local light=Players.LocalPlayer and Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"or require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
- if spec.Tall then facetRing(spec,folder,light);return folder end
+ -- shortcut: maps with sea or a river running off the edge keep the stepped horizon; facetRing does not cut river beds
+ if spec.Tall or not spec.Ocean and #spec.Exits[1]+#spec.Exits[2]+#spec.Exits[3]+#spec.Exits[4]==0 then facetRing(spec,folder,light);return folder end
  ring(spec,folder,hx,hz,hx+264,hz+264,light and 16 or 8,not light)
  if light or not folder.Parent then return folder end
  ring(spec,folder,hx+264,hz+264,hx+1160,hz+1160,32,false)
