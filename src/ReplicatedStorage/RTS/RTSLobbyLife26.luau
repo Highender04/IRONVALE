@@ -16,14 +16,14 @@ local WALKS={
  {Path={V3(-70,.2,20),V3(70,.2,20),V3(70,.2,24),V3(-70,.2,24)},Speed=5.2,From=.3,Coat=rgb(94,122,66),Hat="Hood"},
  {Path={V3(-70,.2,20),V3(70,.2,20),V3(70,.2,24),V3(-70,.2,24)},Speed=4.6,From=.8,Coat=rgb(176,132,58),Basket=true},
  {Path={V3(-5,.2,-66),V3(5,.2,-66),V3(5,.2,-24),V3(-5,.2,-24)},Speed=4.2,From=.4,Coat=rgb(112,82,120),Hat="Hood"},
- {Path={V3(34,.3,48),V3(54,.3,48),V3(56,.3,68),V3(34,.3,68)},Speed=11,From=0,Coat=rgb(206,96,70),Size=.66}, -- a child running round the birch
+ {Path={V3(34,.1,48),V3(54,.1,48),V3(56,.1,68),V3(34,.1,68)},Speed=11,From=0,Coat=rgb(206,96,70),Size=.66}, -- a child running round the birch
 }
 -- people standing and talking: {position, looks at, coat, hat}
 local STANDS={
  {V3(-71,.2,-62),V3(-80,0,-62),rgb(140,84,60)},{V3(-71,.2,-18),V3(-80,0,-18),rgb(74,112,104),"Straw"},
  {V3(-68.5,.2,-20),V3(-71,0,-18),rgb(164,150,120)},{V3(19,.2,-20),V3(22,0,-19),rgb(92,96,140)},{V3(22,.2,-19),V3(19,0,-20),rgb(170,84,72),"Hood"},
 }
-local HENS={V3(-46,.3,-2),V3(-41,.3,-12),V3(-52,.3,-14),V3(-38,.3,-4)}
+local HENS={V3(-46,.1,-2),V3(-41,.1,-12),V3(-52,.1,-14),V3(-38,.1,-4)}
 local folder,conn,scene,people,hens,doves,banners,quality
 local acc=0
 

@@ -358,14 +358,113 @@ local function battle(parent)
  end
 end
 
+-- lobby pass 27: the courtyard was one brown slab with green rectangles and cream strips on it. Now it is grass with
+-- cobbled paths (ragged edges), worn earth at every station and tufts and flowers in clumps. Works on a built or saved
+-- scene, so it can redress the lobby in place; run again it replaces its own work.
+function K.ground(root)
+ local rng=Random.new(27);local court=root.Static.Courtyard;local floor=court["Courtyard floor"]
+ local o=floor.CFrame*CFrame.new(0,.5,-15) -- the authored origin, wherever the scene stands
+ for _,p in court:GetChildren()do if p~=floor then p:Destroy()end end
+ local GRASS,EARTH=rgb(106,142,78),rgb(134,112,84)
+ local COBBLE={rgb(140,133,119),rgb(152,143,126),rgb(128,122,112),rgb(160,150,132)}
+ -- RTSWorldLook201 repaints walk surfaces when the game starts; the override keeps these colours
+ -- (and, like it does, the moulded studs instead of the stud texture, which is far too loud on open ground)
+ local function studs(p,color)local t=p:FindFirstChild("Studs189");if t then t:Destroy()end;p.Color=color;p.Material=Enum.Material.Plastic;p.TopSurface=Enum.SurfaceType.Studs;p:SetAttribute("RTS_SurfaceOverride70",true)end
+ studs(floor,GRASS)
+ local function slab(name,x,z,sx,sz,top,color,yaw,walk,thick)
+  local p=Instance.new("Part");thick=thick or .3;p.Name=name;p.Size=V(sx,thick,sz);p.CFrame=o*CFrame.new(x,top-thick/2,z)*CFrame.Angles(0,yaw or 0,0)
+  p.Color=color;p.Material=Enum.Material.SmoothPlastic;p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Anchored=true;p.CanTouch=false;p.CastShadow=false;p.CanCollide=walk==true;p.CanQuery=walk==true
+  if walk then p:SetAttribute("RTS_WalkSurface",true);p:SetAttribute("RTS_SurfaceOverride70",true)end
+  p.Parent=court;return p
+ end
+ local function plazaDist(x,z)return math.sqrt(x*x+(z+8)^2)end
+ local paths={{-8,8,-74,70,"z"},{-82,82,-45,-31,"x"},{-82,82,16,28,"x"}}
+ local function onPath(x,z,m)
+  if plazaDist(x,z)<22+m then return true end
+  for _,p in paths do if x>p[1]-m and x<p[2]+m and z>p[3]-m and z<p[4]+m then return true end end
+  return false
+ end
+ -- soft-edged patches of another tone: a few square slabs over each other, every top at its own height (z-fighting)
+ local layer=0
+ local function patch(x,z,r,color,n)
+  for _=1,n do
+   layer=(layer+1)%16
+   local tone=color:Lerp(rng:NextNumber()<.5 and rgb(255,255,255)or rgb(0,0,0),rng:NextNumber(0,.05))
+   local p=slab("Ground patch",x+rng:NextNumber(-.5,.5)*r,z+rng:NextNumber(-.5,.5)*r,rng:NextNumber(.7,1.3)*r,rng:NextNumber(.7,1.3)*r,.02+layer*.006,tone)
+   studs(p,tone)
+  end
+ end
+ for i=1,30 do
+  local x,z=rng:NextNumber(-104,104),rng:NextNumber(-88,112)
+  patch(x,z,rng:NextNumber(7,13),GRASS:Lerp(i%3>0 and rgb(84,122,66)or rgb(124,154,88),rng:NextNumber(.25,.6)),3)
+ end
+ for _,d in {{-82,-40,20},{-82,-62,12},{-82,-16,12},{-80,30,18},{-84,76,20},{-62,86,14},{-86,102,14},{82,-40,18},{92,24,20},{86,78,16},{70,86,11},{84,102,18},{0,-78,18},{-24,49,8},{24,66,14},{-24,66,14}}do patch(d[1],d[2],d[3],EARTH,6)end
+ -- cobbled paths: rows of uneven stones; edge stones wander and some are gone
+ for i,p in paths do
+  local along=p[5];local a0,a1=along=="z"and p[3]or p[1],along=="z"and p[4]or p[2];local c0,c1=along=="z"and p[1]or p[3],along=="z"and p[2]or p[4]
+  local len,wide=a1-a0,c1-c0
+  slab("Path bed",(p[1]+p[2])/2,(p[3]+p[4])/2,along=="z"and wide-3 or len,along=="z"and len or wide-3,.14+i*.01,rgb(108,99,82),0,true)
+  local a=a0
+  while a<a1 do
+   local d=rng:NextNumber(3,4.2);local c=c0+rng:NextNumber(-.9,.5)
+   while c<c1-1 do
+    local w=rng:NextNumber(2.8,4.6);if c1-c-w<1.8 then w=c1-c+rng:NextNumber(-.5,.9)end
+    local edge=c<=c0+.6 or c+w>=c1-.6
+    local x,z=along=="z"and c+w/2 or a+d/2,along=="z"and a+d/2 or c+w/2
+    local crossed=plazaDist(x,z)<22 or i>1 and math.abs(x)<9.5
+    if not crossed and not(edge and rng:NextNumber()<.14)then
+     slab("Cobble",x,z,(along=="z"and w or d)-.35,(along=="z"and d or w)-.35,.27+rng:NextNumber(0,.08),COBBLE[rng:NextInteger(1,4)],rng:NextNumber(-.03,.03))
+    end
+    c+=w
+   end
+   a+=d
+  end
+ end
+ local bed=slab("Plaza bed",0,-8,42,42,.26,rgb(108,99,82),0,true);bed.Shape=Enum.PartType.Cylinder;bed.Size=V(.3,42,42);bed.CFrame*=CFrame.Angles(0,0,math.pi/2)
+ for i,r in {8.3,12.2,16.1,20}do
+  local n=math.floor(2*math.pi*r/4.6)
+  for k=1,n do
+   local t=(k+i*.37)/n*2*math.pi
+   slab("Cobble",math.cos(t)*r,-8+math.sin(t)*r,3.55,2*math.pi*r/n-.35,.38+rng:NextNumber(0,.05),COBBLE[(k+i)%4+1]:Lerp(COBBLE[2],.4),-t)
+  end
+ end
+ -- tufts and flowers, in clumps, never on the paths or under the keep
+ local BLOOM={rgb(238,234,220),rgb(232,196,96),rgb(200,104,96),rgb(150,130,196)}
+ local made=0
+ while made<42 do
+  local x,z=rng:NextNumber(-100,100),rng:NextNumber(-84,108)
+  if not onPath(x,z,2)and not(math.abs(x)<36 and z>64)then
+   made+=1;local bloom=made%2==0 and BLOOM[rng:NextInteger(1,4)]
+   for _=1,rng:NextInteger(3,6)do
+    local px,pz=x+rng:NextNumber(-3,3),z+rng:NextNumber(-3,3);local h=rng:NextNumber(.6,1.3)
+    slab("Tuft",px,pz,.45,.45,h,GRASS:Lerp(rng:NextNumber()<.5 and rgb(74,116,56)or rgb(142,172,92),.6),rng:NextNumber(0,1.5),false,h)
+    if bloom then slab("Flower",px+.3,pz+.1,.6,.6,h+.4,bloom,rng:NextNumber(0,1.5),false,.45)end
+   end
+  end
+ end
+ -- props stood on lawns and slabs that are gone: set them back on the grass
+ for _,m in root.Static["Plaza life"]:GetChildren()do if m:IsA("Model")then
+  local cf,s=m:GetBoundingBox();local at=o:PointToObjectSpace(cf.Position)
+  if plazaDist(at.X,at.Z)>24 then m:PivotTo(m:GetPivot()-V(0,at.Y-s.Y/2-(onPath(at.X,at.Z,0)and .2 or 0),0))end
+ end end
+ -- the rest of the scene follows the same calmer palette: no white stone, no lime terraces and meadow patches
+ local TONE={["Dais top"]=rgb(140,133,119),Merlon=rgb(158,150,134),Parapet=rgb(140,133,120),Tread=rgb(164,156,140),["Battle road"]=rgb(158,140,108)}
+ for _,p in root.Static:GetDescendants()do if p:IsA("BasePart")then
+  if TONE[p.Name]then studs(p,TONE[p.Name])
+  elseif(p.Name=="Terrace grass"or p.Name=="Meadow patch"or p.Name=="Summit grass")then studs(p,p:GetAttribute("Calm28")and p.Color or p.Color:Lerp(rgb(100,132,76),.75));p:SetAttribute("Calm28",true)end
+ end end
+ for _,l in root.Static["Plaza life"]:GetDescendants()do if l:IsA("PointLight")then l.Brightness=.4;l.Range=13 end end -- lamps by day: a hint, not a pool
+end
+
 function K.build()
  local rng=Random.new(214)
  local root=Instance.new("Model");root.Name="Hilltop Keep"
  for k,v in {
   RTS_SceneKind74="Lobby",RTS_MapName="Hilltop Keep",RTS_HandAuthored55=true,RTS_MapFormatVersion="10.2.63-authored",RTS_Biome="Greenlands",
   RTS_NavalEnabled=false,RTS_LobbyHub213=true,RTS_LobbyKeep214=true,RTS_HorizonLandscape154=true,RTS_LandscapeProfile158="Highlands",
-  RTS_LobbyClockTime74=16.3,RTS_LobbyBrightness74=2.6,RTS_LobbyAtmosphere74=.22,
-  RTS_LobbyAmbient112=rgb(106,111,124),RTS_LobbyOutdoor112=rgb(158,152,137),
+  RTS_LobbyClockTime74=15.2,RTS_LobbyBrightness74=2,RTS_LobbyAtmosphere74=.22,
+  RTS_LobbyAmbient112=rgb(134,138,152),RTS_LobbyOutdoor112=rgb(150,148,144),
  }do root:SetAttribute(k,v)end
  local static=Instance.new("Folder");static.Name="Static";static.Parent=root
  for _,n in {"TerrainTiles","FarmSpots","NavalSites","Markers"}do Instance.new("Folder",root).Name=n end
@@ -593,6 +692,7 @@ function K.build()
  marker("LobbyPerks",CFrame.new(62,.4,76))
  marker("LobbyInfo",CFrame.new(-22,.4,42))
  marker("LobbyView",CFrame.lookAt(V(40,-12,-400),V(30,-22,-150))) -- low in the valley behind the bridge: both armies in front, the stairway up to the keep on its hill; the keep sits right of centre, clear of the menu
+ K.ground(root)
  root.WorldPivot=CFrame.identity
  return root
 end

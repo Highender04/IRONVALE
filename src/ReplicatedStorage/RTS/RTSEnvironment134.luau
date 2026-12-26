@@ -120,13 +120,13 @@ function E:update(scene,lobby,force)
  local citadel=lobby and scene:GetAttribute("RTS_UpperCitadel171")==true
  Lighting.GlobalShadows=true;Lighting.ShadowSoftness=citadel and .3 or .2
  self:transition(Lighting,{ClockTime=citadel and math.min(18,v.Time+.49)or v.Time,Brightness=v.Brightness,
-  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=mood.Top or rgb(120,85,40),
+  Ambient=v.Ambient,OutdoorAmbient=v.Outdoor,ColorShift_Top=lobby and rgb(70,50,24)or mood.Top or rgb(120,85,40),
   ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=lobby and 1 or .6,EnvironmentSpecularScale=lobby and .35 or .5,
-  GeographicLatitude=lobby and 0 or 20,ExposureCompensation=citadel and .14 or lobby and .1 or(p.Exposure or 0)},first or reduced)
+  GeographicLatitude=lobby and 0 or 20,ExposureCompensation=citadel and .14 or lobby and 0 or(p.Exposure or 0)},first or reduced)
  local a=self:effect("Atmosphere","Atmosphere",{"Density","Offset","Color","Decay","Haze","Glare"})
  self:transition(a,{Density=v.Density,Offset=lobby and .12 or .2,Color=lobby and p.Color:Lerp(rgb(214,200,170),.45)or p.Color,Decay=p.Decay,Haze=p.Haze,Glare=lobby and .35 or 0},first or reduced)
  local grade=self:effect("ColorCorrectionEffect","IronvaleGrade",{"Enabled","Brightness","Contrast","Saturation","TintColor"})
- grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .14 or .18,Saturation=lobby and .12 or mood.Saturation or .16,TintColor=lobby and rgb(255,244,228)or mood.Tint or rgb(255,247,235)},first or reduced) -- warm afternoon grade
+ grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .05 or .18,Saturation=lobby and-.08 or mood.Saturation or .16,TintColor=lobby and rgb(255,248,236)or mood.Tint or rgb(255,247,235)},first or reduced) -- warm afternoon grade
  local bloom=self:effect("BloomEffect","Bloom",{"Enabled","Intensity","Size","Threshold"})
  bloom.Enabled=quality~="Low";bloom.Intensity=lobby and .4 or v.Key=="Ash"and .55 or .42;bloom.Size=lobby and 28 or 24;bloom.Threshold=lobby and 1.4 or 1.15 -- only lit windows, fire and highlights glow
  -- Diorama focus: in battle (not on Low), the far map softens so the fight under the camera reads like a miniature.
