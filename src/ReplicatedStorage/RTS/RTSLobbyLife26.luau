@@ -16,7 +16,7 @@ local WALKS={
  {Path={V3(-70,.2,20),V3(70,.2,20),V3(70,.2,24),V3(-70,.2,24)},Speed=5.2,From=.3,Coat=rgb(94,122,66),Hat="Hood"},
  {Path={V3(-70,.2,20),V3(70,.2,20),V3(70,.2,24),V3(-70,.2,24)},Speed=4.6,From=.8,Coat=rgb(176,132,58),Basket=true},
  {Path={V3(-5,.2,-66),V3(5,.2,-66),V3(5,.2,-24),V3(-5,.2,-24)},Speed=4.2,From=.4,Coat=rgb(112,82,120),Hat="Hood"},
- {Path={V3(34,.1,48),V3(54,.1,48),V3(56,.1,68),V3(34,.1,68)},Speed=11,From=0,Coat=rgb(206,96,70),Size=.66}, -- a child running round the birch
+ {Path={V3(34,.1,34),V3(60,.1,34),V3(60,.1,50),V3(34,.1,50)},Speed=11,From=0,Coat=rgb(206,96,70),Size=.66}, -- a child running laps
 }
 -- people standing and talking: {position, looks at, coat, hat}
 local STANDS={

@@ -34,6 +34,8 @@ local OVERRIDE={
  Desert={Grass={rgb(150,146,92),rgb(140,136,86)},Earth=rgb(170,138,100),Road=rgb(186,160,120),
   Stone={rgb(150,120,90),rgb(172,140,104),rgb(190,160,120)},Sand=rgb(206,182,134)},
 }
+-- the Hilltop Keep lobby: a dry steppe under snowy mountains
+OVERRIDE.Keep={Grass={rgb(124,119,76),rgb(114,111,72)},Earth=rgb(112,92,70),Stone={rgb(92,88,82),rgb(92,94,102),rgb(106,110,122)},Snow=rgb(222,229,238)}
 W.Palettes={}
 for key,over in OVERRIDE do
  local p={}
@@ -383,7 +385,7 @@ W.fieldHeight=fieldHeight
 function W.style(root,key)
  local g=root:FindFirstChild("Ground")
  local frame=g and g.CFrame*CFrame.new(0,g.Size.Y/2,0)or CFrame.new()
- local st={Root=root,Key=key,Pal=W.palette(key),Battle=root:GetAttribute("RTS_RuntimeBattlefield")==true,Saved={},Physics={},Hidden={},
+ local st={Root=root,Key=key,Pal=W.palette(root:GetAttribute("RTS_LobbyKeep214")and"Keep"or key),Battle=root:GetAttribute("RTS_RuntimeBattlefield")==true,Saved={},Physics={},Hidden={},
   Class={},Pools={},Rocks={},Grass={},Roads={},Fields={},Banners={},Spawns={},Ramps={}}
  st.FieldY=frame:PointToWorldSpace(V3(0,g and fieldHeight(root,frame)or 0,0)).Y
  local folder=Instance.new("Folder");folder.Name="WorldLook201";folder:SetAttribute("RTS_DecorativeOnly140",true);folder.Parent=root;st.Folder=folder
@@ -460,7 +462,7 @@ local function horizonSpec(root)
  local data=Profiles.configure(root,frame,localBounds)
  local key=Environment.profileKey(root)
  return{Root=root,Frame=frame,HX=g.Size.X/2,HZ=g.Size.Z/2,Field=fieldHeight(root,frame),Exits=data.Exits,Ocean=data.Ocean,
-  Sea=math.min(data.WaterTop or -.3,-.3),Key=key,Pal=W.palette(key),
+  Sea=math.min(data.WaterTop or -.3,-.3),Key=key,Tall=root:GetAttribute("RTS_LobbyKeep214")==true,Pal=W.palette(root:GetAttribute("RTS_LobbyKeep214")and"Keep"or key),
   Seed=(#tostring(root:GetAttribute("RTS_MapName")or root.Name)*7.31)%97}
 end
 W.horizonSpec=horizonSpec
@@ -483,12 +485,26 @@ local function river(spec,x,z)
  end
  return nil,best
 end
+-- Tall skies (the Hilltop Keep lobby): separate stepped peaks, one or none per 230-stud square, instead of the ridge
+-- noise, whose 32-stud columns read as a city skyline when they are high.
+local function peaks(x,z,d,s)
+ if d<150 then return 0 end
+ local G=230;local gx,gz=math.floor(x/G),math.floor(z/G);local best=0
+ for i=gx-1,gx+1 do for k=gz-1,gz+1 do
+  local a,b,c=math.noise(i*.73+.31,k*.61+.17,s),math.noise(i*.57+9.1,k*.79+4.3,s),math.noise(i*.67+2.7,k*.53+7.9,s)
+  local px,pz=(i+.5+a*.7)*G,(k+.5+b*.7)*G;local r=math.sqrt((x-px)^2+(z-pz)^2)
+  local H,R=165+c*150,205+a*70
+  if r<R then best=math.max(best,H*(1-r/R)^1.3)end
+ end end
+ return best*smooth(150,330,d)*(1+.35*math.noise(x/47,z/47,s+5.9))
+end
 -- Land height above the field (multiple of STEP) at (x,z), d studs outside the playable rectangle.
 local function height(spec,x,z,d,bank)
  local s=spec.Seed
  local hill=math.max(0,math.noise(x/110,z/110,s)+.12)*16*smooth(18,90,d)
  local ridge=1-math.abs(math.noise(x/170,z/170,s+3.1)*2)
  local mountain=smooth(150,320,d)*(22+ridge*ridge*62)*(.65+.7*(math.noise(x/340,z/340,s+7.7)+.5))
+ if spec.Tall then mountain=peaks(x,z,d,s)end
  local h=(hill+mountain)*smooth(6,70,bank)
  return math.floor(h/STEP+.5)*STEP
 end
@@ -525,7 +541,7 @@ local function strip(spec,parent,x0,x1,z0,z1,cell,shadows)
     local peak=true
     for _,o in{{1,0},{-1,0},{0,1},{0,-1}}do local a=heights[i+o[1]];if a and a[k+o[2]]and types[i+o[1]][k+o[2]]~="W"and a[k+o[2]]>h then peak=false end end
     local patch=math.noise((x0+i*cx)/90,(z0+k*cz)/90,spec.Seed+4.2)>.1 and 2 or 1
-    cells[i][k]=t.."|"..h.."|"..((t=="S"and"S")or(h<36 or peak)and("G"..patch)or"R")
+    cells[i][k]=t.."|"..h.."|"..((t=="S"and"S")or spec.Tall and h>92+math.noise((x0+i*cx)/61,(z0+k*cz)/61,3.3)*36 and"N"or(h<36 or peak and not spec.Tall)and("G"..patch)or"R")
    end
   end
  end
@@ -543,7 +559,8 @@ local function strip(spec,parent,x0,x1,z0,z1,cell,shadows)
   else
    local h=tonumber(parts[2]);local top=spec.Field+h;local capKind=parts[3]
    local body=h<=8 and pal.Earth or pal.Stone[h<28 and 1 or h<52 and 2 or 3]
-   local capped=capKind~="R"
+   if capKind=="N"then body=pal.Snow end -- from below only the sides of a column show
+   local capped=capKind~="R"and capKind~="N"
    local bodyTop=capped and top-1 or top
    if bodyTop-base>.1 then
     local b=cosmetic(parent,"Horizon land",V3(w,bodyTop-base,dd),spec.Frame*CFrame.new(mx,(bodyTop+base)/2,mz),jitter(body,probe,.04),not capped);b.CastShadow=shadows
@@ -598,7 +615,7 @@ function W.buildHorizon(parent,root)
  local light=Players.LocalPlayer and Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"or require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
  ring(spec,folder,hx,hz,hx+264,hz+264,light and 16 or 8,not light)
  if light or not folder.Parent then return folder end
- ring(spec,folder,hx+264,hz+264,hx+1160,hz+1160,32,false)
+ if spec.Tall then ring(spec,folder,hx+264,hz+264,hx+840,hz+840,24,false)else ring(spec,folder,hx+264,hz+264,hx+1160,hz+1160,32,false)end
  return folder
 end
 

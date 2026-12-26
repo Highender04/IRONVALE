@@ -124,7 +124,7 @@ function E:update(scene,lobby,force)
   ColorShift_Bottom=rgb(0,0,0),EnvironmentDiffuseScale=lobby and 1 or .6,EnvironmentSpecularScale=lobby and .35 or .5,
   GeographicLatitude=lobby and 0 or 20,ExposureCompensation=citadel and .14 or lobby and 0 or(p.Exposure or 0)},first or reduced)
  local a=self:effect("Atmosphere","Atmosphere",{"Density","Offset","Color","Decay","Haze","Glare"})
- self:transition(a,{Density=v.Density,Offset=lobby and .12 or .2,Color=lobby and p.Color:Lerp(rgb(214,200,170),.45)or p.Color,Decay=p.Decay,Haze=p.Haze,Glare=lobby and .35 or 0},first or reduced)
+ self:transition(a,{Density=v.Density,Offset=lobby and .12 or .2,Color=lobby and rgb(196,205,218)or p.Color,Decay=lobby and rgb(122,136,164)or p.Decay,Haze=p.Haze,Glare=lobby and .35 or 0},first or reduced)
  local grade=self:effect("ColorCorrectionEffect","IronvaleGrade",{"Enabled","Brightness","Contrast","Saturation","TintColor"})
  grade.Enabled=true;self:transition(grade,{Brightness=0,Contrast=lobby and .05 or .18,Saturation=lobby and-.08 or mood.Saturation or .16,TintColor=lobby and rgb(255,248,236)or mood.Tint or rgb(255,247,235)},first or reduced) -- warm afternoon grade
  local bloom=self:effect("BloomEffect","Bloom",{"Enabled","Intensity","Size","Threshold"})
