@@ -9,6 +9,7 @@ local SS=game:GetService("ServerStorage")
 local Markers=require(SS.RTSLobbyMarkers74)
 local Art=require(SS.RTSStudLobbyBuilder189)
 local UNITS=SS.RTSStudUnits189
+local facet=require(game:GetService("ReplicatedStorage").RTS.RTSFacet30)
 local V=Vector3.new
 local rgb=Color3.fromRGB
 local K={}
@@ -42,7 +43,10 @@ local function upright(cf)return cf*CFrame.Angles(0,0,math.pi/2)end -- cylinders
 local function cloth(m,colour)for _,d in m:GetDescendants()do if d:IsA("BasePart")and d.Name:find("TeamCloth")then d.Color=colour end end;return m end
 
 -- An art-library model standing on (x,y,z), h studs tall; yaw 0 = front faces north (-Z), -90 = east, 90 = west.
+-- The plants and rocks are modelled on a mossy plate that reads as an ugly growth: SINK (share of the height) buries it.
+local SINK={Oak=.085,Pine=.063,Bush=.2,Rocks=.28,Birch=.053,Cherry=.084,DeadTree=.095,Palm=.076}
 local function put(parent,kind,x,y,z,h,yaw)
+ y-=(SINK[kind]or 0)*h
  return Art.place(kind,parent,V(x,y+h/2,z),V(h,h,h),"height",nil,math.rad(yaw or 0))
 end
 -- Banner cloth is a red crown texture; other colours drop the texture for plain cloth (only used far away).
@@ -191,29 +195,76 @@ local function smoke(parent,rate,size)
  e.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.5),NumberSequenceKeypoint.new(1,1)})
  e.Color=ColorSequence.new(rgb(84,78,72));e.LightInfluence=1;e.Parent=parent;return e
 end
--- a catapult stone in flight: burning, with a trail of smoke puffs back along its arc
+-- lobby pass 31: lumpy stepped shapes in the style of the stud-voxel trees, instead of smooth balls. lumps = ellipsoids
+-- {x,y,z,rx,ry,rz} around c; tone(rel,x,y,z) picks a colour, rel -1..1 = underside..top of its lump.
+local function voxels(parent,name,c,lumps,cell,tone,opts)
+ opts=opts or {}
+ local lo,hi=V(1,1,1)*math.huge,V(1,1,1)*-math.huge
+ for _,l in lumps do local p,r=V(l[1],l[2],l[3]),V(l[4],l[5],l[6]);lo=lo:Min(p-r);hi=hi:Max(p+r)end
+ if opts.Floor then lo=V(lo.X,opts.Floor,lo.Z)end
+ local n=((hi-lo)/cell):Ceil()
+ local function full(i,j,k)
+  if j<0 then return end
+  local x,y,z=lo.X+(i+.5)*cell,lo.Y+(j+.5)*cell,lo.Z+(k+.5)*cell
+  local limit=1+math.noise(x/3.1/cell,y/3.1/cell+c.X,z/3.1/cell)*.45
+  for _,l in lumps do if((x-l[1])/l[4])^2+((y-l[2])/l[5])^2+((z-l[3])/l[6])^2<limit then return math.clamp((y-l[2])/l[5],-1,1),x,y,z end end
+ end
+ for j=0,n.Y-1 do for k=0,n.Z-1 do
+  local from,key
+  for i=0,n.X do
+   local id
+   local rel,x,y,z=full(i,j,k)
+   if i<n.X and rel then
+    local hidden=full(i-1,j,k)and full(i+1,j,k)and full(i,j-1,k)and full(i,j+1,k)and full(i,j,k-1)and full(i,j,k+1)
+    id=hidden and key or tone(rel,x,y,z)
+   end
+   if id~=key then
+    if key then
+     local p=Instance.new("Part");p.Name=name;p.Size=V((i-from)*cell,cell,cell);p.CFrame=CFrame.new(c+lo+V((from+i)/2,j+.5,k+.5)*cell);p.Color=key
+     p.Material=Enum.Material.SmoothPlastic;p.TopSurface=Enum.SurfaceType.Smooth;p.BottomSurface=Enum.SurfaceType.Smooth
+     p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=opts.Shadow==true;p.Parent=parent
+    end
+    from,key=i,id
+   end
+  end
+ end end
+end
+-- an invisible point to hang fire, light and smoke on
+local function anchor(parent,name,pos,size)
+ return part(parent,name,V(1,1,1)*(size or 1),CFrame.new(pos),nil,{Class="Part",Collide=false,Hidden=true})
+end
+-- a jagged star of light for a blast, thrown up and out
+local function burst(parent,rng,name,c,r,color)
+ for i=1,11 do
+  local a=i/11*math.pi*2+rng:NextNumber(-.25,.25);local dir=V(math.cos(a),rng:NextNumber(.15,1.5),math.sin(a)).Unit
+  local len=r*rng:NextNumber(.6,1.15);local side=dir:Cross(V(0,1,0)).Unit*r*.11
+  facet(parent,name,c+side,c-side,c+dir*len,color,.35);facet(parent,name,c+V(0,r*.11,0),c-V(0,r*.11,0),c+dir*len,color,.35)
+ end
+ for _,p in parent:GetChildren()do if p.Name==name then p.Material=Enum.Material.Neon end end
+ return anchor(parent,name.." core",c)
+end
+-- a catapult stone in flight: a burning rock with smoke drifting back along its arc
 local function stone(parent,from,to,height,t)
  local function arc(u)return from:Lerp(to,u)+V(0,4*height*u*(1-u),0)end
- local ball=part(parent,"Catapult stone",V(4.5,4.5,4.5),CFrame.new(arc(t)),rgb(92,88,82),{Class="Part",Collide=false})
- ball.Shape=Enum.PartType.Ball;ball.Color=rgb(58,52,48)
- local ember=part(parent,"Stone embers",V(5.4,5.4,5.4),ball.CFrame,rgb(255,120,30),{Class="Part",Collide=false,Neon=true})
- ember.Shape=Enum.PartType.Ball;ember.Transparency=.55
- local fire=Instance.new("Fire");fire.Size=8;fire.Heat=6;fire.Color=rgb(255,140,40);fire.SecondaryColor=rgb(255,60,20);fire.Parent=ball
- local light=Instance.new("PointLight");light.Color=rgb(255,140,60);light.Range=18;light.Brightness=3;light.Parent=ball
- for i=1,7 do
-  local puff=part(parent,"Stone trail",V(1,1,1)*(2.4+i*.7),CFrame.new(arc(t-i*.025)),rgb(78,72,68),{Class="Part",Collide=false,Shadow=false})
-  puff.Shape=Enum.PartType.Ball;puff.Material=Enum.Material.SmoothPlastic;puff.Transparency=.3+i*.09
+ local ROCK,EMBER={rgb(52,46,44),rgb(70,62,58)},rgb(255,126,36)
+ voxels(parent,"Catapult stone",arc(t),{{0,0,0,2.5,2.2,2.3}},.85,function(_,x,y,z)
+  local n=math.noise(x/1.3,y/1.3,z/1.3);return n>.16 and EMBER or n>-.1 and ROCK[2]or ROCK[1]
+ end)
+ local core=anchor(parent,"Stone embers",arc(t),3)
+ local fire=Instance.new("Fire");fire.Size=9;fire.Heat=4;fire.Color=rgb(255,140,40);fire.SecondaryColor=rgb(255,60,20);fire.Parent=core
+ local light=Instance.new("PointLight");light.Color=rgb(255,140,60);light.Range=18;light.Brightness=3;light.Parent=core
+ for i=1,6 do
+  local e=smoke(anchor(parent,"Stone trail",arc(t-i*.028),1+i*.4),7,1.1+i*.35);e.Speed=NumberRange.new(.1,.5);e.Lifetime=NumberRange.new(1.5,2.5)
  end
 end
 -- the moment a stone lands: flash, fire, smoke and clods of earth thrown out of the crater
 local function impact(parent,rng,c)
- local flash=part(parent,"Impact flash",V(9,9,9),CFrame.new(c+V(0,2,0)),rgb(255,170,70),{Class="Part",Collide=false,Neon=true})
- flash.Shape=Enum.PartType.Ball;flash.Transparency=.3
+ local flash=burst(parent,rng,"Impact flash",c+V(0,1,0),9,rgb(255,176,76))
  local fire=Instance.new("Fire");fire.Size=12;fire.Heat=9;fire.Color=rgb(255,150,50);fire.SecondaryColor=rgb(200,60,20);fire.Parent=flash
  smoke(flash,6,6)
  for i=1,12 do
   local a=i/12*math.pi*2+rng:NextNumber(-.2,.2);local r=rng:NextNumber(4,11)
-  part(parent,"Thrown earth",V(1,1,1)*rng:NextNumber(1.4,3),CFrame.new(c+V(math.cos(a)*r,rng:NextNumber(3,15),math.sin(a)*r))*CFrame.Angles(rng:NextNumber(0,6),rng:NextNumber(0,6),0),rgb(110,86,60),{Collide=false,Material=Enum.Material.Ground})
+  part(parent,"Thrown earth",V(1,1,1)*rng:NextNumber(.9,2),CFrame.new(c+V(math.cos(a)*r,rng:NextNumber(3,15),math.sin(a)*r))*CFrame.Angles(rng:NextNumber(0,6),rng:NextNumber(0,6),0),rgb(110,86,60),{Collide=false,Material=Enum.Material.Ground})
  end
 end
 
@@ -225,12 +276,10 @@ end
 -- pass 228: a blue wizard's lightning strike, frozen the instant it hits: storm cloud, jagged bolt with branches, flash, scorch
 local function lightning(parent,rng,c)
  local top=c+V(0,78,0)
- for i=1,16 do -- a soft grey thunderhead: pale billows on top, darker underneath (the first pass read as black balls)
-  local a=i/16*math.pi*2+rng:NextNumber(-.3,.3);local r=rng:NextNumber(3,17);local y=rng:NextNumber(-3,5)
-  local tone=math.clamp(.55+y/12+rng:NextNumber(-.06,.06),.35,.9)
-  local puff=part(parent,"Storm cloud",V(1,1,1)*rng:NextNumber(8,18),CFrame.new(top+V(math.cos(a)*r,y,math.sin(a)*r*.7)),Color3.fromRGB(112,116,132):Lerp(Color3.fromRGB(214,218,228),tone),{Class="Part",Collide=false,Shadow=false})
-  puff.Shape=Enum.PartType.Ball;puff.Material=Enum.Material.SmoothPlastic;puff.Transparency=.08
- end
+ local GREY={rgb(96,102,120),rgb(128,134,152),rgb(168,174,189),rgb(206,211,221)}
+ voxels(parent,"Storm cloud",top,{{0,0,0,14,7,9},{-13,-1,2,9,5,7},{13,-1,-1,10,5.5,7},{5,6,1,8,5.5,6},{-6,5,-2,7,4.5,6},{21,-2,1,5,3,4},{-20,-2,1,5,3,4}},1.8,function(rel,x,y,z)
+  return GREY[math.clamp(math.floor(2.7+rel*1.5+y*.09+math.noise(x/5,y/5,z/5)*1.4),1,4)]
+ end,{Floor=-4})
  local core=rgb(236,244,255);local glow=rgb(130,170,255)
  local function bolt(from,to,steps,w,jag)
   local last=from
@@ -248,8 +297,7 @@ local function lightning(parent,rng,c)
   local ang=rng:NextNumber(0,math.pi*2)
   bolt(from,from+V(math.cos(ang)*rng:NextNumber(10,16),-rng:NextNumber(10,20),math.sin(ang)*rng:NextNumber(10,16)),4,.45,2.5)
  end
- local flash=part(parent,"Lightning flash",V(10,10,10),CFrame.new(c+V(0,2,0)),glow,{Class="Part",Collide=false,Neon=true})
- flash.Shape=Enum.PartType.Ball;flash.Transparency=.35
+ local flash=burst(parent,rng,"Lightning flash",c+V(0,1,0),11,rgb(190,214,255))
  local light=Instance.new("PointLight");light.Color=glow;light.Range=40;light.Brightness=4;light.Parent=flash
  local spark=Instance.new("ParticleEmitter");spark.Name="Lightning sparks";spark.Texture="rbxasset://textures/particles/sparkles_main.dds"
  spark.Rate=30;spark.Lifetime=NumberRange.new(.4,.9);spark.Speed=NumberRange.new(10,22);spark.SpreadAngle=Vector2.new(180,180)
@@ -374,6 +422,71 @@ local function plain(p,color)
  local t=p:FindFirstChild("Studs189");if t then t:Destroy()end
  p.Color=color;p.Material=Enum.Material.SmoothPlastic;p.TopSurface=Enum.SurfaceType.Smooth;p:SetAttribute("RTS_SurfaceOverride70",true)
 end
+-- lobby pass 31: a cherry tree with a forked trunk and separate blossom clumps (the library one is a striped beehive)
+local function cherry(parent,x,y,z,h)
+ local m=group(parent,"Cherry");local s=h/22;local base=V(x,y,z)
+ local BARK={rgb(74,52,46),rgb(92,66,56)}
+ local function limb(a,b,w,i)
+  a,b=base+a*s,base+b*s;local p=block(m,"Trunk",0,0,1,1,0,1,BARK[i%2+1],0,true)
+  p.Size=V(w*s,w*s,(b-a).Magnitude+w*s*.4);p.CFrame=CFrame.lookAt((a+b)/2,b);return p
+ end
+ limb(V(0,0,0),V(.5,5.2,.2),2.5,1).CanCollide=true
+ limb(V(.5,5,.2),V(-.5,9.4,-.4),2,2)
+ limb(V(-.5,9,-.4),V(-5.4,13.6,1.6),1.2,1);limb(V(-.5,9.2,-.4),V(5,14,-2.2),1.2,2);limb(V(-.4,9.2,-.2),V(.8,15.6,2.6),1.1,1);limb(V(.3,7,0),V(-1.4,13.4,-4.6),1,2)
+ for i=0,3 do local a=i*math.pi/2+.5;limb(V(math.cos(a)*.6,1.4,math.sin(a)*.6),V(math.cos(a)*2.3,.1,math.sin(a)*2.3),.9,i)end
+ local PINK={rgb(168,88,118),rgb(206,122,150),rgb(230,158,180),rgb(245,196,208)}
+ local lumps={{-6.4,14.4,1.8,3.6,2.3,3.3},{-4,16.6,-.8,3.2,2.2,3},{6.2,14.8,-2.8,3.8,2.4,3.4},{3.6,17.2,-.6,3.4,2.2,3.1},{.2,19.4,.8,3.7,2.5,3.4},{1.4,14.4,6.2,3.4,2.1,3},{1,16.8,3.6,3,2,2.8},{-2,14.6,-6,3.5,2.2,3},{-9.4,12.8,2.6,2,1.3,1.8},{9.6,13.2,-3.6,2,1.3,1.8}}
+ for _,l in lumps do for i=1,6 do l[i]*=s end end
+ voxels(m,"Blossom",base,lumps,.8*s,function(rel,lx,ly,lz)
+  return PINK[math.clamp(math.floor(2.6+rel*1.5+math.noise(lx/1.1,ly/1.1,lz/1.1)*1.8),1,4)]
+ end,{Shadow=true})
+ return m
+end
+-- a wedge pair with its ridge along the frame's X axis: small pitched roofs and copings
+local function ridge(parent,name,cf,len,high,deep,color)
+ for i=0,1 do
+  local w=block(parent,name,0,0,1,1,0,1,color,0,true);local r=Instance.new("WedgePart")
+  for _,k in {"Name","Color","Material","Anchored","CanCollide","CanQuery","CanTouch","CastShadow"}do r[k]=w[k]end
+  w:Destroy();r.Size=V(len,high,deep/2);r.CFrame=cf*CFrame.Angles(0,i*math.pi,0)*CFrame.new(0,high/2,-deep/4);r.Parent=parent
+ end
+end
+-- replaces the props that were plain boxes or balls; safe to run again
+function K.shapes(root)
+ local static=root.Static
+ for _,m in static["Plaza life"]:GetChildren()do
+  if m.Name=="Stud_Cherry"or m.Name=="Cherry"then
+   local cf,s=m:GetBoundingBox();m:Destroy();cherry(static["Plaza life"],cf.X,cf.Y-s.Y/2,cf.Z,22)
+  end
+ end
+ local over=static["North overlook"]
+ for _,p in over:GetChildren()do if p.Name=="Merlon coping"then p:Destroy()end end
+ for _,p in over:GetChildren()do if p.Name=="Merlon"then ridge(over,"Merlon coping",p.CFrame*CFrame.new(0,p.Size.Y/2,0),p.Size.X+.4,1,p.Size.Z+.4,rgb(142,134,119))end end
+ -- the war council's table: planks on trestles with a parchment map and marker flags (it was a smooth disc)
+ local party=static["Party table"]
+ for _,p in party:GetChildren()do if p.Name=="Table"or p.Name=="War map"or p.Name:sub(1,8)=="Council "then p:Destroy()end end
+ local function council(name,x,z,sx,sz,y0,y1,color,yaw)return block(party,"Council "..name,-62+x,86+z,sx,sz,y0,y1,color,yaw,true)end
+ for i=-2,2 do council("plank",i*1.82,0,1.74,6.6,2.5,3,i%2==0 and rgb(122,82,52)or rgb(108,72,46)).CanCollide=true end
+ for _,x in {-3.4,3.4}do council("leg",x,-2.2,.7,.7,.1,2.5,rgb(78,52,36));council("leg",x,2.2,.7,.7,.1,2.5,rgb(78,52,36));council("rail",x,0,.5,4.4,1,1.5,rgb(78,52,36))end
+ council("map",0,0,6.4,4.4,3,3.06,rgb(214,196,150),.05);council("map river",.4,0,.5,4.2,3.06,3.09,rgb(92,136,158),.35)
+ for _,q in {{-2.2,-1,-.4},{-1.8,1.1,.3},{2,-1.2,.2}}do council("map wood",q[1],q[2],1.1,.8,3.06,3.09,rgb(120,132,82),q[3])end
+ for i,q in {{-2.4,.2},{-1.4,-.5},{2.3,.4},{1.6,1.2}}do council("flag pole",q[1],q[2],.12,.12,3.06,4.1,rgb(64,46,34));council("flag",q[1]+.3,q[2],.5,.08,3.7,4.1,i<3 and BLUE or RED)end
+ local hall=static["Hall of Champions"];local hcf=hall.Board.CFrame*CFrame.new(0,-10.4,0)
+ for _,p in hall:GetChildren()do if p.Name=="Board top"or p.Name=="Board crest"or p.Name:sub(1,5)=="Hall "then p:Destroy()end end
+ local function piece(name,size,cf,color)local p=block(hall,name,0,0,1,1,0,1,color,0,true);p.Size=size;p.CFrame=hcf*cf;return p end
+ local TIMBER,GOLD=rgb(84,56,38),rgb(222,176,72)
+ piece("Hall beam",V(37,1.4,3),CFrame.new(0,19,0),TIMBER)
+ for i=0,3 do ridge(hall,"Hall roof",hcf*CFrame.new(0,19.7+i*.9,0),39-i*.5,1.5,7-i*1.7,i%2==0 and rgb(42,76,150)or rgb(54,92,172))end -- overlapping courses of tiles
+ piece("Hall ridge",V(38,.7,.9),CFrame.new(0,24,0),TIMBER)
+ for _,x in {-15.2,15.2}do
+  piece("Hall foot",V(3.2,2.6,3.6),CFrame.new(x,1.3,0),rgb(128,121,107))
+  piece("Hall brace",V(1,5,1),CFrame.new(x*.86,16.6,-1.6)*CFrame.Angles(0,0,x<0 and-.75 or .75),TIMBER)
+ end
+ for _,y in {2.9,17.9}do piece("Hall trim",V(30,.8,2.2),CFrame.new(0,y,0),TIMBER)end
+ -- a crown over the board
+ piece("Hall crown",V(5,1.2,1.2),CFrame.new(0,25,0),GOLD)
+ for i=-2,2 do piece("Hall crown",V(.95,.95,1),CFrame.new(i*1.05,26.2+(i%2==0 and .5 or 0),0)*CFrame.Angles(0,0,math.pi/4),GOLD);piece("Hall crown",V(.6,1.4,1),CFrame.new(i*1.05,25.7,0),GOLD)end
+ for i=-1,1 do piece("Hall jewel",V(.7,.7,1.4),CFrame.new(i*1.6,25,0)*CFrame.Angles(0,0,math.pi/4),i==0 and rgb(176,48,54)or rgb(52,92,186))end
+end
 function K.ground(root)
  local rng=Random.new(27);local court=root.Static.Courtyard;local floor=court["Courtyard floor"]
  assert((floor.Position-V(0,-.5,15)).Magnitude<.1,"K.ground works on the authored scene (Edit)")
@@ -438,14 +551,12 @@ function K.ground(root)
    local p=m:GetPivot();local half=m.Name:find("Birch")and 5.5 or 8
    local kerb=block(court,"Bed kerb",x,zz,half*2,half*2,0,1.1,rgb(146,138,122),0,true);kerb.CanCollide=true
    block(court,"Bed soil",x,zz,half*2-1.8,half*2-1.8,1,1.2,rgb(84,68,50))
-   for _=1,11 do
-    local side=rng:NextInteger(1,4);local a,b=rng:NextNumber(-half+1.6,half-1.6),half-rng:NextNumber(1.4,2.4)
-    local fx,fz=x+(side==1 and a or side==2 and a or side==3 and b or-b),zz+(side==1 and b or side==2 and-b or a)
-    local h=rng:NextNumber(.5,1.1);block(court,"Tuft",fx,fz,.5,.5,1.2,1.2+h,rgb(84,112,62):Lerp(rgb(120,138,80),rng:NextNumber()),rng:NextNumber(0,1.5))
-    if rng:NextNumber()<.6 then block(court,"Flower",fx,fz,.7,.7,1.2+h,1.65+h,BLOOM[rng:NextInteger(1,4)],rng:NextNumber(0,1.5))end
+   for _=1,m.Name=="Cherry"and 26 or 12 do -- fallen petals or leaves lying on the soil
+    local fx,fz=x+rng:NextNumber(-half+1.3,half-1.3),zz+rng:NextNumber(-half+1.3,half-1.3);local w=rng:NextNumber(.35,.6)
+    block(court,"Fallen leaf",fx,fz,w,w*.7,1.2,1.24,m.Name=="Cherry"and rgb(222,150,172)or rgb(112,96,58),rng:NextNumber(0,3))
    end
   end
-  if plazaDist(x,zz)>24 or tree then m:PivotTo(m:GetPivot()+V(0,y-(cf.Y-s.Y/2),0))end
+  if plazaDist(x,zz)>24 or tree then m:PivotTo(m:GetPivot()+V(0,y-(SINK[m.Name:gsub("Stud_","")]or 0)*s.Y-(cf.Y-s.Y/2),0))end
  end end
  for _,p in root.Static:GetDescendants()do if p:IsA("BasePart")and CALM[p.Name]then plain(p,CALM[p.Name])end end
  for _,l in root.Static["Plaza life"]:GetDescendants()do if l:IsA("PointLight")then l.Brightness=.4;l.Range=13 end end -- lamps by day: a hint, not a pool
@@ -462,76 +573,96 @@ function K.outside(root)
  local MOSS={rgb(104,106,66),rgb(118,114,72),rgb(92,98,62)}
  local woods=group(static,"Wild woods")
  local function pine(x,y,z,h)put(woods,"Pine",x,y,z,h,rng:NextNumber(0,360))end
- -- gap = half width kept free in the middle of the north face (the stairway)
- local function crag(name,x0,x1,z0,z1,summit,run,gap)
-  local g=group(static,name);local drop=summit-VALLEY
+ -- lobby pass 31: the crag is a faceted rock face (sloped triangles) instead of stacked boxes. gap = half width of the gully
+ -- under the stairway; cell = stud size of a facet
+ local function crag(name,x0,x1,z0,z1,summit,run,gap,cell)
+  local g=group(static,name);local drop=summit-VALLEY;local R=run*1.4
   block(g,"Crag core",(x0+x1)/2,(z0+z1)/2,x1-x0-1,z1-z0-1,VALLEY-1,summit-1.2,ROCK[1])
+  local function axis(a0,a1,inner,first)
+   local t={};local n=math.ceil(R/first)
+   for i=n,1,-1 do t[#t+1]=a0-R*i/n end
+   for _,v in inner do t[#t+1]=v end
+   for i=1,n do t[#t+1]=a1+R*i/n end
+   return t
+  end
+  local ix={};local half=math.round((x1-gap)/cell)
+  for i=half,0,-1 do ix[#ix+1]=-gap-(x1-gap)*i/half end
+  if gap>0 then for i=0,half do ix[#ix+1]=gap+(x1-gap)*i/half end else for i=1,half do ix[#ix+1]=x1*i/half end end
+  local iz={};local rows=math.max(2,math.round((z1-z0)/(cell*2.4)));for i=0,rows do iz[#iz+1]=z0+(z1-z0)*i/rows end
+  local xs,zs=axis(x0,x1,ix,cell),axis(z0,z1,iz,cell*.8)
   local function top(x,z)
    local dx,dz=math.max(x0-x,x-x1,0),math.max(z0-z,z-z1,0);local d=math.sqrt(dx*dx+dz*dz)
-   if d<=0 then return summit end
-   local t=d/(run*(1+.5*math.noise(x/46.3,z/46.3,7.3)))
-   if t>=1 then return end
-   local h=drop*((1-t)^.8*.92+.03)+math.noise(x/17.7,z/17.7,3.1)*18*math.sin(math.pi*t)
-   h=math.floor(h/4+.5)*4
-   if h>0 then return VALLEY+math.min(h,drop-3)end
+   if d<=0 then return summit-.7 end
+   local t=d/(run*(1+.55*math.noise(x/46.3,z/46.3,7.3)))
+   if t>=1 then return VALLEY-2 end
+   local h=drop*((1-t)^.8*.94+.02)+math.noise(x/21.7,z/21.7,3.1)*24*math.sin(math.pi*t)
+   local k=h/15;local f=k-math.floor(k);f=math.clamp((f-.45)/.5,0,1) -- ledges with steep faces between them
+   return VALLEY+math.clamp((math.floor(k)+f*f*(3-2*f))*15,-2,drop-1.5)
   end
-  local function strip(xa,xb,za,zb,cell,front)
-   local nx,nz=math.max(1,math.round((xb-xa)/cell)),math.max(1,math.round((zb-za)/cell));local cx,cz=(xb-xa)/nx,(zb-za)/nz
-   for i=1,nx do for k=1,nz do
-    local x,z=xa+(i-.5)*cx,za+(k-.5)*cz;local y=top(x,z)
-    if y then
-     local low=math.min(top(x+cx,z)or VALLEY,top(x-cx,z)or VALLEY,top(x,z+cz)or VALLEY,top(x,z-cz)or VALLEY)
-     local tone=ROCK[1]:Lerp(ROCK[3],math.clamp((y-VALLEY)/drop+math.noise(x/11,z/11,1.7)*.7,0,1))
-     block(g,"Crag",x,z,cx,cz,VALLEY-1,y,tone,0,front)
-     if y-low<=5 or math.noise(x/21.3,z/21.3,9.1)>.12 then
-      block(g,"Crag moss",x,z,cx,cz,y-.1,y+1,MOSS[rng:NextInteger(1,3)])
-      local r=rng:NextNumber();local high=front and(y>summit-16 or math.abs(x)<44)
-      if r<(front and .3 or .16)and not high then pine(x,y+1,z,rng:NextNumber(11,22))
-      elseif r<.36 and front and math.abs(x)>44 then put(woods,"Rocks",x,y+1,z,rng:NextNumber(3,5),rng:NextNumber(0,360))end
-     end
+  local pts={}
+  for i,x in xs do pts[i]={}
+   for k,z in zs do
+    local border=x>=x0 and x<=x1 and z>=z0 and z<=z1
+    local px,pz,y=x,z
+    if not border then
+     if math.abs(x)>gap+1 then px+=math.noise(x/7.7,z/7.7,1.1)*cell*.8 end
+     pz+=math.noise(x/7.7,z/7.7,5.1)*cell*.6
     end
-   end end
-  end
-  strip(gap,x1+run*1.3,z0-run*1.3,z0,8,true);strip(x0-run*1.3,-gap,z0-run*1.3,z0,8,true)
-  strip(x1,x1+run*1.3,z0,z1+run,15,false);strip(x0-run*1.3,x0,z0,z1+run,15,false)
-  strip(x0,x1,z1,z1+run,20,false)
- end
- crag("Crag",-120,120,-100,130,0,78,9)
- crag("Far crag",-80,80,-500,-410,VALLEY+31,38,0)
- -- the steppe: patches of darker and paler grass and churned earth, low knolls towards the edges
- local land=group(static,"Valley land")
- local TONE={B=rgb(120,116,78),D=rgb(112,109,72),L=rgb(127,121,82),E=rgb(106,90,68),F=rgb(92,77,60)}
- plain(root.Ground,TONE.B)
- local function knoll(x,z)
-  local a=math.abs(x)
-  if a<=246 then return 0 end
-  return math.max(0,math.floor(math.sin(math.pi*math.clamp((a-246)/80,0,1))*(5+math.noise(x/33.1,z/33.1,2.2)*12)/2+.5)*2)
- end
- local function class(x,z)
-  local n=math.noise(x/37.7,z/37.7,5.5)
-  local fight=(x/122)^2+((z-FIELD)/46)^2+n*.9
-  if fight<.62 then return "F"elseif fight<1.05 then return "E"end
-  return n>.2 and"D"or n<-.24 and"L"or"B"
- end
- local C=8
- for z=-436,212,C do
-  local x=-324
-  while x<=324 do
-   local kind,h=class(x,z),knoll(x,z);local x2=x
-   while x2+C<=324 and class(x2+C,z)==kind and knoll(x2+C,z)==h do x2+=C end
-   local inHill=math.abs(x)<120 and math.abs(x2)<120 and z>-100 and z<130
-   if(kind~="B"or h>0)and not inHill then
-    block(land,"Steppe",(x+x2)/2,z,x2-x+C,C,VALLEY-1,VALLEY+h+(kind=="B"and .06 or kind=="F"and .05 or .08),TONE[kind],0,h>0)
+    y=top(px,pz)
+    if gap>0 and z<z0 and math.abs(x)<=gap+1 then y=math.min(y,VALLEY+math.max(0,(1-(z0-pz)/80)*60)-4)end -- under the stairway
+    pts[i][k]=V(px,y,pz)
    end
-   x=x2+C
   end
+  for i=1,#xs-1 do for k=1,#zs-1 do
+   local a,b,c,d=pts[i][k],pts[i+1][k],pts[i+1][k+1],pts[i][k+1]
+   local inside=xs[i]>=x0 and xs[i+1]<=x1 and zs[k]>=z0 and zs[k+1]<=z1
+   local high=math.max(a.Y,b.Y,c.Y,d.Y)
+   if not inside and high>VALLEY then
+    local flat=0
+    for _,t in ((i+k)%2==0 and{{a,b,c},{a,c,d}}or{{a,b,d},{b,c,d}})do
+     local n=(t[2]-t[1]):Cross(t[3]-t[1]);n=n.Magnitude>.01 and n.Unit or V(0,1,0);local up=math.abs(n.Y);local m=(t[1]+t[2]+t[3])/3
+     local color
+     if up>.84 then color=MOSS[rng:NextInteger(1,3)];flat+=1
+     else color=ROCK[1]:Lerp(ROCK[3],math.clamp(.25+(m.Y-VALLEY)/drop*.45+math.noise(m.X/9,m.Y/6,m.Z/9)*.7+up*.25,0,1))end
+     facet(g,"Crag",t[1],t[2],t[3],color,.5)
+    end
+    local m=(a+b+c+d)/4;local steep=high-math.min(a.Y,b.Y,c.Y,d.Y)
+    if m.Y>VALLEY and steep<7 and m.Z<z1 then
+     local r=rng:NextNumber();local clear=m.Z<z0 and(high>summit-16 or math.abs(m.X)<44) -- keep the view from the stairs open
+     if r<.55 and not clear then pine(m.X,m.Y-.8,m.Z,rng:NextNumber(11,22))end
+    end
+   end
+  end end
  end
+ crag("Crag",-120,120,-100,130,0,78,11,11.5)
+ crag("Far crag",-80,80,-500,-410,VALLEY+31,38,0,15)
+ -- the steppe: loose patches of darker and paler grass, and churned mud where the armies meet, all with uneven outlines
+ local land=group(static,"Valley land")
+ local TONE={B=rgb(120,116,78),D=rgb(111,109,71),L=rgb(128,122,83),E=rgb(108,93,69),F=rgb(93,78,60)}
+ plain(root.Ground,TONE.B)
+ for _,d in static:GetDescendants()do if d:IsA("BasePart")and(d.Name=="Trampled mud"or d.Name=="Battle road")then d:Destroy()end end
+ local function patch(x,z,rx,rz,y,color,n)
+  local p={}
+  for i=1,n do local a=i/n*2*math.pi;local w=1+math.noise(math.cos(a)*1.9+x/9.3,math.sin(a)*1.9+z/9.3,2.6)*.9;p[i]=V(x+math.cos(a)*rx*w,VALLEY+y,z+math.sin(a)*rz*w)end
+  for i=1,n do facet(land,"Steppe",V(x,VALLEY+y,z),p[i],p[i%n+1],color,1)end
+ end
+ local function muddy(x,z)return(x/125)^2+((z-FIELD)/50)^2<1 end
+ patch(0,FIELD,122,44,.06,TONE.E,22);patch(-52,FIELD+2,56,27,.12,TONE.F,14);patch(54,FIELD-2,58,28,.12,TONE.F,14)
+ local spots={}
+ for _=1,400 do
+  if #spots>=64 then break end
+  local x,z,r=rng:NextNumber(-305,305),rng:NextNumber(-405,195),rng:NextNumber(12,30);local free=not muddy(x*.85,FIELD+(z-FIELD)*.7)and not(math.abs(x)<200 and z>-190)
+  for _,q in spots do if(q[1]-x)^2+(q[2]-z)^2<((q[3]+r)*1.25)^2 then free=false break end end
+  if free then spots[#spots+1]={x,z,r};patch(x,z,r*1.2,r*.85,.06,#spots%2==0 and TONE.D or TONE.L,9)end
+ end
+ for z=-452,-196,15 do for _,s in {-1,1}do patch(s*rng:NextNumber(17,19),z+rng:NextNumber(-3,3),rng:NextNumber(4,7),rng:NextNumber(9,12),.26,rgb(120,104,80):Lerp(TONE.E,rng:NextNumber(0,.6)),7)end end -- a ragged river bank
  -- dry tufts, pebbles and a few dead trees in the open ground the home camera looks across
  for _=1,150 do
   local x,z=rng:NextNumber(-190,190),rng:NextNumber(-396,-292)
-  if math.abs(x)>19 and class(x,z)~="F"then
-   for _=1,rng:NextInteger(3,6)do
-    local h=rng:NextNumber(.9,2.2);block(land,"Dry tuft",x+rng:NextNumber(-3,3),z+rng:NextNumber(-3,3),.6,.6,VALLEY,VALLEY+h,rgb(98,100,60):Lerp(rgb(160,146,92),rng:NextNumber()),rng:NextNumber(0,1.5))
+  if math.abs(x)>19 and not muddy(x,z)then
+   for _=1,rng:NextInteger(5,8)do -- one tuft of thin leaning blades
+    local h=rng:NextNumber(1.2,2.6);local b=block(land,"Dry tuft",x,z,.22,.22,VALLEY-.2,VALLEY+h,rgb(98,100,60):Lerp(rgb(150,138,90),rng:NextNumber()))
+    local a,l=rng:NextNumber(0,6.3),rng:NextNumber(.1,.5);b.CFrame=CFrame.new(x+math.cos(a)*l,VALLEY,z+math.sin(a)*l)*CFrame.Angles(0,-a,0)*CFrame.Angles(0,0,-l)*CFrame.new(0,h/2-.2,0)
    end
    if rng:NextNumber()<.3 then local w=rng:NextNumber(1,2.6);block(land,"Pebble",x+3.5,z,w,w*.8,VALLEY,VALLEY+w*.5,ROCK[rng:NextInteger(1,3)],rng:NextNumber(0,1.5))end
   end
@@ -544,7 +675,7 @@ function K.outside(root)
   local s=rng:NextNumber()<.5 and-1 or 1;local x,z=s*rng:NextNumber(96,324),rng:NextNumber(-440,180);local a=math.abs(x)
   local camp=a<226 and z>-304 and z<-196;local village=a>196 and a<256 and z>-80 and z<10;local slope=a<205 and z>-185
   local view=z<-196 and a<130 and z>-372
-  if not(camp or village or slope or view)and math.noise(x/52.3,z/52.3,8.8)>-.12 then n+=1;pine(x,VALLEY+knoll(math.floor(x/C+.5)*C,z),z,rng:NextNumber(16,34))end
+  if not(camp or village or slope or view)and math.noise(x/52.3,z/52.3,8.8)>-.12 then n+=1;pine(x,VALLEY,z,rng:NextNumber(16,34))end
  end
 end
 
@@ -783,7 +914,7 @@ function K.build()
  marker("LobbyPerks",CFrame.new(62,.4,76))
  marker("LobbyInfo",CFrame.new(-22,.4,42))
  marker("LobbyView",CFrame.lookAt(V(40,-12,-400),V(30,-22,-150))) -- low in the valley behind the bridge: both armies in front, the stairway up to the keep on its hill; the keep sits right of centre, clear of the menu
- K.ground(root);K.outside(root)
+ K.shapes(root);K.ground(root);K.outside(root)
  root.WorldPivot=CFrame.identity
  return root
 end

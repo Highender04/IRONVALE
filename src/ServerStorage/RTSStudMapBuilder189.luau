@@ -37,6 +37,8 @@ local function bounds(parts)
  end
  return (mn+mx)/2,mx-mn
 end
+-- The props stand on a mossy plate that looks like a growth: bury it (share of the height, as in RTSLobbyKeep214).
+local SINK={Oak=.085,Pine=.063,Bush=.2,Rocks=.28,Birch=.053,Cherry=.084,DeadTree=.095,Palm=.076}
 local function place(kind,parent,c,s,mode,yaw)
  local src=PROPS:FindFirstChild(kind);assert(src,"no prop "..kind)
  local m=src:Clone();m.Name="StudArt189_"..kind
@@ -47,7 +49,8 @@ local function place(kind,parent,c,s,mode,yaw)
  m:ScaleTo(m:GetScale()*k)
  local cf;cf,sz=m:GetBoundingBox()
  local bottom=m:GetPivot():PointToObjectSpace(cf.Position-V3(0,sz.Y/2,0))
- m:PivotTo(CFrame.new(c.X,c.Y-s.Y/2,c.Z)*CFrame.Angles(0,yaw or 0,0)*CFrame.new(-bottom))
+ local dy=(SINK[kind]or 0)*sz.Y;m:SetAttribute("Sunk32",dy)
+ m:PivotTo(CFrame.new(c.X,c.Y-s.Y/2-dy,c.Z)*CFrame.Angles(0,yaw or 0,0)*CFrame.new(-bottom))
  m:SetAttribute("RTS_StudArt189",kind)
  m.Parent=parent
  return m

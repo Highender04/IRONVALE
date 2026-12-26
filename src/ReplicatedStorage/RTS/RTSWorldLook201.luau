@@ -10,6 +10,7 @@ local Run=game:GetService("RunService")
 local RTS=script.Parent
 local Environment=require(RTS:WaitForChild("RTSEnvironment134"))
 local Profiles=require(RTS:WaitForChild("RTSLandscapeProfiles158"))
+local facet=require(RTS:WaitForChild("RTSFacet30"))
 local W={}
 local rgb=Color3.fromRGB
 local V3=Vector3.new
@@ -486,7 +487,7 @@ local function river(spec,x,z)
  return nil,best
 end
 -- Tall skies (the Hilltop Keep lobby): separate stepped peaks, one or none per 230-stud square, instead of the ridge
--- noise, whose 32-stud columns read as a city skyline when they are high.
+-- noise, which reads as a city skyline when it is high.
 local function peaks(x,z,d,s)
  if d<150 then return 0 end
  local G=230;local gx,gz=math.floor(x/G),math.floor(z/G);local best=0
@@ -504,7 +505,6 @@ local function height(spec,x,z,d,bank)
  local hill=math.max(0,math.noise(x/110,z/110,s)+.12)*16*smooth(18,90,d)
  local ridge=1-math.abs(math.noise(x/170,z/170,s+3.1)*2)
  local mountain=smooth(150,320,d)*(22+ridge*ridge*62)*(.65+.7*(math.noise(x/340,z/340,s+7.7)+.5))
- if spec.Tall then mountain=peaks(x,z,d,s)end
  local h=(hill+mountain)*smooth(6,70,bank)
  return math.floor(h/STEP+.5)*STEP
 end
@@ -541,7 +541,7 @@ local function strip(spec,parent,x0,x1,z0,z1,cell,shadows)
     local peak=true
     for _,o in{{1,0},{-1,0},{0,1},{0,-1}}do local a=heights[i+o[1]];if a and a[k+o[2]]and types[i+o[1]][k+o[2]]~="W"and a[k+o[2]]>h then peak=false end end
     local patch=math.noise((x0+i*cx)/90,(z0+k*cz)/90,spec.Seed+4.2)>.1 and 2 or 1
-    cells[i][k]=t.."|"..h.."|"..((t=="S"and"S")or spec.Tall and h>92+math.noise((x0+i*cx)/61,(z0+k*cz)/61,3.3)*36 and"N"or(h<36 or peak and not spec.Tall)and("G"..patch)or"R")
+    cells[i][k]=t.."|"..h.."|"..((t=="S"and"S")or (h<36 or peak)and("G"..patch)or"R")
    end
   end
  end
@@ -559,8 +559,7 @@ local function strip(spec,parent,x0,x1,z0,z1,cell,shadows)
   else
    local h=tonumber(parts[2]);local top=spec.Field+h;local capKind=parts[3]
    local body=h<=8 and pal.Earth or pal.Stone[h<28 and 1 or h<52 and 2 or 3]
-   if capKind=="N"then body=pal.Snow end -- from below only the sides of a column show
-   local capped=capKind~="R"and capKind~="N"
+   local capped=capKind~="R"
    local bodyTop=capped and top-1 or top
    if bodyTop-base>.1 then
     local b=cosmetic(parent,"Horizon land",V3(w,bodyTop-base,dd),spec.Frame*CFrame.new(mx,(bodyTop+base)/2,mz),jitter(body,probe,.04),not capped);b.CastShadow=shadows
@@ -579,6 +578,36 @@ local function ring(spec,parent,hx,hz,ex,ez,cell,shadows)
  strip(spec,parent,hx,ex,-ez,ez,cell,shadows)
  strip(spec,parent,-hx,hx,-ez,-hz,cell,shadows)
  strip(spec,parent,-hx,hx,hz,ez,cell,shadows)
+end
+-- The Tall horizon: rings of sloped triangles from the edge of the ground out to snowy peaks, a third of the parts of the
+-- stepped one and no box shapes.
+local function facetRing(spec,parent,light)
+ local dist=light and{0,34,80,150,240,350,480}or{0,18,42,74,112,156,205,260,322,392,474,570}
+ local n=light and 52 or 112;local s=spec.Seed;local pts={}
+ for k,d0 in dist do pts[k]={}
+  for i=1,n do
+   local a=(i+(k%2)*.5)/n*2*math.pi;local dir=V3(math.cos(a),0,math.sin(a))
+   local edge=dir*math.min(spec.HX/math.max(math.abs(dir.X),1e-4),spec.HZ/math.max(math.abs(dir.Z),1e-4))
+   local p=edge+dir*(d0==0 and-3 or d0*(1+.16*math.noise(i*.63,k*.71,s)))
+   local dx,dz=math.max(0,math.abs(p.X)-spec.HX),math.max(0,math.abs(p.Z)-spec.HZ);local d=math.sqrt(dx*dx+dz*dz)
+   local h=d0==0 and-.4 or math.max(0,math.noise(p.X/95,p.Z/95,s)+.2)*30*smooth(10,90,d)+peaks(p.X,p.Z,d,s)
+   pts[k][i]=V3(p.X,spec.Field+h,p.Z)
+  end
+ end
+ local pal=spec.Pal;local made=0
+ for k=1,#dist-1 do for i=1,n do
+  local j=i%n+1;local a,b,c,d=pts[k][i],pts[k][j],pts[k+1][j],pts[k+1][i]
+  for _,t in(k%2==1 and{{a,b,d},{b,c,d}}or{{a,b,c},{a,c,d}})do
+   local m=(t[1]+t[2]+t[3])/3;local up=math.abs((t[2]-t[1]):Cross(t[3]-t[1]).Unit.Y);local h=m.Y-spec.Field
+   local rough=math.noise(m.X/31,m.Z/31,s+2.2)
+   local color
+   if h>84+rough*50 then color=pal.Snow:Lerp(pal.Stone[3],math.clamp(.62-up,0,.35))
+   elseif h<26+rough*24 and up>.72 then color=pal.Grass[rough>0 and 2 or 1]
+   else color=pal.Stone[1]:Lerp(pal.Stone[3],math.clamp(h/110+rough*.8,0,1))end
+   facet(parent,"Horizon land",spec.Frame:PointToWorldSpace(t[1]),spec.Frame:PointToWorldSpace(t[2]),spec.Frame:PointToWorldSpace(t[3]),jitter(color,m,.03),2)
+  end
+  made+=1;if made%90==0 then task.wait();if not parent.Parent then return end end
+ end end
 end
 -- A low stone curb marks the playable edge; it breaks wherever an authored river leaves the map.
 local function curb(spec,parent)
@@ -610,12 +639,13 @@ function W.buildHorizon(parent,root)
  local mesh=Instance.new("BlockMesh");mesh.Scale=V3(4,1,4);mesh.Parent=under
  folder.Parent=parent
  local hx,hz=spec.HX,spec.HZ
- curb(spec,folder)
+ if not spec.Tall then curb(spec,folder)end
  -- Phones and Low quality: coarser near hills and no far mountain ring (the horizon was ~12k parts on every map).
  local light=Players.LocalPlayer and Players.LocalPlayer:GetAttribute("RTS_Quality")=="Low"or require(game:GetService("ReplicatedStorage").RTS.RTSInput216).touch()
+ if spec.Tall then facetRing(spec,folder,light);return folder end
  ring(spec,folder,hx,hz,hx+264,hz+264,light and 16 or 8,not light)
  if light or not folder.Parent then return folder end
- if spec.Tall then ring(spec,folder,hx+264,hz+264,hx+840,hz+840,24,false)else ring(spec,folder,hx+264,hz+264,hx+1160,hz+1160,32,false)end
+ ring(spec,folder,hx+264,hz+264,hx+1160,hz+1160,32,false)
  return folder
 end
 
