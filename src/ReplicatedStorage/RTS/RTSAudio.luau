@@ -53,6 +53,7 @@ local CUES={
  ArrowHit={Cooldown=.12,Volume=.08,Takes=SFX.ArrowHit},
  MagicHit={Cooldown=.25,Volume=.16,Takes=SFX.MagicHit},
  Fall={Cooldown=.3,Volume=.12,Takes=SFX.Fall},
+ Mirror={Cooldown=.12,Volume=.2,Pitch=1.7,Takes=SFX.Clang}, -- Mirror Guard reflection: a high, ringing clang
  Impact={Cooldown=.16,Volume=.1,Pitch=.95,Takes=SFX.Clang},
  Healing={Cooldown=2.5,Volume=.07,Pitch=1.2,Takes=SFX.Chime},
  Immobilized={Cooldown=.7,Volume=.14,Pitch=.9,Takes=SFX.Creak},
